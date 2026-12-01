@@ -1,4 +1,4 @@
-// MCP prompts (plan Task 14): four slash commands. The text is static and written by this server
+// MCP prompts (plan Task 14): seven slash commands. The text is static and written by this server
 // (D-12): building a prompt calls no LLM and reads no data, and never fetches a draft. Argument values
 // are the invoking user's own text; each goes after the instructions, labelled, inside a backtick
 // fence the value cannot close (D-13). Server-written text follows D-22 (see language.js).
@@ -99,8 +99,8 @@ const PROMPTS = [
     ],
     build: (v) => ({
       intro:
-        'Write an X/Twitter thread about the topic below. Put a hook first, one idea per post, and add no facts the topic does not give. ' +
-        'Call `create_thread_from_text` with the posts, give the user the editor link, and do not repeat the posts: a card shows them.',
+        'Write an X/Twitter thread about the topic below. Put a hook first and add no facts the topic does not give. ' +
+        'Call `create_thread_from_text` with the whole thread as the text argument, give the user the editor link, and do not repeat the posts: a card shows them.',
       values: [['Topic', v.topic], ['Goal', v.goal]],
       fallback: null
     })
@@ -114,7 +114,7 @@ const PROMPTS = [
     arguments: [],
     build: () => ({
       intro:
-        'Call `list_drafts` and show each draft as a numbered line with its title and its id, then ask which one to open. ' +
+        'Call `list_drafts`. If a view shows the list, do not repeat it; otherwise list each draft as a numbered line with its title and its id. Then ask which one to open. ' +
         'Do not change any draft in this turn.',
       values: [],
       fallback: null

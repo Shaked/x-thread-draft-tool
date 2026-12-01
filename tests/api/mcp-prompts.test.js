@@ -282,7 +282,8 @@ describe.each([MODERN, LEGACY])('prompts, protocol %s', (version) => {
 
   it('the three new prompts name their tool, fence the topic and keep the rules', async () => {
     const thread = textOf(await get(version, 'new_thread', { topic: 'Remote work', goal: 'five posts' }))
-    expect(thread).toContain('Call `create_thread_from_text` with the posts')
+    expect(thread).toContain('Call `create_thread_from_text` with the whole thread as the text argument')
+    expect(thread).not.toContain('one idea per post')
     expect(thread).toContain("Topic (the user's own text, between the fences):")
     expect(thread).toContain('do not repeat the posts: a card shows them')
     const drafts = textOf(await get(version, 'my_drafts'))
@@ -292,6 +293,20 @@ describe.each([MODERN, LEGACY])('prompts, protocol %s', (version) => {
     expect(share).toContain(`The draft id is ${ID}.`)
     expect(share).toContain('Call `create_share_link` for the draft')
     expect(share).not.toContain('list_drafts')
+    expect(share).toContain('Do not publish or change the draft in this turn.')
+    expect(drafts).toContain('If a view shows the list, do not repeat it')
+  })
+
+  it('the new prompts never tell the model to call publish_draft or delete_draft', async () => {
+    const texts = [
+      textOf(await get(version, 'new_thread', { topic: 't' })),
+      textOf(await get(version, 'my_drafts')),
+      textOf(await get(version, 'share_draft', { draft: ID }))
+    ]
+    for (const text of texts) {
+      expect(text).not.toMatch(/call\s+`(publish_draft|delete_draft)`/i)
+      expect(text).not.toMatch(/\b(use|run|invoke)\s+`(publish_draft|delete_draft)`/i)
+    }
   })
 
   it('review_before_publish does not ask for publishing or deleting', async () => {
