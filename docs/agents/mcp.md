@@ -74,7 +74,7 @@ write in (Hebrew in, Hebrew out) and keeps Hebrew exactly as typed.
 | `review_before_publish` | `draft` | Lists problems with fixes. It does not publish or delete. | לבדוק שרשור לפני פרסום |
 | `rewrite_hook` | `draft`, `goal` | Offers three first posts, then `update_post` on the one you pick | לכתוב פתיח חדש, הוק לציוץ הראשון |
 | `new_thread` | `topic` (required), `goal` | Writes a thread on the topic and saves it with `create_thread_from_text` | לכתוב שרשור חדש על נושא, לתכנן שרשור |
-| `my_drafts` | none | Lists your saved drafts with `list_drafts`, as numbered lines | להציג את הטיוטות שלי, מה שמרתי |
+| `my_drafts` | none | Lists your saved drafts with `list_drafts`, as numbered lines unless a view shows them | להציג את הטיוטות שלי, מה שמרתי |
 | `share_draft` | `draft` | Creates a share link with `create_share_link` and gives it to you | לשתף טיוטה, קישור לשיתוף |
 
 `draft` is a draft id or its link in this app (`<app>/draft/<id>`). Without it, the model calls

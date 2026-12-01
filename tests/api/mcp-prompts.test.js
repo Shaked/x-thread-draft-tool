@@ -297,16 +297,22 @@ describe.each([MODERN, LEGACY])('prompts, protocol %s', (version) => {
     expect(drafts).toContain('If a view shows the list, do not repeat it')
   })
 
-  it('the new prompts never tell the model to call publish_draft or delete_draft', async () => {
-    const texts = [
-      textOf(await get(version, 'new_thread', { topic: 't' })),
-      textOf(await get(version, 'my_drafts')),
-      textOf(await get(version, 'share_draft', { draft: ID }))
-    ]
-    for (const text of texts) {
-      expect(text).not.toMatch(/call\s+`(publish_draft|delete_draft)`/i)
-      expect(text).not.toMatch(/\b(use|run|invoke)\s+`(publish_draft|delete_draft)`/i)
+  it('the new prompts mention publish_draft or delete_draft only in a "Do not" sentence', async () => {
+    const texts = {
+      new_thread: textOf(await get(version, 'new_thread', { topic: 't' })),
+      my_drafts: textOf(await get(version, 'my_drafts')),
+      share_draft: textOf(await get(version, 'share_draft', { draft: ID }))
     }
+    for (const [name, text] of Object.entries(texts)) {
+      const outsideFences = text.replace(/```[\s\S]*?```/g, ' ')
+      for (const sentence of outsideFences.split(/(?<=[.!?])\s+/)) {
+        if (/\b(publish_draft|delete_draft)\b/.test(sentence)) {
+          expect(sentence.trim(), `${name}: ${sentence}`).toMatch(/^Do not\b/)
+        }
+      }
+    }
+    expect(texts.my_drafts).toContain('Do not change any draft in this turn.')
+    expect(texts.share_draft).toContain('Do not publish or change the draft in this turn.')
   })
 
   it('review_before_publish does not ask for publishing or deleting', async () => {
