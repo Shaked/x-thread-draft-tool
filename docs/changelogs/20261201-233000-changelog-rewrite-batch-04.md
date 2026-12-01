@@ -4,7 +4,7 @@
 - Two batch 03 entries are corrected: the thread view inset line and the editor save message.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/654
 
 ## Technical details
 
