@@ -1,7 +1,7 @@
 # Weekly review rechecks the product facts
 
-- No change for people using the app.
 - The notes agents read before changing the app now match their sources as of this week.
+- No change for people using the app.
 
 Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/647

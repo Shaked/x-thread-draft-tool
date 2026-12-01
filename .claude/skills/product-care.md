@@ -45,14 +45,15 @@ connector must match across every client (Shaked, 2026-11-20, #273).
 
 - X text: 280 characters per post, from `src/utils/threadSplitter.js`; the weights are in
   `src/utils/xLength.js` (repo files, checked 2026-12-01). The X rules themselves: not checked.
-- Images: at most 4 per post, `MAX_IMAGES` in `server/mcp/tools.js` (repo, checked 2026-12-01).
+- Images: at most 4 per post, `MAX_IMAGES` in `server/routes/draft-edits.js` (repo, checked 2026-12-01;
+  the skill named `server/mcp/tools.js` before, which does not define it).
 - Hebrew rules: `server/mcp/language.js` (repo, checked 2026-12-01).
 - Changelog entries: the app cuts the title and first three lines at 280 characters
   (`docs/operations/changelog.md`, checked 2026-12-01).
 
 ## Platform
 
-- CI Node version: `node-version: 20` in every `.github/workflows/*.yml` except `plugin-cli.yml`, which uses 22
+- CI Node version: `node-version: 20` in 12 of the 13 workflows that set up Node; `plugin-cli.yml` uses 22
   (repo, checked 2026-12-01). `package.json` has no `engines` field (repo, checked 2026-12-01).
 - Vercel runtime version: the project setting is Node `24.x` (Vercel API, project `x-thread-draft-tool`, checked 2026-12-01).
   So CI tests on Node 20 while production runs Node 24. Moving CI is a change to a gate: label `owner`.
