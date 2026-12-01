@@ -4,7 +4,7 @@
 - The notes agents read before changing the app now match their sources as of this week.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/647
 
 ## Technical details
 
