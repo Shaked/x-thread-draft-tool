@@ -4,7 +4,7 @@
 - No change for people using the app.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/650
 
 ## Technical details
 
