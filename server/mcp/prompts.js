@@ -1,4 +1,4 @@
-// MCP prompts (plan Task 14): four slash commands. The text is static and written by this server
+// MCP prompts (plan Task 14): seven slash commands. The text is static and written by this server
 // (D-12): building a prompt calls no LLM and reads no data, and never fetches a draft. Argument values
 // are the invoking user's own text; each goes after the instructions, labelled, inside a backtick
 // fence the value cannot close (D-13). Server-written text follows D-22 (see language.js).
@@ -12,7 +12,7 @@ const COUNTING_LINE =
 const NO_DRAFT = 'If no draft is given, call `list_drafts` and ask the user which draft to use.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const LIMITS = { notes: 20000, goal: 500, draft: 2048, max_chars: 3 }
+const LIMITS = { notes: 20000, goal: 500, draft: 2048, max_chars: 3, topic: 500 }
 
 const draftArg = {
   name: 'draft',
@@ -84,6 +84,54 @@ const PROMPTS = [
         `${v.draftLine} Call \`get_draft\`, then offer three alternative first posts as a numbered list, each post as a block quote, not a block of code. ` +
         'End with one question: which one to use. After the user picks one, call `update_post` on the first post with the version from `get_draft`.',
       values: [['Goal', v.goal]],
+      fallback: NO_DRAFT
+    })
+  },
+  {
+    name: 'new_thread',
+    title: 'New thread',
+    description:
+      'Write a new thread on a topic and save it as a draft. Also: start a thread, plan a thread about something, on X/Twitter. ' +
+      'Hebrew: לכתוב שרשור חדש על נושא, לתכנן שרשור (X/טוויטר).',
+    arguments: [
+      { name: 'topic', description: 'The topic of the thread, up to 500 characters.', required: true },
+      goalArg('the length, the tone or the language of the thread')
+    ],
+    build: (v) => ({
+      intro:
+        'Write an X/Twitter thread about the topic below. Put a hook first and add no facts the topic does not give. ' +
+        'Call `create_thread_from_text` with the whole thread as the text argument, give the user the editor link, and do not repeat the posts: a card shows them.',
+      values: [['Topic', v.topic], ['Goal', v.goal]],
+      fallback: null
+    })
+  },
+  {
+    name: 'my_drafts',
+    title: 'My drafts',
+    description:
+      'Show your saved drafts with their titles and ids. Also: list my threads, what have I saved, on X/Twitter. ' +
+      'Hebrew: להציג את הטיוטות שלי, מה שמרתי (X/טוויטר).',
+    arguments: [],
+    build: () => ({
+      intro:
+        'Call `list_drafts`. If a view shows the list, do not repeat it; otherwise list each draft as a numbered line with its title and its id. Then ask which one to open. ' +
+        'Do not change any draft in this turn.',
+      values: [],
+      fallback: null
+    })
+  },
+  {
+    name: 'share_draft',
+    title: 'Share draft',
+    description:
+      'Create a share link for a draft and give you the link. Also: share a thread, make a public link, on X/Twitter. ' +
+      'Hebrew: לשתף טיוטה, קישור לשיתוף (X/טוויטר).',
+    arguments: [draftArg],
+    build: (v) => ({
+      intro:
+        `${v.draftLine} Call \`create_share_link\` for the draft and give the user the link in one line. ` +
+        'Do not publish or change the draft in this turn.',
+      values: [],
       fallback: NO_DRAFT
     })
   }
