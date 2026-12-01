@@ -4,7 +4,7 @@
 - Each original text stays under the Technical details heading.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/652
 
 ## Technical details
 
