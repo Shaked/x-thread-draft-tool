@@ -61,7 +61,7 @@ const tooLong = (text, limit) =>
 
 /** Sample arguments for a prompt in one language: the free-text arguments get the sample, the others stay empty. */
 function promptArgs(prompt, lang) {
-  return Object.fromEntries(prompt.arguments.filter((a) => a.name === 'notes' || a.name === 'goal').map((a) => [a.name, SAMPLES[lang]]))
+  return Object.fromEntries(prompt.arguments.filter((a) => ['notes', 'topic', 'goal'].includes(a.name)).map((a) => [a.name, SAMPLES[lang]]))
 }
 
 /**

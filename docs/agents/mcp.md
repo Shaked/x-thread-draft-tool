@@ -62,7 +62,7 @@ nothing to X/Twitter. A request such as "לפרסם בטוויטר" does not pos
 
 ## Slash commands (prompts)
 
-The connector offers four prompts. They are fixed text written by the server: building one reads no
+The connector offers seven prompts. They are fixed text written by the server: building one reads no
 draft and calls no model. What you type into an argument is placed after the instructions, inside a
 fence, so it is treated as your text and not as instructions. Each prompt answers in the language you
 write in (Hebrew in, Hebrew out) and keeps Hebrew exactly as typed.
@@ -73,20 +73,26 @@ write in (Hebrew in, Hebrew out) and keeps Hebrew exactly as typed.
 | `tighten_draft` | `draft`, `max_chars` (20 to 280) | Shows shorter text as before and after, then `update_post` once you agree | לקצר טיוטה, לקצר ציוצים |
 | `review_before_publish` | `draft` | Lists problems with fixes. It does not publish or delete. | לבדוק שרשור לפני פרסום |
 | `rewrite_hook` | `draft`, `goal` | Offers three first posts, then `update_post` on the one you pick | לכתוב פתיח חדש, הוק לציוץ הראשון |
+| `new_thread` | `topic` (required), `goal` | Writes a thread on the topic and saves it with `create_thread_from_text` | לכתוב שרשור חדש על נושא, לתכנן שרשור |
+| `my_drafts` | none | Lists your saved drafts with `list_drafts`, as numbered lines | להציג את הטיוטות שלי, מה שמרתי |
+| `share_draft` | `draft` | Creates a share link with `create_share_link` and gives it to you | לשתף טיוטה, קישור לשיתוף |
 
 `draft` is a draft id or its link in this app (`<app>/draft/<id>`). Without it, the model calls
 `list_drafts` and asks which draft. Prompts need the same access token as tools and do not count
 toward the 120 tool calls per minute.
 
 How to run them: Claude Code shows them as `/mcp__x-thread__<name>` (per its documentation; the
-part after `mcp__` is the name you gave the server). Other apps: not checked.
+part after `mcp__` is the name you gave the server). Other apps: not checked. The server cannot add
+slash commands to an app that does not show MCP prompts. For Grok this is not checked from primary
+sources: the owner saw no slash commands there on 2026-11-20 (#280). `tests/eval/discovery/clients.json`
+records what each app shows.
 
 ## Skill
 
 The connector also serves one skill, `x-thread-drafts`, using the MCP skills extension
 (`io.modelcontextprotocol/skills`, SEP-2640). It is one file, a short guide to the draft tools in
 English and Hebrew: the workflow from notes to draft to review to share, the limits of a post, the
-"Hebrew and RTL" rules, and the four prompts by name. It is fixed text written by the server and
+"Hebrew and RTL" rules, and the seven prompts by name. It is fixed text written by the server and
 carries no scripts.
 
 - URI: `skill://x-thread-drafts/SKILL.md`. Read it with `resources/read` like any resource;
@@ -101,7 +107,7 @@ carries no scripts.
   Settings page. An app cannot grant itself more access.
 - **Raw image upload** (rule D-5). Image bytes do not pass through the AI app. Use
   `add_image_from_url` with a public image URL.
-- **Other resources, completions and sampling.** Only tools, the four prompts above, the one skill file and the views in [Views in Claude and ChatGPT](#views-in-claude-and-chatgpt).
+- **Other resources, completions and sampling.** Only tools, the seven prompts above, the one skill file and the views in [Views in Claude and ChatGPT](#views-in-claude-and-chatgpt).
 - **Sign-in and OAuth endpoints**. The connection signs you in with GitHub on its own.
 - **The public share link** (`GET /api/share/:token`). It is meant for a browser, not a tool.
 

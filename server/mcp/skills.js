@@ -118,8 +118,8 @@ Which one should I use for post 1?
 
 ## Prompts
 
-The connector also offers four prompts (slash commands): \`thread_from_notes\`, \`tighten_draft\`,
-\`review_before_publish\` and \`rewrite_hook\`.
+The connector also offers seven prompts (slash commands): \`thread_from_notes\`, \`tighten_draft\`,
+\`review_before_publish\`, \`rewrite_hook\`, \`new_thread\`, \`my_drafts\` and \`share_draft\`.
 
 ## Safety
 

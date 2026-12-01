@@ -216,7 +216,15 @@ describe('SDK client against the in-process server', () => {
     const { client } = await connect(provider)
     expect(client.getServerCapabilities()?.prompts).toBeTruthy()
     const { prompts } = await client.listPrompts()
-    expect(prompts.map((p) => p.name)).toEqual(['thread_from_notes', 'tighten_draft', 'review_before_publish', 'rewrite_hook'])
+    expect(prompts.map((p) => p.name)).toEqual([
+      'thread_from_notes',
+      'tighten_draft',
+      'review_before_publish',
+      'rewrite_hook',
+      'new_thread',
+      'my_drafts',
+      'share_draft'
+    ])
     const got = await client.getPrompt({ name: 'thread_from_notes', arguments: { notes: 'שלום עולם' } })
     expect(got.messages[0].role).toBe('user')
     expect(got.messages[0].content.text).toContain('שלום עולם')
