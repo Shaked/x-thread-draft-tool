@@ -29,9 +29,10 @@ describe('weekly janitor workflow', () => {
     return lines.slice(from + 1, to).filter((l) => !/^\s*#/.test(l)).join(' ').replace(/\s+/g, ' ').trim()
   }
   // The same context a run has: a schedule event has no `repository`; a manual run has it (default branch main).
-  const run = (cond, { event = 'workflow_dispatch', ref = 'refs/heads/main', value } = {}) =>
+  const run = (cond, { event = 'workflow_dispatch', ref = 'refs/heads/main', value, dryRun = false } = {}) =>
     evaluate(cond, {
       vars: value === undefined ? {} : { JANITOR_AUTO: value },
+      inputs: event === 'schedule' ? {} : { dry_run: dryRun },
       github: { event_name: event, ref, event: event === 'schedule' ? {} : { repository: { default_branch: 'main' } } }
     })
 
@@ -39,17 +40,24 @@ describe('weekly janitor workflow', () => {
     const cond = jobIf(code)
     // Unset is null in an `if:`; a variable set to nothing is ''. 0 is not an off value (documented).
     for (const value of [undefined, '', 'on', 'ON', 'true', 'TRUE', '1', 'no', '0']) {
-      for (const event of ['schedule', 'workflow_dispatch']) expect(run(cond, { event, value }), `${event} ${JSON.stringify(value)}`).toBe(true)
+      for (const event of ['schedule', 'workflow_dispatch']) {
+        for (const dryRun of [true, false]) expect(run(cond, { event, value, dryRun }), `${event} ${JSON.stringify(value)} dry_run ${dryRun}`).toBe(true)
+      }
     }
     for (const value of ['off', 'OFF', 'Off', 'false', 'FALSE', 'False']) {
-      for (const event of ['schedule', 'workflow_dispatch']) expect(run(cond, { event, value }), `${event} ${value}`).toBe(false)
+      for (const event of ['schedule', 'workflow_dispatch']) {
+        for (const dryRun of [true, false]) expect(run(cond, { event, value, dryRun }), `${event} ${value} dry_run ${dryRun}`).toBe(false)
+      }
     }
   })
 
   it('a manual run from another branch or a tag is skipped, whatever the variable says', () => {
     const cond = jobIf(code)
-    for (const ref of ['refs/heads/other', 'refs/tags/v1', 'refs/pull/5/merge']) {
-      for (const value of [undefined, 'on', 'off']) expect(run(cond, { ref, value }), `${ref} ${value}`).toBe(false)
+    // `refs/heads/main-x`, `refs/tags/main` and `refs/heads/feature/main` catch a `contains(github.ref, 'main')` mutant.
+    for (const ref of ['refs/heads/other', 'refs/heads/main-x', 'refs/tags/main', 'refs/tags/v1', 'refs/heads/feature/main', 'refs/pull/5/merge']) {
+      for (const value of [undefined, 'on', 'off']) {
+        for (const dryRun of [true, false]) expect(run(cond, { ref, value, dryRun }), `${ref} ${value} dry_run ${dryRun}`).toBe(false)
+      }
     }
   })
 
