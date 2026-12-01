@@ -1,6 +1,6 @@
 # Editor says when you are signed out
 
-- When a save is refused because you are signed out, here or in another tab, the editor now says so and shows "Not saved" instead of "Saving..." forever.
+- When a save is refused because you are signed out, here or in another tab, the editor now says so and shows "Not saved" instead of "Saving…" forever.
 - The message is "You are signed out. Your text is still here: copy it, then sign in again."
 - Your text stays in the editor and is not written to the browser cache. Other save errors behave as before.
 
