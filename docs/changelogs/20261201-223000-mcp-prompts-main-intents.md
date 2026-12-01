@@ -1,6 +1,6 @@
 # AI apps get three more slash commands for the main intents
 
-- Three prompts are added: `new_thread` (a thread on a topic), `my_drafts` (list saved drafts) and `share_draft` (a share link), each with English and Hebrew words in its description. Prompts are seven now.
+- Three prompts are added: a new thread on a topic, list my drafts, and share a draft. Each has English and Hebrew words in its description. There are seven prompts now.
 
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/280
