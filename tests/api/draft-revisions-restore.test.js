@@ -134,6 +134,23 @@ describe('restore a revision (#379)', () => {
     expect((await res.json()).draft.title).toBe('Second')
   })
 
+  it('written is true when the restore writes, and false when the revision is already the current state: no write, no new revision', async () => {
+    const id = await seedDraft(HISTORY())
+    const first = await restoreReq(id, 1, { ifMatch: await tagOf(id) })
+    expect((await first.json()).written).toBe(true)
+
+    const before = await stored(id)
+    const revisionsBefore = await revisionsOf(id)
+    const second = await restoreReq(id, 1, { ifMatch: await tagOf(id) })
+    expect(second.status).toBe(200)
+    const body = await second.json()
+    expect(body.written).toBe(false)
+    expect(body.restored_from).toBe(1)
+    expect(body.draft.version).toBe(before.version)
+    expect(await stored(id)).toEqual(before)
+    expect(await revisionsOf(id)).toEqual(revisionsBefore)
+  })
+
   it('a published draft is 409 with the exact message, and nothing is written', async () => {
     const id = await seedDraft(HISTORY())
     await db.pg.query('update drafts set is_published = true where id = $1', [id])

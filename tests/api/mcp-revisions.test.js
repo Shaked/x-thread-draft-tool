@@ -84,6 +84,8 @@ describe('get_revision', () => {
     const result = await call(aliceToken, 'get_revision', { id: draft.id, revision: 1, against: 'current' })
     expect(result.content[1].text).toContain('Compared with the draft now.')
     expect(result.content[1].text).toContain('call restore_revision with id')
+    // A post the draft has now that revision 1 does not: the removed-post line of changeBlocks (revision-result.js).
+    expect(result.content[1].text).toContain('Post 3 now, not in revision 1:\n> third post')
     expect((await call(aliceToken, 'get_revision', { id: draft.id, revision: 1, against: 'soon' })).isError).toBe(true)
   })
 })
@@ -110,6 +112,7 @@ describe('restore_revision', () => {
   it('says so when the revision is already the current state', async () => {
     const result = await call(aliceToken, 'restore_revision', { id: draft.id, revision: 2, version: 2 })
     expect(result.content[1].text).toBe('Nothing changed: revision 2 is already the current state, so nothing was written.')
+    expect(result.structuredContent.written).toBe(false)
     expect((await current()).version).toBe(2)
   })
 
@@ -203,6 +206,7 @@ describe('restore_revision writes', () => {
     expect(text).not.toContain(LONG) // outline and link only (T5)
     expect(text).not.toContain('```')
     expect(result.structuredContent.restored_from).toBe(1)
+    expect(result.structuredContent.written).toBe(true)
     const now = await current()
     expect(now.version).toBe(3)
     expect(now.posts.map((post) => post.text)).toEqual(['first post', LONG])

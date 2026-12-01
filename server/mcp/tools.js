@@ -470,7 +470,7 @@ const TOOLS = [
       const res = await staleOr(await rest('POST', `/drafts/${enc(args.id)}/revisions/${args.revision}/restore`, undefined, ifMatch(args.version)))
       if (res.status >= 400) return res
       const body = await res.clone().json()
-      const result = await outlineResult(res, origin, { restored_from: body.restored_from, images_not_restored: body.images_not_restored })
+      const result = await outlineResult(res, origin, { restored_from: body.restored_from, images_not_restored: body.images_not_restored, written: body.written })
       // `written` is false when the state was already current: the route wrote nothing, whatever version was sent.
       return withText(result, restoreText(body, args.version))
     }
