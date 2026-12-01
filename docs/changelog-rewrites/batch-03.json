@@ -67,7 +67,7 @@
     "area": "Docs",
     "title": "Shorter rules file for agents",
     "lines": [
-      "The rules file for agents is replaced by a 45-line version for the issue-based pipeline.",
+      "The rules file for agents is replaced by a 41-line version for the issue-based pipeline.",
       "The pull request skill now sends planning to GitHub issues, and its merge rule follows the standing permission."
     ]
   },
@@ -97,7 +97,7 @@
     "title": "Plan text moved to GitHub issues",
     "lines": [
       "The plan text moved from the repository to GitHub issues. The plan files are now one-line stubs that point to the issues.",
-      "40 sub-issues were created and checked.",
+      "40 issues now hold the plan tasks, and each plan file points to its issues.",
       "No runtime code changed."
     ]
   },
@@ -138,7 +138,7 @@
     "title": "Editor says when you are signed out",
     "lines": [
       "When a save is refused because you are signed out, here or in another tab, the editor now says so and shows \"Not saved\" instead of \"Saving...\" forever.",
-      "The message is \"You are signed out. Your text is still here, so copy it, then sign in again.\"",
+      "The message is \"You are signed out. Your text is still here: copy it, then sign in again.\"",
       "Your text stays in the editor and is not written to the browser cache. Other save errors behave as before."
     ]
   },
@@ -192,7 +192,7 @@
     "title": "Draft tools now show the thread view",
     "lines": [
       "The tools that get a draft, create a draft, split text and create a thread from text now point at the thread view.",
-      "Claude and ChatGPT can show it when the host supports MCP Apps. Text and data stay the same for every client.",
+      "Hosts that support MCP Apps can show the view. Text and data stay the same for every client.",
       "The view was not checked in Claude or ChatGPT."
     ]
   },
@@ -245,7 +245,7 @@
     "area": "Admin",
     "title": "One admin check, hidden from everyone else",
     "lines": [
-      "One check now guards every admin route and tool. Only an elevated MCP connection that runs an admin tool, with the admin GitHub account, passes.",
+      "One check now guards every admin route. Only an elevated MCP connection running an admin tool, with the admin GitHub account, passes.",
       "Everyone else gets the same 404 answer as for an unknown path. A REST token never gets admin.",
       "The only admin route so far is a status route."
     ]
@@ -280,7 +280,7 @@
     "title": "Admin activation with a pairing code",
     "lines": [
       "A new tool takes the pairing code from the approval page and turns admin on for that connection for 24 hours.",
-      "Three wrong codes cancel the code. A connection that is still pending sees only this tool.",
+      "Three wrong codes cancel the code. A connection that is still pending sees only this admin tool, next to the normal tools.",
       "The Connected apps list shows \"Admin tools until\" or \"waiting for the pairing code\"."
     ]
   },
@@ -290,7 +290,7 @@
     "area": "Security",
     "title": "Suspended accounts are refused on every sign-in path",
     "lines": [
-      "A suspended account now gets a 403 answer, \"This account is suspended.\", on every sign-in path.",
+      "A suspended account is refused on every sign-in path with \"This account is suspended.\" Most answers are 403.",
       "The paths are browser sessions, API tokens, MCP, the OAuth token endpoint, device sign-in and the GitHub callback.",
       "The sign-in page shows the notice, and share links of its drafts answer 410.",
       "The check adds no database round trip. No tool suspends anyone yet."
@@ -303,8 +303,8 @@
     "title": "Admin tools to read users and logs",
     "lines": [
       "The owner's MCP connection can now list users, read one user, see statistics and read the admin audit log.",
-      "Only the owner sees these tools, and no draft text, tokens or secrets are shown.",
-      "Rate-limit rows are now kept 8 days instead of 1, so the 7-day statistics are right."
+      "Only the owner sees these tools. They show no draft text, token values or secrets.",
+      "The MCP call-count rows are now kept 8 days instead of 1, so the 7-day statistics are right."
     ]
   },
   {
@@ -337,8 +337,8 @@
     "title": "Admin can delete a user and their content",
     "lines": [
       "The owner's MCP connection can now delete a user and all their content. A dry run with counts comes first, then the owner types the login again.",
-      "The user must have been suspended for 10 minutes. Image files are deleted first, then one database transaction runs.",
-      "The admin account and the CI identity can never be deleted. At most 5 deletions are allowed per hour."
+      "The user must have been suspended for at least 10 minutes. Image files are deleted first, then one database transaction runs.",
+      "The admin account and the CI identity can never be deleted. At most 5 delete attempts can start per hour."
     ]
   },
   {
@@ -356,9 +356,9 @@
     "file": "docs/changelogs/20261119-222316-mcp-views-chatgpt-look.md",
     "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/239",
     "area": "AI apps",
-    "title": "Thread view works better in ChatGPT",
+    "title": "Thread view gets ChatGPT settings",
     "lines": [
-      "The views now send ChatGPT's widget content policy with the same image host, so images can load in ChatGPT.",
+      "The views now send ChatGPT's widget content policy, naming the same image host and no new ones. This is not checked in ChatGPT.",
       "The thread view shows \"Start of thread\" and \"End of thread\", and follows the host's theme when ChatGPT provides one."
     ]
   },
@@ -379,7 +379,7 @@
     "title": "Thread view uses ChatGPT's own features",
     "lines": [
       "In ChatGPT the thread view offers \"Full screen\" when ChatGPT offers it, and opens links with the openExternal function of ChatGPT when it is present.",
-      "The view takes the host's theme and safe-area insets, limited to 0 to 96 px, as CSS values."
+      "The view uses the host's theme and safe-area insets as CSS values. Insets must be whole numbers from 0 to 96 px, and others are ignored."
     ]
   },
   {
@@ -390,7 +390,7 @@
     "lines": [
       "The deployed smoke workflow now sends a Telegram message for production only.",
       "It says \"live and tested\" on success, and \"PRODUCTION SMOKE FAILED\" with the run link on failure.",
-      "Without the two secrets it skips silently."
+      "Without the two secrets it prints a skip note and does nothing else."
     ]
   },
   {
@@ -408,9 +408,9 @@
     "file": "docs/changelogs/20261119-230005-mcp-views-baked-origin.md",
     "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/248",
     "area": "AI apps",
-    "title": "AI app views show images without metadata",
+    "title": "Thread and drafts views carry the image origin",
     "lines": [
-      "Views now show images even when a host drops the tool's metadata, because the environment's Blob origin is written into the HTML.",
+      "The thread and drafts views now carry the Blob image origin in their HTML, so images can show even if a host drops the tool's metadata.",
       "Only a valid Blob origin is used, otherwise none.",
       "The manifest publishes the origin, and the production smoke check rebuilds the views from it, so a changed view still fails the check."
     ]
@@ -424,7 +424,8 @@
       "Adding the try-preview label to a pull request, or the owner label to an issue or pull request, now sends a Telegram message.",
       "It sends only when the repository owner adds the label.",
       "Other labels and other senders send nothing.",
-      "The workflow runs from the default branch and never runs code from a pull request branch. Without the two secrets it skips and stays green."
+      "The workflow checks out the default branch and runs its script from there, never code from a pull request branch.",
+      "Without the two secrets it skips and stays green."
     ]
   }
 ]
