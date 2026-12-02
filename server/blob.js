@@ -59,6 +59,18 @@ export function putBlob(pathname, body, { contentType }) {
   return impl.put(pathname, body, { access: 'private', contentType, addRandomSuffix: true })
 }
 
+/** True when the private file exists. The response body is cancelled at once, so no connection stays open. */
+export async function privateBlobExists(key) {
+  const found = await getPrivateBlob(key)
+  if (!found) return false
+  try {
+    await found.stream?.cancel()
+  } catch {
+    // The file exists; a body that cannot be cancelled is already closed.
+  }
+  return true
+}
+
 /** Reads one private file by its key (`drafts/<uid>/<draft>/<file>`): `{ stream, contentType, size }` or null. */
 export async function getPrivateBlob(key) {
   if (typeof impl.get !== 'function') return null

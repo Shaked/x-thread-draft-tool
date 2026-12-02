@@ -7,7 +7,7 @@ import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
 import { openDraft } from '../data-keys.js'
 import { actorOf } from '../revision-actor.js'
-import { deleteBlobUrls, getPrivateBlob } from '../blob.js'
+import { deleteBlobUrls, privateBlobExists } from '../blob.js'
 import { blobKey, isOwnedBlobUrl, isPrivateBlobUrl } from '../draft-images.js'
 import { takeFresh } from '../fresh-uploads.js'
 import { xLength } from '../../src/utils/xLength.js'
@@ -17,7 +17,7 @@ import { storeRemoteImage } from './images.js'
 /** True when the url is a private-store file under the caller's own folder that exists. */
 async function isOwnPrivateFile(uid, url) {
   if (typeof url !== 'string' || !isPrivateBlobUrl(url) || !isOwnedBlobUrl(url, uid)) return false
-  return (await getPrivateBlob(blobKey(url))) !== null
+  return privateBlobExists(blobKey(url))
 }
 
 export const MAX_IMAGES = 4
