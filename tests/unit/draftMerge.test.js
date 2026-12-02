@@ -89,3 +89,15 @@ describe('mergeDraftEdits (#474)', () => {
     expect(idsFromTheirs(BASE, theirs, merged)).toEqual(['c'])
   })
 })
+
+describe('mergeDraftEdits: blank embeds (#657)', () => {
+  it('a blank embed in the saved copy and null in the 412 answer are not a change, so a text edit still merges', () => {
+    const saved = draft([post('a', 'A', { embeddedTweet: '' }), post('b', 'B')])
+    const theirs = draft([post('a', 'A', { embeddedTweet: null }), post('b', 'B changed by them')])
+    const mine = withText(saved, 'a', 'A mine')
+    const merged = mergeDraftEdits(saved, mine, theirs)
+    expect(merged).not.toBeNull()
+    expect(merged.posts.map((p) => p.text)).toEqual(['A mine', 'B changed by them'])
+  })
+})
+
