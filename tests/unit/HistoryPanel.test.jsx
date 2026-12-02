@@ -52,6 +52,24 @@ describe('HistoryPanel', () => {
   })
 })
 
+describe('compare requests', () => {
+  it('ignores an older answer that arrives after a newer one', async () => {
+    const row = { seq: 2, actor_name: 'Editor', actor_kind: 'user', created_at: new Date().toISOString(), label: null, summary: 'changed post 1' }
+    draftsApi.revisions.mockResolvedValue({ revisions: [row], next_before: null })
+    const answer = (text) => ({ revision: row, state: { posts: [{ text }] }, diff: { title: null, added: [], removed: [], moved: [], rewritten: [], edited: [] } })
+    let older
+    draftsApi.revision.mockImplementationOnce(() => new Promise((resolve) => (older = resolve))).mockResolvedValueOnce(answer('newest'))
+    renderPanel()
+    await userEvent.click(await screen.findByText('Open'))
+    await userEvent.click(screen.getByLabelText('Preview'))
+    expect(await screen.findByText('newest')).toBeTruthy()
+    older(answer('stale'))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('stale')).toBeNull()
+    expect(screen.getByText('newest')).toBeTruthy()
+  })
+})
+
 describe('helpers', () => {
   it('writes the age in plain words', () => {
     const now = Date.parse('2026-12-02T12:00:00Z')

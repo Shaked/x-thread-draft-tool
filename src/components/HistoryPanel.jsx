@@ -136,10 +136,16 @@ function RevisionView({ draftId, seq, row, onBack, onRestore }) {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  // Only the newest request may set the data: a slower, older one (another view) is ignored.
+  const latest = useRef(0)
   const load = useCallback(() => {
+    const run = ++latest.current
     setData(null)
     setError(null)
-    draftsApi.revision(draftId, seq, view === 'current' ? 'current' : undefined).then(setData, (err) => setError(err.message))
+    draftsApi.revision(draftId, seq, view === 'current' ? 'current' : undefined).then(
+      (answer) => run === latest.current && setData(answer),
+      (err) => run === latest.current && setError(err.message)
+    )
   }, [draftId, seq, view])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the revision is fetched again when the view changes

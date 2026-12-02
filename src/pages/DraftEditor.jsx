@@ -425,7 +425,9 @@ function DraftEditorBody({ user }) {
 
   // Restore a revision with the version the editor holds. On 412 the existing conflict banner shows. Returns 'conflict' or 'restored'.
   const restoreRevision = async seq => {
-    if (JSON.stringify(draftRef.current) !== lastSavedRef.current) await saveDraft(draftRef.current, true)
+    if (JSON.stringify(draftRef.current) !== lastSavedRef.current && !(await saveDraft(draftRef.current, true))) {
+      throw new Error('Your latest edits could not be saved, so nothing was restored. Try again.')
+    }
     try {
       const answer = await draftsApi.restoreRevision(id, seq, versionRef.current)
       const restored = normalizeDraft(answer.draft)
@@ -433,6 +435,8 @@ function DraftEditorBody({ user }) {
       lastSavedRef.current = JSON.stringify(restored)
       setDraft(restored)
       idbSet(`draft-${id}`, answer.draft).catch(() => {})
+      const missing = answer.images_not_restored
+      if (missing > 0) toast({ message: `${missing} ${missing === 1 ? 'image' : 'images'} could not be restored` })
       return 'restored'
     } catch (err) {
       if (err.status !== 412) throw err
@@ -528,6 +532,7 @@ function DraftEditorBody({ user }) {
               paused={live.paused}
               onResume={live.resume}
             />
+            <Button variant="secondary" icon="history" onClick={openHistory} haspopup="dialog" ariaLabel="History">History</Button>
           </>
         }
         actions={
@@ -536,7 +541,6 @@ function DraftEditorBody({ user }) {
             <AgentLinkButton draftId={id} />
             <XThreadLinkButton draftId={id} />
             <ExportOptions draft={draft} />
-            <Button variant="secondary" icon="history" onClick={openHistory} haspopup="dialog" ariaLabel="History">History</Button>
             {!draft.is_published && (
               <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
                 Publish
