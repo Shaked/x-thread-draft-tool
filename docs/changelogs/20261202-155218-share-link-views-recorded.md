@@ -4,7 +4,7 @@
 - Signed-in viewers are listed by account. The author's own views and failed or expired links are not logged.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/691
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/693
 
 ## Technical details
 
