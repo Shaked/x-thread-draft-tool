@@ -3,7 +3,12 @@
 // a key left out keeps its stored value; null, [] and "" clear. Real route(), real SQL (PGlite), fake data.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}) }))
+vi.mock('../../server/blob.js', () => ({
+  putBlob: vi.fn(),
+  deleteBlobUrls: vi.fn(async () => {}),
+  listBlobPrefix: vi.fn(async () => ({ files: [], truncated: false }))
+}))
+import { listBlobPrefix } from '../../server/blob.js'
 import * as router from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { setQueryImpl } from '../../server/db.js'
@@ -161,10 +166,50 @@ describe('#660 partial update of posts', () => {
     expect((await rowOf(draft.id)).posts).toEqual([before[2], before[0], before[4], before[1], before[3]])
   })
 
-  it('each edit that writes leaves a revision row', async () => {
-    const draft = await db.insertDraft(alice.id, { posts: seventeen().slice(0, 2) })
-    await patch(draft.id, { posts: [{ id: 'p1', text: 'changed' }, { id: 'p2' }] })
-    const { rows } = await db.pg.query('select version from draft_revisions where draft_id = $1 order by version', [draft.id])
-    expect(rows.length).toBeGreaterThan(0)
+  it('a write leaves revision 2 with only the changed post, and restoring revision 1 brings back the original', async () => {
+    const url = (name) => `https://store.public.blob.vercel-storage.com/drafts/${alice.id}/d/${name}`
+    const original = [
+      { id: 'p1', text: 'one', images: [{ url: url('p1-1.png') }, { url: url('p1-2.png') }], embeddedTweet: EMBED },
+      { id: 'p2', text: 'two', images: [{ url: url('p2-1.png') }], embeddedTweet: null }
+    ]
+    const draft = await db.insertDraft(alice.id, { posts: original })
+    const revs = async () => (await db.pg.query('select seq from draft_revisions where draft_id = $1 order by seq', [draft.id])).rows.map((r) => r.seq)
+    expect(await revs()).toEqual([1])
+
+    const res = await patch(draft.id, { posts: [{ id: 'p1', text: 'changed' }, { id: 'p2' }] })
+    expect(res.status).toBe(200)
+    expect(await revs()).toEqual([1, 2])
+    const { rows } = await db.pg.query('select seq, post_id, body from draft_post_versions where draft_id = $1 and seq = 2 order by post_id', [draft.id])
+    expect(rows).toHaveLength(1) // one row, for p1; none for the unchanged p2
+    expect(rows[0].body).toEqual({ ...original[0], text: 'changed' })
+
+    listBlobPrefix.mockResolvedValueOnce({
+      files: [url('p1-1.png'), url('p1-2.png'), url('p2-1.png')].map((u) => ({ url: u, size: 10 })),
+      truncated: false
+    })
+    const restored = await route(apiRequest(`/api/drafts/${draft.id}/revisions/1/restore`, { method: 'POST', cookie, headers: { 'if-match': '"2"' } }))
+    expect(restored.status).toBe(200)
+    expect((await rowOf(draft.id)).posts).toEqual(original)
+  })
+
+  it('the five embed shapes: ids only is a no-write 200; editing one text keeps every embed byte for byte', async () => {
+    const shapes = [
+      { id: 'e1', text: 'url', images: [], embeddedTweet: EMBED },
+      { id: 'e2', text: 'null', images: [], embeddedTweet: null },
+      { id: 'e3', text: 'missing', images: [] },
+      { id: 'e4', text: 'empty', images: [], embeddedTweet: '' },
+      { id: 'e5', text: 'blank', images: [], embeddedTweet: '   ' }
+    ]
+    const draft = await db.insertDraft(alice.id, { posts: shapes })
+    const idsOnly = await patch(draft.id, { posts: shapes.map((post) => ({ id: post.id })) })
+    expect(idsOnly.status).toBe(200)
+    expect(await rowOf(draft.id)).toEqual({ posts: shapes, version: 1 })
+
+    const edited = await patch(draft.id, { posts: shapes.map((post) => (post.id === 'e3' ? { id: 'e3', text: 'missing, edited' } : { id: post.id })) })
+    expect(edited.status).toBe(200)
+    const row = await rowOf(draft.id)
+    expect(row.version).toBe(2)
+    expect(row.posts).toEqual(shapes.map((post) => (post.id === 'e3' ? { ...post, text: 'missing, edited' } : post)))
+    expect(JSON.stringify(row.posts.filter((post) => post.id !== 'e3'))).toBe(JSON.stringify(shapes.filter((post) => post.id !== 'e3')))
   })
 })
