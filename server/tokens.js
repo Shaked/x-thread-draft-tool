@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { query } from './db.js'
 import { HttpError } from './http.js'
+import { dataKeyColumns, dataKeysOf } from './data-keys.js'
 
 const TOKEN_SHAPE = /^xt_[A-Za-z0-9_-]{40,}$/
 const MAX_ACTIVE_PER_USER = 20
@@ -77,12 +78,12 @@ export async function findUserByToken(token) {
           and t.suspended_at is null
           and (t.last_used_at is null or t.last_used_at < now() - interval '5 minutes')
      )
-     select id, github_id, login, suspended_at, token_id from t`,
+     select id, github_id, login, suspended_at, token_id, ${dataKeyColumns('t.id')} from t`,
     [hashToken(token)]
   )
   const row = rows[0]
   if (!row) return null
-  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token', suspended: row.suspended_at !== null }
+  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token', suspended: row.suspended_at !== null, dataKeys: dataKeysOf(row) }
 }
 
 /**

@@ -7,6 +7,7 @@
 import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { requireUser } from '../session.js'
+import { openDraft, openState } from '../data-keys.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { listBlobPrefix } from '../blob.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
@@ -122,6 +123,17 @@ async function listRevisions({ request, params, url }) {
   return json({ revisions: items, next_before: more ? items.at(-1).seq : null })
 }
 
+/** The states of one getRevision row by seq, with sealed titles and bodies opened first, so the state and the diff are plain text (H13a2). Opens `row.now` too. */
+async function openedStates(session, draftId, row) {
+  const opened = new Map()
+  for (const found of row.states) {
+    const { title, bodies } = await openState(session, draftId, found.title, found.bodies)
+    opened.set(found.seq, stateOf(title, found.post_order, bodies))
+  }
+  if (row.now) row.now = await openDraft(session, { ...row.now, id: draftId })
+  return opened
+}
+
 /**
  * GET /api/drafts/:id/revisions/:seq?against=<seq>|current: the draft as it was at `seq` ({ title, posts }) and `diff`
  * = diffDrafts(state at against, state at seq). `against` defaults to the revision before (the first revision is
@@ -174,10 +186,8 @@ async function getRevision({ request, params, url }) {
   if (!row?.owned || !row.rev) throw notFound()
   if (row.want_seq !== null && row.against_seq === null) throw notFound()
 
-  const rebuilt = (s) => {
-    const found = row.states.find((state) => state.seq === s)
-    return stateOf(found.title, found.post_order, found.bodies)
-  }
+  const opened = await openedStates(session, params.id, row)
+  const rebuilt = (s) => opened.get(s)
   const state = rebuilt(seq)
   let from = EMPTY
   let label = null
@@ -270,7 +280,8 @@ async function restoreRevision({ request, params }) {
   const row = rows[0]
   if (!row?.owned || !row.found) throw notFound()
   if (row.draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  const state = stateOf(row.title, row.post_order, row.bodies)
+  const { title: stateTitle, bodies } = await openState(session, params.id, row.title, row.bodies)
+  const state = stateOf(stateTitle, row.post_order, bodies)
   const { posts, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
   const label = `Restored revision ${seq}`
   const restored = { restored_from: seq, images_not_restored: dropped }
@@ -278,14 +289,15 @@ async function restoreRevision({ request, params }) {
   // Like writeOrAnswer in drafts.js: the UPDATE first; when it writes nothing, the draft is read again to say why.
   for (let attempt = 1; ; attempt++) {
     const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag])
-    if (written[0]) return json({ draft: written[0], ...restored, written: true }, 200, etagHeaders(written[0].version))
+    if (written[0]) return json({ draft: await openDraft(session, written[0]), ...restored, written: true }, 200, etagHeaders(written[0].version))
     const { rows: found } = await query(
       `select ${COLUMNS}, ($3::text = title and $4::jsonb = posts) as same
          from drafts where id = $1 and user_id = $2`,
       [params.id, session.uid, state.title, JSON.stringify(posts)]
     )
     if (!found[0]) throw notFound()
-    const { same, ...draft } = found[0]
+    const { same, ...stored } = found[0]
+    const draft = await openDraft(session, stored)
     if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
     if (same) return json({ draft, ...restored, written: false }, 200, etagHeaders(draft.version))
     // A tag was sent, or this was the third try: a stale answer. Without a tag, the UPDATE is retried.
