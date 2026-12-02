@@ -166,11 +166,21 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
     setData(null)
     setFailure(null)
     const read = async () => {
-      const answer = await draftsApi.revision(draftId, seq, view === 'current' ? 'current' : undefined)
-      // The state the diff starts from: the draft now, or the revision before. Its text is shown for rewritten and removed posts.
+      if (view === 'current') {
+        // The diff starts from the draft now, and the route answers without its version: read the draft before and after, and
+        // read again when another app saved in between (the same bracket as get_revision), so both come from one state.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const first = await draftsApi.get(draftId)
+          const answer = await draftsApi.revision(draftId, seq, 'current')
+          const second = await draftsApi.get(draftId)
+          if (second.version === first.version) return { ...answer, from: second }
+        }
+        throw new Error('The draft keeps changing. Try again.')
+      }
+      const answer = await draftsApi.revision(draftId, seq)
+      // The revision before: its text is shown for rewritten and removed posts.
       let from = { title: '', posts: [] }
-      if (view === 'current') from = await draftsApi.get(draftId)
-      else if (view === 'previous' && typeof answer.against === 'number') from = (await draftsApi.revision(draftId, answer.against)).state
+      if (view === 'previous' && typeof answer.against === 'number') from = (await draftsApi.revision(draftId, answer.against)).state
       return { ...answer, from }
     }
     read().then(

@@ -127,6 +127,18 @@ describe('compare texts and labels', () => {
     expect(screen.getByText('This post is gone')).toBeTruthy()
   })
 
+  it('reads again when the draft changed during the compare, so text and diff match', async () => {
+    const stale = { title: '', version: 1, posts: [{ id: 'z', text: 'Old text' }] }
+    const fresh = { title: '', version: 2, posts: [{ id: 'z', text: 'Newer text' }] }
+    // First round: version 1 before, 2 after (another app saved). Second round: stable at 2.
+    draftsApi.get.mockResolvedValueOnce(stale).mockResolvedValueOnce(fresh).mockResolvedValue(fresh)
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [] }, diff: { ...emptyDiff, removed: [{ id: 'z', n: 0, index: 0 }] } })
+    await openCompare()
+    expect(await screen.findByText('Newer text')).toBeTruthy()
+    expect(screen.queryByText('Old text')).toBeNull()
+    expect(draftsApi.revision).toHaveBeenCalledTimes(2)
+  })
+
   it('"Try again" after a failed restore sends the restore again, not the compare', async () => {
     draftsApi.get.mockResolvedValue({ title: '', posts: [] })
     draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [] }, diff: emptyDiff })
