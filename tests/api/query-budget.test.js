@@ -240,6 +240,17 @@ describe('query budget per flow (plan section 3.2)', () => {
   })
 })
 
+describe('share link view recording', () => {
+  it('GET /share/:token: 2 before the answer, with the owner flag on', async () => {
+    await db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: 'on' })])
+    const created = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens`, { method: 'POST', cookie, body: { one_time: false } }))
+    const { token: shareToken } = await created.json()
+    const spy = spyPerf()
+    const q = await roundTrips(spy, apiRequest(`/api/share/${shareToken}.md`, { headers: { 'x-real-ip': '203.0.113.9' } }))
+    expect(q).toBe(2)
+  })
+})
+
 describe('[perf] log safety (plan P1, step 6)', () => {
   it('logs route templates only: no token, draft id, Bearer, xt_, xta_ or cookie', async () => {
     const spy = spyPerf()
