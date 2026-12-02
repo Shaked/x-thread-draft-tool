@@ -18,7 +18,7 @@
 //   NOTIFY_KIND, NOTIFY_SHA, NOTIFY_TITLE, NOTIFY_URL, NOTIFY_RUN_URL, NOTIFY_PREVIEW_URL,
 //   (kind live only: the screenshot of the changelog entry the commit added is sent as a photo, issue #628)
 //   NOTIFY_FAIL_ON_ERROR=1 (exit 1 when the send failed; default exit 0)
-//   NOTIFY_DRY_RUN=1 (prints the plain message and "notify dry run: not sent"; no secrets, no fetch)
+//   NOTIFY_DRY_RUN=1: prints the plain message and says it was not sent. No secrets, no fetch.
 //   NOTIFY_HEADLINE, NOTIFY_NUMBER_LINE, NOTIFY_CAUSE_LINE, NOTIFY_ACTION_LINE (kind metrics),
 //   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 // The app identity (issue #504) is read from the environment too, with defaults from DEFAULT_APP:
