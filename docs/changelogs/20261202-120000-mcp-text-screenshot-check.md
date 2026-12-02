@@ -2,5 +2,5 @@
 - The changelog check now treats changes to the text AI assistants see in tools like a visible change.
 - Such entries say "Screenshot: not needed, <reason>" or link a picture.
 
-Area: Process
+Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/676
