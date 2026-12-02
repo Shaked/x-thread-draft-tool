@@ -186,6 +186,8 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** button (a reusable link with a chosen lifetime), or the "X Thread" or "Agent link" buttons (one-time links that stop after 1 hour).
 
+When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line.
+
 
 ### X-thread preview links
 
