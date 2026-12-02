@@ -59,7 +59,7 @@ async function getShare({ request, url, path }) {
   const payload = {
     title: row.title || '',
     // Private images get a signed link that lives 10 minutes (#387); public (old) images keep their URL.
-    posts: signPosts(row.posts || [], (process.env.PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '')),
+    posts: signPosts(row.posts || [], (process.env.PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, ''), row.user_id),
     author_name: row.author_name || null,
     author_handle: row.author_handle || null,
     author_avatar: row.author_avatar || null,

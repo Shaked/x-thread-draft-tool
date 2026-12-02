@@ -856,7 +856,7 @@ function threadMeta(ctx, outlineValue, posts) {
     'x-thread/outline': outlineValue,
     'x-thread/editorBase': `${ctx.origin}/draft/`,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
-    ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin) } : {})
+    ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
   }
 }
 

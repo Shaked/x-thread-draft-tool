@@ -6,12 +6,18 @@ import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
 import { actorOf } from '../revision-actor.js'
-import { deleteBlobUrls } from '../blob.js'
-import { isOwnedBlobUrl } from '../draft-images.js'
+import { deleteBlobUrls, getPrivateBlob } from '../blob.js'
+import { blobKey, isOwnedBlobUrl, isPrivateBlobUrl } from '../draft-images.js'
 import { takeFresh } from '../fresh-uploads.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, preconditionHolds, staleResponse, usedImageUrls } from './drafts.js'
 import { storeRemoteImage } from './images.js'
+
+/** True when the url is a private-store file under the caller's own folder that exists. */
+async function isOwnPrivateFile(uid, url) {
+  if (typeof url !== 'string' || !isPrivateBlobUrl(url) || !isOwnedBlobUrl(url, uid)) return false
+  return (await getPrivateBlob(blobKey(url))) !== null
+}
 
 export const MAX_IMAGES = 4
 export const PUBLISHED_ERROR = 'This draft is published. Duplicate it to edit.'
@@ -233,7 +239,8 @@ async function addImage({ request, params }) {
   if (early.error) throw new HttpError(early.status, early.error)
   // #419: a file this process stored for the caller a moment ago (POST /images, the bytes path of the tool) is attached as it is:
   // nothing is fetched and nothing is deleted when the edit fails; the caller cleans that file up. Any other url is fetched.
-  const own = takeFresh(session.uid, body.url)
+  // A private file of the caller that another instance stored is attached the same way: a private url cannot be fetched anonymously.
+  const own = takeFresh(session.uid, body.url) || (await isOwnPrivateFile(session.uid, body.url))
   const { url } = own ? { url: body.url } : await storeRemoteImage(session.uid, params.id, body.url)
   const discard = () => (own ? Promise.resolve() : deleteBlobUrls([url]).catch(() => {}))
   let response

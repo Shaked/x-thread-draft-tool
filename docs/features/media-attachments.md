@@ -2,7 +2,7 @@
 
 - Attach up to 4 images per post.
 - Image handling for draft composition flows.
-- Uploads go to `/api/images?draftId=...` as raw bytes (4 MB maximum) and are stored in the private Vercel Blob store under `drafts/<user>/<draft>/` (#387). The store's token is read from `BLOB_PRIVATE_READ_WRITE_TOKEN` (name assumed; the owner confirms it).
+- Uploads go to `/api/images?draftId=...` as raw bytes (4 MB maximum) and are stored in the private Vercel Blob store under `drafts/<user>/<draft>/` (#387). The store's token is read from `BLOB_PRIVATE_READ_WRITE_TOKEN`.
 - A private image loads through `GET /api/images/<user>/<draft>/<file>`: the owner only, 404 for anyone else (also view-as). The share page and the MCP thread view get signed links (10 minutes, HMAC of the server secret). Images stored before #387 stay in the public store and keep working; they are not migrated yet.
 - Publishing or deleting a draft deletes its Blob images.
 - Media-aware publish/archive behavior.

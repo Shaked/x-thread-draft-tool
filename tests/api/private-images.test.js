@@ -107,7 +107,7 @@ describe('GET /api/images/:uid/:draft/:file', () => {
   })
 
   it('serves a live signed link without sign-in, and refuses it when expired, altered or for another file', async () => {
-    const link = new URL(signedImageUrl(file, APP_URL))
+    const link = new URL(signedImageUrl(file, APP_URL, alice.id))
     expect(link.origin).toBe(APP_URL)
     expect((await route(apiRequest(`${link.pathname}${link.search}`))).status).toBe(200)
 
@@ -117,13 +117,28 @@ describe('GET /api/images/:uid/:draft/:file', () => {
     expect(verifyLink(key, exp, sig, (exp + 1) * 1000)).toBe(false)
     expect(verifyLink(key, exp + 60, sig)).toBe(false)
     expect(verifyLink(`${key}x`, exp, sig)).toBe(false)
-    const expired = new URL(signedImageUrl(file, APP_URL, Date.now() - 2 * LINK_SECONDS * 1000))
+    const expired = new URL(signedImageUrl(file, APP_URL, alice.id, Date.now() - 2 * LINK_SECONDS * 1000))
     expect((await route(apiRequest(`${expired.pathname}${expired.search}`))).status).toBe(404)
     expect((await route(apiRequest(`${link.pathname}?exp=${exp}&sig=${'0'.repeat(64)}`))).status).toBe(404)
   })
 
+  it('never signs a file of another user, even when the draft holds its address', () => {
+    expect(signedImageUrl(file, APP_URL, bob.id)).toBe(file)
+  })
+
   it('leaves public (old) URLs unsigned', () => {
-    expect(signedImageUrl(`${PUB}drafts/x/y/z.png`, APP_URL)).toBe(`${PUB}drafts/x/y/z.png`)
+    expect(signedImageUrl(`${PUB}drafts/x/y/z.png`, APP_URL, alice.id)).toBe(`${PUB}drafts/x/y/z.png`)
+  })
+})
+
+describe('attaching a private upload', () => {
+  it('works after the in-memory shortcut is used up (another instance), only for the owner', async () => {
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'a', images: [], embeddedTweet: null }])])
+    const attach = (cookie) => route(apiRequest(`/api/drafts/${draft.id}/images`, { method: 'POST', cookie, body: { url: file, post_id: 'p1' } }))
+    expect((await attach(aliceCookie)).status).toBeLessThan(300)
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'a', images: [], embeddedTweet: null }])])
+    expect((await attach(aliceCookie)).status).toBeLessThan(300)
+    expect((await attach(bobCookie)).status).toBe(404)
   })
 })
 

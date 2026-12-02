@@ -232,7 +232,7 @@ The app works offline using:
 - `DATABASE_URL` - Neon pooled connection string (used by the API)
 - `DATABASE_URL_UNPOOLED` - Neon direct connection string (used by migrations at build time)
 - `BLOB_READ_WRITE_TOKEN` - Vercel Blob store token (the old public store: existing images)
-- `BLOB_PRIVATE_READ_WRITE_TOKEN` - the private Blob store token (new images; name assumed, #387)
+- `BLOB_PRIVATE_READ_WRITE_TOKEN` - the private Blob store token (new images, #387)
 
 ### Vercel (set by you, per environment)
 

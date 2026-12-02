@@ -26,10 +26,13 @@ function appPath(key) {
   return `/api/${key.replace(/^drafts\//, 'images/')}`
 }
 
-/** A signed absolute link for a stored image URL, or the URL itself when it is not a private file. */
-export function signedImageUrl(url, origin, now = Date.now()) {
+/**
+ * A signed absolute link for a stored image URL, or the URL itself when it is not a private file of `uid`, the owner of the
+ * draft that holds it. A draft can hold any URL a user types, so a key under another user's folder is never signed.
+ */
+export function signedImageUrl(url, origin, uid, now = Date.now()) {
   const key = privateKeyOf(url)
-  if (key === null || !KEY_PATH.test(key)) return url
+  if (key === null || !KEY_PATH.test(key) || !key.startsWith(`drafts/${uid}/`)) return url
   const exp = Math.floor(now / 1000) + LINK_SECONDS
   return `${origin}${appPath(key)}?exp=${exp}&sig=${mac(key, exp)}`
 }
@@ -45,9 +48,9 @@ export function verifyLink(key, exp, sig, now = Date.now()) {
   }
 }
 
-/** Posts with every private image URL replaced by a signed link (a copy; the stored posts are untouched). */
-export function signPosts(posts, origin) {
+/** Posts of a draft of `uid` with every private image URL of that user replaced by a signed link (a copy; the stored posts are untouched). */
+export function signPosts(posts, origin, uid) {
   if (!Array.isArray(posts) || imageUrlsFrom(posts).every((url) => privateKeyOf(url) === null)) return posts
-  const swap = (img) => (typeof img === 'string' ? signedImageUrl(img, origin) : img && typeof img.url === 'string' ? { ...img, url: signedImageUrl(img.url, origin) } : img)
+  const swap = (img) => (typeof img === 'string' ? signedImageUrl(img, origin, uid) : img && typeof img.url === 'string' ? { ...img, url: signedImageUrl(img.url, origin, uid) } : img)
   return posts.map((post) => (Array.isArray(post?.images) ? { ...post, images: post.images.map(swap) } : post))
 }
