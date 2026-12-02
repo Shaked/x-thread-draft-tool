@@ -16,6 +16,8 @@
 //
 // CLI (the workflows pass every value through environment variables, never inside the shell text):
 //   NOTIFY_KIND, NOTIFY_SHA, NOTIFY_TITLE, NOTIFY_URL, NOTIFY_RUN_URL, NOTIFY_PREVIEW_URL,
+//   (kinds live and failed: the title, the first bullet and the PR link come from the changelog entry the deployed merge added,
+//   read from git by deployedChanges; the workflow passes only NOTIFY_SHA, issue #692)
 //   (kind live only: the screenshot of the changelog entry the commit added is sent as a photo, issue #628)
 //   NOTIFY_FAIL_ON_ERROR=1 (exit 1 when the send failed; default exit 0)
 //   NOTIFY_DRY_RUN=1: prints the plain message and says it was not sent. No secrets, no fetch.
@@ -31,6 +33,7 @@ import { execFileSync } from 'node:child_process'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { shouldSkip } from './vercel-ignore.mjs'
 
 // The one place that names the app (issue #504). The channel is shared with other apps, so every
 // message starts with the app name. Another repo sets TELEGRAM_APP_NAME and the three URLs; no template
@@ -145,12 +148,21 @@ function alertMessage(data, app, kind = 'speed') {
 }
 
 // Production passed: the headline and "Open production" both link the site; the commit has its own link.
+// Five lines at most: headline, commit and title, what shipped (first bullet of the changelog entry), "Also in this
+// deploy" (only when earlier merges shipped with it), links (the PR first).
 function liveMessage(data, title, sha, fullSha, app) {
   const prod = data.url || app.siteUrl
-  const links = [['Open production', prod]]
+  const links = []
+  const prUrl = safeUrl(data.prUrl) || (/^\d+$/.test(String(data.pr || '')) ? `${app.repoUrl}/pull/${data.pr}` : '')
+  if (prUrl) links.push(['Pull request', prUrl])
+  links.push(['Open production', prod])
   if (sha) links.push([`Commit ${sha}`, `${app.repoUrl}/commit/${fullSha}`])
   if (data.runUrl) links.push(['See the run', data.runUrl])
-  return message('live', app, ['Production is live and tested', prod], [commitLine(sha, title)], links)
+  const body = [commitLine(sha, title)]
+  if (data.line) body.push(text(clip(data.line, LINE_MAX)))
+  const also = alsoLine(data.also, data.more)
+  if (also) body.push(text(also))
+  return message('live', app, ['Production is live and tested', prod], body, links)
 }
 
 // Only a hex commit id is used, for the label, the code line and the commit link.
@@ -233,10 +245,11 @@ export function buildMessage(kind, data = {}, app = appFromEnv()) {
 }
 
 // Reads the CLI values from the environment. Returns the message or null.
-export function messageFromEnv(env = {}) {
+export function messageFromEnv(env = {}, { git } = {}) {
   return buildMessage(env.NOTIFY_KIND || '', {
     sha: env.NOTIFY_SHA,
     title: env.NOTIFY_TITLE,
+    ...(['live', 'failed'].includes(env.NOTIFY_KIND) ? changesData(env.NOTIFY_SHA, env.NOTIFY_TITLE, git) : {}),
     url: env.NOTIFY_URL,
     runUrl: env.NOTIFY_RUN_URL,
     previewUrl: env.NOTIFY_PREVIEW_URL,
@@ -245,6 +258,93 @@ export function messageFromEnv(env = {}) {
     causeLine: env.NOTIFY_CAUSE_LINE,
     actionLine: env.NOTIFY_ACTION_LINE,
   }, appFromEnv(env))
+}
+
+
+// ---- What shipped (issue #692) ----
+// The text of "Production is live and tested" comes from the changelog entry the deployed merge added, not from the
+// merge commit's subject ("Merge pull request ... from ...").
+export const LINE_MAX = 200
+export const ALSO_MAX = 2
+export const RANGE_MAX = 20
+const defaultGit = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 20 })
+
+// Reads one merge's text. Returns { title, line, prUrl, pr } with '' for what is missing, or null when git fails.
+// 1. the changelog entry the commit adds (H1 = title, first bullet = line, "Link:" = PR); 2. the first non-empty line
+// of the commit body (the PR title on a GitHub merge commit); 3. the subject. Text read from git is only matched.
+function readEntry(id, git) {
+  const rows = git(['diff', '--no-renames', '--name-status', '--end-of-options', `${id}^1`, id, '--', 'docs/changelogs'])
+  for (const row of rows.split('\n').filter(Boolean)) {
+    const [status, path = ''] = row.split('\t')
+    const name = /^docs\/changelogs\/([A-Za-z0-9][A-Za-z0-9_-]*)\.md$/.exec(path)?.[1]
+    if (!status.startsWith('A') || !name || name === 'README') continue
+    const body = git(['show', `${id}:${path}`])
+    const pick = (re) => (re.exec(body)?.[1] || '').trim()
+    return { title: pick(/^# (.+)$/m), line: pick(/^[-*] (.+)$/m), link: pick(/^Link: (\S+)\s*$/m) }
+  }
+  return { title: '', line: '', link: '' }
+}
+
+function describeCommit(id, git) {
+  try {
+    const entry = readEntry(id, git)
+    const subject = git(['log', '-1', '--format=%s', '--end-of-options', id]).trim()
+    const mergeBody = git(['log', '-1', '--format=%b', '--end-of-options', id]).split('\n').map((l) => l.trim()).find(Boolean) || ''
+    const prUrl = safeUrl(entry.link)
+    const pr = prUrl.match(/\/pull\/(\d+)$/)?.[1] || subject.match(/^Merge pull request #(\d+)\b/)?.[1] || ''
+    return { title: clip(entry.title || mergeBody || subject), line: entry.title ? clip(entry.line, LINE_MAX) : '', prUrl, pr }
+  } catch {
+    return null
+  }
+}
+
+// Files a commit changed against its first parent, or null.
+function changedFiles(id, git) {
+  try {
+    return git(['diff', '--no-renames', '--name-only', '--end-of-options', `${id}^1`, id]).split('\n').filter(Boolean)
+  } catch {
+    return null
+  }
+}
+
+// What the deployment of `sha` shipped: { title, line, prUrl, pr, also: [{ title, pr }], more } or null for a bad id
+// or a missing commit. Never throws. The range walks first-parent from the deployed commit and adds the earlier merges
+// that had no deployment of their own (all their files are skipped by shouldSkip in scripts/vercel-ignore.mjs); a
+// direct docs push is ignored; it stops at the first commit that deployed, or after RANGE_MAX commits.
+export function deployedChanges(sha, { git = defaultGit } = {}) {
+  const id = String(sha || '').trim()
+  if (!/^[0-9a-f]{7,40}$/i.test(id)) return null
+  const main = describeCommit(id, git)
+  if (!main) return null
+  const skipped = []
+  try {
+    const chain = git(['rev-list', '--first-parent', '--parents', '-n', String(RANGE_MAX), '--end-of-options', id]).split('\n').filter(Boolean)
+    for (const row of chain.slice(1)) {
+      const [commit, ...parents] = row.trim().split(/\s+/)
+      const files = changedFiles(commit, git)
+      if (!files || !shouldSkip({ VERCEL_ENV: 'production' }, files)) break
+      if (parents.length < 2) continue
+      const info = describeCommit(commit, git)
+      if (info) skipped.push({ title: info.title, pr: info.pr })
+    }
+  } catch {
+    // No history (a shallow checkout): the deployed commit alone is described.
+  }
+  return { ...main, also: skipped.slice(0, ALSO_MAX), more: Math.max(0, skipped.length - ALSO_MAX) }
+}
+
+// "Also in this deploy: <title> (PR n), <title> (PR n) and 3 more", or '' when nothing else shipped.
+export function alsoLine(also = [], more = 0) {
+  if (!also.length) return ''
+  const items = also.map((a) => `${clip(a.title)}${a.pr ? ` (PR ${a.pr})` : ''}`)
+  const list = more > 0 ? `${items.join(', ')} and ${more} more` : items.join(', ')
+  return `Also in this deploy: ${list}`
+}
+
+// The data fields for the production messages: what git says, with NOTIFY_TITLE as the fallback.
+function changesData(sha, fallbackTitle, git) {
+  const c = deployedChanges(sha, git ? { git } : undefined)
+  return c ? { title: c.title || fallbackTitle, line: c.line, prUrl: c.prUrl, pr: c.pr, also: c.also, more: c.more } : {}
 }
 
 

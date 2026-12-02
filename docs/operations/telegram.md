@@ -19,7 +19,7 @@ The script sends the forms in `.claude/reply-style-templates/telegram-message.md
 
 | Kind | Headline (it is the link) | When it is sent | Other links |
 |---|---|---|---|
-| Production is live and tested | Production is live and tested (the production address) | A production deployment is live and the deployed smoke test passed. Step "Telegram: production is live and tested". | Open production · Commit <id> · See the run |
+| Production is live and tested | Production is live and tested (the production address) | A production deployment is live and the deployed smoke test passed. Step "Telegram: production is live and tested". | Pull request · Open production · Commit <id> · See the run |
 | Production smoke test failed | Production smoke test failed (the run) | The smoke test on a production deployment failed or was skipped. Not sent when the run was cancelled, for example when a newer deployment replaced it. Step "Telegram: production smoke failed". | Open production |
 | Try it on preview | Try it on preview (the preview address) | A pull request gets the label `try-preview`, added by the repository owner's account. The same label on an issue sends nothing. | PR #n on GitHub |
 | Needs you | An issue needs you, or A PR needs you (the item) | The label `owner` is added to an issue or a pull request, by the repository owner's account. | none |
@@ -30,12 +30,15 @@ The script sends the forms in `.claude/reply-style-templates/telegram-message.md
 
 What a message looks like (the forms in the template):
 - Line 1: the kind's emoji, the app name in bold, ` · `, then the headline. The headline is the link (in the HTML version; the plain-text fallback shows the link as `label: url`).
-- Line 2: for the production kinds, the short commit id (7 characters, in code font) and the commit title. For the other kinds, the issue or PR title.
+- Line 2: for the production kinds, the short commit id (7 characters, in code font) and the title of the changelog entry the merge added (else the first line of the merge commit body, else the commit subject). For the other kinds, the issue or PR title.
+- Production passed also has the entry's first bullet (cut to 200 characters) and, when earlier merges shipped in the same deploy, "Also in this deploy: <title> (PR n)" with at most 2 titles, then "and N more".
 - A fact line, when the kind has one: "What changed" (try-preview) or "What it removes" (cleanup ready), from the PR body. See the note below.
 - "Needs you: ..." with one action, only when the kind needs one. A section with nothing to say is not written.
 - The other links on one line, separated by " · ". The line is left out when there is no other link.
 
 Titles are cut to 120 characters.
+
+What shipped (issue #692): the workflow passes only `NOTIFY_SHA`; `deployedChanges(sha, {git})` in `scripts/notify-telegram.mjs` reads git (the workflow checks out the full history). The entry is the changelog file the merge adds (`git diff --name-status <sha>^1 <sha> -- docs/changelogs`): its first `#` line is the title, its first bullet the description, `Link:` the pull request (dropped unless `https://`). The range walks first-parent back from the deployed commit, up to 20 commits: earlier merges whose files are all skipped by `shouldSkip` (`scripts/vercel-ignore.mjs`) are listed, direct docs pushes are ignored, and the walk stops at the first commit that deployed. The failed kind uses the same title on line 2. If git has no history, `NOTIFY_TITLE` (when set) is the title. Not checked: squash or rebase commits (the repository uses merge commits).
 
 Photo (issue #628): the "Production is live and tested" message is sent with `sendPhoto` and the same text as the caption when the deployed commit added a changelog entry with `Screenshot: img/<same name>.png`. The script finds the entry from the commit's diff against its first parent and checks the file: `docs/changelogs/img/<name>.png`, a regular file (no symlink), inside the checkout, a PNG, at most 200 KB. The caption is cut to 1024 visible characters without breaking tags or links. Any photo problem (no file, too big, API error) falls back to the normal text message. `Screenshot: not needed, ...` sends no photo, and no other kind ever does. If several added entries have a screenshot, the first in `git diff` order wins. A rebase or fast-forward merge whose last commit has no entry sends text only (it fails safe). The photo request times out after 15 seconds and then falls back to text. No new secret.
 
@@ -48,7 +51,7 @@ Bold is the app name, and the headline after it is the link. English only: the o
 
 | Kind | Example |
 |---|---|
-| Production passed | ✅ **Thread Draft** · Production is live and tested<br>`46070af` Thread view: one action row and purple accent<br>Open production · Commit 46070af · See the run |
+| Production passed | ✅ **Thread Draft** · Production is live and tested<br>`46070af` Thread view: one action row and purple accent<br>The thread view shows its three buttons in one row.<br>Also in this deploy: Fix the share link (PR 411)<br>Pull request · Open production · Commit 46070af · See the run |
 | Production failed | 🚨 **Thread Draft** · Production smoke test failed<br>`46070af` Thread view: one action row and purple accent<br>Production runs this commit, and its smoke test failed or did not run.<br>Needs you: open the run and read the first failed step.<br>Open production |
 | Try it on preview | 👀 **Thread Draft** · Try it on preview<br>Thread view: one action row and purple accent<br>What changed: the thread view shows its three buttons in one row.<br>Needs you: try the change on preview.<br>PR #424 on GitHub |
 | Needs you | 🙋 **Thread Draft** · An issue needs you, or A PR needs you<br>Changelog entries and Telegram messages follow the writing templates<br>Needs you: open it and answer or do what it asks. |
