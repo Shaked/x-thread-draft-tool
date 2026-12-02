@@ -86,7 +86,16 @@ export async function deleteBlobUrls(urls) {
  */
 export function listBlobPrefix(prefix) {
   if (typeof prefix !== 'string' || !USER_FOLDER.test(prefix)) throw new Error('listBlobPrefix: not a user folder')
-  return impl.list({ prefix, limit: LIST_LIMIT })
+  return listBothStores(prefix)
+}
+
+// Old public files and new private files of the folder, in one answer; truncated when either store (or the sum) has more than the limit.
+async function listBothStores(prefix) {
+  const pub = await impl.list({ prefix, limit: LIST_LIMIT })
+  if (!impl.hasPrivate) return pub
+  const priv = await impl.list({ prefix, limit: LIST_LIMIT, private: true })
+  const all = [...pub.files, ...priv.files]
+  return { files: all.slice(0, LIST_LIMIT), truncated: pub.truncated || priv.truncated || all.length > LIST_LIMIT }
 }
 
 /**

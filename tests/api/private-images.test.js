@@ -2,7 +2,7 @@
 // #387 (E273 Task H12): new uploads are private; GET /images/:uid/:draft/:file serves only the owner or a live signed link.
 import { decodeJwt } from 'jose'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { deleteBlobUrls, putBlob, removeBlobPrefix, setBlobImpl } from '../../server/blob.js'
+import { deleteBlobUrls, listBlobPrefix, putBlob, removeBlobPrefix, setBlobImpl } from '../../server/blob.js'
 import { isOwnedBlobUrl } from '../../server/draft-images.js'
 import { LINK_SECONDS, signedImageUrl, verifyLink } from '../../server/image-links.js'
 import { sealViewAs } from '../../server/admin/view-as.js'
@@ -171,6 +171,13 @@ describe('both stores', () => {
     await deleteBlobUrls([file, `${PUB}drafts/${alice.id}/${draft.id}/old.png`])
     expect(store.private.size).toBe(0)
     expect(store.public.size).toBe(0)
+  })
+
+  it('lists the files of both stores for a user folder', async () => {
+    store.public.set(`drafts/${alice.id}/${draft.id}/old.png`, { body: new Uint8Array(1) })
+    const { files, truncated } = await listBlobPrefix(`drafts/${alice.id}/`)
+    expect(files).toHaveLength(2)
+    expect(truncated).toBe(false)
   })
 
   it('removes a whole user folder from both stores', async () => {
