@@ -294,7 +294,7 @@ const TOOLS = [
       const split = await rest('POST', '/threads/split', pick(args, ['text', 'max_chars']))
       if (split.status >= 400) return split
       const { posts } = await split.json()
-      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts }).posts })
+      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts: posts.map(({ text }) => ({ text })) }).posts })
       return outlineResult(created, origin)
     }
   },

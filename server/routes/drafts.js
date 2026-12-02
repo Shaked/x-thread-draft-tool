@@ -1,6 +1,8 @@
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
+import { canonicalId, openDraft, readValues } from '../data-keys.js'
+import { looksSealed } from '../data-crypto.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
@@ -26,17 +28,37 @@ function requireObject(body) {
   return body
 }
 
+/** A new plain value that looks like a sealed one is refused (H13a2): a stored look-alike could be read as sealed. */
+export function notSealedLooking(value) {
+  if (looksSealed(value)) throw new HttpError(400, 'This text cannot be saved')
+  return value
+}
+
 function validTitle(title) {
   if (typeof title !== 'string' || title.length > 500) {
     throw new HttpError(400, 'title must be a string of at most 500 characters')
   }
-  return title
+  return notSealedLooking(title)
 }
+
+const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
+// Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
+// posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
+const LEGACY_POST_KEYS = new Set(['chars'])
 
 function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
+  for (const post of posts) {
+    for (const key of LEGACY_POST_KEYS) delete post[key]
+    // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
+    if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
+    if (post.text !== undefined && (typeof post.text !== 'string' || post.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
+    if (post.embeddedTweet !== undefined && post.embeddedTweet !== null && typeof post.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
+    notSealedLooking(post.text)
+    notSealedLooking(post.embeddedTweet)
+  }
   return posts
 }
 
@@ -93,14 +115,19 @@ export function tagOf(expected) {
  */
 export const PREVIOUS_POST = Symbol('previous post')
 
-async function writeOrAnswer(tag, write, answer) {
+async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
   for (let attempt = 1; ; attempt++) {
     const row = await write()
     if (row) {
       // A write may also return `previous` (#405). It stays off the JSON: only an in-process caller reads it.
-      const { previous, ...draft } = row
+      const { previous, ...written } = row
+      const draft = await openDraft(session, written)
       const response = json({ draft }, 200, etagHeaders(draft.version))
-      if (previous) response[PREVIOUS_POST] = previous
+      if (previous) {
+        const at = (field) => ({ userId: session.uid, draftId: draft.id, postId, field })
+        const [text, embeddedTweet] = await readValues(session, [[previous.text, at('text')], [previous.embeddedTweet, at('embeddedTweet')]])
+        response[PREVIOUS_POST] = { ...previous, text, ...(previous.embeddedTweet !== undefined ? { embeddedTweet } : {}) }
+      }
       return response
     }
     const response = await answer(tag !== null || attempt >= 3)
@@ -117,7 +144,7 @@ async function duplicateDraft({ request, params }) {
     [params.id, session.uid]
   )
   if (!sourceRows[0]) throw notFound()
-  const source = sourceRows[0]
+  const source = await openDraft(session, { id: canonicalId(params.id), ...sourceRows[0] })
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
   const { rows } = await query(
@@ -135,7 +162,7 @@ async function exportDraft({ request, url, params }) {
   const format = url.searchParams.get('format') ?? 'json'
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
-  const draft = rows[0]
+  const draft = await openDraft(session, rows[0])
   const posts = Array.isArray(draft.posts) ? draft.posts : []
   if (format === 'json') {
     return new Response(exportAsJSON({ title: draft.title, posts }), {
@@ -218,8 +245,9 @@ async function listDrafts({ request, url }) {
   )
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
-  if (view === 'summary') return json({ drafts: rows.map(summarize) })
-  return json({ drafts: rows.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
+  const drafts = await Promise.all(rows.map((row) => openDraft(session, row)))
+  if (view === 'summary') return json({ drafts: drafts.map(summarize) })
+  return json({ drafts: drafts.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
 }
 
 /** POST /api/drafts */
@@ -265,8 +293,9 @@ async function getDraft({ request, params }) {
     [params.id, session.uid, known]
   )
   if (!rows[0]) throw notFound()
-  const { unchanged, ...draft } = rows[0]
-  if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(draft.version), 'cache-control': 'no-store' } })
+  const { unchanged, ...found } = rows[0]
+  if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
+  const draft = await openDraft(session, found)
   const posts = readablePosts(draft.posts)
   return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
@@ -278,7 +307,7 @@ async function getDraftOutline({ request, params }) {
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
   if (session.viewAs) return json({ draft: redactForViewAs(session, 'outline', rows[0]) })
-  return json({ draft: outline(rows[0], { withImages: true }) })
+  return json({ draft: outline(await openDraft(session, rows[0]), { withImages: true }) })
 }
 
 /**
@@ -328,6 +357,7 @@ async function updateDraft({ request, params }) {
   // Without a tag the UPDATE can skip the row because the body looked like a replay, then another
   // write lands before the SELECT and the SELECT sees a real change (see writeOrAnswer).
   return writeOrAnswer(
+    session,
     tag,
     async () =>
       (
@@ -355,7 +385,8 @@ async function updateDraft({ request, params }) {
         [params.id, session.uid, title, posts]
       )
       if (!found[0]) throw notFound()
-      const { same_title: sameTitle, same_posts: samePosts, ...draft } = found[0]
+      const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
+      const draft = await openDraft(session, stored)
       if (sameTitle && samePosts) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined
     }
@@ -378,6 +409,7 @@ async function patchPostText({ request, params }) {
   if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000 || xLength(body.text) > POST_TEXT_MAX)) {
     throw new HttpError(400, `text must be a string of at most ${POST_TEXT_MAX} characters as X counts them`)
   }
+  notSealedLooking(body.text)
   if (keys.includes('embeddedTweet') && body.embeddedTweet !== null && !isTweetUrl(body.embeddedTweet)) {
     throw new HttpError(400, 'embeddedTweet must be null or a tweet link like https://x.com/name/status/123')
   }
@@ -395,6 +427,7 @@ async function patchPostText({ request, params }) {
   const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
                    where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
   return writeOrAnswer(
+    session,
     tag,
     async () =>
       (
@@ -424,13 +457,14 @@ async function patchPostText({ request, params }) {
       // No write: not the owner, published, no such post, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
       if (!found[0]) throw notFound()
-      const draft = found[0]
+      const draft = await openDraft(session, found[0])
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
       const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
       if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined
-    }
+    },
+    { postId: params.postId }
   )
 }
 
@@ -449,7 +483,7 @@ async function publishDraft({ request, params }) {
   const { response, doomed } = await transaction(async (q) => {
     const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
     if (!found[0]) throw notFound()
-    const draft = found[0]
+    const draft = await openDraft(session, found[0], q)
     if (draft.is_published) return { response: json({ draft }, 200, etagHeaders(draft.version)), doomed: [] }
     if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(draft), doomed: [] }
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
@@ -466,7 +500,7 @@ async function publishDraft({ request, params }) {
         returning ${COLUMNS}`,
       [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
     )
-    return { response: json({ draft: rows[0] }, 200, etagHeaders(rows[0].version)), doomed }
+    return { response: json({ draft: await openDraft(session, rows[0], q) }, 200, etagHeaders(rows[0].version)), doomed }
   })
   if (doomed.length) await deleteBlobUrls(doomed)
   return response
