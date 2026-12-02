@@ -524,7 +524,7 @@ export const OPENAPI = {
         }
       },
       delete: {
-        summary: 'Remove one post (owner only). A draft keeps at least one post. Images only that post used are deleted. If-Match with a stale version is 412.',
+        summary: 'Remove one post (owner only). A draft keeps at least one post. Images only that post used are deleted, unless a saved version or another draft still uses them. If-Match with a stale version is 412.',
         security: BEARER,
         parameters: [ID, POST_ID, IF_MATCH],
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 409: EDIT_CONFLICT, 412: PRECONDITION_FAILED, 422: EDIT_REFUSED }

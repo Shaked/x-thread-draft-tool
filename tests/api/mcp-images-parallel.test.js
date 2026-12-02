@@ -138,13 +138,13 @@ describe('add_image_from_url with data and mime', () => {
     expect(Buffer.from(putBlob.mock.calls[0][1]).includes(Buffer.from('Exif'))).toBe(false)
   })
 
-  it('replace puts the uploaded file where the old image was', async () => {
+  it('replace puts the uploaded file where the old image was, and keeps the old file while the draft history uses it (#666)', async () => {
     const draft = await db.insertDraft(alice.id, { posts: [post('p1', 1)] })
     const old = (await postsOf(draft.id))[0].images[0].url
     const res = await tool('add_image_from_url', { draftId: draft.id, replace: old, data: b64(makePng()), mime: 'image/png' })
     expect(res.error).toBeNull()
     expect((await postsOf(draft.id))[0].images).toEqual([{ url: res.data.image_url }])
-    expect(deleteBlobUrls).toHaveBeenCalledWith([old])
+    expect(deleteBlobUrls).not.toHaveBeenCalledWith([old])
   })
 
   it('deletes the uploaded file again when the post is full', async () => {
