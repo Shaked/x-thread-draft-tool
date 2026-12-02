@@ -168,7 +168,7 @@ test('Copy image, Copy link and Copy post put the picture, the link, and text wi
     const readPost = () => page.evaluate(async () => {
       const item = (await navigator.clipboard.read())[0]
       return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
-    }).catch(() => ({ plain: '', html: '' }))
+    }).catch((e) => ({ plain: String(e), html: '' }))
 
     await expect(async () => {
       await post.getByRole('button', { name: 'Copy image' }).click()
