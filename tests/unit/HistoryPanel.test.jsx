@@ -83,6 +83,7 @@ describe('restore in flight', () => {
     await userEvent.click(screen.getAllByText('Restore this version').at(-1))
     await waitFor(() => expect(onRestore).toHaveBeenCalled())
     expect(screen.getByText('Close').closest('button').getAttribute('aria-disabled') ?? String(screen.getByText('Close').closest('button').disabled)).toBe('true')
+    expect(screen.getByText('← All revisions').closest('button').disabled).toBe(true)
     finish('restored')
     await waitFor(() => expect(screen.getByText('Close').closest('button').getAttribute('aria-disabled')).not.toBe('true'))
   })

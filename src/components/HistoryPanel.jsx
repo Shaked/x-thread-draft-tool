@@ -130,7 +130,7 @@ function Preview({ state }) {
   )
 }
 
-function RevisionView({ draftId, seq, row, onBack, onRestore }) {
+function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
   const ask = useConfirm()
   const [view, setView] = useState('current')
   const [data, setData] = useState(null)
@@ -172,7 +172,7 @@ function RevisionView({ draftId, seq, row, onBack, onRestore }) {
   return (
     <Stack gap={3}>
       <div>
-        <Button variant="ghost" onClick={onBack}>← All revisions</Button>
+        <Button variant="ghost" onClick={onBack} disabled={locked}>← All revisions</Button>
       </div>
       <p className="history-revision" dir="auto">{rowTitle(row)}</p>
       <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} orientation="column" />
@@ -202,13 +202,13 @@ export default function HistoryPanel({ open, onClose, draftId, onRestore }) {
       placement="sheet-start"
       actions={[{ label: 'Close', variant: 'secondary', onClick: onClose, disabled: restoring }]}
     >
-      <HistoryBody draftId={draftId} onRestore={onRestore} onRestoring={setRestoring} />
+      <HistoryBody draftId={draftId} onRestore={onRestore} restoring={restoring} onRestoring={setRestoring} />
     </Dialog>
   )
 }
 
 // Mounted while the panel is open, so every opening starts at the list.
-function HistoryBody({ draftId, onRestore, onRestoring }) {
+function HistoryBody({ draftId, onRestore, restoring, onRestoring }) {
   const [rows, setRows] = useState(null)
   const [next, setNext] = useState(null)
   const [error, setError] = useState(null)
@@ -245,6 +245,7 @@ function HistoryBody({ draftId, onRestore, onRestoring }) {
   }
 
   const restore = async (seq) => {
+    if (restoring) return
     onRestoring(true)
     let result
     try {
@@ -268,7 +269,7 @@ function HistoryBody({ draftId, onRestore, onRestoring }) {
   return (
     <div className="history-panel" ref={panel}>
       {row ? (
-        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} onBack={() => setSelected(null)} onRestore={restore} />
+        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} locked={restoring} onBack={() => setSelected(null)} onRestore={restore} />
       ) : (
         <Stack gap={3}>
           {error && (
