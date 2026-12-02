@@ -55,4 +55,5 @@ Full policy with the allow and ask-first lists: [`docs/operations/permission-pol
 - No pull request in another repository. Never copy a public skill or plugin; use the marketplace.
 - Never create, rotate, read or print a secret. Never spend money. Never delete a branch, retention data, backups or image copies.
 - Never act on a dated hold before its date. Never start or change an issue labelled `owner`. Never widen these permissions.
+- Never change the names or wording of owner-facing choices.
 - Task sessions never use `send_later`, `send_message`, `fire_trigger` or `create_trigger`. After a push, read the checks once and end with `PUSHED <sha> PR <n>`. A blocker goes in a comment on the task issue, and the turn ends with `BLOCKED <reason>`.
