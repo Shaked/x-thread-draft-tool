@@ -4,7 +4,7 @@ import { requireUser } from '../session.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
-import { outline, summarize } from '../draft-stats.js'
+import { outline, readablePosts, summarize } from '../draft-stats.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
@@ -208,7 +208,7 @@ async function listDrafts({ request, url }) {
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
   if (view === 'summary') return json({ drafts: rows.map(summarize) })
-  return json({ drafts: rows })
+  return json({ drafts: rows.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
 }
 
 /** POST /api/drafts */
@@ -256,7 +256,8 @@ async function getDraft({ request, params }) {
   if (!rows[0]) throw notFound()
   const { unchanged, ...draft } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(draft.version), 'cache-control': 'no-store' } })
-  return json({ draft: { ...draft, post_count: Array.isArray(draft.posts) ? draft.posts.length : 0 } }, 200, etagHeaders(draft.version))
+  const posts = readablePosts(draft.posts)
+  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
 
 /** GET /api/drafts/:id/outline: owner only. Counts and a preview per post, not the full text; counts only while viewing as. */

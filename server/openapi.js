@@ -73,7 +73,7 @@ export const OPENAPI = {
           id: { type: 'string' },
           text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'] }
+          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' }
         }
       },
       Draft: {

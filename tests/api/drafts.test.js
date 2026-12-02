@@ -162,7 +162,7 @@ describe('owner-only writes', () => {
     const draft = await db.insertDraft(alice.id, { posts: [{ text: 'legacy' }] })
     const res = await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie }))
     expect(res.status).toBe(200)
-    expect((await json(res)).draft.posts).toEqual([{ text: 'legacy' }])
+    expect((await json(res)).draft.posts).toEqual([{ text: 'legacy', embeddedTweet: null }])
   })
 
   it('PATCH with no fields is rejected', async () => {

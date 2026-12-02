@@ -13,6 +13,21 @@ const imageUrls = (post) => (Array.isArray(post?.images) ? post.images.map((imag
 // The embedded tweet url as stored when it is a non-blank string; anything else (missing, null, blank, not a string) is null (#659).
 const embedOf = (post) => (typeof post?.embeddedTweet === 'string' && post.embeddedTweet.trim() !== '' ? post.embeddedTweet : null)
 
+// #657: one shape for the embed on every read. A non-blank string is returned as stored (not trimmed); null, a
+// missing key, "" and blank text give null; any other type (an older fixture's object) is returned unchanged,
+// because a read must not hide stored data.
+const readableEmbed = (value) => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') return value
+  return value.trim() === '' ? null : value
+}
+
+/** The posts as reads give them: every post object has `embeddedTweet` (the url, or null). Writes nothing. */
+export function readablePosts(posts) {
+  if (!Array.isArray(posts)) return posts
+  return posts.map((post) => (post && typeof post === 'object' && !Array.isArray(post) ? { ...post, embeddedTweet: readableEmbed(post.embeddedTweet) } : post))
+}
+
 /** The draft without its posts: id, title, state and counts. */
 export function summarize(draft) {
   const posts = postsOf(draft)
