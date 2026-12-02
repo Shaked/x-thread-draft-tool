@@ -345,7 +345,11 @@ const TOOLS = [
       properties: {
         id: UUID,
         post_id: { type: 'string' },
-        text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+        text: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'At most 280 characters as X counts them. A post that is already over 280 may be edited if the new text is not longer than the current one.'
+        },
         embeddedTweet: {
           type: ['string', 'null'],
           description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
