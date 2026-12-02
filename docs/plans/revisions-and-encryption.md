@@ -383,10 +383,14 @@ Banned words in any UI text: "zero knowledge", "military grade", "nobody can eve
   his own computer and pastes it into Vercel; it is never in the repository, in chat or in logs. Separate
   values for Preview and Production. Exact steps are in task H13. If the key is lost, normal drafts are
   lost too, so the owner keeps a copy in his password manager.
+  **Replaced 2026-12-02** by the design note [`server-key-encryption.md`](./server-key-encryption.md) (#389), after the
+  #273 decision of 2026-11-27: one master key per environment (`DRAFT_MASTER_KEY_<m>`) wraps one key per user, so a
+  rotation re-wraps the small user keys and re-encrypts no draft (the S3 model). The note has the key hierarchy, the
+  value format, failure cases, owner steps, tests and owner questions.
 - **Free-tier limits** of any KMS: not checked (no KMS is in the recommendation).
 
 ### 3.7 Migration of existing drafts
-- **A:** new writes are encrypted; reads accept both forms. Then a script encrypts old rows in batches:
+- **A:** new writes are encrypted; reads accept both forms (rollout in two PRs: [`server-key-encryption.md`](./server-key-encryption.md) section 5). Then a script encrypts old rows in batches:
   a dry run that counts and changes nothing, then batches of 100 that keep the plain copy in a backup
   column until a check reads every row back. Clearing the backup column is a separate step that the owner
   approves (deleting data). Reversible until then. Tests with fake data only. Admin delete keeps working
@@ -458,7 +462,7 @@ Revisions do not wait for the encryption decision; each task waits for the owner
 | H10 | #384 | Plaintext leak scan test | Haiku 5.5 | Opus | S | none (H1-Q2 answered) |
 | H11 | #385 | "View as" never shows draft text | Haiku 5.5 | Opus | S | #289, #290, H1-Q4 |
 | H12 | #387 | Private image files, read only through the app | Sonnet 5.5 | Opus | M | H1-Q2 (a, b or c), owner step |
-| H13 | #389 | Server-key encryption of draft text (design A) | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or c), owner secret, H10 |
+| H13 | #389 | Server-key encryption of draft text (design A); design note [`server-key-encryption.md`](./server-key-encryption.md) | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or c), owner secret, H10 |
 | H14 | #391 | Encrypt existing drafts: dry run, batches, reversible | Sonnet 5.5 | Opus | M | H13 |
 | H15 | #393 | Private drafts: key setup in the browser | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or b), H1-Q3 |
 | H16 | #394 | Locked draft format on the server and sealed writes for AI apps | Opus 5.5 | Opus (second agent) | L | H15, H2, H3 |
