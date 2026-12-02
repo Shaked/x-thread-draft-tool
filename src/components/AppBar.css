@@ -83,8 +83,7 @@
     flex-shrink: 0;
   }
 
-  /* Until Agent link and X Thread move into Share, History makes the bar one icon too long: the label goes below 600 px. */
-  @media (width < 600px) {
+  @media (width < 360px) {
     .app-bar-actions > .ui-button--primary {
       min-inline-size: var(--hit-min);
       padding-inline: 0;
@@ -92,6 +91,19 @@
     }
 
     .app-bar-actions > .ui-button--primary .ui-button__text {
+      display: none;
+    }
+  }
+
+  /* Until Agent link and X Thread move into Share, History makes the editor bar one icon too long: Publish (it has an aria-label) shows its icon only below 600 px. */
+  @media (width < 600px) {
+    .app-bar-actions > .ui-button--primary[aria-label] {
+      min-inline-size: var(--hit-min);
+      padding-inline: 0;
+      justify-content: center;
+    }
+
+    .app-bar-actions > .ui-button--primary[aria-label] .ui-button__text {
       display: none;
     }
   }
