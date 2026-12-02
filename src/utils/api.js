@@ -220,6 +220,16 @@ export const draftsApi = {
   async createShareToken(id, options) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/share-tokens`, { method: 'POST', body: options })
     return data.token
+  },
+
+  /** Who opened the share links of a draft (owner only): `{ total_views, unique_viewers, viewers }`, newest first. */
+  shareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`)
+  },
+
+  /** Clears the share-link views of a draft (owner only): `{ ok, cleared }`. */
+  clearShareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`, { method: 'DELETE' })
   }
 }
 

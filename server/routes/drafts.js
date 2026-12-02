@@ -291,7 +291,7 @@ const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
       when p.value->'embeddedTweet' is null or jsonb_typeof(p.value->'embeddedTweet') = 'null' then 'null'::jsonb
       else p.value->'embeddedTweet' end)
     else p.value end order by p.ordinality)
-  from jsonb_array_elements(${expr}) with ordinality as p(value, ordinality)), '[]'::jsonb)`
+  from jsonb_array_elements(case when jsonb_typeof(${expr}) = 'array' then ${expr} else '[]'::jsonb end) with ordinality as p(value, ordinality)), '[]'::jsonb)`
 
 /**
  * The sent posts ($4) merged into the stored ones, as SQL (#660): a sent post whose id a stored post has
@@ -301,7 +301,7 @@ const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
  * drafts.posts, so the UPDATE and the replay check stay one statement on the newest row.
  */
 const MERGED_POSTS = `coalesce((select jsonb_agg(
-    coalesce((select o.p from jsonb_array_elements(drafts.posts) with ordinality as o(p, ord)
+    coalesce((select o.p from jsonb_array_elements(case when jsonb_typeof(drafts.posts) = 'array' then drafts.posts else '[]'::jsonb end) with ordinality as o(p, ord)
                where o.p->'id' = n.p->'id' order by o.ord limit 1),
              '{"text":"","images":[],"embeddedTweet":null}'::jsonb) || n.p
     order by n.ord)
@@ -339,7 +339,7 @@ async function updateDraft({ request, params }) {
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2
-            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
+            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS}`,
           [params.id, session.uid, title, posts, tag, actor.kind, actor.name]
@@ -350,7 +350,7 @@ async function updateDraft({ request, params }) {
       const { rows: found } = await query(
         `select ${COLUMNS},
                 ($3::text is null or title = $3::text) as same_title,
-                ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
+                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
            from drafts where id = $1 and user_id = $2`,
         [params.id, session.uid, title, posts]
       )
@@ -390,9 +390,9 @@ async function patchPostText({ request, params }) {
 
   // The post is found by its id and compared as JSON. The first post with the id is the one changed, as findIndex
   // does. Retries: see writeOrAnswer.
-  const POST = `(select e.p from jsonb_array_elements(posts) with ordinality e(p, ord)
+  const POST = `(select e.p from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
                   where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
-  const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(posts) with ordinality e(p, ord)
+  const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
                    where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
   return writeOrAnswer(
     tag,
@@ -405,16 +405,16 @@ async function patchPostText({ request, params }) {
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2 and not is_published
-            and exists (select 1 from jsonb_array_elements(posts) e(p) where e.p->'id' = to_jsonb($3::text))
+            and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
             and ${POST} is distinct from (${POST} || $4::jsonb)
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS},
             -- #405: a sub-select here reads the row as this statement's snapshot saw it, before the write. When a newer
             -- row was written in between (no If-Match), previous.version + 1 is not the new version.
             (select json_build_object('version', d.version,
-                      'text', (select e.p->>'text' from jsonb_array_elements(d.posts) with ordinality e(p, ord)
+                      'text', (select e.p->>'text' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
                                 where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1),
-                      'embeddedTweet', (select e.p->'embeddedTweet' from jsonb_array_elements(d.posts) with ordinality e(p, ord)
+                      'embeddedTweet', (select e.p->'embeddedTweet' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
                                 where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
                from drafts d where d.id = $1 and d.user_id = $2) as previous`,
           [params.id, session.uid, params.postId, patch, tag, actor.kind, actor.name]
@@ -426,7 +426,7 @@ async function patchPostText({ request, params }) {
       if (!found[0]) throw notFound()
       const draft = found[0]
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-      const index = draft.posts.findIndex((post) => post.id === params.postId)
+      const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
       if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined

@@ -10,6 +10,7 @@ import { set as storeSet, del as idbDel, get as idbGet } from 'idb-keyval'
 import ThreadComposer from '../components/ThreadComposer'
 import LiveStatus from '../components/LiveStatus'
 import ShareLinkButton from '../components/ShareLinkButton'
+import ShareViewersPanel from '../components/ShareViewersPanel'
 import ExportOptions from '../components/ExportOptions'
 import HistoryPanel from '../components/HistoryPanel'
 import { useToast } from '../ui/Toast'
@@ -539,6 +540,7 @@ function DraftEditorBody({ user }) {
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
             <ShareLinkButton draftId={id} />
+            <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
               <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
