@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import ImageUpload from './ImageUpload'
 import ImageCarousel from './ImageCarousel'
+import CopyButton from './CopyButton'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Count from '../ui/Count'
@@ -9,6 +10,7 @@ import { useViewAs, viewAsReason } from '../utils/viewAs'
 import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
+import { copyImage, copyPost, copyText } from '../utils/clipboard.js'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -26,8 +28,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const [detectingUrls, setDetectingUrls] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [embedVisible, setEmbedVisible] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const copiedTimerRef = useRef(null)
   const embedShown = embedVisible || typeof IntersectionObserver === 'undefined'
   const textareaRef = useRef(null)
   const imageUploadRef = useRef(null)
@@ -136,7 +136,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
       if (urlDetectionTimeoutRef.current) {
         clearTimeout(urlDetectionTimeoutRef.current)
       }
-      clearTimeout(copiedTimerRef.current)
     }
   }, [])
 
@@ -212,17 +211,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     }
   }
 
-  const handleCopyText = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      clearTimeout(copiedTimerRef.current)
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000)
-    } catch (err) {
-      console.error('Failed to copy text:', err)
-    }
-  }
-
   return (
     <div className="post-box">
       <div className="post-header">
@@ -233,7 +221,13 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         )}
         <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
-          <CopyPostButton disabled={!text} copied={copied} onCopy={handleCopyText} />
+          <CopyButton
+            label="Copy post"
+            title="Copy the post: text, link and images"
+            ariaLabel={`Copy post ${index + 1}`}
+            disabled={isEmptyPost(post)}
+            onCopy={() => copyPost(post)}
+          />
           <RemovePostButton
             readOnly={readOnly}
             reason={reason}
@@ -309,6 +303,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             imageIndex={imageIndex}
             readOnly={locked}
             onRemoveCurrent={removeCurrentImage}
+            onCopyCurrent={() => copyImage(images[imageIndex])}
             onPrev={prevImage}
             onNext={nextImage}
             onSelect={setCurrentImageIndex}
@@ -318,6 +313,9 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     </div>
   )
 }
+
+// Copy post has nothing to copy when the post has no text, link or image (#662).
+const isEmptyPost = (post) => !post?.text && !post?.embeddedTweet && !(post?.images?.length > 0)
 
 // A post is not editable when the page is read-only or the admin is viewing as a user (#291). Outside PostBox for the lint complexity limit.
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
@@ -335,11 +333,14 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
       ) : (
         <div className="embed-status">Tweet will load when visible…</div>
       )}
-      {!readOnly && (
-        <Button variant="danger-quiet" size="sm" onClick={onRemove}>
-          Remove embed
-        </Button>
-      )}
+      <div className="embedded-tweet-actions">
+        <CopyButton label="Copy link" title="Copy the tweet link" onCopy={() => copyText(embeddedTweet)} />
+        {!readOnly && (
+          <Button variant="danger-quiet" size="sm" onClick={onRemove}>
+            Remove embed
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -410,15 +411,6 @@ function EmbedInput({ readOnly, show, value, onChange }) {
         autoFocus
       />
     </div>
-  )
-}
-
-// The Copy button in a post's header. It says "Copied" for two seconds after a copy. Split out of PostBox for the lint complexity limit.
-function CopyPostButton({ disabled, copied, onCopy }) {
-  return (
-    <Button variant="secondary" size="sm" title="Copy post text" disabled={disabled} onClick={onCopy}>
-      {copied ? '\u2713 Copied' : 'Copy'}
-    </Button>
   )
 }
 

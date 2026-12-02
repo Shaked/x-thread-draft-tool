@@ -116,6 +116,14 @@
   margin-block-start: var(--space-3);
 }
 
+/* Copy link and Remove embed under the embedded tweet (#662). */
+.embedded-tweet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
 .embed-status {
   padding: var(--space-5);
   color: var(--color-text-soft);

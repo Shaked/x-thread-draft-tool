@@ -22,12 +22,14 @@
   object-fit: contain;
 }
 
-/* The remove button sits over the picture, at the block start and the inline end. */
-.image-carousel-remove {
+/* Copy image and Remove image sit over the picture, at the block start and the inline end. */
+.image-carousel-actions {
   position: absolute;
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   z-index: var(--z-raised);
+  display: flex;
+  gap: var(--space-2);
 }
 
 /* Previous and next are 44 px icon buttons on the overlay colour, at the middle of each side. */

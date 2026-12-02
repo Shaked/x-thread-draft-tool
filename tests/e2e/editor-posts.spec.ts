@@ -1,5 +1,5 @@
 // The thread editor's post controls (plan Task 9, docs/plans/ui-design-system.md): keyboard reorder, add, insert
-// between posts, remove, copy, the counter's over-limit state and Hebrew direction. Runs in the required `chromium`
+// between posts, remove, copy (post, image and link, #662), the counter's over-limit state and Hebrew direction. Runs in the required `chromium`
 // project: playwright.config.ts starts the local API and the built app. Signed in with a dev API token.
 
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
@@ -23,17 +23,20 @@ test.afterAll(async () => {
 })
 
 // Each test gets its own draft with three posts (one Hebrew), so the tests can run in parallel and edit freely.
-async function openEditor(browser: Browser) {
+const THREE_POSTS = [
+  { id: 'q1', text: 'First post', images: [], embeddedTweet: null },
+  { id: 'q2', text: 'Second post', images: [], embeddedTweet: null },
+  { id: 'q3', text: 'שלישי בעברית', images: [], embeddedTweet: null }
+]
+
+// A 4x3 JPEG served for the copy-image test from a host of its own, with CORS like the Blob store (#662).
+const IMG_HOST = 'https://img.example'
+const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAADAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABgf/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCTADC6v//Z', 'base64')
+
+async function openEditor(browser: Browser, posts: object[] = THREE_POSTS) {
   const created = await api.post('/api/drafts', {
     headers: { authorization: `Bearer ${token}` },
-    data: {
-      title: 'Editor posts check',
-      posts: [
-        { id: 'q1', text: 'First post', images: [], embeddedTweet: null },
-        { id: 'q2', text: 'Second post', images: [], embeddedTweet: null },
-        { id: 'q3', text: 'שלישי בעברית', images: [], embeddedTweet: null }
-      ]
-    }
+    data: { title: 'Editor posts check', posts }
   })
   expect(created.ok()).toBeTruthy()
   const id = (await created.json()).draft.id as string
@@ -45,6 +48,9 @@ async function openEditor(browser: Browser) {
     }
     return route.continue()
   })
+  await context.route(`${IMG_HOST}/**`, (route) =>
+    route.fulfill({ contentType: 'image/jpeg', body: TINY_JPEG, headers: { 'access-control-allow-origin': '*' } })
+  )
   const page: Page = await context.newPage()
   await page.goto(`${BASE}/draft/${id}`)
   await page.getByLabel('Draft title').waitFor()
@@ -110,13 +116,59 @@ test('insert, add and remove change the number of posts; the last post cannot be
   }
 })
 
-test('Copy writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
+test('Copy post writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
   const { context, page } = await openEditor(browser)
   try {
     const post = page.locator('.post-box').first()
-    await post.getByRole('button', { name: 'Copy', exact: true }).click()
+    await post.getByRole('button', { name: 'Copy post 1' }).click()
     await expect(post.getByRole('button', { name: '✓ Copied' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('First post')
+  } finally {
+    await context.close()
+  }
+})
+
+// What the clipboard holds: each type of its first item, read as text, or for a picture its type and pixel size.
+async function readClipboard(page: Page) {
+  return page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read()
+    const out: Record<string, string> = {}
+    for (const type of item.types) {
+      const blob = await item.getType(type)
+      if (type.startsWith('image/')) {
+        const bitmap = await createImageBitmap(blob)
+        out[type] = `${bitmap.width}x${bitmap.height}`
+      } else {
+        out[type] = await blob.text()
+      }
+    }
+    return out
+  })
+}
+
+test('Copy post, Copy image and Copy link put the post, the picture and the link on the clipboard', async ({ browser }) => {
+  const link = 'https://x.com/a/status/123'
+  const { context, page } = await openEditor(browser, [
+    { id: 'c1', text: 'Post with a picture', images: [{ url: `${IMG_HOST}/a.jpg` }], embeddedTweet: link }
+  ])
+  try {
+    const post = page.locator('.post-box').first()
+
+    await post.getByRole('button', { name: 'Copy post 1' }).click()
+    await expect(post.getByRole('button', { name: '✓ Copied' })).toBeVisible()
+    const copiedPost = await readClipboard(page)
+    expect(copiedPost['text/plain']).toBe(`Post with a picture\n\n${link}`)
+    expect(copiedPost['text/html']).toContain(`<img src="${IMG_HOST}/a.jpg"`)
+    expect(copiedPost['text/html']).toContain(`<a href="${link}">`)
+
+    // The JPEG goes on the clipboard as a PNG of the same size.
+    await post.getByRole('button', { name: 'Copy image 1' }).click()
+    await expect(post.locator('.image-carousel').getByRole('button', { name: '✓ Copied' })).toBeVisible()
+    expect(await readClipboard(page)).toEqual({ 'image/png': '4x3' })
+
+    await post.getByRole('button', { name: 'Copy link' }).click()
+    await expect(post.locator('.embedded-tweet-actions').getByRole('button', { name: '✓ Copied' })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
   } finally {
     await context.close()
   }
