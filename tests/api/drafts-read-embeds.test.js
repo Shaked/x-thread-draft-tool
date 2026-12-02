@@ -142,3 +142,20 @@ describe('#657: edit results do not count a blank embed as an edit', () => {
   })
 })
 
+describe('#657: a read-back save with no edit is no write', () => {
+  it('a GET followed by a PATCH of the same posts keeps the version when a stored embed is ""', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'Read back', posts: [{ id: 'a', text: 'one', images: [], embeddedTweet: '' }] })
+    const read = await json(await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie })))
+    const res = await route(apiRequest(`/api/drafts/${draft.id}`, {
+      method: 'PATCH',
+      cookie: aliceCookie,
+      headers: { 'if-match': `"${read.draft.version}"` },
+      body: { title: read.draft.title, posts: read.draft.posts }
+    }))
+    expect(res.status).toBe(200)
+    const { rows } = await db.pg.query('select version, posts from drafts where id = $1', [draft.id])
+    expect(rows[0].version).toBe(read.draft.version)
+    expect(rows[0].posts).toEqual([{ id: 'a', text: 'one', images: [], embeddedTweet: '' }])
+  })
+})
+
