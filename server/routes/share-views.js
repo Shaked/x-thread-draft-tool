@@ -44,7 +44,26 @@ async function getShareViews({ request, params }) {
     [params.id, session.uid]
   )
   if (!rows[0]?.owned) throw notFound()
-  const viewers = rows[0].viewers.map(viewerOf)
+  // One entry per signed-in viewer and link, whatever network or browser they used: the newest row gives device and country.
+  const merged = []
+  const byUser = new Map()
+  for (const row of rows[0].viewers) { // newest first
+    if (row.is_bot || !row.viewer_user_id) {
+      merged.push(row)
+      continue
+    }
+    const key = `${row.link_ref}|${row.viewer_user_id}`
+    const seen = byUser.get(key)
+    if (!seen) {
+      const copy = { ...row }
+      byUser.set(key, copy)
+      merged.push(copy)
+    } else {
+      seen.views += row.views
+      if (row.first_seen_at < seen.first_seen_at) seen.first_seen_at = row.first_seen_at
+    }
+  }
+  const viewers = merged.map(viewerOf)
   const counted = rows[0].viewers.filter((row) => !row.is_bot)
   return json({
     total_views: counted.reduce((sum, row) => sum + row.views, 0),

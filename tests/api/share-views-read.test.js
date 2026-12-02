@@ -69,6 +69,15 @@ describe('GET /api/drafts/:id/share-views', () => {
     expect(body.viewers.map((viewer) => viewer.link_ref)).toEqual(['a1b2c3d4e5f60718', 'b1b2c3d4e5f60718'])
   })
 
+  it('merges one signed-in viewer on one link into one entry, even from another network or browser', async () => {
+    await addView({ viewer: bob.id, key: 'user:b1', ip: '203.0.113.0/24', ua: 'Chrome on Windows, desktop', views: 2, seen: '2026-12-02T09:00:00Z' })
+    await addView({ viewer: bob.id, key: 'user:b1', ip: '203.0.113.0/24', ua: 'Safari on iOS, phone', country: 'US', views: 1, seen: '2026-12-02T11:00:00Z' })
+    const body = await (await get(aliceCookie)).json()
+    expect(body).toMatchObject({ total_views: 3, unique_viewers: 1 })
+    expect(body.viewers).toHaveLength(1)
+    expect(body.viewers[0]).toMatchObject({ login: 'bob', views: 3, device: 'phone', country: 'US', first_seen_at: '2026-12-02T09:00:00.000Z', last_seen_at: '2026-12-02T11:00:00.000Z' })
+  })
+
   it('is 404 for another user, an unknown draft and a bad id; 401 signed out', async () => {
     await addView({ viewer: bob.id })
     expect((await get(bobCookie)).status).toBe(404)
