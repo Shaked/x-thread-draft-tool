@@ -164,11 +164,18 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/api/drafts/DRAFT_ID -H "Authoriza
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited"},{"id":"p2"}]}'
 
-# Change the text of one post (owner). Atomic: a replay of the same text is a 200 with no write.
+# Change the text, the embedded tweet or both of one post (owner). Only the keys you send are written; images and other posts stay as they are.
+# embeddedTweet is a link like https://x.com/name/status/123 (no query string) or null to clear it. A replay of the same values is a 200 with no write.
 # Send If-Match with the draft "version" you read; a stale one is 412 with the current version.
-# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters or any other field.
+# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters, an embeddedTweet that is not null or a tweet link, no key (`Give text, embeddedTweet or both`), or any other field (`Only text and embeddedTweet can be changed here`).
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -H 'If-Match: "3"' -d '{"text":"Edited"}'
+
+# Set or clear only the embedded tweet of that post:
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"embeddedTweet":"https://x.com/example/status/1111"}'
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"embeddedTweet":null}'
 
 # Add, move and remove posts and images (owner). Each is one route with the rules of the MCP tools (#412).
 # Same If-Match rules as above: a stale version is 412 with no write. 409 for a published draft, 422 for a broken rule.

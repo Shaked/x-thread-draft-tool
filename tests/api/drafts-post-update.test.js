@@ -245,7 +245,7 @@ describe('PATCH /api/drafts/:id/posts/:postId', () => {
     const before = await rowOf(draft.id)
     const res = await patchPost(draft.id, 'a', { text: 'x', images: [] })
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toBe('Only text can be changed here')
+    expect((await res.json()).error).toBe('Only text and embeddedTweet can be changed here')
     expect(await rowOf(draft.id)).toEqual(before)
   })
 })
