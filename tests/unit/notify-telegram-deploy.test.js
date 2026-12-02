@@ -20,6 +20,7 @@ function fakeGit(commits) {
       return c
     }
     if (rest[0] === 'rev-list') {
+      if (!rest.includes('--first-parent')) throw new Error('rev-list must walk first-parent')
       const out = []
       let cur = rest.at(-1)
       while (cur && commits[cur] && out.length < Number(rest[rest.indexOf('-n') + 1])) {
@@ -35,6 +36,7 @@ function fakeGit(commits) {
     }
     if (rest[0] === 'diff' && rest.includes('--name-only')) return get(rest.at(-1)).files.join('\n')
     if (rest[0] === 'show') return get(rest[1].split(':')[0]).added
+    if (rest[0] === 'log' && rest.includes('--format=%P')) return get(rest.at(-1)).parents.join(' ')
     if (rest[0] === 'log') return rest.includes('--format=%s') ? get(rest.at(-1)).subject : get(rest.at(-1)).body
     throw new Error(`unexpected git call: ${rest.join(' ')}`)
   }
@@ -71,6 +73,12 @@ describe('deployedChanges', () => {
     expect(got).toMatchObject({ title: 'PR title 7', line: '', prUrl: '', pr: '7' })
     const bare = fakeGit({ [id(2)]: merge(8, id(1), { body: '' }), [id(1)]: ROOT })
     expect(deployedChanges(id(2), { git: bare }).title).toBe('Merge pull request #8 from Shaked/claude/branch-8')
+  })
+
+  it('a plain commit whose body holds only trailers gives its subject, not a trailer', () => {
+    const body = 'Claude-Session: https://claude.ai/code/session_x\nCo-Authored-By: Someone <a@b.c>'
+    const git = fakeGit({ [id(2)]: { parents: [id(1)], files: ['src/a.js'], added: '', subject: 'Fix the thing', body }, [id(1)]: ROOT })
+    expect(deployedChanges(id(2), { git }).title).toBe('Fix the thing')
   })
 
   it('a plain commit (no merge, no entry) gives its subject', () => {

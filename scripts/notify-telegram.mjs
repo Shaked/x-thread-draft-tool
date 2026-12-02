@@ -289,7 +289,9 @@ function describeCommit(id, git) {
   try {
     const entry = readEntry(id, git)
     const subject = git(['log', '-1', '--format=%s', '--end-of-options', id]).trim()
-    const mergeBody = git(['log', '-1', '--format=%b', '--end-of-options', id]).split('\n').map((l) => l.trim()).find(Boolean) || ''
+    // Only a merge commit's body is the PR title; a plain commit's body can hold just trailers, so it uses its subject.
+    const isMerge = git(['log', '-1', '--format=%P', '--end-of-options', id]).trim().split(/\s+/).filter(Boolean).length >= 2
+    const mergeBody = isMerge ? git(['log', '-1', '--format=%b', '--end-of-options', id]).split('\n').map((l) => l.trim()).find(Boolean) || '' : ''
     const prUrl = safeUrl(entry.link)
     const pr = prUrl.match(/\/pull\/(\d+)$/)?.[1] || subject.match(/^Merge pull request #(\d+)\b/)?.[1] || ''
     return { title: clip(entry.title || mergeBody || subject), line: entry.title ? clip(entry.line, LINE_MAX) : '', prUrl, pr }
