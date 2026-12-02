@@ -295,7 +295,7 @@ const TOOLS = [
       const split = await rest('POST', '/threads/split', pick(args, ['text', 'max_chars']))
       if (split.status >= 400) return split
       const { posts } = await split.json()
-      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts }).posts })
+      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts: posts.map(({ text }) => ({ text })) }).posts })
       return outlineResult(created, origin)
     }
   },
@@ -340,18 +340,25 @@ const TOOLS = [
   },
   {
     name: 'update_post',
-    description: 'Change the text of one post. Its images and embedded tweet stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
+    description: 'Change the text of one post, or set or clear its embedded tweet. Images stay.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
         id: UUID,
         post_id: { type: 'string' },
         text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+        embeddedTweet: {
+          type: ['string', 'null'],
+          description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
+        },
         version: VERSION
       },
-      required: ['id', 'post_id', 'text']
+      required: ['id', 'post_id']
     },
-    run: (args, ctx) => updatePostText(ctx, args)
+    run: (args, ctx) => {
+      if (args.text === undefined && args.embeddedTweet === undefined) return json({ error: 'Give text, embeddedTweet or both.' }, 400)
+      return updatePostText(ctx, args)
+    }
   },
   {
     name: 'remove_post',
@@ -976,14 +983,14 @@ function withViewPosts(response, posts) {
  * (plan O1), and refuses a stale `version` with 412.
  */
 async function updatePostText(ctx, args) {
-  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, { text: args.text }, ifMatch(args.version))
+  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, pick(args, ['text', 'embeddedTweet']), ifMatch(args.version))
   // The REST write also gives the post's text and the version from before it (#405): the draft before is the saved one
   // with that text back on the post the SQL changed (the first with the id). A 200 without it wrote nothing (a replay).
   const previous = res[PREVIOUS_POST]
   const before = (after) => {
     if (!previous) return after
     const at = after.posts.findIndex((post) => post.id === args.post_id)
-    return { ...after, version: previous.version, posts: after.posts.map((post, i) => (i === at ? { ...post, text: previous.text } : post)) }
+    return { ...after, version: previous.version, posts: after.posts.map((post, i) => (i === at ? { ...post, text: previous.text, embeddedTweet: previous.embeddedTweet ?? null } : post)) }
   }
   return outlineResult(withBefore(await staleOr(res), before), ctx.origin)
 }

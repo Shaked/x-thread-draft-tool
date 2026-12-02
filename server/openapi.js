@@ -69,11 +69,13 @@ export const OPENAPI = {
       Post: {
         type: 'object',
         required: ['id'],
+        additionalProperties: false,
         properties: {
           id: { type: 'string' },
           text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' }
+          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' },
+          chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
         }
       },
       Draft: {
@@ -530,14 +532,14 @@ export const OPENAPI = {
     },
     '/drafts/{id}/posts/{postId}': {
       patch: {
-        summary: 'Change the text of one post only (owner only). One transaction: a replay of the same text is a 200 with no write; If-Match with a stale version is 412. Other posts, images and the embedded tweet are unchanged.',
+        summary: 'Change the text, the embedded tweet or both of one post (owner only). Only the keys you send are written; the post\'s images and every other post are unchanged. One UPDATE: a replay of the same values is a 200 with no write; If-Match with a stale version is 412.',
         security: BEARER,
         parameters: [
           ID,
           POST_ID,
           IF_MATCH
         ],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' }, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
         responses: {
           ...json({ type: 'object', properties: { draft: draftRef } }),
           400: BAD_REQUEST,
