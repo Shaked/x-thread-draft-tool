@@ -3,4 +3,4 @@
 - Such entries say "Screenshot: not needed, <reason>" or link a picture.
 
 Area: Process
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/669
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/676
