@@ -22,3 +22,8 @@ The MCP connector also offers seven slash commands (prompts): `thread_from_notes
 - Step 1a (#677) adds only the building blocks: `server/data-crypto.js` (master keys `DRAFT_MASTER_KEY_<n>`, per-user wrapped keys, `xenc1:` sealed values, read rules before and after the cutover, the read-only collision scan) and migration `017_data_seal.sql` (`data_key_masters`, `user_data_keys`, keep-unchanged SQL functions).
 - No route calls it yet and every write stays plain, so there is no behavior change and no API, MCP or UI change. Rollback: nothing to undo; older code ignores the new tables.
 - Still to come: step 1b (auth statements return the wrapped user key, the 400 rules for look-alike values, admin status), then sealing on writes (H13b).
+
+## Private drafts key (in progress, #393)
+
+- Step 1 (PR 1) adds only the browser module `src/utils/privateKeys.js`: an ECDH P-256 key pair, the private key kept as two AES-256-GCM wraps (passphrase via PBKDF2-SHA-256, 600,000 rounds; recovery code via HKDF-SHA-256), unlock into a non-extractable `CryptoKey`, change passphrase, recover, and a refusal ("Your key on our server was changed") when the server's public key differs from the one inside the wrap. Generated passphrases are 6 words from the EFF large list (`src/utils/wordlist.js`, CC BY 3.0 US); typed ones need 16 characters and must not be in `src/utils/commonPasswords.js`.
+- Nothing calls it yet: no table, route, page or MCP tool, and no draft is locked. Rollback: nothing to undo. PR 2 adds the migration, `GET` and `PUT /keys/me`, and the `/settings/privacy` page.
