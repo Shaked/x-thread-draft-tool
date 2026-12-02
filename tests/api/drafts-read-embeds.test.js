@@ -58,6 +58,19 @@ describe('#657: GET /api/drafts/:id gives one shape for every post', () => {
     expect(read.posts.every((post) => Object.prototype.hasOwnProperty.call(post, 'embeddedTweet'))).toBe(true)
   })
 
+  it('returns a non-string stored value unchanged, and a URL with spaces around it untrimmed', async () => {
+    const draft = await db.insertDraft(alice.id, {
+      title: 'Unchanged',
+      posts: [
+        { id: 'a', text: 'one', images: [], embeddedTweet: { id: 'x' } },
+        { id: 'b', text: 'two', images: [], embeddedTweet: `  ${TWEET}  ` }
+      ]
+    })
+    const { draft: read } = await json(await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie })))
+    expect(read.posts[0].embeddedTweet).toEqual({ id: 'x' })
+    expect(read.posts[1].embeddedTweet).toBe(`  ${TWEET}  `)
+  })
+
   it('leaves the stored draft unchanged after the reads', async () => {
     const stored = [
       { id: 'a', text: 'one', images: [], embeddedTweet: '' },
@@ -77,7 +90,24 @@ describe('#657: reads of a 17-post draft with the embed on post 17', () => {
     const posts = read.structuredContent.draft.posts
     expect(posts[16].embeddedTweet).toBe(TWEET)
     expect(posts.filter((post, i) => i !== 16).map((post) => post.embeddedTweet)).toEqual(Array(16).fill(null))
-    expect(read.content.map((part) => part.text).join('\n')).toContain(TWEET)
+    expect(read.content[0].text).toContain(TWEET)
+  })
+
+  it('list_drafts with detail full gives the five shapes as one value each, the key on every post, and the stored row unchanged', async () => {
+    const stored = [
+      { id: 'a', text: 'one', images: [], embeddedTweet: TWEET },
+      { id: 'b', text: 'two', images: [], embeddedTweet: null },
+      { id: 'c', text: 'three', images: [], embeddedTweet: '' },
+      { id: 'd', text: 'four', images: [] },
+      { id: 'e', text: 'five', images: [], embeddedTweet: '  ' }
+    ]
+    const draft = await db.insertDraft(alice.id, { title: 'Listed shapes', posts: stored })
+    const listed = await call('list_drafts', { published: false, detail: 'full' })
+    const entry = listed.structuredContent.drafts.find((item) => item.id === draft.id)
+    expect(entry.posts.map((post) => post.embeddedTweet)).toEqual([TWEET, null, null, null, null])
+    expect(entry.posts.every((post) => Object.prototype.hasOwnProperty.call(post, 'embeddedTweet'))).toBe(true)
+    const { rows } = await db.pg.query('select posts from drafts where id = $1', [draft.id])
+    expect(rows[0].posts).toEqual(stored)
   })
 
   it('list_drafts with detail full gives the same shape', async () => {

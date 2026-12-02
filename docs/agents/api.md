@@ -148,6 +148,7 @@ curl -s "$BASE/api/drafts/DRAFT_ID/revisions/7?against=current" -H "Authorizatio
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/revisions/7/restore -H "Authorization: Bearer $TOKEN" -H 'If-Match: "21"'
 
 # Read by id (owner only: another user gets 404, no token or session gets 401). Each post has embeddedTweet: the tweet url or null, never "" or a missing key (#657)
+# MCP get_draft: the JSON part has every post; its markdown part is cut at about 8,000 characters, so a late post's embed can be missing there.
 curl -s $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 
 # Did it change? Send the ETag you hold as If-None-Match: 304 with no body when the version is unchanged (#360). A weak tag, * or a malformed value gets the draft.
