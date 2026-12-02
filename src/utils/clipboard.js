@@ -31,19 +31,22 @@ export async function copyImage(url) {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlobOf(url) })])
 }
 
-// An absolute http(s) address, or null. Anything else (javascript:, data:, a broken address) is never written to the clipboard.
-const webAddressOf = (value, origin) => {
+// An absolute address, or null. Links are http(s) only. Pictures are http(s) or a data:image address (an <img> cannot run script).
+// Anything else (javascript:, data:text/html, a broken address) is never written to the clipboard.
+const webAddressOf = (value, origin, { picture = false } = {}) => {
   if (!value) return null
   try {
     const url = new URL(value, origin)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.href
+    if (picture && url.protocol === 'data:' && /^data:image\//i.test(url.href)) return url.href
+    return null
   } catch {
     return null
   }
 }
 
 // The post's pictures as absolute http(s) addresses (the same ones the HTML uses).
-const imageHrefsOf = (post, origin) => (post?.images || []).map((img) => webAddressOf(imageUrlOf(img), origin)).filter(Boolean)
+const imageHrefsOf = (post, origin) => (post?.images || []).map((img) => webAddressOf(imageUrlOf(img), origin, { picture: true })).filter(Boolean)
 
 // What Copy post puts on the clipboard: plain text (post text, then the link) and HTML (the text, the link, every image).
 function postClipboardParts(post, origin = window.location.origin) {

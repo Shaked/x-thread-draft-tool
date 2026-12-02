@@ -218,6 +218,14 @@ describe('only http and https addresses are written', () => {
     expect(await blobText(data['text/html'])).not.toContain('javascript:')
   })
 
+  it('a data:image picture is kept, a data:text/html link or picture is dropped', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo='
+    const html = 'data:text/html,<script>alert(1)</script>'
+    const posts = [{ id: 'd', text: 'x', embeddedTweet: html, images: [png, html] }]
+    expect(draftLinks(posts, 'https://app.test')).toEqual([])
+    expect(draftImageAddresses(posts, 'https://app.test')).toEqual([png])
+  })
+
   it('draftLinks and draftImageAddresses drop the javascript: entries', () => {
     expect(draftLinks(posts, 'https://app.test')).toEqual([])
     expect(draftImageAddresses(posts, 'https://app.test')).toEqual(['https://app.test/ok.png'])
