@@ -4,7 +4,7 @@
 - The line says what the author sees: when, country, browser, and your GitHub name if you are signed in.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/687
 
 ## Technical details
 
