@@ -4,5 +4,5 @@
 - It also links the pull request and lists earlier merges that shipped in the same deploy.
 
 Area: Operations
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/705
 Screenshot: not needed, no UI change
