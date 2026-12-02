@@ -171,23 +171,25 @@ test('Copy image, Copy link and Copy all put the picture, the link, and text wit
       return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
     }).catch((e) => ({ plain: String(e), html: '' }))
 
-    const copyFromMenu = async (item: string) => {
+    // Click the item, then wait for its toast: the write is done by then, so the read below sees this copy.
+    const copyFromMenu = async (item: string, done: string) => {
       await post.getByRole('button', { name: 'Copy post 1' }).click()
       await post.getByRole('menuitem', { name: item }).click()
+      await expect(page.getByText(done, { exact: true })).toBeVisible()
     }
 
     await expect(async () => {
-      await copyFromMenu('Copy image 1')
+      await copyFromMenu('Copy image 1', 'Copied image 1')
       expect(await readTypes()).toContain('image/png')
     }).toPass()
 
     await expect(async () => {
-      await copyFromMenu('Copy link')
+      await copyFromMenu('Copy link', 'Copied link')
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://x.com/jack/status/20')
     }).toPass()
 
     await expect(async () => {
-      await copyFromMenu('Copy all')
+      await copyFromMenu('Copy all', 'Copied post')
       const copied = await readPost()
       expect(copied.plain).toBe('Hello copy\n\nhttps://x.com/jack/status/20')
       expect(copied.html).toContain('Hello copy')
