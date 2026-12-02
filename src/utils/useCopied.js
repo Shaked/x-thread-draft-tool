@@ -3,7 +3,7 @@ import { useToast } from '../ui/Toast'
 import { copyImage, copyPost, copyText } from './clipboard.js'
 
 // A copy action with a "Copied" state for two seconds. A failure shows a danger toast, never a silent no-op (#662).
-export function useCopied(action, toast) {
+function useCopied(action, toast) {
   const [copied, setCopied] = useState(false)
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])

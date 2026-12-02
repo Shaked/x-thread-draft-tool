@@ -25,12 +25,12 @@ async function pngBlobOf(url) {
 }
 
 export async function copyImage(url) {
-  const png = await pngBlobOf(url)
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+  // write() is called at once with the picture's promise: Safari refuses a write that starts after an await (WebKit bug 222262).
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlobOf(url) })])
 }
 
 // What Copy post puts on the clipboard: plain text (post text, then the link) and HTML (the text, the link, every image).
-export function postClipboardParts(post, origin = window.location.origin) {
+function postClipboardParts(post, origin = window.location.origin) {
   const text = post?.text || ''
   const link = post?.embeddedTweet || ''
   const images = (post?.images || []).map((img) => new URL(imageUrlOf(img), origin).href)
