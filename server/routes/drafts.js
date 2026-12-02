@@ -162,15 +162,25 @@ async function ownedPosts(id, uid) {
  * The URLs (of `urls`) that a draft of `uid` still uses, answered by the database: one statement,
  * no draft's posts leave it. A URL that appears anywhere in a post's JSON counts as used (images
  * or plain text), so a file is never deleted by mistake. The URL is compared in its JSON-escaped
- * form (jsonb text escapes quotes, backslashes and control characters). `exceptDraftId` is left out (or null).
+ * form (jsonb text escapes quotes, backslashes and control characters). A kept revision (#666) counts
+ * too: a URL in any saved version body of a draft of `uid` is used. `exceptDraftId` is left out (or null),
+ * posts and versions both.
  */
 export async function usedImageUrls(run, uid, urls, exceptDraftId) {
   if (urls.length === 0) return new Set()
   const { rows } = await run(
-    `select u.url from unnest($2::text[]) as u(url)
+    `with wanted as (
+        select u.url, substr(to_jsonb(u.url)::text, 2, length(to_jsonb(u.url)::text) - 2) as needle
+          from unnest($2::text[]) as u(url)
+     )
+     select w.url from wanted w
       where exists (select 1 from drafts d where d.user_id = $1
                      and ($3::uuid is null or d.id <> $3::uuid)
-                     and strpos(d.posts::text, substr(to_jsonb(u.url)::text, 2, length(to_jsonb(u.url)::text) - 2)) > 0)`,
+                     and strpos(d.posts::text, w.needle) > 0)
+         or exists (select 1 from draft_post_versions v join drafts d on d.id = v.draft_id
+                     where d.user_id = $1
+                       and ($3::uuid is null or d.id <> $3::uuid)
+                       and strpos(v.body::text, w.needle) > 0)`,
     [uid, urls, exceptDraftId]
   )
   return new Set(rows.map((row) => row.url))

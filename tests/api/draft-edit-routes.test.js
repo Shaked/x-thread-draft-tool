@@ -77,12 +77,12 @@ describe('POST /drafts/:id/posts', () => {
 })
 
 describe('DELETE /drafts/:id/posts/:postId', () => {
-  it('removes a post and deletes only the images no draft still uses', async () => {
+  it('removes a post and keeps the images its own history or another draft still uses (#666)', async () => {
     const other = await db.insertDraft(alice.id, { posts: [{ id: 'z', text: 'z', images: [img('2')], embeddedTweet: null }] })
     expect(other.id).not.toBe(draft.id)
     expect((await send('DELETE', '/posts/a')).status).toBe(200)
     expect(ids(await stored())).toEqual(['b', 'c'])
-    expect(deleteBlobUrls).toHaveBeenCalledWith([img('1').url])
+    expect(deleteBlobUrls).not.toHaveBeenCalled()
   })
 
   it('keeps one post, refuses an unknown post (422)', async () => {
@@ -136,13 +136,13 @@ describe('POST /drafts/:id/images', () => {
     expect(putBlob).not.toHaveBeenCalled()
   })
 
-  it('replace swaps the image in every post and deletes the old file when unused', async () => {
+  it('replace swaps the image in every post and keeps the old file while its own history uses it (#666)', async () => {
     const res = await send('POST', '/images', { url: 'https://example.com/n.png', replace: img('1').url })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(urls((await stored()).posts[0])).toEqual([body.url, img('2').url])
     expect(body.replaced).toBe(img('1').url)
-    expect(deleteBlobUrls).toHaveBeenCalledWith([img('1').url])
+    expect(deleteBlobUrls).not.toHaveBeenCalled()
   })
 
   it('nine parallel adds on three posts all land, with no If-Match', async () => {
@@ -171,12 +171,12 @@ describe('POST /drafts/:id/images', () => {
 })
 
 describe('DELETE /drafts/:id/images', () => {
-  it('removes one url, or every image of a post, and says how many files were deleted', async () => {
+  it('removes one url, or every image of a post, and says how many files were deleted (#666: a file in its own history is kept)', async () => {
     const one = await send('DELETE', '/images', { url: img('1').url })
     expect(one.status).toBe(200)
-    expect(await one.json()).toMatchObject({ removed: 1, deleted: 1 })
+    expect(await one.json()).toMatchObject({ removed: 1, deleted: 0 })
     const all = await send('DELETE', '/images', { post_id: 'a' })
-    expect(await all.json()).toMatchObject({ removed: 1, deleted: 1 })
+    expect(await all.json()).toMatchObject({ removed: 1, deleted: 0 })
     expect(urls((await stored()).posts[0])).toEqual([])
   })
 

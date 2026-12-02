@@ -83,12 +83,12 @@ describe('add_image_from_url', () => {
     expect(putBlob).not.toHaveBeenCalled()
   })
 
-  it('replace: the new image takes the old one\'s post and place, and the old file is deleted', async () => {
+  it('replace: the new image takes the old one\'s post and place, and the old file is kept while the draft history uses it (#666)', async () => {
     const draft = await db.insertDraft(alice.id, { posts: [post('p1', ['a']), post('p2', ['b', 'c'])] })
     const res = await tool('add_image_from_url', { draftId: draft.id, url: 'https://example.com/n.png', replace: own('b') })
     expect(res.error).toBeNull()
     expect(await urlsOf(draft.id)).toEqual([[own('a')], [res.data.image_url, own('c')]])
-    expect(deleteBlobUrls).toHaveBeenCalledWith([own('b')])
+    expect(deleteBlobUrls).not.toHaveBeenCalledWith([own('b')])
     expect(res.parts.join('\n')).toMatch(/Draft \S+, version 2, 2 posts, 0 over 280, 3 images\. Editor: \S+\. Saved\. Say in one line which images changed; the draft has 3 images in all\.$/) // #405: a replace writes the draft
   })
 
@@ -131,11 +131,11 @@ describe('move_post with image_url', () => {
 })
 
 describe('remove_image', () => {
-  it('with post_id removes every image of that post only, and deletes the unused files', async () => {
+  it('with post_id removes every image of that post only, and keeps the files the draft history uses (#666)', async () => {
     const draft = await db.insertDraft(alice.id, { posts: [post('p1', ['a', 'b']), post('p2', ['c'])] })
     const res = await tool('remove_image', { draftId: draft.id, post_id: 'p1' })
     expect(res.error).toBeNull()
-    expect(res.data).toMatchObject({ removed: 2, deleted: 2 })
+    expect(res.data).toMatchObject({ removed: 2, deleted: 0 })
     expect(await urlsOf(draft.id)).toEqual([[], [own('c')]])
   })
 

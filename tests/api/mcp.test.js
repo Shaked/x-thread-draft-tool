@@ -777,13 +777,13 @@ describe('P8 image still used (remove_post, remove_image)', () => {
     expect(deletedUrls()).not.toContain(url)
   })
 
-  it('remove_post deletes an image that no draft of the caller uses', async () => {
+  it("remove_post keeps an image that the draft's own history still uses (#666)", async () => {
     const url = blob(alice, 'alone-post')
     const mine = await insert([post('p1', 'a'), post('p2', 'b', [{ url }])])
     const token = await accessToken(alice)
     const res = await call(modernPost('tools/call', { name: 'remove_post', arguments: { id: mine.id, post_id: 'p2' } }, { token }))
     expect(res.body.result.isError).toBe(false)
-    expect(deletedUrls()).toEqual([url])
+    expect(deletedUrls()).not.toContain(url)
   })
 
   it('remove_post keeps an image whose URL is only text in another draft', async () => {
@@ -806,23 +806,23 @@ describe('P8 image still used (remove_post, remove_image)', () => {
     expect(deletedUrls()).not.toContain(url)
   })
 
-  it('remove_image deletes an image no draft uses and reports deleted true', async () => {
+  it("remove_image keeps an image the draft's own history still uses and reports deleted false (#666)", async () => {
     const url = blob(alice, 'alone-image')
     const mine = await insert([post('p1', 'a', [{ url }])])
     const token = await accessToken(alice)
     const res = await call(modernPost('tools/call', { name: 'remove_image', arguments: { draftId: mine.id, url } }, { token }))
     const { removed, deleted } = res.body.result.structuredContent
-    expect({ removed, deleted }).toEqual({ removed: true, deleted: true })
-    expect(deletedUrls()).toEqual([url])
+    expect({ removed, deleted }).toEqual({ removed: true, deleted: false })
+    expect(deletedUrls()).not.toContain(url)
   })
 
-  it('remove_image deletes the file of a 251-draft user when no draft uses it (the old 200 cap kept it)', async () => {
+  it("remove_image keeps the file of a 251-draft user while the draft's own history uses it (#666)", async () => {
     await db.pg.query("insert into drafts (user_id, title, posts) select $1, 'Filler ' || g, '[]'::jsonb from generate_series(1, 250) g", [alice.id])
     const url = blob(alice, 'deep-image')
     const mine = await insert([post('p1', 'a', [{ url }])])
     const token = await accessToken(alice)
     const res = await call(modernPost('tools/call', { name: 'remove_image', arguments: { draftId: mine.id, url } }, { token }))
-    expect(res.body.result.structuredContent.deleted).toBe(true)
-    expect(deletedUrls()).toEqual([url])
+    expect(res.body.result.structuredContent.deleted).toBe(false)
+    expect(deletedUrls()).not.toContain(url)
   })
 })
