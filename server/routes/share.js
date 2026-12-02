@@ -36,7 +36,6 @@ async function getShare({ url, path }) {
     [token]
   )
   if (!consumed.rows[0]) return gone(format)
-  scheduleShareViewCleanup()
 
   const { rows } = await query(
     `select d.title, d.posts, d.created_at,
@@ -50,6 +49,8 @@ async function getShare({ url, path }) {
     [consumed.rows[0].draft_id]
   )
   if (!rows[0]) return gone(format)
+  // After the foreground queries: the database pool has one connection, so the cleanup must not queue ahead of them.
+  scheduleShareViewCleanup()
 
   const row = rows[0]
   const payload = {
