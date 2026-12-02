@@ -4,7 +4,7 @@
 - The Back link in the editor and in the revisions view uses a back arrow icon.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/687
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/690
 
 ## Technical details
 
