@@ -159,6 +159,12 @@ function commitIds(value) {
   return { fullSha, sha: fullSha.slice(0, 7) }
 }
 
+// Needs you: the headline links the ask comment when there is one, and the line names the ask.
+function ownerMessage(data, title, isPr, app) {
+  const line = data.ask?.text ? `Needs you: ${clip(data.ask.text, 120)}` : 'Needs you: open it and answer or do what it asks.'
+  return message('owner', app, [isPr ? 'A PR needs you' : 'An issue needs you', data.ask?.url || data.url], [text(title), text(line)])
+}
+
 // The kinds buildMessage builds. The golden test needs one fixture for each.
 export const KINDS = Object.keys(EMOJI)
 
@@ -193,12 +199,7 @@ export function buildMessage(kind, data = {}, app = appFromEnv()) {
         [[pr ? `PR #${pr} on GitHub` : 'PR on GitHub', data.url]],
       )
     case 'owner':
-      return message(
-        'owner',
-        app,
-        [pr ? 'A PR needs you' : 'An issue needs you', data.url],
-        [text(title), text('Needs you: open it and answer or do what it asks.')],
-      )
+      return ownerMessage(data, title, Boolean(pr), app)
     case 'cleanup':
       return message(
         'cleanup',
