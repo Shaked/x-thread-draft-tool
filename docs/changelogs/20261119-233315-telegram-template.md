@@ -4,7 +4,7 @@
 - Each has a headline, the title, and one main link that gives the link preview.
 - Titles are cut to 120 characters and escaped, and only https links are kept.
 - If Telegram rejects the formatting, the message is sent once more as plain text.
-- The production failed message is now sent only when the smoke check really failed, so a cancelled run sends nothing.
+- The production failed message is sent when the smoke check fails or cannot run; a cancelled run sends nothing.
 
 Area: Admin
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/251

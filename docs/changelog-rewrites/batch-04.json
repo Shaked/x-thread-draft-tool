@@ -9,7 +9,7 @@
       "Each has a headline, the title, and one main link that gives the link preview.",
       "Titles are cut to 120 characters and escaped, and only https links are kept.",
       "If Telegram rejects the formatting, the message is sent once more as plain text.",
-      "The production failed message is now sent only when the smoke check really failed, so a cancelled run sends nothing."
+      "The production failed message is sent when the smoke check fails or cannot run; a cancelled run sends nothing."
     ]
   },
   {
@@ -108,7 +108,7 @@
     "title": "Telegram messages for cleanup reviews",
     "lines": [
       "When the owner labels a pull request cleanup-pr, Telegram now sends a Cleanup review message with the title and a link.",
-      "It adds the first Summary line when the description has one.",
+      "It adds the description's first line when it starts with Summary:.",
       "The message sent when a cleanup issue is opened now uses the same layout.",
       "The Telegram guide now lists five message kinds."
     ]
@@ -241,7 +241,7 @@
     "title": "Plan for faster feature to deployment",
     "lines": [
       "A new plan, docs only, covers how long a change takes from checks to a live deployment.",
-      "It measures the last 50 merged pull requests with product code: median 144 s and p90 218 s of running time. The wait before merge is not counted.",
+      "Of the last 50 merged pull requests, the 41 with product code took a median of 144 s and a p90 of 218 s of running time. The wait before merge is not counted.",
       "It names the causes, a way to measure speed, and seven tasks."
     ]
   },

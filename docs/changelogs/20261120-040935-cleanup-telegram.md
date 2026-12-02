@@ -1,7 +1,7 @@
 # Telegram messages for cleanup reviews
 
 - When the owner labels a pull request cleanup-pr, Telegram now sends a Cleanup review message with the title and a link.
-- It adds the first Summary line when the description has one.
+- It adds the description's first line when it starts with Summary:.
 - The message sent when a cleanup issue is opened now uses the same layout.
 - The Telegram guide now lists five message kinds.
 
