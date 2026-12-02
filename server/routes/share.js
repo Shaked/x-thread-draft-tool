@@ -40,7 +40,8 @@ async function getShare({ url, path }) {
     `select d.title, d.posts, d.created_at,
             coalesce(u.name, u.login) as author_name,
             u.login as author_handle,
-            u.avatar_url as author_avatar
+            u.avatar_url as author_avatar,
+            coalesce(u.ui_flags ->> 'share_views', 'off') as share_views
        from drafts d
        left join users u on u.id = d.user_id
       where d.id = $1`,
@@ -58,7 +59,7 @@ async function getShare({ url, path }) {
     created_at: row.created_at ? new Date(row.created_at).toISOString() : null
   }
 
-  if (format === 'html') return htmlResponse(renderHtml(payload), 200)
+  if (format === 'html') return htmlResponse(renderHtml(payload, { viewNotice: row.share_views === 'on' }), 200)
   return textResponse(renderMarkdown(payload.title, payload.posts), 200)
 }
 
