@@ -35,7 +35,7 @@ export async function createSession(user) {
 }
 
 /** The payload of a valid session cookie, or null. Checks the signature, the audience and the jti; no database. */
-async function verifiedPayload(request) {
+export async function verifiedPayload(request) {
   const token = parseCookies(request)[SESSION_COOKIE]
   if (!token) return null
   let payload
