@@ -4,3 +4,4 @@
 - It lists what is sealed, what the server still reads, failure cases, Shaked's exact steps, the tests the build needs and five owner questions with defaults.
 
 Area: Docs
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/664
