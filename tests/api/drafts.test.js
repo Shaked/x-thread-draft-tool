@@ -144,7 +144,7 @@ describe('owner-only writes', () => {
     expect(res.status).toBe(200)
     const { draft: updated } = await json(res)
     expect(updated.title).toBe('b')
-    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [] }])
+    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [], embeddedTweet: null }]) // #660: a new post gets the empty embed default
   })
 
   it('PATCH rejects a post that is not an object with a string id, and keeps the draft', async () => {
@@ -162,7 +162,7 @@ describe('owner-only writes', () => {
     const draft = await db.insertDraft(alice.id, { posts: [{ text: 'legacy' }] })
     const res = await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie }))
     expect(res.status).toBe(200)
-    expect((await json(res)).draft.posts).toEqual([{ text: 'legacy' }])
+    expect((await json(res)).draft.posts).toEqual([{ text: 'legacy', embeddedTweet: null }])
   })
 
   it('PATCH with no fields is rejected', async () => {
@@ -322,9 +322,10 @@ describe('GET /api/drafts/:id/outline', () => {
         over_limit: false,
         image_count: 0,
         images: [],
+        embeddedTweet: null,
         preview: 'Hello there, this is the first post of the thread'.slice(0, 40)
       },
-      { id: 'second', index: 2, chars: 300, remaining: -20, over_limit: true, image_count: 1, images: ['https://x.example/2.png'], preview: 'a'.repeat(40) }
+      { id: 'second', index: 2, chars: 300, remaining: -20, over_limit: true, image_count: 1, images: ['https://x.example/2.png'], embeddedTweet: null, preview: 'a'.repeat(40) }
     ])
   })
 

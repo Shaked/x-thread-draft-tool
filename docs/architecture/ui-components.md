@@ -14,7 +14,7 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `sync` | required | Line icon from one set. |
+| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `check` \| `trash` \| `more` \| `back` \| `sync` | required | Line icon from one set. |
 | `size` | `md` \| `lg` | `md` | 20 px or 24 px (`--icon-size`, `--icon-size-lg`). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (arrows, chevrons). |
 
@@ -123,6 +123,7 @@ Some components have a second implementation behind the Components feature flag 
 | `variant` | `primary` \| `secondary` \| `ghost` \| `danger` \| `danger-quiet` | `secondary` | One `primary` per screen. |
 | `size` | `sm` \| `md` \| `lg` | `md` | 36 (44 on touch), 44 or 52 px high. |
 | `icon` | icon name | | Shown before the label. |
+| `mirror` | boolean | `false` | Flips the icon in right-to-left text (the Back link). |
 | `loading` | boolean | `false` | Same width; a spinner replaces the icon; clicks ignored; `aria-busy`. |
 | `loadingLabel` | string | the label | Shown while loading. |
 | `disabled` | boolean | `false` | Native disabled. |
@@ -151,10 +152,12 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `icon` | icon name | required | |
 | `label` | string | required | `aria-label` and the tooltip. |
-| `variant` | `ghost` \| `secondary` | `ghost` | |
+| `variant` | `ghost` \| `secondary` \| `danger` | `ghost` | `danger` uses the danger colour (only for an action that can be undone or asks first). |
 | `pressed` | boolean | | A toggle: sets `aria-pressed` and shows the pressed colour. |
 | `expanded` | boolean | | A disclosure button (the menu): sets `aria-expanded`. |
 | `controls` | string | | The `id` of the element it opens: sets `aria-controls`. |
+| `haspopup` | `dialog` \| `menu` | | The button opens a dialog or menu: sets `aria-haspopup`. |
+| `loading` | boolean | `false` | The spinner replaces the icon, same size, `aria-busy`, clicks ignored. |
 | `disabled` | boolean | `false` | |
 | `disabledReason` | string | | As in Button. |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (the carousel's previous and next). |
@@ -172,8 +175,8 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `trigger` | `{ label, icon?, variant, disabled?, disabledReason?, loading?, title? }` | required | The button that opens the menu; `icon` is an `Icon` name; the other fields go to `Button`. |
-| `items` | `[{ label, onSelect, tone?, description? }]` | required | One `menuitem` each. `tone: 'danger'` colours the label; `description` is soft text under it. |
+| `trigger` | `{ label, icon?, iconOnly?, variant, disabled?, disabledReason?, loading?, title? }` | required | The button that opens the menu; `icon` is an `Icon` name; the other fields go to `Button`. `iconOnly` renders an `IconButton` named by `label` (needs `icon`). |
+| `items` | `[{ label, onSelect, tone?, description?, disabled? }]` | required | One `menuitem` each, keyed by index. A `disabled` item is skipped by the arrow keys. `tone: 'danger'` colours the label; `description` is soft text under it. |
 | `title` | string | | Soft heading above the list (for example "Link valid for"); names the menu. Without it the menu is named by the trigger's label. |
 
 - States: from 768 px a popover 8 px under the trigger, aligned to its inline end, `--menu-w` wide. Below 768 px a sheet fixed above the phone bar. Opening moves focus to the first item. Arrow keys move (wrapping), Home and End jump to the ends, Tab moves on and closes it (focus leaving the menu closes it), and a press outside closes it, Escape closes and gives focus back to the trigger. The trigger has `aria-haspopup="menu"` and `aria-expanded`.
@@ -272,18 +275,33 @@ Some components have a second implementation behind the Components feature flag 
 - States: the same as Input. A native select, so phones keep their own picker.
 - Example: `<Select value="7" options={[{ value: '7', label: '7 days' }]} onChange={setDays} />`
 
+## CopyButton
+- File: `src/ui/CopyButton.jsx` (+ `CopyButton.css`)
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `text` | string | | Written to the clipboard when `action` is not given. |
+| `label` | string | `Copy` | Name and tooltip; verb first, then the object ("Copy post 2"). |
+| `action` | function | | Replaces the clipboard write; may be async. |
+| `onFail` | function | | Called when the copy throws; the page shows a danger toast. |
+
+- States: an `IconButton` (44 x 44). After a successful copy, for 2 s: icon `check`, label "Copied", same size, and a polite live region says "Copied".
+- Example: `<CopyButton text={post.text} label="Copy post 2" onFail={showFailure} />`
+
 ## CodeBlock
-- File: `src/ui/CodeBlock.jsx` (also exports `CopyButton`: `text`, `label`, `onFail`; a secondary small button that says "Copied!" or "Copy failed")
+- File: `src/ui/CodeBlock.jsx` 
 - Status: built
 - Props:
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `code` | string | required | Shown in mono text, left to right. Long values break anywhere. |
-| `copyLabel` | string | | When set, a Copy button with this label sits at the end (under the text on phones). |
+| `copyLabel` | string | | When set, an icon-only `CopyButton` with this label sits at the end (under the text on phones). |
 | `onCopyFail` | function | | Called when the clipboard refuses; the page says what to do by hand. |
 
-- States: copy shows "Copied!" for the click or "Copy failed". The copy button is a `Button`, so it keeps touch and focus rules.
+- States: see `CopyButton`; a failed copy calls `onCopyFail`.
 - Example: `<CodeBlock key={token} code={token} copyLabel="Copy" onCopyFail={() => setFailed(true)} />`
 
 ## List

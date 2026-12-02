@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import Button from './Button'
+import IconButton from './IconButton'
 import { useDismiss } from '../utils/useDismiss'
 import './Menu.css'
 
-const ITEM = '[role="menuitem"]'
+const ITEM = '[role="menuitem"]:not(:disabled)'
 
 // A button that opens a list of actions. From 768 px the list is a popover under the button; below it, a sheet above the
 // phone bar. Arrow keys, Home and End move between items; Escape and Tab close it; Escape gives focus back to the button.
@@ -51,21 +52,36 @@ export default function Menu({ trigger, items, title }) {
 
   return (
     <div className="ui-menu" ref={container} onBlur={onFocusOut}>
-      <Button
-        variant={trigger.variant}
-        icon={trigger.icon}
-        disabled={trigger.disabled}
-        disabledReason={trigger.disabledReason}
-        loading={trigger.loading}
-        title={trigger.title}
-        ariaLabel={trigger.label}
-        haspopup="menu"
-        expanded={open}
-        controls={listId}
-        onClick={() => setOpen(!open)}
-      >
-        {trigger.label}
-      </Button>
+      {trigger.iconOnly ? (
+        <IconButton
+          icon={trigger.icon}
+          label={trigger.label}
+          variant={trigger.variant === 'secondary' ? 'secondary' : 'ghost'}
+          disabled={trigger.disabled}
+          disabledReason={trigger.disabledReason}
+          loading={trigger.loading}
+          haspopup="menu"
+          expanded={open}
+          controls={listId}
+          onClick={() => setOpen(!open)}
+        />
+      ) : (
+        <Button
+          variant={trigger.variant}
+          icon={trigger.icon}
+          disabled={trigger.disabled}
+          disabledReason={trigger.disabledReason}
+          loading={trigger.loading}
+          title={trigger.title}
+          ariaLabel={trigger.label}
+          haspopup="menu"
+          expanded={open}
+          controls={listId}
+          onClick={() => setOpen(!open)}
+        >
+          {trigger.label}
+        </Button>
+      )}
       {open && (
         <div className="ui-menu__panel">
           {title && (
@@ -81,13 +97,14 @@ export default function Menu({ trigger, items, title }) {
             aria-label={title ? undefined : trigger.label}
             onKeyDown={onKeyDown}
           >
-            {items.map((item) => (
+            {items.map((item, index) => (
               <button
-                key={item.label}
+                key={index}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
                 className={`ui-menu__item${item.tone === 'danger' ? ' ui-menu__item--danger' : ''}`}
+                disabled={item.disabled}
                 onClick={() => choose(item)}
               >
                 <span className="ui-menu__label">{item.label}</span>

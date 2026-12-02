@@ -71,7 +71,7 @@ for (const size of SIZES) {
       await expect(page.getByRole('alert')).toHaveText(/This part of the app could not load\. A new version may be out: reload to get it\./)
       // Not an empty page: the menu and the way back stay.
       await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible()
-      await expect(page.getByRole('link', { name: '← Back to drafts' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Back to drafts' })).toBeVisible()
       expect(answered(), 'the admin file was asked for and answered with index.html').toBeGreaterThan(0)
 
       // After the reload the file is there again (the new build): the admin pages open.

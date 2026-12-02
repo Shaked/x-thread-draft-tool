@@ -4,7 +4,7 @@ import { requireUser } from '../session.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
-import { outline, summarize } from '../draft-stats.js'
+import { outline, readablePosts, summarize } from '../draft-stats.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
@@ -218,7 +218,7 @@ async function listDrafts({ request, url }) {
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
   if (view === 'summary') return json({ drafts: rows.map(summarize) })
-  return json({ drafts: rows })
+  return json({ drafts: rows.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
 }
 
 /** POST /api/drafts */
@@ -266,7 +266,8 @@ async function getDraft({ request, params }) {
   if (!rows[0]) throw notFound()
   const { unchanged, ...draft } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(draft.version), 'cache-control': 'no-store' } })
-  return json({ draft: { ...draft, post_count: Array.isArray(draft.posts) ? draft.posts.length : 0 } }, 200, etagHeaders(draft.version))
+  const posts = readablePosts(draft.posts)
+  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
 
 /** GET /api/drafts/:id/outline: owner only. Counts and a preview per post, not the full text; counts only while viewing as. */
@@ -280,8 +281,35 @@ async function getDraftOutline({ request, params }) {
 }
 
 /**
+ * The posts as a read gives them, as SQL (#657): a blank or missing embed is null, so comparing with this
+ * form makes a read-back save with no edit a no-op. Same rule as readablePosts in server/draft-stats.js.
+ */
+const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
+    case when jsonb_typeof(p.value) = 'object' then p.value || jsonb_build_object('embeddedTweet', case
+      when jsonb_typeof(p.value->'embeddedTweet') = 'string' and p.value->>'embeddedTweet' ~ '^\\s*$' then 'null'::jsonb
+      when p.value->'embeddedTweet' is null or jsonb_typeof(p.value->'embeddedTweet') = 'null' then 'null'::jsonb
+      else p.value->'embeddedTweet' end)
+    else p.value end order by p.ordinality)
+  from jsonb_array_elements(${expr}) with ordinality as p(value, ordinality)), '[]'::jsonb)`
+
+/**
+ * The sent posts ($4) merged into the stored ones, as SQL (#660): a sent post whose id a stored post has
+ * (the first, as findIndex picks) is `stored || sent`, so a key the sent post leaves out keeps its stored
+ * value and an explicit value (null, [], "") wins. A post with a new id gets the empty defaults first.
+ * The result has the order of the sent array; stored posts that were not sent are gone. It reads
+ * drafts.posts, so the UPDATE and the replay check stay one statement on the newest row.
+ */
+const MERGED_POSTS = `coalesce((select jsonb_agg(
+    coalesce((select o.p from jsonb_array_elements(drafts.posts) with ordinality as o(p, ord)
+               where o.p->'id' = n.p->'id' order by o.ord limit 1),
+             '{"text":"","images":[],"embeddedTweet":null}'::jsonb) || n.p
+    order by n.ord)
+  from jsonb_array_elements($4::jsonb) with ordinality as n(p, ord)), '[]'::jsonb)`
+
+/**
  * PATCH /api/drafts/:id: owner only; a non-owner gets 404 and the row is untouched. One UPDATE
- * that re-checks its WHERE on the newest row. Sending what the draft already holds is a 200 with no write (a replay); a
+ * that re-checks its WHERE on the newest row. Each sent post is merged into the stored post with its id (MERGED_POSTS).
+ * Sending what the draft already holds is a 200 with no write (a replay); a
  * stale If-Match is a 412 with no write.
  */
 async function updateDraft({ request, params }) {
@@ -305,12 +333,12 @@ async function updateDraft({ request, params }) {
         await query(
           `update drafts
             set title = coalesce($3, title),
-                posts = coalesce($4::jsonb, posts),
+                posts = case when $4::jsonb is null then posts else ${MERGED_POSTS} end,
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2
-            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or posts = $4::jsonb))
+            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS}`,
           [params.id, session.uid, title, posts, tag, actor.kind, actor.name]
@@ -321,7 +349,7 @@ async function updateDraft({ request, params }) {
       const { rows: found } = await query(
         `select ${COLUMNS},
                 ($3::text is null or title = $3::text) as same_title,
-                ($4::jsonb is null or posts = $4::jsonb) as same_posts
+                ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
            from drafts where id = $1 and user_id = $2`,
         [params.id, session.uid, title, posts]
       )

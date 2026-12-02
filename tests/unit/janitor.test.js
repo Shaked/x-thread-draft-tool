@@ -353,7 +353,7 @@ describe('hostile issue titles in a posted report (#461)', () => {
 })
 
 describe('descriptions the reply lint rejects (#461)', () => {
-  it('falls back to a fixed description for Hebrew, emoji and filler words, so the report still lints', () => {
+  it('falls back to a fixed description for emoji and filler words, so the report still lints', () => {
     configureLint(lint)
     try {
       const issues = [
@@ -363,8 +363,8 @@ describe('descriptions the reply lint rejects (#461)', () => {
         { number: 4, title: 'normal title about drafts' }
       ]
       const names = describeAll({ issues, pulls: [] })
-      // An emoji is not in the allowlist and is removed; Hebrew and a filler word still fail the lint and fall back.
-      expect([1, 2, 3].map((n) => names.get(n))).toEqual(['title held back by lint', 'Improve draft saving', 'title held back by lint'])
+      // A Hebrew title of five words passes (#646), an emoji is removed, and a filler word still fails the lint and falls back.
+      expect([1, 2, 3].map((n) => names.get(n))).toEqual(['שלום עולם בדיקה של כותרת', 'Improve draft saving', 'title held back by lint'])
       expect(names.get(4)).toBe('normal title about drafts')
     } finally {
       configureLint(null)

@@ -73,7 +73,7 @@ export const OPENAPI = {
           id: { type: 'string' },
           text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'] }
+          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' }
         }
       },
       Draft: {
@@ -374,7 +374,7 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
-        summary: 'Update title and/or posts (owner only). One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
+        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } } } } },
@@ -389,10 +389,10 @@ export const OPENAPI = {
     },
     '/drafts/{id}/outline': {
       get: {
-        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
+        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count, embeddedTweet: the tweet url or null), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
         security: BEARER,
         parameters: [ID],
-        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
+        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, images, embeddedTweet, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
       }
     },
     '/drafts/{id}/share-views': {

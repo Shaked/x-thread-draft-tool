@@ -7,6 +7,7 @@ vi.mock('../../server/blob.js', () => ({
 }))
 
 import { route } from '../../server/router.js'
+import { VIEW_NOTICE_EN, VIEW_NOTICE_HE } from '../../server/share/render.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 let db
@@ -192,5 +193,40 @@ describe('share link lifetime and revoke', () => {
   it('a revoke with a token that is not a uuid is 404', async () => {
     const res = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens/not-a-token`, { method: 'DELETE', cookie: aliceCookie }))
     expect(res.status).toBe(404)
+  })
+})
+
+describe('share page view notice (E636 task S2, #670)', () => {
+  const setShareViews = (value) =>
+    db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: value })])
+
+  it('shows the notice in English and Hebrew in the HTML when the owner share_views flag is on', async () => {
+    await setShareViews('on')
+    const token = await createToken()
+    const html = await (await route(apiRequest(`/api/share/${token}.html`))).text()
+    expect(html).toContain(VIEW_NOTICE_EN)
+    expect(html).toContain(VIEW_NOTICE_HE)
+    expect(html).toContain('lang="he" dir="rtl"')
+  })
+
+  it('leaves the notice out of the HTML when the flag is off or never set', async () => {
+    const tokenA = await createToken()
+    const unset = await (await route(apiRequest(`/api/share/${tokenA}.html`))).text()
+    expect(unset).not.toContain(VIEW_NOTICE_EN)
+    expect(unset).not.toContain(VIEW_NOTICE_HE)
+
+    await setShareViews('off')
+    const tokenB = await createToken()
+    const off = await (await route(apiRequest(`/api/share/${tokenB}.html`))).text()
+    expect(off).not.toContain(VIEW_NOTICE_EN)
+    expect(off).not.toContain(VIEW_NOTICE_HE)
+  })
+
+  it('never puts the notice in the markdown answer, even with the flag on', async () => {
+    await setShareViews('on')
+    const token = await createToken()
+    const md = await (await route(apiRequest(`/api/share/${token}.md`))).text()
+    expect(md).not.toContain(VIEW_NOTICE_EN)
+    expect(md).not.toContain(VIEW_NOTICE_HE)
   })
 })

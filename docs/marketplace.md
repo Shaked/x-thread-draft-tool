@@ -9,7 +9,7 @@ from a small file in the project that uses it. The plan and the decisions are in
 
 | Plugin | Version | What it gives a project |
 |---|---|---|
-| `reply-style` | 0.3.0 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
+| `reply-style` | 0.3.1 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
 | `metrics` | 0.2.0 | Two skills for a central metrics service: how to join it, and how to read its summary and act on it. |
 | `task-janitor` | 0.1.0 | A read-only report of an issue tracker and the Claude Code sessions that work on it, a status board, and the `/janitor` and `/status` commands. |
 | `contract-tests` | 0.1.0 | A method for end-to-end contract tests that run without a person, a client binary, a browser sign-in or a model call. |

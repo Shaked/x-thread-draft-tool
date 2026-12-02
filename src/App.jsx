@@ -115,7 +115,7 @@ function App() {
               path="/admin/*"
               element={
                 // A deploy since this tab loaded removes the old admin file: a notice with Reload, not an empty page (#551).
-                <LoadBoundary fallback={<Page><PageHeader title="This page could not load" back={{ to: '/', label: '← Back to drafts' }} /><ReloadNotice /></Page>}>
+                <LoadBoundary fallback={<Page><PageHeader title="This page could not load" back={{ to: '/', label: 'Back to drafts' }} /><ReloadNotice /></Page>}>
                   <Suspense fallback={<div className="loading">Loading...</div>}>
                     <AdminLayout />
                   </Suspense>
