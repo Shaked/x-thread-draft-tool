@@ -37,7 +37,8 @@ function toB64u(bytes) {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 function fromB64u(str) {
-  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]*$/.test(str)) fail('BAD_RECORD', 'Malformed key record')
+  // A length of 1 more than a multiple of 4 is never valid base64; atob would throw a DOMException.
+  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]*$/.test(str) || str.length % 4 === 1) fail('BAD_RECORD', 'Malformed key record')
   const b = atob(str.replace(/-/g, '+').replace(/_/g, '/'))
   const out = new Uint8Array(b.length)
   for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i)
@@ -102,7 +103,7 @@ function checkIterations(n) {
   if (!Number.isInteger(n) || n < 1 || n > MAX_ITERATIONS) fail('BAD_RECORD', 'Bad iteration count')
 }
 function requireUser(userId) {
-  if (typeof userId !== 'string' || !userId) fail('BAD_RECORD', 'A user id is required')
+  if (typeof userId !== 'string' || !userId) fail('BAD_ARGUMENT', 'A user id is required')
 }
 
 async function passphraseKey(passphrase, salt, iterations) {
@@ -168,6 +169,7 @@ function checkRecord(record) {
 async function unwrapJwk({ record, passphrase, recoveryCode, userId }) {
   requireUser(userId)
   checkRecord(record)
+  if (passphrase !== undefined && recoveryCode !== undefined) fail('BAD_ARGUMENT', 'Give a passphrase or a recovery code, not both')
   let jwk
   if (passphrase !== undefined) {
     const { iv, ct } = parse(record.wrapped_private, false)
@@ -175,7 +177,7 @@ async function unwrapJwk({ record, passphrase, recoveryCode, userId }) {
   } else if (recoveryCode !== undefined) {
     const { salt, iv, ct } = parse(record.wrapped_private_recovery, true)
     jwk = await open(await recoveryKey(recoveryCode, salt), 'recovery', userId, iv, ct)
-  } else fail('BAD_RECORD', 'A passphrase or a recovery code is required')
+  } else fail('BAD_ARGUMENT', 'A passphrase or a recovery code is required')
   if (jwk.x !== record.public_key.x || jwk.y !== record.public_key.y) {
     fail('KEY_MISMATCH', 'Your key on our server was changed')
   }

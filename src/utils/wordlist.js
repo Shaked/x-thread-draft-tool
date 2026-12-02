@@ -3,7 +3,7 @@
 // Source list: https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases
 // Copied from the npm package diceware-wordlist-en-eff 1.0.1 (the eff.org host is not reachable from CI).
 // Generated passphrases use these words only; the list is not needed to unlock an existing key.
-export const WORDS = `abacus abdomen abdominal abide abiding ability ablaze able abnormal abrasion abrasive abreast
+export const WORDS = Object.freeze(`abacus abdomen abdominal abide abiding ability ablaze able abnormal abrasion abrasive abreast
 abridge abroad abruptly absence absentee absently absinthe absolute absolve abstain abstract absurd
 accent acclaim acclimate accompany account accuracy accurate accustom acetone achiness aching acid
 acorn acquaint acquire acre acrobat acronym acting action activate activator active activism
@@ -650,4 +650,4 @@ wrist writing written wrongdoer wronged wrongful wrongly wrongness wrought xbox 
 yam yanking yapping yard yarn yeah yearbook yearling yearly yearning yeast yelling
 yelp yen yesterday yiddish yield yin yippee yo-yo yodel yoga yogurt yonder
 yoyo yummy zap zealous zebra zen zeppelin zero zestfully zesty zigzagged zipfile
-zipping zippy zips zit zodiac zombie zone zoning zookeeper zoologist zoology zoom`.split(/\s+/)
+zipping zippy zips zit zodiac zombie zone zoning zookeeper zoologist zoology zoom`.split(/\s+/))

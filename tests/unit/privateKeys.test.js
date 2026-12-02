@@ -87,7 +87,92 @@ describe('wrap and unwrap', () => {
     await rejectsWith(unlock({ record: { ...record, iterations: 0 }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
     await rejectsWith(unlock({ record: { ...record, wrapped_private: 'AAAA' }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
     await rejectsWith(unlock({ record: { ...record, public_key: undefined }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
-    await rejectsWith(unlock({ record, userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record, userId: USER }), 'BAD_ARGUMENT')
+    // Malformed base64url must be a PrivateKeyError, not a DOMException from atob (length 4n+1 is never valid).
+    await rejectsWith(unlock({ record: { ...record, wrapped_private: 'AAAAA' }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, salt: 'A' }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, wrapped_private_recovery: 'AAAAA' }, recoveryCode: generateRecoveryCode(), userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, wrapped_private: 'a+b/' }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+  })
+})
+
+describe('argument checks', () => {
+  it('a missing user id is BAD_ARGUMENT, and so is giving both secrets', async () => {
+    const { record, recoveryCode } = await make()
+    await rejectsWith(makeKeys({ passphrase: PASS, iterations: IT }), 'BAD_ARGUMENT')
+    await rejectsWith(unlock({ record, passphrase: PASS }), 'BAD_ARGUMENT')
+    await rejectsWith(unlock({ record, passphrase: PASS, recoveryCode, userId: USER }), 'BAD_ARGUMENT')
+  })
+})
+
+describe('wrap internals', () => {
+  const ivOf = (w) => Buffer.from(w, 'base64url').subarray(1, 13)
+  const recSaltOf = (w) => Buffer.from(w, 'base64url').subarray(1, 17)
+
+  it('every wrap gets a fresh random IV and a different ciphertext', async () => {
+    const { record } = await make()
+    const a = await changePassphrase({ record, passphrase: PASS, newPassphrase: PASS, userId: USER, iterations: IT })
+    const b = await changePassphrase({ record, passphrase: PASS, newPassphrase: PASS, userId: USER, iterations: IT })
+    expect(ivOf(a.wrapped_private)).not.toEqual(ivOf(b.wrapped_private))
+    expect(ivOf(a.wrapped_private)).not.toEqual(ivOf(record.wrapped_private))
+    expect(a.wrapped_private).not.toBe(b.wrapped_private)
+    expect(a.salt).not.toBe(b.salt)
+  })
+
+  it('a full-width passphrase opens the wrap made with the plain one (NFKC)', async () => {
+    const { record } = await make()
+    const wide = [...PASS].map((c) => (c === ' ' ? '\u3000' : c >= 'a' && c <= 'z' ? String.fromCharCode(c.charCodeAt(0) + 0xfee0) : c)).join('')
+    expect(wide).not.toBe(PASS)
+    expect((await unlock({ record, passphrase: wide, userId: USER })).publicJwk).toEqual(record.public_key)
+  })
+
+  it('change and recover default to 600,000 iterations, with no override passed', async () => {
+    const { record, recoveryCode } = await make()
+    const changed = await changePassphrase({ record, passphrase: PASS, newPassphrase: PASS2, userId: USER })
+    expect(changed.iterations).toBe(600000)
+    const recovered = await recoverWithCode({ record, recoveryCode, newPassphrase: PASS2, userId: USER })
+    expect(recovered.record.iterations).toBe(600000)
+    expect((await unlock({ record: changed, passphrase: PASS2, userId: USER })).publicJwk).toEqual(record.public_key)
+  })
+
+  it('the recovery key is a 256-bit AES-GCM key from HKDF-SHA-256 with a 16-byte salt, random per record', async () => {
+    const spy = vi.spyOn(crypto.subtle, 'deriveKey')
+    const a = await make()
+    const calls = spy.mock.calls.filter((c) => c[0].name === 'HKDF')
+    expect(calls).toHaveLength(1)
+    expect(calls[0][0]).toMatchObject({ name: 'HKDF', hash: 'SHA-256' })
+    expect(Buffer.from(calls[0][0].salt)).toEqual(recSaltOf(a.record.wrapped_private_recovery))
+    expect(calls[0][0].salt.length).toBe(16)
+    expect(calls[0][2]).toEqual({ name: 'AES-GCM', length: 256 })
+    expect(calls[0][3]).toBe(false)
+    const b = await make()
+    expect(recSaltOf(a.record.wrapped_private_recovery)).not.toEqual(recSaltOf(b.record.wrapped_private_recovery))
+  })
+
+  it('the kind is part of the additional data: right key, wrong label fails', async () => {
+    // Build a wrap by hand with the real passphrase key. Only the AAD label differs between the two.
+    const exp = vi.spyOn(crypto.subtle, 'exportKey')
+    const { record } = await make()
+    const jwk = await exp.mock.results[0].value
+    exp.mockRestore()
+    const salt = b64uToBytes(record.salt)
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(PASS), 'PBKDF2', false, ['deriveKey'])
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: IT }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt'])
+    const build = async (kind, user) => {
+      const iv = crypto.getRandomValues(new Uint8Array(12))
+      const plain = new TextEncoder().encode(JSON.stringify({ d: jwk.d, x: jwk.x, y: jwk.y }))
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`xt-private-keys v1 ${kind} ${user}`) }, key, plain))
+      return bytesToB64u(Uint8Array.from([1, ...iv, ...ct]))
+    }
+    // Control: the correct label opens, so the construction above matches the module's format.
+    const ok = { ...record, wrapped_private: await build('passphrase', USER) }
+    expect((await unlock({ record: ok, passphrase: PASS, userId: USER })).publicJwk).toEqual(record.public_key)
+    await rejectsWith(unlock({ record: { ...record, wrapped_private: await build('recovery', USER) }, passphrase: PASS, userId: USER }), 'UNLOCK_FAILED')
+    await rejectsWith(unlock({ record: { ...record, wrapped_private: await build('passphrase', 'other-user') }, passphrase: PASS, userId: USER }), 'UNLOCK_FAILED')
+  })
+
+  it('the word list is frozen', () => {
+    expect(Object.isFrozen(WORDS)).toBe(true)
   })
 })
 
