@@ -138,7 +138,7 @@ const RECORD_SQL = `
     update share_link_views
        set last_seen_at = now(), views = views + 1
      where id = (select id from share_link_views
-                  where draft_id = $1 and dedupe_key = $6
+                  where owner_id = $2 and draft_id = $1 and dedupe_key = $6
                     and last_seen_at > now() - make_interval(mins => ${DEDUPE_MINUTES})
                   order by last_seen_at desc limit 1)
     returning id
@@ -147,7 +147,7 @@ const RECORD_SQL = `
   select $1, $2, $3, $4, $5, $7, $8, $9, $10, $6
    where not exists (select 1 from updated)
      and (select count(*) from share_link_views
-           where draft_id = $1 and first_seen_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') < ${NEW_ROWS_PER_DRAFT_PER_DAY}`
+           where owner_id = $2 and draft_id = $1 and first_seen_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') < ${NEW_ROWS_PER_DRAFT_PER_DAY}`
 
 const COUNTRY = /^[A-Z]{2}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
