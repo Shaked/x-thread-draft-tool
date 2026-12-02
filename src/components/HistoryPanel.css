@@ -37,6 +37,11 @@
   font-weight: var(--font-weight-semibold);
 }
 
+.history-legend {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}
+
 .history-post__label {
   font-size: var(--font-size-sm);
   color: var(--color-text-soft);

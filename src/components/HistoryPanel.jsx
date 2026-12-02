@@ -51,8 +51,25 @@ function Words({ parts }) {
 
 const textOf = (parts, ops) => parts.filter((p) => ops.includes(p.op)).map((p) => p.text).join('')
 
+// The post with this id and occurrence number in a list of posts (a draft may hold two posts with one id).
+function findPost(posts, id, n) {
+  let seen = 0
+  for (const post of posts ?? []) {
+    if ((post?.id ?? null) !== (id ?? null)) continue
+    if (seen === n) return post
+    seen += 1
+  }
+  return undefined
+}
+
+// The two sides of a compare. In "Compare with current" the diff starts from the draft now, so its "before" is Now.
+const NAMES = {
+  current: (seq) => ({ first: 'Now', second: `In revision ${seq}`, legend: `Struck through: in the draft now. Underlined: in revision ${seq}.` }),
+  previous: () => ({ first: 'Before', second: 'After', legend: 'Struck through: in the revision before. Underlined: in this revision.' })
+}
+
 // The changed posts of a diff, in the order of their place, as { key, index, number, ... } rows.
-export function changeRows(diff, state) {
+export function changeRows(diff, state, from = { posts: [] }, names = NAMES.previous()) {
   const movedFrom = new Map(diff.moved.map((m) => [`${m.id}:${m.n}`, m.from + 1]))
   const badge = (id, n) => movedFrom.get(`${id}:${n}`)
   const rows = []
@@ -62,10 +79,10 @@ export function changeRows(diff, state) {
   for (const m of diff.moved) {
     if (!editedKeys.has(`${m.id}:${m.n}`)) rows.push({ key: `m${m.id}:${m.n}`, index: m.to, kind: 'moved', text: state.posts[m.to]?.text ?? '', moved: m.from + 1 })
   }
-  for (const r of diff.rewritten) rows.push({ key: `w${r.index}`, index: r.index, kind: 'rewritten', r })
+  for (const r of diff.rewritten) rows.push({ key: `w${r.index}`, index: r.index, kind: 'rewritten', r, before: findPost(from.posts, r.fromId, r.fromN)?.text })
   for (const a of diff.added) rows.push({ key: `a${a.index}`, index: a.index, kind: 'added', a })
-  for (const r of diff.removed) rows.push({ key: `r${r.index}`, index: r.index, kind: 'removed', r })
-  return rows.sort((p, q) => p.index - q.index)
+  for (const r of diff.removed) rows.push({ key: `r${r.index}`, index: r.index, kind: 'removed', r, text: from.posts?.[r.index]?.text ?? '' })
+  return rows.sort((p, q) => p.index - q.index).map((row) => ({ ...row, names }))
 }
 
 const headingOf = (row) =>
@@ -78,18 +95,22 @@ const headingOf = (row) =>
     removed: `Post ${row.index + 1} removed`
   })[row.kind]
 
-// A rewritten post shows before and after; the before text comes from the word diff, which is null for a total rewrite.
-function Rewritten({ r }) {
+// A post text under a label.
+const Labelled = ({ label, text }) => (
+  <>
+    <p className="history-post__label">{label}</p>
+    <PostText text={text} />
+  </>
+)
+
+// A rewritten post shows both texts: the start state's post (a total rewrite has no word diff) and the new one.
+function Rewritten({ row }) {
+  const { r, names } = row
+  const before = row.before ?? (r.words ? textOf(r.words, ['same', 'del']) : null)
   return (
     <>
-      {r.words && (
-        <>
-          <p className="history-post__label">Before</p>
-          <PostText text={textOf(r.words, ['same', 'del'])} />
-        </>
-      )}
-      <p className="history-post__label">After</p>
-      <PostText text={r.post?.text ?? ''} />
+      {before !== null && <Labelled label={names.first} text={before} />}
+      <Labelled label={names.second} text={r.post?.text ?? ''} />
     </>
   )
 }
@@ -98,8 +119,9 @@ function ChangeBody({ row }) {
   if (row.kind === 'title') return <Words parts={[{ op: 'del', text: row.title.before ?? '' }, { op: 'ins', text: row.title.after ?? '' }]} />
   if (row.kind === 'edited') return row.e.words ? <Words parts={row.e.words} /> : <PostText text={row.e.post?.text ?? ''} />
   if (row.kind === 'moved') return <PostText text={row.text} />
-  if (row.kind === 'added') return <PostText text={row.a.post?.text ?? ''} />
-  if (row.kind === 'rewritten') return <Rewritten r={row.r} />
+  if (row.kind === 'added') return <Labelled label={row.names.second} text={row.a.post?.text ?? ''} />
+  if (row.kind === 'rewritten') return <Rewritten row={row} />
+  if (row.kind === 'removed') return <Labelled label={row.names.first} text={row.text} />
   return null
 }
 
@@ -134,17 +156,26 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
   const ask = useConfirm()
   const [view, setView] = useState('current')
   const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
+  // The error and what "Try again" does: reload the compare, or send the restore again.
+  const [failure, setFailure] = useState(null)
   const [busy, setBusy] = useState(false)
   // Only the newest request may set the data: a slower, older one (another view) is ignored.
   const latest = useRef(0)
   const load = useCallback(() => {
     const run = ++latest.current
     setData(null)
-    setError(null)
-    draftsApi.revision(draftId, seq, view === 'current' ? 'current' : undefined).then(
+    setFailure(null)
+    const read = async () => {
+      const answer = await draftsApi.revision(draftId, seq, view === 'current' ? 'current' : undefined)
+      // The state the diff starts from: the draft now, or the revision before. Its text is shown for rewritten and removed posts.
+      let from = { title: '', posts: [] }
+      if (view === 'current') from = await draftsApi.get(draftId)
+      else if (view === 'previous' && typeof answer.against === 'number') from = (await draftsApi.revision(draftId, answer.against)).state
+      return { ...answer, from }
+    }
+    read().then(
       (answer) => run === latest.current && setData(answer),
-      (err) => run === latest.current && setError(err.message)
+      (err) => run === latest.current && setFailure({ message: err.message, retry: 'load' })
     )
   }, [draftId, seq, view])
   useEffect(() => {
@@ -158,17 +189,21 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
       body: 'Your current text stays in History. You can undo this.',
       confirmLabel: 'Restore this version'
     })
-    if (!ok) return
+    if (ok) await sendRestore()
+  }
+  const sendRestore = async () => {
     setBusy(true)
+    setFailure(null)
     try {
       await onRestore(seq)
     } catch (err) {
-      setError(err.message)
+      setFailure({ message: err.message, retry: 'restore' })
       setBusy(false)
     }
   }
 
-  const rows = data && view !== 'preview' ? changeRows(data.diff, data.state) : []
+  const names = (view === 'current' ? NAMES.current : NAMES.previous)(seq)
+  const rows = data && view !== 'preview' ? changeRows(data.diff, data.state, data.from, names) : []
   return (
     <Stack gap={3}>
       <div>
@@ -176,13 +211,14 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
       </div>
       <p className="history-revision" dir="auto">{rowTitle(row)}</p>
       <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} orientation="column" />
-      {error && (
-        <Banner tone="danger" role="alert" actions={<Button variant="secondary" onClick={load}>Try again</Button>}>
-          {error}
+      {failure && (
+        <Banner tone="danger" role="alert" actions={<Button variant="secondary" onClick={failure.retry === 'restore' ? sendRestore : load}>Try again</Button>}>
+          {failure.message}
         </Banner>
       )}
-      {!data && !error && <Skeleton lines={3} />}
+      {!data && !failure && <Skeleton lines={3} />}
       {data && view === 'preview' && <Preview state={data.state} />}
+      {data && view !== 'preview' && rows.length > 0 && <p className="history-legend">{names.legend}</p>}
       {data && view !== 'preview' && (rows.length === 0 ? <p>No changes</p> : <ul className="history-posts">{rows.map((r) => <ChangeRow key={r.key} row={r} />)}</ul>)}
       <Button variant="primary" onClick={restore} loading={busy}>Restore this version</Button>
     </Stack>
@@ -215,7 +251,10 @@ function HistoryBody({ draftId, onRestore, restoring, onRestoring }) {
   const [selected, setSelected] = useState(null)
   const [loadingMore, setLoadingMore] = useState(false)
 
+  // Only the newest list request may write: a restore reloads the list while an older "Load more" can still be waiting.
+  const listRun = useRef(0)
   const loadFirst = useCallback(() => {
+    listRun.current++
     setRows(null)
     setError(null)
     draftsApi.revisions(draftId).then(
@@ -232,13 +271,15 @@ function HistoryBody({ draftId, onRestore, restoring, onRestoring }) {
   }, [loadFirst])
 
   const loadMore = async () => {
+    const run = listRun.current
     setLoadingMore(true)
     try {
       const data = await draftsApi.revisions(draftId, { before: next })
-      setRows((current) => [...current, ...data.revisions])
+      if (run !== listRun.current) return
+      setRows((current) => (current ? [...current, ...data.revisions] : current))
       setNext(data.next_before)
     } catch (err) {
-      setError(err.message)
+      if (run === listRun.current) setError(err.message)
     } finally {
       setLoadingMore(false)
     }

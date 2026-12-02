@@ -36,10 +36,12 @@ async function createDraft(posts: ReturnType<typeof post>[]) {
   return (await created.json()).draft.id as string
 }
 
-async function openEditor(browser: Browser, id: string, width = 1280) {
+async function openEditor(browser: Browser, id: string, width = 1280, blockLiveCheck = false) {
   const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await context.addCookies([{ name: 'xt_session', value: cookie, url: BASE }])
   await context.route(`${ORIGIN}/api/**`, async (route) => {
+    // The editor's live check (GET with If-None-Match) answers 304: this tab never learns of an edit made elsewhere, like a stale tab.
+    if (blockLiveCheck && route.request().method() === 'GET' && route.request().headers()['if-none-match']) return route.fulfill({ status: 304 })
     const response = await route.fetch({ headers: { ...route.request().headers(), origin: APP_ORIGIN }, maxRedirects: 0 })
     await route.fulfill({ response })
   })
@@ -50,7 +52,7 @@ async function openEditor(browser: Browser, id: string, width = 1280) {
 }
 
 // Revision 1: the draft as created (API token). Revision 2: the editor types. Revision 3: the API changes post 2.
-async function threeRevisions(browser: Browser, posts: ReturnType<typeof post>[], typed: string) {
+async function threeRevisions(browser: Browser, posts: ReturnType<typeof post>[], typed: string, blockLiveCheck = false) {
   const id = await createDraft(posts)
   const first = await openEditor(browser, id)
   await first.page.locator('textarea.post-textarea').first().fill(`${posts[0].text}${typed}`)
@@ -65,7 +67,7 @@ async function threeRevisions(browser: Browser, posts: ReturnType<typeof post>[]
     data: { posts: [current.posts[0], { ...current.posts[1], text: `${current.posts[1].text} by the app` }] }
   })
   expect(edited.ok()).toBeTruthy()
-  return openEditor(browser, id).then((opened) => ({ ...opened, id }))
+  return openEditor(browser, id, 1280, blockLiveCheck).then((opened) => ({ ...opened, id }))
 }
 
 const openHistory = async (page: Page) => {
@@ -126,5 +128,40 @@ test('keyboard only: open, move, restore', async ({ browser }) => {
   await page.keyboard.press('Enter')
   await expect(boxes.nth(0)).toHaveValue('Post one')
   await expect(boxes.nth(1)).toHaveValue('Post two')
+  await context.close()
+})
+
+test('a stale tab cannot restore over another app: the restore gets 412, the conflict banner shows and nothing is written', async ({ browser }) => {
+  // Revisions: 1 created, 2 typed in the editor, 3 the API changes post 2. The editor then opens with its live check blocked.
+  const { context, page, id } = await threeRevisions(browser, [post('s1', 'Stale one'), post('s2', 'Stale two')], ' typed', true)
+  await expect(page.locator('textarea.post-textarea').nth(1)).toHaveValue('Stale two by the app')
+  // Another app edits the draft again: the open editor does not see it.
+  const current = (await (await api.get(`/api/drafts/${id}`, { headers: { authorization: bearer } })).json()).draft
+  const edited = await api.patch(`/api/drafts/${id}`, {
+    headers: { authorization: bearer, 'if-match': `"${current.version}"` },
+    data: { posts: [current.posts[0], { ...current.posts[1], text: 'Stale two, by the other app' }] }
+  })
+  expect(edited.ok()).toBeTruthy()
+  const stored = async () => (await (await api.get(`/api/drafts/${id}`, { headers: { authorization: bearer } })).json()).draft
+  const before = await stored()
+
+  let restoreStatus = 0
+  page.on('response', (response) => {
+    if (response.url().endsWith('/restore')) restoreStatus = response.status()
+  })
+  await openHistory(page)
+  const panel = page.getByRole('dialog', { name: 'History' })
+  await panel.getByRole('button', { name: 'Open revision 1' }).click()
+  await panel.getByRole('button', { name: 'Restore this version' }).click()
+  await page.getByRole('dialog', { name: 'Restore this version' }).getByRole('button', { name: 'Restore this version' }).click()
+
+  await expect(page.getByRole('button', { name: 'Show their changes' })).toBeVisible({ timeout: 10000 })
+  expect(restoreStatus).toBe(412)
+  // Nothing was written: same version, same text, no new revision.
+  const after = await stored()
+  expect(after.version).toBe(before.version)
+  expect(after.posts.map((p: { text: string }) => p.text)).toEqual(['Stale one typed', 'Stale two, by the other app'])
+  await page.getByRole('button', { name: 'Show their changes' }).click()
+  await expect(page.locator('textarea.post-textarea').nth(1)).toHaveValue('Stale two, by the other app')
   await context.close()
 })

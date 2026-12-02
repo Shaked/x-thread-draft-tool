@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import HistoryPanel, { agoText, changeRows } from '../../src/components/HistoryPanel.jsx'
@@ -7,7 +7,7 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { draftsApi } from '../../src/utils/api.js'
 
 vi.mock('../../src/utils/api.js', () => ({
-  draftsApi: { revisions: vi.fn(), revision: vi.fn(), restoreRevision: vi.fn() }
+  draftsApi: { revisions: vi.fn(), revision: vi.fn(), restoreRevision: vi.fn(), get: vi.fn() }
 }))
 
 afterEach(() => {
@@ -67,6 +67,104 @@ describe('compare requests', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(screen.queryByText('stale')).toBeNull()
     expect(screen.getByText('newest')).toBeTruthy()
+  })
+})
+
+const rev2 = { seq: 2, actor_name: 'Editor', actor_kind: 'user', created_at: new Date().toISOString(), label: null, summary: 'changed post 1' }
+const emptyDiff = { title: null, added: [], removed: [], moved: [], rewritten: [], edited: [] }
+
+describe('compare texts and labels', () => {
+  const openCompare = async () => {
+    draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
+    renderPanel()
+    await userEvent.click(await screen.findByText('Open'))
+  }
+
+  it('against the draft now: a total rewrite shows Now and In revision 2, and the legend says what the marks mean', async () => {
+    draftsApi.get.mockResolvedValue({ title: '', posts: [{ id: 'a', text: 'Totally different words here' }] })
+    draftsApi.revision.mockResolvedValue({
+      revision: rev2,
+      against: 'current',
+      state: { posts: [{ id: 'b', text: 'Original post text' }] },
+      diff: { ...emptyDiff, rewritten: [{ fromId: 'a', fromN: 0, toId: 'b', toN: 0, index: 0, words: null, post: { id: 'b', text: 'Original post text' } }] }
+    })
+    await openCompare()
+    expect(await screen.findByText('Now')).toBeTruthy()
+    expect(screen.getByText('Totally different words here')).toBeTruthy()
+    expect(screen.getByText('In revision 2')).toBeTruthy()
+    expect(screen.getByText('Original post text')).toBeTruthy()
+    expect(screen.getByText('Struck through: in the draft now. Underlined: in revision 2.')).toBeTruthy()
+  })
+
+  it('against the revision before: a total rewrite shows Before from that revision and After', async () => {
+    draftsApi.get.mockResolvedValue({ title: '', posts: [] })
+    draftsApi.revision.mockImplementation((id, seq, against) =>
+      Promise.resolve(
+        seq === 1
+          ? { revision: { seq: 1 }, against: null, state: { posts: [{ id: 'a', text: 'First version text' }] }, diff: emptyDiff }
+          : {
+              revision: rev2,
+              against: against === 'current' ? 'current' : 1,
+              state: { posts: [{ id: 'b', text: 'Second version text' }] },
+              diff: { ...emptyDiff, rewritten: [{ fromId: 'a', fromN: 0, toId: 'b', toN: 0, index: 0, words: null, post: { id: 'b', text: 'Second version text' } }] }
+            }
+      )
+    )
+    await openCompare()
+    await userEvent.click(screen.getByLabelText('Compare with the revision before'))
+    expect(await screen.findByText('First version text')).toBeTruthy()
+    expect(screen.getByText('Before')).toBeTruthy()
+    expect(screen.getByText('After')).toBeTruthy()
+    expect(screen.getByText('Second version text')).toBeTruthy()
+    expect(screen.getByText('Struck through: in the revision before. Underlined: in this revision.')).toBeTruthy()
+  })
+
+  it('shows the text of a removed post', async () => {
+    draftsApi.get.mockResolvedValue({ title: '', posts: [{ id: 'a', text: 'Kept' }, { id: 'z', text: 'This post is gone' }] })
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [{ id: 'a', text: 'Kept' }] }, diff: { ...emptyDiff, removed: [{ id: 'z', n: 0, index: 1 }] } })
+    await openCompare()
+    expect(await screen.findByText('Post 2 removed')).toBeTruthy()
+    expect(screen.getByText('This post is gone')).toBeTruthy()
+  })
+
+  it('"Try again" after a failed restore sends the restore again, not the compare', async () => {
+    draftsApi.get.mockResolvedValue({ title: '', posts: [] })
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [] }, diff: emptyDiff })
+    const onRestore = vi.fn().mockRejectedValueOnce(new Error('Restore failed')).mockResolvedValueOnce('restored')
+    draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
+    renderPanel({ onRestore })
+    await userEvent.click(await screen.findByText('Open'))
+    await userEvent.click(await screen.findByText('Restore this version'))
+    await userEvent.click(screen.getAllByText('Restore this version').at(-1))
+    expect((await screen.findByRole('alert')).textContent).toContain('Restore failed')
+    const reads = draftsApi.revision.mock.calls.length
+    await userEvent.click(screen.getByText('Try again'))
+    await waitFor(() => expect(onRestore).toHaveBeenCalledTimes(2))
+    expect(draftsApi.revision.mock.calls.length).toBe(reads)
+  })
+})
+
+describe('Load more across a restore', () => {
+  it('drops an older page that arrives after a restore reloaded the list', async () => {
+    const row = (seq) => ({ seq, actor_name: 'Editor', actor_kind: 'user', created_at: new Date().toISOString(), label: null, summary: `change ${seq}` })
+    let olderPage
+    draftsApi.revisions
+      .mockResolvedValueOnce({ revisions: [row(3)], next_before: 3 })
+      .mockImplementationOnce(() => new Promise((resolve) => (olderPage = resolve)))
+      .mockResolvedValue({ revisions: [row(4), row(3)], next_before: null })
+    draftsApi.revision.mockResolvedValue({ revision: row(3), against: 'current', state: { posts: [] }, diff: emptyDiff })
+    draftsApi.get.mockResolvedValue({ title: '', posts: [] })
+    renderPanel({ onRestore: vi.fn().mockResolvedValue('restored') })
+    await screen.findByText(/change 3/)
+    await userEvent.click(screen.getByText('Load more'))
+    // Load more is still waiting: open the revision and restore it, which reloads the list.
+    await userEvent.click(screen.getByLabelText('Open revision 3'))
+    await userEvent.click(await screen.findByText('Restore this version'))
+    await userEvent.click(screen.getAllByText('Restore this version').at(-1))
+    expect(await screen.findByText(/change 4/)).toBeTruthy()
+    await act(async () => olderPage({ revisions: [row(2)], next_before: null }))
+    expect(screen.queryByText(/change 2/)).toBeNull()
+    expect(screen.getByText(/change 4/)).toBeTruthy()
   })
 })
 
