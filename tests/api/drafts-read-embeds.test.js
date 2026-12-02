@@ -183,6 +183,22 @@ describe('#688: a PATCH on a draft whose stored posts is not an array', () => {
   })
 })
 
+describe('#710: PATCH one post of a draft whose stored posts is not an array answers 404 and writes nothing', () => {
+  it.each([
+    ['an object', { not: 'an array' }],
+    ['a string', 'stored as text'],
+    ['a number', 42]
+  ])('stored posts is %s', async (_label, stored) => {
+    const draft = await db.insertDraft(alice.id, { title: 'Not an array', posts: stored })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}/posts/p1`, { method: 'PATCH', cookie: aliceCookie, body: { text: 'changed' } }))
+    expect(res.status).toBe(404)
+    expect((await res.json()).error ?? '').toMatch(/not found/i)
+    const { rows } = await db.pg.query('select version, posts from drafts where id = $1', [draft.id])
+    expect(rows[0].version).toBe(draft.version)
+    expect(rows[0].posts).toEqual(stored)
+  })
+})
+
 describe('#688: an empty post list clears a draft whose stored posts is not an array', () => {
   it('PATCH posts [] writes [] at version + 1, not a no-op', async () => {
     const draft = await db.insertDraft(alice.id, { title: 'Damaged', posts: { a: 1 } })

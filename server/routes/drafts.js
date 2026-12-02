@@ -388,22 +388,22 @@ async function patchPostText({ request, params }) {
         await query(
           `update drafts
             set posts = jsonb_set(posts,
-                  array[(select (e.ord - 1)::text from jsonb_array_elements(posts) with ordinality e(p, ord)
+                  array[(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
                           where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1), 'text'],
                   to_jsonb($4::text)),
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2 and not is_published
-            and exists (select 1 from jsonb_array_elements(posts) e(p) where e.p->'id' = to_jsonb($3::text))
-            and (select e.p->'text' from jsonb_array_elements(posts) with ordinality e(p, ord)
+            and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
+            and (select e.p->'text' from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
                   where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1) is distinct from to_jsonb($4::text)
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS},
             -- #405: a sub-select here reads the row as this statement's snapshot saw it, before the write. When a newer
             -- row was written in between (no If-Match), previous.version + 1 is not the new version.
             (select json_build_object('version', d.version, 'text',
-                      (select e.p->>'text' from jsonb_array_elements(d.posts) with ordinality e(p, ord)
+                      (select e.p->>'text' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
                         where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
                from drafts d where d.id = $1 and d.user_id = $2) as previous`,
           [params.id, session.uid, params.postId, body.text, tag, actor.kind, actor.name]
@@ -415,7 +415,7 @@ async function patchPostText({ request, params }) {
       if (!found[0]) throw notFound()
       const draft = found[0]
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-      const index = draft.posts.findIndex((post) => post.id === params.postId)
+      const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
       if (draft.posts[index].text === body.text) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined
