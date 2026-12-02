@@ -17,12 +17,12 @@ function mac(key, exp) {
 }
 
 /** The private-store key of an image URL stored in a draft, or null (public images and other URLs have none). */
-export function privateKeyOf(url) {
+function privateKeyOf(url) {
   return typeof url === 'string' && isPrivateBlobUrl(url) ? blobKey(url) : null
 }
 
 /** The app path of a private key: `/api/images/<uid>/<draft>/<file>`. */
-export function appPath(key) {
+function appPath(key) {
   return `/api/${key.replace(/^drafts\//, 'images/')}`
 }
 

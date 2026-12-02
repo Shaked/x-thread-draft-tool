@@ -6,7 +6,7 @@ import { forgetImages } from './image-ledger.js'
 // Two stores (#387): new uploads go to the private store, whose token is read from this one variable (assumed name:
 // Vercel builds `<prefix>_READ_WRITE_TOKEN` for a store connected with the prefix BLOB_PRIVATE; the owner confirms it
 // before production). Old public images stay in the public store and keep the default BLOB_READ_WRITE_TOKEN.
-export const PRIVATE_TOKEN_ENV = 'BLOB_PRIVATE_READ_WRITE_TOKEN'
+const PRIVATE_TOKEN_ENV = 'BLOB_PRIVATE_READ_WRITE_TOKEN'
 
 /** The private store's token. Throws an error that names the variable only, never its value. */
 function privateToken() {
