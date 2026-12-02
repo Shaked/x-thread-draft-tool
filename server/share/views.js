@@ -80,8 +80,9 @@ function osOf(ua) {
 }
 
 function deviceOf(ua, os) {
-  if (/Mobi|iPhone|iPod/.test(ua)) return 'phone'
+  // Tablets first: an iPad Safari user agent can also carry the Mobile token.
   if (/iPad|Tablet/.test(ua) || (os === 'Android' && !/Mobile/.test(ua))) return 'tablet'
+  if (/Mobi|iPhone|iPod/.test(ua)) return 'phone'
   return os ? 'desktop' : 'unknown'
 }
 
