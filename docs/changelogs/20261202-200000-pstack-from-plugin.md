@@ -1,3 +1,8 @@
-# Writing skills now come from the pstack plugin
+# Writing skills now come from a plugin
 
-The three writing skills are no longer copied into this project. Agents get them from the pstack plugin of the cursor plugins marketplace, which the cloud environment installs on its own.
+- The writing skills agents use are no longer copied into this project.
+- Agents get them from the pstack plugin, which the cloud environment installs.
+
+Area: Docs
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/704
+Screenshot: not needed, no UI change
