@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { copyImage, copyPost, copyPostText, copyText } from '../../src/utils/clipboard.js'
+import { copyDraft, copyImage, copyPost, copyPostText, copyText, draftClipboardParts, draftImageAddresses, draftLinks } from '../../src/utils/clipboard.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -124,5 +124,60 @@ describe('copyImage', () => {
     await copyImage('/missing.png').catch(() => {})
     const item = write.mock.calls[0][0][0]
     await expect(item.data['image/png']).rejects.toThrow('Could not load the image')
+  })
+})
+
+describe('draftClipboardParts (Copy all posts)', () => {
+  // One empty post (skipped), one Hebrew post with a '<', one post with a link and 2 pictures (one relative, one absolute).
+  const posts = [
+    { id: 'p1', text: '', images: [], embeddedTweet: null },
+    { id: 'p2', text: 'שלום <b>\n"ok"', images: [], embeddedTweet: null },
+    { id: 'p3', text: 'Two pics', embeddedTweet: 'https://x.com/a/status/2', images: ['/a.png', { url: 'https://h.test/b.jpg' }] }
+  ]
+  const origin = 'https://app.test'
+
+  it('plain: i/N per kept post, text, link, image addresses one per line; posts separated by a blank line, ---, a blank line', () => {
+    const { count, plain } = draftClipboardParts(posts, origin)
+    expect(count).toBe(2)
+    expect(plain).toBe([
+      '1/2\nשלום <b>\n"ok"',
+      '---',
+      '2/2\nTwo pics\n\nhttps://x.com/a/status/2\nhttps://app.test/a.png\nhttps://h.test/b.jpg'
+    ].join('\n\n'))
+  })
+
+  it('html: i/N in bold, the same blocks as Copy post, one <hr> between posts, dir="auto" on the text, the < escaped', () => {
+    const { html } = draftClipboardParts(posts, origin)
+    expect(html).toBe([
+      '<p><b>1/2</b></p><p dir="auto">שלום &lt;b&gt;<br>&quot;ok&quot;</p>',
+      '<hr>',
+      '<p><b>2/2</b></p><p dir="auto">Two pics</p><p dir="auto"><a href="https://x.com/a/status/2">https://x.com/a/status/2</a></p>',
+      '<p><img src="https://app.test/a.png"></p><p><img src="https://h.test/b.jpg"></p>'
+    ].join(''))
+    expect(html.split('<hr>')).toHaveLength(2)
+  })
+
+  it('no posts, or only empty posts, give nothing to copy', () => {
+    expect(draftClipboardParts([], origin)).toEqual({ count: 0, plain: '', html: '' })
+    expect(draftClipboardParts([posts[0]], origin)).toEqual({ count: 0, plain: '', html: '' })
+  })
+
+  it('draftLinks and draftImageAddresses list every link and every picture address, one per item', () => {
+    expect(draftLinks(posts)).toEqual(['https://x.com/a/status/2'])
+    expect(draftImageAddresses(posts, origin)).toEqual(['https://app.test/a.png', 'https://h.test/b.jpg'])
+  })
+})
+
+describe('copyDraft', () => {
+  it('writes one item with text/plain and text/html, and returns the number of posts', async () => {
+    const write = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    const count = await copyDraft([{ text: 'a' }, { text: '' }, { text: 'b', images: ['/x.png'] }])
+    expect(count).toBe(2)
+    expect(write).toHaveBeenCalledTimes(1)
+    const data = write.mock.calls[0][0][0].data
+    expect(Object.keys(data).sort()).toEqual(['text/html', 'text/plain'])
+    expect(await blobText(data['text/plain'])).toBe(draftClipboardParts([{ text: 'a' }, { text: 'b', images: ['/x.png'] }]).plain)
   })
 })

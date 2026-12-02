@@ -24,7 +24,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Private drafts, share links** - A draft opens only for its owner. Other people see it through a share link that expires (1 hour by default, up to 7 days) or works once
 - **JSON export** - Download drafts for backup
 - **Markdown export** - Export threads with formatting
-- **Copy to clipboard** - With or without numbering
+- **Copy to clipboard** - The whole draft (every post with its text, link and images, as text and HTML), all text, with numbering, all links, or all image addresses
 
 ### User Experience
 - **PWA support** - Install as mobile app

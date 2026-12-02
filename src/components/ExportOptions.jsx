@@ -1,4 +1,5 @@
 import { exportAsNumberedText, exportAsPlainText } from '../utils/exportFormats.js'
+import { copyDraft, copyText, draftClipboardParts, draftImageAddresses, draftLinks } from '../utils/clipboard.js'
 import Menu from '../ui/Menu'
 import { useToast } from '../ui/Toast'
 import { useViewAsReason } from '../utils/viewAs'
@@ -65,21 +66,38 @@ export default function ExportOptions({ draft }) {
     URL.revokeObjectURL(url)
   }
 
-  const copyToClipboard = async (includeNumbers = false) => {
-    const text = includeNumbers ? exportAsNumberedText(posts) : exportAsPlainText(posts)
-
+  // Copy the text, show a toast. copy() runs at once with no await before it, so Safari accepts the write.
+  const copyWithToast = async (copy, message) => {
     try {
-      await navigator.clipboard.writeText(text)
-      toast({ message: includeNumbers ? 'Thread copied with numbers!' : 'Thread copied!', tone: 'success' })
+      const result = await copy()
+      toast({ message: message(result), tone: 'success' })
     } catch (error) {
       console.error('Copy failed:', error)
       toast({ message: 'Failed to copy to clipboard', tone: 'danger' })
     }
   }
 
+  const copyLines = (lines, { done, empty }) => {
+    if (lines.length === 0) return toast({ message: empty, tone: 'neutral' })
+    return copyWithToast(() => copyText(lines.join('\n')), () => done(lines.length))
+  }
+
+  const copyAllPosts = () => {
+    if (draftClipboardParts(posts).count === 0) return toast({ message: 'No posts have text, links or images to copy', tone: 'neutral' })
+    return copyWithToast(() => copyDraft(posts), (count) => `Copied ${count} ${count === 1 ? 'post' : 'posts'}`)
+  }
+
+  const copyToClipboard = (includeNumbers = false) => {
+    const text = includeNumbers ? exportAsNumberedText(posts) : exportAsPlainText(posts)
+    return copyWithToast(() => copyText(text), () => (includeNumbers ? 'Thread copied with numbers!' : 'Thread copied!'))
+  }
+
   const ACTIONS = [
-    ['Copy thread', () => copyToClipboard(false)],
+    ['Copy all posts', copyAllPosts],
+    ['Copy all text', () => copyToClipboard(false)],
     ['Copy with numbers', () => copyToClipboard(true)],
+    ['Copy all links', () => copyLines(draftLinks(posts), { done: (n) => `Copied ${n} ${n === 1 ? 'link' : 'links'}`, empty: 'No links in this thread' })],
+    ['Copy all image addresses', () => copyLines(draftImageAddresses(posts), { done: (n) => `Copied ${n} image ${n === 1 ? 'address' : 'addresses'}`, empty: 'No images in this thread' })],
     ['Download Markdown', exportAsMarkdown],
     ['Download JSON', exportAsJSON]
   ]

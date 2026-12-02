@@ -593,7 +593,7 @@ export function registerComponentAudit() {
       try {
         await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } }))
         await page.getByRole('button', { name: 'Export', exact: true }).click()
-        await page.getByRole('menuitem', { name: 'Copy thread' }).click()
+        await page.getByRole('menuitem', { name: 'Copy all text' }).click()
         const toast = page.locator('.ui-rare-toast')
         await expect(toast).toBeVisible()
         // toBeVisible() counts opacity 0 as visible: the stack's own item must be fully opaque, so the toast can be seen
