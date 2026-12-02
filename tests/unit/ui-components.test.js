@@ -31,6 +31,8 @@ const sections = new Map(
   })
 )
 
+const iconPath = (name) => readFileSync('src/ui/Icon.jsx', 'utf8').match(new RegExp(`  ${name}: '([^']+)'`))[1]
+
 describe('UI component list', () => {
   it('has one section for every file in src/ui and no section for a file that is not there', () => {
     expect([...sections.keys()].sort()).toEqual(components)
@@ -60,6 +62,13 @@ describe('UI component list', () => {
     expect(html).toContain('Not available')
   })
 
+  it('IconButton loading sets aria-busy and shows the spinner instead of the icon', () => {
+    const html = renderToStaticMarkup(createElement(IconButton, { icon: 'copy', label: 'Copy', loading: true }))
+    expect(html).toContain('aria-busy="true"')
+    expect(html).toContain('ui-icon-button__spinner')
+    expect(html).not.toContain('<svg')
+  })
+
   it('renders aria-haspopup on IconButton', () => {
     const html = renderToStaticMarkup(createElement(IconButton, { icon: 'history', label: 'History', haspopup: 'dialog' }))
     expect(html).toContain('aria-haspopup="dialog"')
@@ -86,6 +95,7 @@ describe('UI component list', () => {
     await act(async () => button.click())
     expect(action).toHaveBeenCalled()
     expect(button.getAttribute('aria-label')).toBe('Copied')
+    expect(button.querySelector('path').getAttribute('d')).toBe(iconPath('check'))
     expect(host.querySelector('[role="status"]').textContent).toBe('Copied')
     await act(async () => vi.advanceTimersByTime(2000))
     expect(button.getAttribute('aria-label')).toBe('Copy post 2')

@@ -108,9 +108,9 @@
     }
   }
 
-  /* The primary action sits at the inline end; sign-out follows it. */
+  /* The primary action sits at the inline end; sign-out follows it. Only the last icon button (sign-out) is pushed: icon buttons earlier in the row, such as History, stay at the start. */
   .app-bar-actions > .ui-button--primary,
-  .app-bar-actions > .ui-icon-button {
+  .app-bar-actions > .ui-icon-button:last-child {
     margin-inline-start: auto;
   }
 
