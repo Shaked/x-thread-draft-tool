@@ -4,7 +4,7 @@
 - A photo that an earlier version of another draft still shows is kept when the draft using it is deleted or published.
 
 Area: Drafts
-Link: https://github.com/shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/shaked/x-thread-draft-tool/pull/683
 
 ## Technical details
 
