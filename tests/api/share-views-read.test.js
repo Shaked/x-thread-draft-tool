@@ -105,6 +105,26 @@ describe('GET /api/drafts/:id/share-views', () => {
 })
 
 describe('DELETE /api/drafts/:id/share-views', () => {
+  it('is 403 for a view-as caller and leaves the views as they were (the session refuses every write while viewing as another user)', async () => {
+    await addView({ viewer: bob.id })
+    const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
+    const adminCookie = await db.cookieFor(admin)
+    const claim = await sealViewAs({
+      adminUid: admin.id,
+      adminJti: decodeJwt(adminCookie.split('=')[1]).jti,
+      targetUid: alice.id,
+      targetGh: alice.github_id,
+      targetLogin: alice.login,
+      reason: 'test',
+      vid: 'v1'
+    })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}/share-views`, { method: 'DELETE', cookie: `${adminCookie}; xt_view_as=${claim}`, headers: { 'x-xt-admin': '1' } }))
+    expect(res.status).toBe(403)
+    expect((await res.json()).error).toMatch(/^Viewing as alice: read-only/)
+    expect(await count()).toBe(1)
+  })
+
+
   it('clears the views of the draft only, for its owner only', async () => {
     const other = await db.insertDraft(alice.id)
     await addView({ viewer: bob.id })

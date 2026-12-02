@@ -88,6 +88,6 @@ async function clearShareViews({ request, params }) {
 }
 
 export const shareViewRoutes = [
-  { method: 'GET', path: '/drafts/:id/share-views', handler: getShareViews, ci: true },
-  { method: 'DELETE', path: '/drafts/:id/share-views', handler: clearShareViews, ci: true }
+  { method: 'GET', path: '/drafts/:id/share-views', handler: getShareViews },
+  { method: 'DELETE', path: '/drafts/:id/share-views', handler: clearShareViews }
 ]
