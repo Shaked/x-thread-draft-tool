@@ -15,7 +15,7 @@ export function displayImageUrl(url) {
   if (parsed.protocol !== 'https:' || !/^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/.test(parsed.hostname)) return url
   const [root, uid, draft, file, ...rest] = parsed.pathname.slice(1).split('/')
   if (root !== 'drafts' || rest.length > 0 || !UUID.test(uid) || !UUID.test(draft) || !FILE.test(file)) return url
-  return `/api/images/${uid}/${draft}/${file}`
+  return `/api/images/${encodeURIComponent(uid)}/${encodeURIComponent(draft)}/${encodeURIComponent(file)}`
 }
 
 const readAsDataUrl = (blob) =>
