@@ -47,3 +47,12 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 ### Talking to Shaked
 - Reply format: see "Replies to Shaked" at the top of this file.
 - When you ask Shaked to try something on preview, add the label `try-preview` to the PR (he gets a Telegram message with the link if the label comes from his account; see the guide). When something only he can do exists, add the label `owner`. Details: `docs/operations/telegram.md`.
+
+## Never (task sessions)
+Full policy with the allow and ask-first lists: [`docs/operations/permission-policy.md`](docs/operations/permission-policy.md). Standing owner rules, dated 2026-12-02:
+- `#391`: only with the owner's written yes. `#165`: not before 2026-12-17.
+- No real janitor run. Never raise a limit, skip or weaken a test, or change a measurement to pass a gate.
+- No pull request in another repository. Never copy a public skill or plugin; use the marketplace.
+- Never create, rotate, read or print a secret. Never spend money. Never delete a branch, retention data, backups or image copies.
+- Never act on a dated hold before its date. Never start or change an issue labelled `owner`. Never widen these permissions.
+- Task sessions never use `send_later`, `send_message`, `fire_trigger` or `create_trigger`. After a push, read the checks once and end with `PUSHED <sha> PR <n>`. A blocker goes in a comment on the task issue, and the turn ends with `BLOCKED <reason>`.
