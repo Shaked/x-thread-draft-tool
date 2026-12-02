@@ -155,9 +155,10 @@ curl -s $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 curl -s -o /dev/null -w '%{http_code}\n' $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" -H 'If-None-Match: "3"'
 
 # Update title and/or posts (owner). Atomic; sending what the draft already holds is a 200 with no write.
+# Each sent post is merged into the stored post with the same id: a key you leave out (text, images, embeddedTweet) keeps its stored value; send images [] or embeddedTweet null to clear. A post with an id the draft lacks is added with text "", images [] and embeddedTweet null. Stored posts you do not send are removed. The sent order is the saved order.
 # Same If-Match rules as the per-post PATCH below (see "Concurrent edits").
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited","images":[]}]}'
+  -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited"},{"id":"p2"}]}'
 
 # Change the text of one post (owner). Atomic: a replay of the same text is a 200 with no write.
 # Send If-Match with the draft "version" you read; a stale one is 412 with the current version.
