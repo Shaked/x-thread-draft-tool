@@ -4,7 +4,7 @@
 - Copy image shows a check icon for two seconds after a copy.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/703
 
 ## Technical details
 
