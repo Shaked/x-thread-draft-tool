@@ -9,3 +9,4 @@
 - In the thread view, "Create share link" sits in the same action row as "Open in editor" and "Full screen" (#357). The buttons use the purple accent from `src/styles/tokens.css`, copied into `server/mcp/ui/tokens.js`.
 - The owner can stop a link at once (API: `DELETE /api/drafts/:id/share-tokens/:token`, or all links of a draft; MCP: `revoke_share_link`).
 - **Export** is a button next to Share, on phones and on desktop. Its menu has four actions: Copy thread, Copy with numbers (clipboard), Download Markdown and Download JSON. The menu opens above the bottom bar on phones.
+- The share-link view table (#669) holds no token, no draft text, no raw IP and no raw user agent: a /24 or /48 prefix, a short reference of the link, and a summary of the browser. Nothing records a view yet. The admin switch `share_views` is off by default and is only stored.

@@ -6,7 +6,8 @@ import { recordAdminAction } from './audit.js'
 // so a change needs no confirm token. Each change writes one audit row.
 const FLAGS = [
   { name: 'look', values: ['default', 'rare'], meaning: 'Colours, corner radius, shadows and motion. default is the purple look; rare is the Rare UI look (black, orange).' },
-  { name: 'components', values: ['default', 'rare'], meaning: 'default uses the app components; rare uses the real Rare UI components (theme choice, Delete draft, character count) and takes the colours of the look.' }
+  { name: 'components', values: ['default', 'rare'], meaning: 'default uses the app components; rare uses the real Rare UI components (theme choice, Delete draft, character count) and takes the colours of the look.' },
+  { name: 'share_views', values: ['off', 'on'], meaning: 'Log of opens of your share links: a truncated IP prefix, country, time and a browser summary. Nothing is recorded yet; the switch is stored for that log, which will cover only your own drafts.' }
 ]
 
 const valueOf = (flag, stored) => (flag.values.includes(stored?.[flag.name]) ? stored[flag.name] : flag.values[0])
