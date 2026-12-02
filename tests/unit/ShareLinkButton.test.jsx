@@ -100,4 +100,77 @@ describe('ShareLinkButton', () => {
     expect(await screen.findByText(/rpc broke/i)).toBeInTheDocument()
     expect(writeText).not.toHaveBeenCalled()
   })
+
+  it('lists the two one-time links after the lifetimes: six items in all', async () => {
+    const user = userEvent.setup()
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent)
+    expect(items).toEqual(['15 minutes', '1 hour (default)', '1 day', '7 days', 'One-time link for an agent', 'One-time X preview link'])
+  })
+
+  it('choosing the agent link creates a one-time token and copies the markdown link', async () => {
+    createShareTokenMock.mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: 'One-time link for an agent' }))
+
+    await waitFor(() => expect(createShareTokenMock).toHaveBeenCalledTimes(1))
+    expect(createShareTokenMock).toHaveBeenCalledWith('draft-1')
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/api/share/${TOKEN}.md`))
+    expect(await screen.findByText(/one-time markdown link copied/i)).toBeInTheDocument()
+  })
+
+  it('choosing the X preview link copies the preview link and says it is copied', async () => {
+    createShareTokenMock.mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: 'One-time X preview link' }))
+
+    await waitFor(() => expect(createShareTokenMock).toHaveBeenCalledTimes(1))
+    expect(createShareTokenMock).toHaveBeenCalledWith('draft-1')
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/x-thread-preview/${TOKEN}`))
+    expect(await screen.findByText(/one-time x-thread link copied/i)).toBeInTheDocument()
+  })
+
+  it('a one-time link shows an error when no token is returned', async () => {
+    createShareTokenMock.mockResolvedValue(null)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: 'One-time X preview link' }))
+
+    expect(await screen.findByText(/no token returned/i)).toBeInTheDocument()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('a one-time link does not double-fire while the request is in flight', async () => {
+    let resolveToken
+    createShareTokenMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveToken = resolve
+      })
+    )
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: 'One-time link for an agent' }))
+    // While the request is in flight the trigger is busy: a second click does not open the menu.
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+
+    expect(createShareTokenMock).toHaveBeenCalledTimes(1)
+    resolveToken(TOKEN)
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+  })
 })

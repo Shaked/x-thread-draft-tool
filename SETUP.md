@@ -65,7 +65,7 @@ The build runs `scripts/migrate.mjs` before `vite build`. It applies the SQL in 
 
 1. Open `https://YOUR-APP.vercel.app/api/health`. It should show `{"ok":true}`.
 2. Open the app and click **Sign in with GitHub**.
-3. Create a draft, add an image, publish it, and generate an **X Thread** link.
+3. Create a draft, add an image, publish it, and generate a one-time X preview link from **Share**.
 
 ## Local development
 

@@ -32,7 +32,7 @@ export default function AdminLayout() {
   return (
     <SignInAgain>
     <Page width="wide">
-      <PageHeader title="Admin" back={{ to: '/', label: '← Back to drafts' }} />
+      <PageHeader title="Admin" back={{ to: '/', label: 'Back to drafts' }} />
       <SideLayout
         side={
           <nav aria-label="Admin pages">
