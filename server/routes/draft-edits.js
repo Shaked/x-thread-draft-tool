@@ -5,12 +5,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
+import { openDraft } from '../data-keys.js'
 import { actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
 import { isOwnedBlobUrl } from '../draft-images.js'
 import { takeFresh } from '../fresh-uploads.js'
 import { xLength } from '../../src/utils/xLength.js'
-import { COLUMNS, etagHeaders, ifMatchOf, isUuid, preconditionHolds, staleResponse, usedImageUrls } from './drafts.js'
+import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notSealedLooking, preconditionHolds, staleResponse, usedImageUrls } from './drafts.js'
 import { storeRemoteImage } from './images.js'
 
 export const MAX_IMAGES = 4
@@ -44,7 +45,7 @@ function body400(condition, message) {
 
 function validText(text) {
   body400(typeof text === 'string' && text.length <= 4000 && xLength(text) <= 280, 'text must be a string of at most 280 characters as X counts them')
-  return text
+  return notSealedLooking(text)
 }
 
 const validPosition = (position, required) => {
@@ -72,7 +73,7 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
   for (let attempt = 1; ; attempt += 1) {
     const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
     if (!rows[0]) throw new HttpError(404, 'Draft not found')
-    const draft = rows[0]
+    const draft = await openDraft(session, rows[0])
     if (draft.is_published) throw new HttpError(409, PUBLISHED_ERROR)
     const posts = withMissingPostIds(draft.posts)
     const planned = plan(posts, draft)
@@ -115,7 +116,7 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
       continue
     }
     const deleted = await cleanUp()
-    return answer(saved[0], { ...planned.extra, ...(planned.countDeleted ? { deleted } : {}) })
+    return answer(await openDraft(session, saved[0]), { ...planned.extra, ...(planned.countDeleted ? { deleted } : {}) })
   }
 }
 

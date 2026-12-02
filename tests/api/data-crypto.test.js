@@ -123,6 +123,49 @@ describe('data-crypto', () => {
     expect(await readValue('plain', where, { keys: new Map(), cutover: true })).toBe('plain')
   })
 
+  it('a changed MAC part gives a 500 (the payload alone would still open)', async () => {
+    const { keys } = await setup()
+    const [a, b, mac, payload] = (await seal(keys, where, 'hello')).split(':')
+    const other = mac.startsWith('A') ? `B${mac.slice(1)}` : `A${mac.slice(1)}`
+    const error = await open(keys, where, [a, b, other, payload].join(':')).catch((e) => e)
+    expect(error).toBeInstanceOf(DataCryptoError)
+    expect(error.status).toBe(500)
+    expect(error.message).not.toContain('xenc1')
+  })
+
+  it('the key-number check and the key number in the associated data each fail on their own', async () => {
+    const { keys } = await setup()
+    const sameBytes = newUserKeyBytes()
+    const one = await deriveKeys(sameBytes, 1)
+    const two = await deriveKeys(sameBytes, 2) // the same keys, another number
+    const sealed = await seal(one, where, 'hello')
+    const [a, , mac, payload] = sealed.split(':')
+    // Only the check can refuse this: the text says key 2, but the keys that open it are number 1 and the associated data (1) matches.
+    await expect(open(one, where, [a, '2', mac, payload].join(':'))).rejects.toMatchObject({ status: 500 })
+    // Only the associated data can refuse this: the check passes (2 = 2) but the value was sealed as key 1.
+    await expect(open(two, where, [a, '2', mac, payload].join(':'))).rejects.toMatchObject({ status: 500 })
+    expect(await open(one, where, sealed)).toBe('hello')
+    expect(keys.keyNo).toBe(1)
+  })
+
+  it('ids that hold the separator cannot be confused: a post id with `|` never matches another split', async () => {
+    const { keys } = await setup()
+    const a = { ...where, draftId: 'd|x', postId: 'y' }
+    const b = { ...where, draftId: 'd', postId: 'x|y' }
+    expect(await macOf(keys, a, 'same')).not.toBe(await macOf(keys, b, 'same'))
+    await expect(open(keys, b, await seal(keys, a, 'same'))).rejects.toMatchObject({ status: 500 })
+    const piped = { ...where, postId: 'p|1|text|' }
+    expect(await open(keys, piped, await seal(keys, piped, 'ok'))).toBe('ok')
+  })
+
+  it('a pasted master value with a newline or spaces around it loads; a space inside is refused by name', async () => {
+    expect((await loadMasters({ DRAFT_MASTER_KEY_1: `  ${b64(1)}\n` })).masters.get(1).fingerprint).toBe('71afb2f9bedc6b3b')
+    const inside = `${b64(1).slice(0, 10)} ${b64(1).slice(10)}`
+    const error = await loadMasters({ DRAFT_MASTER_KEY_1: inside }).catch((e) => e)
+    expect(error.message).toContain('DRAFT_MASTER_KEY_1')
+    expect(error.message).not.toContain(b64(1).slice(0, 10))
+  })
+
   it('collisionScan runs on any query function and sums its counts', async () => {
     const counts = await collisionScan(async () => ({ rows: [{ titles: 1, posts: 2, revision_titles: 3, post_versions: 4 }] }))
     expect(counts.total).toBe(10)

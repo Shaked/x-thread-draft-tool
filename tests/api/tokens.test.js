@@ -370,7 +370,8 @@ describe('token lookup and last_used_at (plan P5)', () => {
       login: 'alice',
       tokenId: id,
       via: 'token',
-      suspended: false
+      suspended: false,
+      dataKeys: { active: null, cutover: false }
     })
   })
 

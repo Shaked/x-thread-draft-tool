@@ -3,7 +3,7 @@
 // Hierarchy: DRAFT_MASTER_KEY_<m> (env) wraps one key per user (user_data_keys), which derives an AES-256-GCM key
 // for the text and an HMAC key for "same text?" checks. A sealed value is `xenc1:<key_no>:<mac>:<payload>`.
 // No key or value is ever logged or put in an error message; errors name the variable or the field, never a value.
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 
 const subtle = globalThis.crypto.subtle
 const enc = new TextEncoder()
@@ -43,7 +43,8 @@ export async function loadMasters(env = process.env) {
   const masters = new Map()
   for (const name of Object.keys(env).filter((n) => n.startsWith('DRAFT_MASTER_KEY_'))) {
     const match = /^DRAFT_MASTER_KEY_([1-9][0-9]{0,5})$/.exec(name)
-    const value = env[name]
+    // A pasted value often ends in a newline or space: those are trimmed. Anything else that is not base64 is refused.
+    const value = typeof env[name] === 'string' ? env[name].trim() : env[name]
     if (!match) throw new Error(`${name} is not a valid master key name (use DRAFT_MASTER_KEY_1, DRAFT_MASTER_KEY_2, ...)`)
     if (value === undefined || value === '') continue
     if (!/^[A-Za-z0-9+/]{43}=?$/.test(value)) throw new Error(`${name} must be base64 of exactly 32 bytes`)
@@ -113,13 +114,24 @@ const whereOf = ({ userId, draftId, postId = '', field }) => {
   return { userId, draftId, postId, field }
 }
 
-/** base64url of the first 16 bytes of HMAC-SHA-256(mac key, "<draft>|<post>|<field>|" + plain). Equal text, same place: equal MAC. */
+/** Each part as a 4-byte length and its UTF-8 bytes, so no choice of parts (a post id may hold `|`) gives the same bytes as another. */
+const framed = (...parts) =>
+  concat(
+    ...parts.map((part) => {
+      const bytes = enc.encode(part)
+      const length = new Uint8Array(4)
+      new DataView(length.buffer).setUint32(0, bytes.length)
+      return concat(length, bytes)
+    })
+  )
+
+/** base64url of the first 16 bytes of HMAC-SHA-256(mac key, framed(draft, post, field, plain)). Equal text, same place: equal MAC. */
 export async function macOf(keys, where, plain) {
   const { draftId, postId, field } = whereOf(where)
-  return b64u(new Uint8Array(await subtle.sign('HMAC', keys.mac, enc.encode(`${draftId}|${postId}|${field}|${plain}`))).slice(0, 16))
+  return b64u(new Uint8Array(await subtle.sign('HMAC', keys.mac, framed(draftId, postId, field, plain))).slice(0, 16))
 }
 
-const sealAad = ({ userId, draftId, postId, field }, keyNo) => enc.encode(`xenc1|${userId}|${draftId}|${postId}|${field}|${keyNo}`)
+const sealAad = ({ userId, draftId, postId, field }, keyNo) => framed('xenc1', userId, draftId, postId, field, String(keyNo))
 
 /** `xenc1:<key_no>:<mac>:<payload>`; a fresh random nonce each time. */
 export async function seal(keys, where, plain) {
@@ -137,7 +149,9 @@ export async function open(keys, where, sealed) {
     if (!SEALED_RE.test(sealed) || Number(no) !== keys.keyNo) throw new Error('not for this key')
     const data = unb64u(payload)
     const plain = dec.decode(await subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12), additionalData: sealAad(w, keys.keyNo) }, keys.enc, data.slice(12)))
-    if ((await macOf(keys, w, plain)) !== mac) throw new Error('mac differs')
+    const expected = Buffer.from(await macOf(keys, w, plain))
+    const given = Buffer.from(mac)
+    if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new Error('mac differs')
     return plain
   } catch {
     throw new DataCryptoError(500, `The ${w.field} of this draft could not be opened`)

@@ -2,6 +2,7 @@ import { ipAddress } from '@vercel/functions'
 import { query } from '../db.js'
 import { logError } from '../log-error.js'
 import { verifiedPayload } from '../session.js'
+import { openDraft } from '../data-keys.js'
 import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
@@ -55,9 +56,11 @@ async function getShare({ request, url, path }) {
   if (!rows[0]) return gone(format)
 
   const row = rows[0]
+  // The owner's sealed values are opened with the owner's key, not the reader's (the reader has none). No statement unless one looks sealed.
+  const opened = await openDraft({ uid: row.user_id }, { id: consumed.rows[0].draft_id, title: row.title, posts: row.posts })
   const payload = {
-    title: row.title || '',
-    posts: row.posts || [],
+    title: opened.title || '',
+    posts: opened.posts || [],
     author_name: row.author_name || null,
     author_handle: row.author_handle || null,
     author_avatar: row.author_avatar || null,
