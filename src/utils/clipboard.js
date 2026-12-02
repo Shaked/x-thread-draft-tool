@@ -10,11 +10,11 @@ export function postPlainText(post) {
   return [post?.text || '', post?.embeddedTweet || ''].filter(Boolean).join('\n\n')
 }
 
-// The post as HTML for rich editors: the text (line breaks kept), the link, then every image in order.
+// The post as HTML for rich editors: the text (line breaks kept, dir=auto so Hebrew stays right to left), the link, then every image in order.
 export function postHtml(post) {
   const parts = []
   const text = post?.text || ''
-  if (text) parts.push(`<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`)
+  if (text) parts.push(`<p dir="auto">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`)
   const link = post?.embeddedTweet
   if (link) parts.push(`<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`)
   for (const url of (post?.images || []).map(imageUrlOf).filter(Boolean)) {

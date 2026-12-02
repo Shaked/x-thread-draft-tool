@@ -23,6 +23,7 @@ export default function ImageCarousel({ images, imageIndex, readOnly, onRemoveCu
 
         <div className="image-carousel-actions">
           <CopyButton
+            key={imageIndex}
             label="Copy image"
             title="Copy this image"
             ariaLabel={`Copy image ${imageIndex + 1}`}

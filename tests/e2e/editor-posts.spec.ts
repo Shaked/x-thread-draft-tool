@@ -166,7 +166,7 @@ test('Copy post, Copy image and Copy link put the post, the picture and the link
     await expect(post.locator('.image-carousel').getByRole('button', { name: '✓ Copied' })).toBeVisible()
     expect(await readClipboard(page)).toEqual({ 'image/png': '4x3' })
 
-    await post.getByRole('button', { name: 'Copy link' }).click()
+    await post.getByRole('button', { name: 'Copy link 1' }).click()
     await expect(post.locator('.embedded-tweet-actions').getByRole('button', { name: '✓ Copied' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
   } finally {

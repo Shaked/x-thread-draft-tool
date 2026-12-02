@@ -280,6 +280,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 
         {embeddedTweet && (
           <EmbedArea
+            postNumber={index + 1}
             embeddedTweet={embeddedTweet}
             embedShown={embedShown}
             containerRef={embedContainerRef}
@@ -321,7 +322,7 @@ const isEmptyPost = (post) => !post?.text && !post?.embeddedTweet && !(post?.ima
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
 
 // The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
-function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
+function EmbedArea({ postNumber, embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
   return (
     <div className="embedded-tweet-container" ref={containerRef}>
       {embedShown ? (
@@ -334,7 +335,7 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
         <div className="embed-status">Tweet will load when visible…</div>
       )}
       <div className="embedded-tweet-actions">
-        <CopyButton label="Copy link" title="Copy the tweet link" onCopy={() => copyText(embeddedTweet)} />
+        <CopyButton label="Copy link" title="Copy the tweet link" ariaLabel={`Copy link ${postNumber}`} onCopy={() => copyText(embeddedTweet)} />
         {!readOnly && (
           <Button variant="danger-quiet" size="sm" onClick={onRemove}>
             Remove embed

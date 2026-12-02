@@ -17,7 +17,7 @@ describe('clipboard post formats', () => {
 
   it('HTML has the escaped text, the link and every image in order', () => {
     expect(postHtml(post)).toBe(
-      '<p>Line one<br>Line &lt;two&gt; &amp; &quot;three&quot;</p>' +
+      '<p dir="auto">Line one<br>Line &lt;two&gt; &amp; &quot;three&quot;</p>' +
         '<p><a href="https://x.com/a/status/1">https://x.com/a/status/1</a></p>' +
         '<p><img src="https://blob.example/a.png" alt=""></p>' +
         '<p><img src="https://blob.example/b.jpg" alt=""></p>'
