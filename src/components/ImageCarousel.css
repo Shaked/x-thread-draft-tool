@@ -28,6 +28,8 @@
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   z-index: var(--z-raised);
+  display: flex;
+  gap: var(--space-2);
 }
 
 /* Previous and next are 44 px icon buttons on the overlay colour, at the middle of each side. */

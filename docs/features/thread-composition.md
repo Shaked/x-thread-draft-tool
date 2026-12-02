@@ -5,3 +5,5 @@
 - Thread numbering workflows.
 - Emoji picker support.
 - Embedded tweet support. When an embedded link is not a tweet or the widget fails, the error shows "View tweet on X/Twitter" as an underlined link at least 44 px tall (in the light look the accent equals the body text, so the underline marks it as a link).
+
+- Copy buttons (#662): Copy image (beside Remove image, also read-only), Copy link (beside Remove embed) and Copy on the post header, which copies text, link and images as one clipboard item (`text/plain` and `text/html`). Each says "Copied" for two seconds; a failure shows a toast. For X's composer: Copy for the text, then Copy image per picture. Code: `src/utils/clipboard.js`.
