@@ -4,7 +4,7 @@
 // pull request, and it may not delete one. Each added entry must pass the changelog lint (scripts/reply-lint.mjs
 // --kind=changelog). No network.
 //
-// A visible change (src/, server/mcp/ui/) needs a screenshot line in each added entry (#603).
+// A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/) needs a screenshot line in each added entry (#603).
 // Usage: BASE_SHA=<base commit> node scripts/changelog-check.mjs   (run from the repository root)
 // Exits 1 when a finding is printed. Each finding prints `<path>: <message>`.
 
@@ -49,20 +49,23 @@ export function checkChanges(nameStatus, readText, { covered = new Set() } = {})
 }
 
 const SHOT_DIRS = ['src/', 'server/mcp/ui/']
+const MCP_TEXT = /^server\/mcp\/[^/]+\.js$/ // tool and prompt text that AI clients see (#622)
+// Entries that predate the MCP rule and lack the line. Existing entries may not be edited, so these are skipped (#622).
+const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording.md'])
 const SHOT_DIR = 'docs/changelogs/img/'
 const SHOT_MAX = 200 * 1024 // at most 200 KB
 
 /**
- * Pure: screenshot findings (#603). A pull request that changes src/ or server/mcp/ui/ must give each added entry a
+ * Pure: screenshot findings (#603). A pull request that changes src/, server/mcp/*.js or server/mcp/ui/ must give each added entry a
  * `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown image) and a PNG of at most 200 KB, or
  * `Screenshot: not needed, <reason>`. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
  */
 export function checkScreenshots(nameStatus, readText, sizeOf) {
   const rows = nameStatus.split('\n').filter(Boolean).map((line) => line.split('\t'))
-  if (!rows.some((parts) => SHOT_DIRS.some((dir) => parts.at(-1).startsWith(dir)))) return []
+  if (!rows.some((parts) => SHOT_DIRS.some((dir) => parts.at(-1).startsWith(dir)) || MCP_TEXT.test(parts.at(-1)))) return []
   return rows.flatMap(([status, ...paths]) => {
     const path = paths.at(-1)
-    if (!status.startsWith('A') || !path.startsWith(DIR) || !path.endsWith('.md') || path === `${DIR}README.md`) return []
+    if (!status.startsWith('A') || !path.startsWith(DIR) || !path.endsWith('.md') || path === `${DIR}README.md` || SHOT_EXEMPT.has(path)) return []
     const name = path.slice(DIR.length, -3)
     const shot = (/^Screenshot: (.*)$/m.exec(readText(path) || '')?.[1] || '').trim()
     if (/^not needed, \S/.test(shot)) return []
