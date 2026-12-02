@@ -6,7 +6,7 @@ import { DataCryptoError, SEALED_RE, collisionScan, fingerprintOf, loadMasters, 
 const b64 = (byte) => Buffer.alloc(32, byte).toString('base64')
 const ENV = { DRAFT_MASTER_KEY_1: b64(1), DRAFT_MASTER_KEY_2: b64(2) }
 const where = { userId: 'user-a', draftId: 'draft-1', postId: 'p1', field: 'text' }
-const TEXTS = ['Hello world', 'שלום עולם, זה שרשור', '👩‍👩‍👧‍👦 family 🚀', '', 'x'.repeat(4000)]
+const TEXTS = ['\uFEFFstarts with a byte order mark', 'Hello world', 'שלום עולם, זה שרשור', '👩‍👩‍👧‍👦 family 🚀', '', 'x'.repeat(4000)]
 
 async function setup(env = ENV) {
   const { masters, active } = await loadMasters(env)

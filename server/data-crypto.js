@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto'
 
 const subtle = globalThis.crypto.subtle
 const enc = new TextEncoder()
-const dec = new TextDecoder()
+const dec = new TextDecoder('utf-8', { ignoreBOM: true })
 
 export const SEALED_RE = /^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$/
 /** The same pattern for Postgres (the collision scan and the keep-unchanged function use it). */
-export const SEALED_SQL_RE = '^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$'
-export const FIELDS = ['title', 'text', 'embeddedTweet']
+const SEALED_SQL_RE = '^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$'
+const FIELDS = ['title', 'text', 'embeddedTweet']
 
 /** An error with the HTTP status a route should answer: 503 user key or master missing, 500 value does not open. */
 export class DataCryptoError extends Error {
