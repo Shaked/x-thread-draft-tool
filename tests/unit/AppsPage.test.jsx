@@ -6,6 +6,7 @@ import { PASTE_IN } from '../../src/utils/connectApps.js'
 import AppsPage from '../../src/pages/AppsPage.jsx'
 import { grantsApi } from '../../src/utils/api'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
+import { ToastProvider } from '../../src/ui/Toast.jsx'
 
 // Pins what the Connected apps page does (moved from the API tokens page, #281). Written by role and text only.
 vi.mock('../../src/utils/api', () => ({
@@ -19,9 +20,11 @@ const GRANT = { id: 'g1', client_name: 'Claude Desktop', kind: 'oauth', redirect
 function renderPage() {
   return render(
     <MemoryRouter>
-      <ConfirmProvider>
-        <AppsPage />
-      </ConfirmProvider>
+      <ToastProvider>
+        <ConfirmProvider>
+          <AppsPage />
+        </ConfirmProvider>
+      </ToastProvider>
     </MemoryRouter>
   )
 }

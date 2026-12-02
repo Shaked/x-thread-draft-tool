@@ -22,12 +22,30 @@
   border-color: var(--color-border);
 }
 
+.ui-icon-button--danger {
+  color: var(--color-danger);
+}
+
+.ui-icon-button__spinner {
+  flex: none;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  border: var(--border-width-strong) solid currentColor;
+  border-block-start-color: transparent;
+  border-radius: var(--radius-full);
+  animation: ui-spin var(--duration-spin) var(--ease-linear) infinite;
+}
+
 .ui-icon-button--pressed {
   background-color: var(--color-accent-soft);
   color: var(--color-accent-soft-text);
 }
 
 @media (hover: hover) {
+  .ui-icon-button--danger:not([aria-disabled='true']):not(:disabled):hover {
+    background-color: var(--color-danger-soft);
+  }
+
   .ui-icon-button:not([aria-disabled='true']):not(:disabled):hover {
     background-color: var(--color-accent-soft);
   }

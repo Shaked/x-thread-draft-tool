@@ -19,6 +19,7 @@ import { useConfirm } from '../ui/Dialog'
 import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
+import IconButton from '../ui/IconButton'
 import Input from '../ui/Input'
 import { idsFromTheirs, mergeDraftEdits } from '../utils/draftMerge'
 import PageHeader from '../ui/PageHeader'
@@ -534,11 +535,11 @@ function DraftEditorBody({ user }) {
               paused={live.paused}
               onResume={live.resume}
             />
-            <Button variant="secondary" icon="history" onClick={openHistory} haspopup="dialog" ariaLabel="History">History</Button>
           </>
         }
         actions={
           <>
+            <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
             <ShareLinkButton draftId={id} />
             <AgentLinkButton draftId={id} />
             <XThreadLinkButton draftId={id} />

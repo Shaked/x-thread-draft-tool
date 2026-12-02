@@ -9,13 +9,15 @@ import Card from '../ui/Card'
 import { useConfirm } from '../ui/Dialog'
 import Inline from '../ui/Inline'
 import { useViewAsReason } from '../utils/viewAs'
-import CodeBlock, { CopyButton } from '../ui/CodeBlock'
+import CodeBlock from '../ui/CodeBlock'
+import CopyButton from '../ui/CopyButton'
 import { List, ListItem } from '../ui/List'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Section from '../ui/Section'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
+import { useToast } from '../ui/Toast'
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : 'â€”')
 
@@ -23,6 +25,8 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : 'â
 const resourceLabel = (resource) => (resource.endsWith('/api/mcp') ? 'Agent connector' : 'API')
 
 export default function AppsPage() {
+  const toast = useToast()
+  const copyFailed = () => toast({ message: 'Failed to copy to clipboard', tone: 'danger' })
   const ask = useConfirm()
   const reason = useViewAsReason()
   const [grants, setGrants] = useState([])
@@ -79,7 +83,7 @@ export default function AppsPage() {
             <List>
               {connectEntries(`${window.location.origin}/api/mcp`).map((entry) => (
                 <ListItem key={entry.id} title={entry.name} meta={[entry.hint]}>
-                  <CodeBlock code={entry.copy} copyLabel={entry.copyLabel} />
+                  <CodeBlock code={entry.copy} copyLabel={entry.copyLabel} onCopyFail={copyFailed} />
                 </ListItem>
               ))}
             </List>
@@ -96,7 +100,7 @@ export default function AppsPage() {
               <blockquote lang="en" dir="auto">{PASTE_IN.en}</blockquote>
             </Card>
             <Inline>
-              <CopyButton text={PASTE_IN.en} label="Copy English text" />
+              <CopyButton text={PASTE_IN.en} label="Copy English text" onFail={copyFailed} />
             </Inline>
           </Section>
           <Section title="Hebrew" headingLevel={3}>
@@ -104,7 +108,7 @@ export default function AppsPage() {
               <blockquote lang="he" dir="auto">{PASTE_IN.he}</blockquote>
             </Card>
             <Inline>
-              <CopyButton text={PASTE_IN.he} label="Copy Hebrew text" />
+              <CopyButton text={PASTE_IN.he} label="Copy Hebrew text" onFail={copyFailed} />
             </Inline>
           </Section>
           <Section title="Where to paste it" headingLevel={3}>
