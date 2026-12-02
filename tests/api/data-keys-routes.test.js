@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}), listBlobPrefix: vi.fn(async () => ({ files: [], truncated: false })) }))
 
 import { route } from '../../server/router.js'
+import { PREVIOUS_POST } from '../../server/routes/drafts.js'
 import { collisionScan, deriveKeys, fingerprintOf, loadMasters, seal, wrapUserKey } from '../../server/data-crypto.js'
 import { dataKeysStatus } from '../../server/admin/data-keys-status.js'
 import { createApiToken, findUserByToken } from '../../server/tokens.js'
@@ -205,7 +206,7 @@ describe('the 400 rules (new plain values)', () => {
 
   it('the post check: text not a string or over 4000, embeddedTweet not a string or null, an unknown key: 400; valid posts save', async () => {
     const draft = await db.insertDraft(alice.id)
-    const cases = [{ text: 7 }, { text: 'x'.repeat(4001) }, { embeddedTweet: 5 }, { embeddedTweet: { id: 't' } }, { note: 'hi' }, { chars: 3 }]
+    const cases = [{ text: 7 }, { text: 'x'.repeat(4001) }, { embeddedTweet: 5 }, { embeddedTweet: { id: 't' } }, { note: 'hi' }]
     for (const extra of cases) {
       for (const [method, path, key] of [['POST', '/drafts', 'posts'], ['PATCH', `/drafts/${draft.id}`, 'posts']]) {
         const got = await bodyOf(await call(method, path, { [key]: [{ ...ok[0], ...extra }] }))
@@ -215,6 +216,38 @@ describe('the 400 rules (new plain values)', () => {
     const created = await bodyOf(await call('POST', '/drafts', { posts: [{ id: 'a', text: 'x'.repeat(4000), images: [], embeddedTweet: 'https://x.test/1' }, { id: 'b', text: 'y' }] }))
     expect(created.status).toBe(201)
     expect((await call('PATCH', `/drafts/${draft.id}`, { posts: [{ id: 'p1', text: 'edited' }] })).status).toBe(200)
+  })
+
+  it('a draft that holds the legacy `chars` key still saves, duplicates and creates; the key is dropped from what is sent', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: [{ id: 'p1', text: 'one', chars: 3, images: [], embeddedTweet: null }, { id: 'p2', text: 'two', chars: 3 }] })
+    const read = (await bodyOf(await call('GET', `/drafts/${draft.id}`))).json.draft
+    expect((await call('PATCH', `/drafts/${draft.id}`, { posts: read.posts })).status).toBe(200)
+    expect((await call('PATCH', `/drafts/${draft.id}`, { posts: read.posts.map((p) => ({ ...p, text: `${p.text}!` })) })).status).toBe(200)
+    expect((await call('POST', `/drafts/${draft.id}/duplicate`)).status).toBe(201)
+    const created = await bodyOf(await call('POST', '/drafts', { posts: [{ id: 'a', text: 'x', chars: 1 }] }))
+    expect(created.status).toBe(201)
+    expect(created.json.draft.posts[0]).not.toHaveProperty('chars')
+    expect((await bodyOf(await call('POST', '/drafts', { posts: [{ id: 'a', text: 'x', other: 1 }] }))).status).toBe(400)
+  })
+
+  it('the post text and embedded tweet from before a one-post edit are opened too', async () => {
+    keys = await giveKey(alice)
+    const draft = await sealedDraft(alice, keys)
+    const res = await call('PATCH', `/drafts/${draft.id}/posts/p1`, { text: 'New text', embeddedTweet: 'https://x.com/a/status/1' })
+    expect(res.status).toBe(200)
+    expect(res[PREVIOUS_POST]).toMatchObject({ text: 'First sealed post', embeddedTweet: 'https://x.test/status/1' })
+  })
+
+  it('GET /admin/status through the route shows no key, wrapped key or sealed value', async () => {
+    const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
+    keys = await giveKey(alice)
+    await sealedDraft(alice, keys)
+    const wrapped = (await db.pg.query('select wrapped from user_data_keys')).rows[0].wrapped
+    const res = await route(apiRequest('/api/admin/status', { cookie: await db.cookieFor(admin), headers: { 'x-xt-admin': '1' } }))
+    const text = await res.text()
+    expect(res.status).toBe(200)
+    expect(JSON.parse(text).data_keys.masters_set).toHaveLength(1)
+    for (const secret of [MASTER, wrapped, 'xenc1:', 'Sealed title']) expect(text).not.toContain(secret)
   })
 
   it('a marker in an extra post key is refused with 400 and stored in no table', async () => {

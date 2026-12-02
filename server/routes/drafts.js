@@ -10,6 +10,7 @@ import { outline, readablePosts, summarize } from '../draft-stats.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
+import { isTweetUrl } from '../tweet-url.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version'
@@ -41,12 +42,16 @@ function validTitle(title) {
 }
 
 const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
+// Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
+// posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
+const LEGACY_POST_KEYS = new Set(['chars'])
 
 function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
   for (const post of posts) {
+    for (const key of LEGACY_POST_KEYS) delete post[key]
     // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
     if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
     if (post.text !== undefined && (typeof post.text !== 'string' || post.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
@@ -119,8 +124,9 @@ async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
       const draft = await openDraft(session, written)
       const response = json({ draft }, 200, etagHeaders(draft.version))
       if (previous) {
-        const [text] = await readValues(session, [[previous.text, { userId: session.uid, draftId: draft.id, postId, field: 'text' }]])
-        response[PREVIOUS_POST] = { ...previous, text }
+        const at = (field) => ({ userId: session.uid, draftId: draft.id, postId, field })
+        const [text, embeddedTweet] = await readValues(session, [[previous.text, at('text')], [previous.embeddedTweet, at('embeddedTweet')]])
+        response[PREVIOUS_POST] = { ...previous, text, ...(previous.embeddedTweet !== undefined ? { embeddedTweet } : {}) }
       }
       return response
     }
@@ -388,26 +394,38 @@ async function updateDraft({ request, params }) {
 }
 
 /**
- * PATCH /api/drafts/:id/posts/:postId: changes only the text of one post, and returns the draft.
- * One UPDATE that re-checks its WHERE on the newest row (owner, not published, the post exists,
- * its text differs, the If-Match). Sending the text the post already has is a 200 with no write (a
- * replay). A stale If-Match is a 412 with no write.
+ * PATCH /api/drafts/:id/posts/:postId: changes the text, the embedded tweet or both of one post, and returns the draft.
+ * One UPDATE that re-checks its WHERE on the newest row (owner, not published, the post exists, a sent value
+ * differs, the If-Match). Only the sent keys are written: the post is merged with a JSON patch, so its images and
+ * every other post stay as they are. Sending what the post already has is a 200 with no write (a replay). A stale
+ * If-Match is a 412 with no write.
  */
 async function patchPostText({ request, params }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
-  if (Object.keys(body).some((key) => key !== 'text')) throw new HttpError(400, 'Only text can be changed here')
-  if (typeof body.text !== 'string' || body.text.length > 4000 || xLength(body.text) > POST_TEXT_MAX) {
+  const keys = Object.keys(body)
+  if (keys.some((key) => key !== 'text' && key !== 'embeddedTweet')) throw new HttpError(400, 'Only text and embeddedTweet can be changed here')
+  if (!keys.length) throw new HttpError(400, 'Give text, embeddedTweet or both')
+  if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000 || xLength(body.text) > POST_TEXT_MAX)) {
     throw new HttpError(400, `text must be a string of at most ${POST_TEXT_MAX} characters as X counts them`)
   }
   notSealedLooking(body.text)
+  if (keys.includes('embeddedTweet') && body.embeddedTweet !== null && !isTweetUrl(body.embeddedTweet)) {
+    throw new HttpError(400, 'embeddedTweet must be null or a tweet link like https://x.com/name/status/123')
+  }
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
   const actor = actorOf(session)
+  // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
+  // return NULL and erase the posts column).
+  const patch = JSON.stringify(Object.fromEntries(keys.map((key) => [key, body[key]])))
 
-  // The post is found by its id and compared as JSON, the same way the JavaScript checks below
-  // compare it (`===` on a string), so the UPDATE and the answer agree. The first post with the id
-  // is the one changed, as findIndex does. Retries: see writeOrAnswer.
+  // The post is found by its id and compared as JSON. The first post with the id is the one changed, as findIndex
+  // does. Retries: see writeOrAnswer.
+  const POST = `(select e.p from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                  where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+  const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                   where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
   return writeOrAnswer(
     session,
     tag,
@@ -415,26 +433,24 @@ async function patchPostText({ request, params }) {
       (
         await query(
           `update drafts
-            set posts = jsonb_set(posts,
-                  array[(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
-                          where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1), 'text'],
-                  to_jsonb($4::text)),
+            set posts = jsonb_set(posts, array[${INDEX}], ${POST} || $4::jsonb),
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2 and not is_published
             and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
-            and (select e.p->'text' from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
-                  where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1) is distinct from to_jsonb($4::text)
+            and ${POST} is distinct from (${POST} || $4::jsonb)
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS},
             -- #405: a sub-select here reads the row as this statement's snapshot saw it, before the write. When a newer
             -- row was written in between (no If-Match), previous.version + 1 is not the new version.
-            (select json_build_object('version', d.version, 'text',
-                      (select e.p->>'text' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
-                        where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
+            (select json_build_object('version', d.version,
+                      'text', (select e.p->>'text' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
+                                where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1),
+                      'embeddedTweet', (select e.p->'embeddedTweet' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
+                                where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
                from drafts d where d.id = $1 and d.user_id = $2) as previous`,
-          [params.id, session.uid, params.postId, body.text, tag, actor.kind, actor.name]
+          [params.id, session.uid, params.postId, patch, tag, actor.kind, actor.name]
         )
       ).rows[0],
     async (last) => {
@@ -445,7 +461,7 @@ async function patchPostText({ request, params }) {
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
       const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
-      if (draft.posts[index].text === body.text) return json({ draft }, 200, etagHeaders(draft.version))
+      if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined
     },
     { postId: params.postId }
