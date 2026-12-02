@@ -414,7 +414,7 @@ export const OPENAPI = {
         responses: {
           ...json({ type: 'object', properties: { ok: { type: 'boolean' }, cleared: { type: 'integer' } } }),
           401: UNAUTHORIZED,
-          403: { description: 'A view-as caller cannot open drafts', content: errorContent() },
+          403: { description: 'A view-as caller cannot change anything: viewing as another user is read-only', content: errorContent() },
           404: NOT_FOUND
         }
       }

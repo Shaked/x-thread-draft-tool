@@ -89,6 +89,14 @@ export function measured(fn, done = null) {
   }
 }
 
+/**
+ * Runs `fn` outside this request's store, so its statements are not counted in the request's q. For work that
+ * starts before the answer but is not part of it (a best-effort write kept alive by waitUntil).
+ */
+export function outsideRequest(fn) {
+  return als.exit(fn)
+}
+
 /** The matched route template, e.g. `/drafts/:id`. The first one set in a request wins (the outer one). */
 export function setRoute(template) {
   const store = current()
