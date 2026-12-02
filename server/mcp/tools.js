@@ -633,7 +633,7 @@ export const TOOL_REST_ROUTES = [...new Set(Object.values(REST_ROUTES).flat())]
 const TRIGGERS = {
   list_drafts: ['my tweet drafts, saved threads', 'להציג את הטיוטות שלי, רשימת שרשורים, טיוטות שפורסמו'],
   get_draft: ['open or show a thread', 'לפתוח טיוטה, להציג שרשור'],
-  get_draft_outline: ['count posts and characters of a thread', 'לספור ציוצים ותווים בשרשור, לבדוק אורך פוסטים'],
+  get_draft_outline: ['count posts and characters of a thread', 'לספור ציוצים ותווים בשרשור, לבדוק אורך פוסטים, הטמעות'],
   create_draft: ['new thread, write tweets', 'לכתוב ציוצים, שרשור חדש, טיוטה'],
   update_draft: ['edit a thread or its title', 'לערוך טיוטה, לעדכן שרשור, לשנות כותרת'],
   duplicate_draft: ['copy a thread', 'לשכפל טיוטה, עותק של שרשור'],
