@@ -5,16 +5,10 @@ const FILE = /^[A-Za-z0-9._-]+$/
 
 /** The address an <img> loads for a stored image URL. Other URLs come back unchanged. The new address is rebuilt from checked parts only. */
 export function displayImageUrl(url) {
-  if (typeof url !== 'string') return url
-  let parsed
-  try {
-    parsed = new URL(url)
-  } catch {
-    return url
-  }
-  if (parsed.protocol !== 'https:' || !/^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/.test(parsed.hostname)) return url
-  const [root, uid, draft, file, ...rest] = parsed.pathname.slice(1).split('/')
-  if (root !== 'drafts' || rest.length > 0 || !UUID.test(uid) || !UUID.test(draft) || !FILE.test(file)) return url
+  if (typeof url !== 'string' || !url.startsWith('https://')) return url
+  const [host, root, uid, draft, file, ...rest] = url.slice('https://'.length).split('/')
+  if (!/^[a-z0-9]+\.private\.blob\.vercel-storage\.com$/.test(host) || root !== 'drafts' || rest.length > 0) return url
+  if (!UUID.test(uid) || !UUID.test(draft) || !FILE.test(file)) return url
   return `/api/images/${encodeURIComponent(uid)}/${encodeURIComponent(draft)}/${encodeURIComponent(file)}`
 }
 

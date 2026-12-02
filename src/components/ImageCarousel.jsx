@@ -6,14 +6,14 @@ import './ImageCarousel.css'
 // next and previous (wrapping), one dot per image, remove the shown image, and a counter.
 export default function ImageCarousel({ images, imageIndex, readOnly, copied, onCopy, onRemoveCurrent, onPrev, onNext, onSelect }) {
   const img = images[imageIndex]
-  const imageUrl = typeof img === 'string' ? img : img.url
+  const imageUrl = displayImageUrl(typeof img === 'string' ? img : img.url)
   const many = images.length > 1
 
   return (
     <div className="image-carousel">
       <div className="image-carousel-frame">
         <img
-          src={displayImageUrl(imageUrl)}
+          src={imageUrl}
           alt={`Preview ${imageIndex + 1}`}
           className="image-carousel-image"
           loading="lazy"
