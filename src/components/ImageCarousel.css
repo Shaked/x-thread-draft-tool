@@ -63,8 +63,8 @@
 }
 
 @media (hover: hover) {
-  .image-carousel-nav .ui-icon-button:hover,
-  .image-carousel-remove .ui-icon-button:hover {
+  .image-carousel-nav .ui-icon-button:not([aria-disabled='true']):not(:disabled):hover,
+  .image-carousel-remove .ui-icon-button:not([aria-disabled='true']):not(:disabled):hover {
     background-color: var(--color-overlay-strong);
   }
 

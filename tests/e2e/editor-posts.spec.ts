@@ -229,6 +229,12 @@ test('carousel Copy image and Remove image are icon buttons, 96 px together or l
     expect(a && b).toBeTruthy()
     const width = Math.max(a!.x + a!.width, b!.x + b!.width) - Math.min(a!.x, b!.x)
     expect(width).toBeLessThanOrEqual(96)
+
+    // On hover the picture's buttons take the strong overlay, and the icon stays white (the accent-soft hover must not win).
+    const restBg = await copy.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await copy.hover()
+    await expect.poll(() => copy.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(restBg)
+    expect(await copy.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)')
   } finally {
     await context.close()
   }
