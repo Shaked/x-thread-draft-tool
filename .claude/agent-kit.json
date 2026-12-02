@@ -25,9 +25,9 @@
       "telegram-message": ".claude/reply-style-templates/telegram-message.md"
     },
     "writingSkills": [
-      "pstack-unslop",
-      "pstack-technical-writing",
-      "pstack-bro"
+      "pstack:unslop",
+      "pstack:technical-writing",
+      "pstack:bro"
     ]
   },
   "task-janitor": {

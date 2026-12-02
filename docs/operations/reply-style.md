@@ -19,7 +19,7 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   `reply-style.extraTemplates`: `changelog-entry` (`docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`, shown in the app),
   `telegram-message` (sent by `scripts/notify-telegram.mjs`), `janitor-summary` (a comment on #497, written by
   `scripts/session-janitor.mjs report`) and `status-board` (`/status`, made by `scripts/status-board.mjs`).
-  Apply `pstack-unslop` and `pstack-technical-writing` to the changelog and Telegram ones. A changelog entry is a `#` title of
+  Apply `pstack:unslop` and `pstack:technical-writing` to the changelog and Telegram ones. A changelog entry is a `#` title of
   3 to 8 words that says what changed for a person, then 1 to 5 short lines; the app shows the title and the first three lines,
   cut at 280 characters. Plain words only: no issue numbers, task ids, file names or code spans. A Telegram message is one
   message per event, at most 5 lines; line 1 is one emoji, the app name in bold, ` · ` and the linked headline
@@ -34,12 +34,13 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   as `#273` or `Q1` with no words saying what they are, options named A, B or C, "unchanged",
   "blocked" used for a machine, long lines, emoji, filler phrases, and missing headings.
 - CI runs the lint on every PR body, warn only for now (`.github/workflows/reply-lint.yml`).
-- The slop and writing checks are three skills from pstack (MIT, by Lauren Tan), copied into
-  `.claude/skills/pstack-unslop`, `pstack-technical-writing` and `pstack-bro`. Source and licence:
-  [`THIRD_PARTY_LICENSES/pstack.md`](../../THIRD_PARTY_LICENSES/pstack.md).
+- The slop and writing checks are three skills (`pstack:unslop`, `pstack:technical-writing`, `pstack:bro`) from the pstack
+  plugin (MIT, by Lauren Tan) of the `cursor/plugins` marketplace. This repo holds no copy of them. Cloud sessions get the
+  plugin from the Default environment setup script. Locally run `claude plugin marketplace add cursor/plugins`, then
+  `claude plugin install pstack@cursor-plugins`.
 - Every session finds the rule: it is at the top of `AGENTS.md`, and `CLAUDE.md` points to it.
 - Updates: the weekly improvement review (#294) edits the plugin skill in the same run as its findings (version bump included),
-  and opens an issue when pstack has a newer version. It never updates the vendored pstack files on its own.
+  and opens an issue when pstack has a newer version. The plugin itself updates through the marketplace.
 - Golden tests (#486): `tests/unit/reply-lint-golden.test.js` runs fixtures in
   `tests/unit/fixtures/reply-lint/golden/<kind>/`. Each kind has `good-*.md` files that pass and
   `bad-*.md` files that fail for exactly the rules the test names (`WANT` in the test maps each file name to its rules). A kind without fixtures fails the test.
