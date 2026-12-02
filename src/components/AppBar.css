@@ -95,9 +95,22 @@
     }
   }
 
-  /* The primary action sits at the inline end; sign-out follows it. */
+  /* Until Agent link and X Thread move into Share, History makes the editor bar one icon too long: Publish (it has an aria-label) shows its icon only below 600 px. */
+  @media (width < 600px) {
+    .app-bar-actions > .ui-button--primary[aria-label] {
+      min-inline-size: var(--hit-min);
+      padding-inline: 0;
+      justify-content: center;
+    }
+
+    .app-bar-actions > .ui-button--primary[aria-label] .ui-button__text {
+      display: none;
+    }
+  }
+
+  /* The primary action sits at the inline end; sign-out follows it. Only the last icon button (sign-out) is pushed: icon buttons earlier in the row, such as History, stay at the start. */
   .app-bar-actions > .ui-button--primary,
-  .app-bar-actions > .ui-icon-button {
+  .app-bar-actions > .ui-icon-button:last-child {
     margin-inline-start: auto;
   }
 

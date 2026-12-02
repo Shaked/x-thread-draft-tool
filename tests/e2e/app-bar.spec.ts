@@ -179,6 +179,38 @@ test.describe('app bar on phones', () => {
     }
   })
 
+  test('History is an icon button in the bar, 44 x 44 (390 px)', async ({ browser }) => {
+    const { context, page } = await openContext(browser)
+    try {
+      await page.goto(`${BASE}/draft/${draftId}`)
+      await page.getByLabel('Draft title').waitFor()
+      const history = page.locator('.app-bar').getByRole('button', { name: 'History', exact: true })
+      await expect(history).toBeVisible()
+      const box = await boxOf(history)
+      expect(Math.round(box.width)).toBe(44)
+      expect(Math.round(box.height)).toBe(44)
+    } finally {
+      await context.close()
+    }
+  })
+
+  for (const width of [390, 700]) {
+    test(`History sits at the start of the bar actions, next to the first action (${width} px)`, async ({ browser }) => {
+      const { context, page } = await openContext(browser, { viewport: { width, height: 844 } })
+      try {
+        await page.goto(`${BASE}/draft/${draftId}`)
+        await page.getByLabel('Draft title').waitFor()
+        const actions = await boxOf(page.locator('.app-bar-actions'))
+        const history = await boxOf(page.locator('.app-bar').getByRole('button', { name: 'History', exact: true }))
+        const next = await boxOf(page.locator('.app-bar-actions > :nth-child(2)'))
+        expect(Math.abs(history.x - actions.x), 'History starts at the start of the actions').toBeLessThanOrEqual(1)
+        expect(next.x - (history.x + history.width), 'no gap between History and the next action').toBeLessThanOrEqual(8)
+      } finally {
+        await context.close()
+      }
+    })
+  }
+
   test('the Export and Share menus open above the bar and stay on screen', async ({ browser }) => {
     const { context, page } = await openContext(browser)
     try {
