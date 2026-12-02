@@ -425,6 +425,8 @@ function DraftEditorBody({ user }) {
 
   // Restore a revision with the version the editor holds. On 412 the existing conflict banner shows. Returns 'conflict' or 'restored'.
   const restoreRevision = async seq => {
+    // An upload in flight writes its result from the draft it started with, which would undo the restore (like a merge).
+    if (uploadsPending()) throw new Error('An image is still uploading. Wait for it to finish, then try again.')
     if (JSON.stringify(draftRef.current) !== lastSavedRef.current && !(await saveDraft(draftRef.current, true))) {
       throw new Error('Your latest edits could not be saved, so nothing was restored. Try again.')
     }
