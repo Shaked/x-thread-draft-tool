@@ -199,6 +199,12 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/revisions`, { cookie }))).toBe(2)
   })
 
+  it('REST GET and DELETE /api/drafts/:id/share-views with the session cookie: 2 each (the session check and one statement) (#672)', async () => {
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/share-views`, { cookie }))).toBe(2)
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/share-views`, { method: 'DELETE', cookie }))).toBe(2)
+  })
+
   it('REST GET /api/drafts/:id/revisions/:seq with against=current: 2 (#378)', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/revisions/1?against=current`, { cookie }))).toBe(2)

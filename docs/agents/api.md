@@ -142,6 +142,10 @@ curl -s "$BASE/api/drafts/DRAFT_ID/revisions?limit=30" -H "Authorization: Bearer
 # One revision: the draft as it was then (state) and diff from the revision before. against=<seq> picks another one; against=current compares with the draft now.
 curl -s "$BASE/api/drafts/DRAFT_ID/revisions/7?against=current" -H "Authorization: Bearer $TOKEN"
 
+# Who opened your share links (owner only, 404 for anyone else): { total_views, unique_viewers, viewers }; a signed-in viewer by GitHub login, name and avatar (no IP), an anonymous one by ip_prefix and country, bots and AI apps as kind app (not counted). DELETE clears them.
+curl -s $BASE/api/drafts/DRAFT_ID/share-views -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE $BASE/api/drafts/DRAFT_ID/share-views -H "Authorization: Bearer $TOKEN"
+
 # Restore a revision (owner only): the state at seq becomes the current state, as a new version and the revision "Restored revision 7".
 # Send the version you read as If-Match (for example "21"); a stale one is 412 with the current draft and nothing is written.
 # Answer: { draft, restored_from, images_not_restored, written }; written is false when the revision already equals the draft (a 200 with nothing written, even with a stale If-Match). Images whose file is gone are dropped from their posts and counted.
