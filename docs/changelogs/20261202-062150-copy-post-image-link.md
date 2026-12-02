@@ -7,8 +7,9 @@
 
 Area: Editor
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/665
-Screenshot: img/20261202-062150-copy-post-image-link.png
 
 ## Technical details
 
 New `src/utils/clipboard.js` and `src/components/CopyButton.jsx`. Task #662.
+
+Screenshot: img/20261202-062150-copy-post-image-link.png
