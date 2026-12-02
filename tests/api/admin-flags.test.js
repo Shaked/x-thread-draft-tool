@@ -61,7 +61,8 @@ describe('the admin over REST', () => {
     const { flags } = await res.json()
     expect(flags.map((f) => [f.name, f.value, f.values, f.default])).toEqual([
       ['look', 'default', ['default', 'rare'], 'default'],
-      ['components', 'default', ['default', 'rare'], 'default']
+      ['components', 'default', ['default', 'rare'], 'default'],
+      ['share_views', 'off', ['off', 'on'], 'off']
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })
