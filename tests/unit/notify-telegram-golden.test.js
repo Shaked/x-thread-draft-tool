@@ -344,3 +344,18 @@ describe('Telegram golden messages (#463, #504)', () => {
     })
   }
 })
+
+describe('golden: owner with an ask', () => {
+  it('the headline links the ask comment and the last line names the ask', () => {
+    const app = DEFAULT_APP
+    const issue = `${app.repoUrl}/issues/34`
+    const ask = { text: 'Which accent colour ships', url: `${issue}#issuecomment-9` }
+    const msg = buildMessage('owner', { title: 'Pick a colour', url: issue, ask })
+    expect(msg.html.split('\n')).toEqual([
+      `🙋 <b>${escapeForHtml(app.name)}</b> · <a href="${ask.url}">An issue needs you</a>`,
+      'Pick a colour',
+      'Needs you: Which accent colour ships',
+    ])
+    expect(msg.plain.split('\n')).toEqual([`🙋 ${app.name} · An issue needs you: ${ask.url}`, 'Pick a colour', 'Needs you: Which accent colour ships'])
+  })
+})

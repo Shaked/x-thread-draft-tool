@@ -123,7 +123,7 @@ describe('run', () => {
     expect(lines).toEqual(['notify skipped: this label event sends nothing'])
   })
 
-  it('sends the owner notice as HTML with the PR link', async () => {
+  it('sends a cleanup notice as HTML with the PR link', async () => {
     const fetchImpl = fakeFetch({ status: 200 })
     const { lines, log } = logger()
     expect(await run({ ...env, LABEL_NAME: 'cleanup-pr' }, { fetchImpl, log })).toBe('sent')

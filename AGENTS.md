@@ -42,7 +42,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 ### Models
 - Haiku executes every task. The task names its validator: Opus for SQL, auth, security, data deletion and design; Sonnet for other code. Opus judges every PR before merge.
 - Design doubts go to Opus, never to Shaked. If Haiku fails the same step twice, Sonnet does that step.
-- Owner-only: money, secrets, deleting data, product behaviour the task does not decide. Post a `## Blocked on you` comment (for a pull request, start its body with `Owner decision:`), then label `owner`, and keep working.
+- Owner-only: money, secrets, deleting data, product behaviour the task does not decide. Post a `## Blocked on you` comment (on a pull request too; its body may also start with `Owner decision:`), then label `owner`, and keep working.
 - Label `owner` only with a `## Blocked on you` comment or an `Owner decision:` pull request body. Remove it when Shaked has decided or the item is closed. Telegram sends "needs you" only for an open, unanswered ask (`docs/operations/telegram.md`).
 - Every Handoff says which model did what.
 
