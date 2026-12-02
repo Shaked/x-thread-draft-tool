@@ -10,6 +10,7 @@ import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { usePostCopy } from '../utils/useCopied.js'
+import PostCopyMenu from './PostCopyMenu'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -222,7 +223,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         )}
         <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
-          <CopyPostButton disabled={copy.empty} copied={copy.post[0]} onCopy={copy.post[1]} />
+          <PostCopyMenu post={post} index={index} />
           <RemovePostButton
             readOnly={readOnly}
             reason={reason}
@@ -280,8 +281,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             containerRef={embedContainerRef}
             readOnly={locked}
             onRemove={handleRemoveEmbed}
-            copied={copy.link[0]}
-            onCopy={copy.link[1]}
           />
         )}
 
@@ -316,7 +315,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
 
 // The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
-function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove, copied, onCopy }) {
+function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
   return (
     <div className="embedded-tweet-container" ref={containerRef}>
       {embedShown ? (
@@ -329,9 +328,6 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
         <div className="embed-status">Tweet will load when visible…</div>
       )}
       <div className="embed-actions">
-        <Button variant="secondary" size="sm" title="Copy link" onClick={onCopy}>
-          {copied ? '\u2713 Copied' : 'Copy link'}
-        </Button>
         {!readOnly && (
           <Button variant="danger-quiet" size="sm" onClick={onRemove}>
             Remove embed
@@ -411,30 +407,10 @@ function EmbedInput({ readOnly, show, value, onChange }) {
   )
 }
 
-// The Copy button in a post's header. It says "Copied" for two seconds after a copy. Split out of PostBox for the lint complexity limit.
-function CopyPostButton({ disabled, copied, onCopy }) {
-  return (
-    <Button variant="secondary" size="sm" title="Copy post text" disabled={disabled} onClick={onCopy}>
-      {copied ? '\u2713 Copied' : 'Copy'}
-    </Button>
-  )
-}
-
 // The Remove button on a post when the thread has more than one post. Split out of PostBox for the lint complexity limit.
 function RemovePostButton({ readOnly, reason, onRemove, totalPosts, index }) {
   if (readOnly || !onRemove || totalPosts <= 1) return null
-  return (
-    <Button
-      variant="danger-quiet"
-      size="sm"
-      title="Remove post"
-      ariaLabel={`Remove post ${index + 1}`}
-      disabledReason={reason}
-      onClick={onRemove}
-    >
-      Remove
-    </Button>
-  )
+  return <IconButton icon="trash" variant="danger" label={`Remove post ${index + 1}`} disabledReason={reason} onClick={onRemove} />
 }
 
 // The character count under the post text. Split out of PostBox for the lint complexity limit.

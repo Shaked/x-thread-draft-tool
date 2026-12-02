@@ -113,12 +113,13 @@ test('insert, add and remove change the number of posts; the last post cannot be
   }
 })
 
-test('Copy writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
+test('Copy text writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
   const { context, page } = await openEditor(browser)
   try {
     const post = page.locator('.post-box').first()
-    await post.getByRole('button', { name: 'Copy', exact: true }).click()
-    await expect(post.getByRole('button', { name: '✓ Copied' })).toBeVisible()
+    await post.getByRole('button', { name: 'Copy post 1' }).click()
+    await post.getByRole('menuitem', { name: 'Copy text' }).click()
+    await expect(page.getByText('Copied text')).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('First post')
   } finally {
     await context.close()
@@ -143,7 +144,7 @@ test('the counter shows the over-limit state, and Hebrew text is right to left',
 // Copy image, Copy link and Copy post (#662). The picture is a data URL so the test needs no upload.
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-test('Copy image, Copy link and Copy post put the picture, the link, and text with image tags on the clipboard', async ({ browser }) => {
+test('Copy image, Copy link and Copy all put the picture, the link, and text with image tags on the clipboard', async ({ browser }) => {
   const created = await api.post('/api/drafts', {
     headers: { authorization: `Bearer ${token}` },
     data: { title: 'Copy buttons', posts: [{ id: 'c1', text: 'Hello copy', images: [PIXEL], embeddedTweet: 'https://x.com/jack/status/20' }] }
@@ -170,24 +171,23 @@ test('Copy image, Copy link and Copy post put the picture, the link, and text wi
       return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
     }).catch((e) => ({ plain: String(e), html: '' }))
 
+    const copyFromMenu = async (item: string) => {
+      await post.getByRole('button', { name: 'Copy post 1' }).click()
+      await post.getByRole('menuitem', { name: item }).click()
+    }
+
     await expect(async () => {
-      const button = post.getByRole('button', { name: /Copy image|Copied/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy image 1')
       expect(await readTypes()).toContain('image/png')
     }).toPass()
 
     await expect(async () => {
-      const button = post.getByRole('button', { name: /Copy link|Copied/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy link')
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://x.com/jack/status/20')
     }).toPass()
 
     await expect(async () => {
-      const button = post.getByRole('button', { name: /^(Copy|✓ Copied)$/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy all')
       const copied = await readPost()
       expect(copied.plain).toBe('Hello copy\n\nhttps://x.com/jack/status/20')
       expect(copied.html).toContain('Hello copy')

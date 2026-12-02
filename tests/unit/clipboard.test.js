@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import { copyImage, copyPost, copyText } from '../../src/utils/clipboard.js'
+import { copyImage, copyPost, copyPostText, copyText } from '../../src/utils/clipboard.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -47,6 +47,15 @@ describe('writes', () => {
     vi.stubGlobal('navigator', { clipboard: { write: vi.fn().mockRejectedValue(new Error('denied')) } })
     vi.stubGlobal('ClipboardItem', class { constructor() {} })
     await expect(copyPost({ text: 'a' })).rejects.toThrow('denied')
+  })
+})
+
+describe('copyPostText', () => {
+  it('writes only the text, not the link or the images', async () => {
+    const writeText = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    await copyPostText({ text: 'Hi', embeddedTweet: 'https://x.com/a/status/1', images: ['/a.png'] })
+    expect(writeText).toHaveBeenCalledWith('Hi')
   })
 })
 
