@@ -4,10 +4,10 @@
 // a client may link it anyway.
 import { stripForbidden } from '../language.js'
 import { blobOrigin } from '../ui/origin.js'
+import { isTweetUrl } from '../../tweet-url.js'
 
 /** The most characters of one markdown block. */
 export const MARKDOWN_LIMIT = 8000
-const TWEET = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/
 // Also ':' and '.', so a bare https://... or www.... in a title is not an auto-link.
 const SPECIAL = /[\\`*_[\]()#+\-!<>|:.]/g
 
@@ -36,7 +36,7 @@ export function imageLink(url, origin = blobOrigin()) {
 
 /** A quoted tweet's link, only when it is a status url of x.com or twitter.com. */
 export function tweetLink(url) {
-  return typeof url === 'string' && TWEET.test(url) ? url : null
+  return isTweetUrl(url) ? url : null
 }
 
 /** The drafts as a table (summaries or full drafts), with the editor link of each. */
