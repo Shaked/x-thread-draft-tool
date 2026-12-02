@@ -184,14 +184,14 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 ### Shareable Links
 
-Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** button (a reusable link with a chosen lifetime), or the "X Thread" or "Agent link" buttons (one-time links that stop after 1 hour).
+Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** menu: a reusable link with a chosen lifetime, or one of its two one-time items, "One-time X preview link" and "One-time link for an agent" (one-time links that stop after 1 hour).
 
 When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line.
 
 
 ### X-thread preview links
 
-The **X Thread** button generates a one-time share token that stops after 1 hour, and copies a URL like:
+The **Share** menu item "One-time X preview link" generates a one-time share token that stops after 1 hour, and copies a URL like:
 
 `https://<your-app-domain>/x-thread-preview/<token>`
 
@@ -200,7 +200,7 @@ Why this shape: some edge gateway/CDN paths force `.html` URLs to `text/plain` r
 Behavior:
 - First successful open consumes the token and renders the styled HTML thread preview.
 - Any later open, or any open after the link expires, returns an expired/invalid response (`410 Gone`).
-- Agent links copy `/api/share/<token>.md` (markdown). The same rules apply.
+- The "One-time link for an agent" item copies `/api/share/<token>.md` (markdown). The same rules apply.
 - The **Share** button copies a reusable `/x-thread-preview/<token>` link that stops after 15 minutes, 1 hour (default), 1 day or 7 days.
 
 ### Published Feature

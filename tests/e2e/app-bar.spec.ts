@@ -295,6 +295,40 @@ test.describe('app bar on phones', () => {
     }
   })
 
+  // The editor bar at the phone widths the guideline names: History, Share, Export and Publish, sign-out and the
+  // hide tab. No two buttons overlap and all sit on screen; Publish keeps its text down to 360 px.
+  for (const width of [390, 360]) {
+    test(`the editor bar fits at ${width} px: no two buttons overlap, Publish shows its text`, async ({ browser }) => {
+      const { context, page } = await openContext(browser, { viewport: { width, height: 740 } })
+      try {
+        await page.goto(`${BASE}/draft/${draftId}`)
+        await page.getByLabel('Draft title').waitFor()
+        for (const name of ['History', 'Share', 'Export']) {
+          await expect(page.getByRole('button', { name, exact: true }), name).toBeVisible()
+        }
+        const buttons = page.locator('.app-bar button:visible')
+        const count = await buttons.count()
+        const boxes = []
+        for (let i = 0; i < count; i++) boxes.push(await boxOf(buttons.nth(i)))
+        for (let i = 0; i < boxes.length; i++) {
+          expect(boxes[i].x, `button ${i} starts on screen`).toBeGreaterThanOrEqual(0)
+          expect(boxes[i].x + boxes[i].width, `button ${i} ends on screen`).toBeLessThanOrEqual(width)
+          for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i]
+            const b = boxes[j]
+            const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+            expect(overlap, `buttons ${i} and ${j} do not overlap`).toBe(false)
+          }
+        }
+        const publish = page.locator('.app-bar-actions .ui-button--primary')
+        await expect(publish.locator('.ui-button__text')).toBeVisible()
+        await expect(publish).toHaveText('Publish')
+      } finally {
+        await context.close()
+      }
+    })
+  }
+
   for (const width of [360, 320]) {
     test(`the editor bar is one row at ${width} px`, async ({ browser }) => {
       const { context, page } = await openContext(browser, { viewport: { width, height: 740 } })

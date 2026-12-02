@@ -24,8 +24,6 @@ vi.mock('idb-keyval', () => {
   }
 })
 vi.mock('../../src/components/ThreadComposer', () => ({ default: () => null }))
-vi.mock('../../src/components/AgentLinkButton', () => ({ default: () => null }))
-vi.mock('../../src/components/XThreadLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/ShareLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/ExportOptions', () => ({ default: () => null }))
 

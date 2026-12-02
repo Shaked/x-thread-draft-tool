@@ -79,7 +79,7 @@ export default function AboutPage() {
 
   return (
     <Page width="narrow">
-      <PageHeader title="About" back={{ to: '/', label: '← Back to drafts' }} />
+      <PageHeader title="About" back={{ to: '/', label: 'Back to drafts' }} />
       <Stack gap={8}>
         <Section title="This app" description="The version of the app that is open in this browser.">
           <VersionDetails info={build} />

@@ -119,7 +119,7 @@ test('keyboard only: open, move, restore', async ({ browser }) => {
   await page.keyboard.press('Tab')
   await expect(panel.getByRole('button', { name: 'Open revision 1' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(panel.getByRole('button', { name: '← All revisions' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: 'All revisions' })).toBeFocused()
   // The dialog moves focus through each control in order: the three views, then Restore.
   const restore = panel.getByRole('button', { name: 'Restore this version' })
   for (let i = 0; i < 6 && !(await restore.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')

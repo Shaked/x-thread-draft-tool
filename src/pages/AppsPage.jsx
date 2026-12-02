@@ -72,7 +72,7 @@ export default function AppsPage() {
 
   return (
     <Page width="narrow">
-      <PageHeader title="Connected apps" back={{ to: '/', label: '← Back to drafts' }} />
+      <PageHeader title="Connected apps" back={{ to: '/', label: 'Back to drafts' }} />
       <Stack gap={8}>
         <p>
           Tokens for agents that call the API are on <Link to="/settings/tokens">API tokens</Link>.
