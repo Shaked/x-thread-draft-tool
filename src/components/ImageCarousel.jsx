@@ -1,4 +1,3 @@
-import Button from '../ui/Button'
 import IconButton from '../ui/IconButton'
 import './ImageCarousel.css'
 
@@ -21,14 +20,9 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
         />
 
         <div className="image-carousel-remove">
-          <Button variant="secondary" size="sm" title="Copy image" onClick={onCopy}>
-            {copied ? '\u2713 Copied' : 'Copy image'}
-          </Button>
-          {!readOnly && (
-            <Button variant="danger" size="sm" title="Remove image" onClick={onRemoveCurrent}>
-              Remove image
-            </Button>
-          )}
+          <IconButton icon={copied ? 'check' : 'copy'} label="Copy image" onClick={onCopy} />
+          {!readOnly && <IconButton icon="trash" variant="danger" label="Remove image" onClick={onRemoveCurrent} />}
+          <span className="image-carousel-status" role="status" aria-live="polite">{copied ? 'Copied' : ''}</span>
         </div>
 
         {many && (
