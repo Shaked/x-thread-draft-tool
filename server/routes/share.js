@@ -2,6 +2,7 @@ import { ipAddress } from '@vercel/functions'
 import { query } from '../db.js'
 import { logError } from '../log-error.js'
 import { verifiedPayload } from '../session.js'
+import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
@@ -67,6 +68,8 @@ async function getShare({ request, url, path }) {
     format === 'html'
       ? htmlResponse(renderHtml(payload, { viewNotice: row.share_views === 'on' }), 200)
       : textResponse(renderMarkdown(payload.title, payload.posts), 200)
+  // After the answer is built, like the recording: the cleanup must not queue ahead of the foreground queries.
+  scheduleShareViewCleanup()
   if (row.share_views === 'on') await recordView({ request, draftId: consumed.rows[0].draft_id, ownerId: row.user_id, token, format })
   return response
 }
