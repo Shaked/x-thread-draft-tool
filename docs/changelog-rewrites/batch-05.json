@@ -71,7 +71,7 @@
     "lines": [
       "A written plan for getting a picture you attached in an AI chat into a draft. It changes no product code.",
       "Today an AI app has no public address for such a picture, so it cannot add it.",
-      "The plan starts with text that points to the editor, then adds safety checks on every upload route and redirect handling for image links.",
+      "The plan starts with a pointer to the editor, then safety checks on every upload route and redirect handling for image links, then a one-time upload link.",
       "The routes are REST upload, from-URL, a one-time upload link and a bytes input.",
       "Later steps add a bytes input for scripts and the view, and an upload button in the view where the app allows it. Two owner questions are open."
     ]
