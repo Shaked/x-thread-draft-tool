@@ -18,6 +18,7 @@ import { decodeJwt } from 'jose'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { createApiToken } from '../../server/tokens.js'
 import { measured } from '../../server/perf.js'
+import { resetShareViewCleanupClock, scheduleShareViewCleanup } from '../../server/share/retention.js'
 import { recordShareView } from '../../server/share/views.js'
 import { setQueryImpl, transaction } from '../../server/db.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
@@ -275,6 +276,17 @@ describe('share link view recording', () => {
     })
     const res = await handler(new Request(`${APP_URL}/api/x`))
     expect((await db.pg.query('select count(*)::int as n from share_link_views')).rows[0].n).toBe(1)
+    expect(res.headers.get('server-timing')).toContain('q;desc="0"')
+  })
+
+  it('the retention cleanup is not counted in the request even when it finishes before the answer', async () => {
+    spyPerf()
+    resetShareViewCleanupClock()
+    const handler = measured(async () => {
+      await scheduleShareViewCleanup()
+      return new Response('ok')
+    })
+    const res = await handler(new Request(`${APP_URL}/api/x`))
     expect(res.headers.get('server-timing')).toContain('q;desc="0"')
   })
 })
