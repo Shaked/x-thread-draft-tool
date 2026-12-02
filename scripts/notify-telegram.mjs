@@ -18,6 +18,7 @@
 //   NOTIFY_KIND, NOTIFY_SHA, NOTIFY_TITLE, NOTIFY_URL, NOTIFY_RUN_URL, NOTIFY_PREVIEW_URL,
 //   (kind live only: the screenshot of the changelog entry the commit added is sent as a photo, issue #628)
 //   NOTIFY_FAIL_ON_ERROR=1 (exit 1 when the send failed; default exit 0)
+//   NOTIFY_DRY_RUN=1 (prints the plain message and "notify dry run: not sent"; no secrets, no fetch)
 //   NOTIFY_HEADLINE, NOTIFY_NUMBER_LINE, NOTIFY_CAUSE_LINE, NOTIFY_ACTION_LINE (kind metrics),
 //   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 // The app identity (issue #504) is read from the environment too, with defaults from DEFAULT_APP:
@@ -381,7 +382,13 @@ async function sendPhoto({ token, chatId, html, plain, photo, root, fetchImpl, l
 // Sends one message: HTML first. If Telegram rejects the HTML (a parse error), sends the plain text
 // once more, and never a third time. Returns 'skipped', 'sent' or 'failed'; never throws.
 // `fetchImpl` and `log` are parameters so the tests can use fakes.
-export async function notify({ token = '', chatId = '', html = '', plain = '', photo = '', root = process.cwd(), fetchImpl = fetch, log = console.log }) {
+// With dryRun (NOTIFY_DRY_RUN=1) it prints the plain text and returns 'dry-run' before any secret check or fetch.
+export async function notify({ token = '', chatId = '', html = '', plain = '', photo = '', root = process.cwd(), fetchImpl = fetch, log = console.log, dryRun = false }) {
+  if (dryRun) {
+    if (plain) log(plain)
+    log('notify dry run: not sent')
+    return 'dry-run'
+  }
   if (!token || !chatId) {
     log('notify skipped: no Telegram secrets')
     return 'skipped'
@@ -427,7 +434,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         token: process.env.TELEGRAM_BOT_TOKEN || '',
         chatId: process.env.TELEGRAM_CHAT_ID || '',
         // Only the "Production is live and tested" kind gets a photo, and only when the commit added an entry with one.
-        photo: process.env.NOTIFY_KIND === 'live' ? findScreenshot(process.env.NOTIFY_SHA) : '',
+        photo: process.env.NOTIFY_KIND === 'live' && process.env.NOTIFY_DRY_RUN !== '1' ? findScreenshot(process.env.NOTIFY_SHA) : '',
+        dryRun: process.env.NOTIFY_DRY_RUN === '1',
         ...message,
       })
     : Promise.resolve(console.log('notify skipped: unknown kind'))
