@@ -59,7 +59,7 @@ and fails a pull request that changes or deletes an existing entry.
 
 ## Screenshots
 
-A pull request that changes `src/` or `server/mcp/ui/` (a page a person sees) adds one screenshot to each entry it adds
+A pull request that changes `src/`, `server/mcp/ui/` (a page a person sees) or `server/mcp/*.js` (tool text AI clients see) adds one screenshot to each entry it adds
 (#603). Backend, test, doc and config changes need none.
 
 - Put the line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.

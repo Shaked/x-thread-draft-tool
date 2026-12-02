@@ -117,6 +117,23 @@ describe('checkScreenshots (#603)', () => {
     expect(checkScreenshots(visible, readFor(link), () => 200 * 1024 + 1)).toEqual([`${png}: the screenshot is ${200 * 1024 + 1} bytes, over 200 KB`])
   })
 
+  it('asks for the line when only MCP tool text changes (#622)', () => {
+    const mcp = `M\tserver/mcp/tools.js\n${added}`
+    expect(checkScreenshots(mcp, () => '# Faster saves\n- A draft opens sooner.\n', () => 1000)).toEqual([
+      `${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`
+    ])
+  })
+
+  it('passes MCP tool text with a not-needed line, and ignores nested non-tool files', () => {
+    expect(checkScreenshots(`M\tserver/mcp/tools.js\n${added}`, readFor('not needed, tool text only'), () => 1000)).toEqual([])
+    expect(checkScreenshots(`M\tserver/mcp/data/x.json\n${added}`, () => '# x\n', () => 1000)).toEqual([])
+  })
+
+  it('skips the one older entry that lacks the line (#621)', () => {
+    const old = 'docs/changelogs/20261127-200000-image-tool-wording.md'
+    expect(checkScreenshots(`M\tserver/mcp/tools.js\nA\t${old}\n`, () => '# Image tool wording\n- Clearer text.\n', () => 1000)).toEqual([])
+  })
+
   it('passes a visible change whose entry says the screenshot is not needed, with a reason', () => {
     expect(checkScreenshots(visible, readFor('not needed, no visible change'), () => null)).toEqual([])
   })
