@@ -23,8 +23,6 @@ vi.mock('idb-keyval', () => {
   }
 })
 vi.mock('../../src/components/ThreadComposer', () => ({ default: () => null }))
-vi.mock('../../src/components/AgentLinkButton', () => ({ default: () => null }))
-vi.mock('../../src/components/XThreadLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/ShareLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/ExportOptions', () => ({ default: () => null }))
 
@@ -279,7 +277,7 @@ describe('DraftEditor save with a version (If-Match)', () => {
     await typeInTitle('!')
     await screen.findByRole('alert')
 
-    await userEvent.click(screen.getByRole('link', { name: '← Back' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Back' }))
 
     expect(await screen.findByText('Leave this draft?')).toBeInTheDocument()
     expect(screen.getByLabelText('Draft title')).toHaveValue('Draft one!')

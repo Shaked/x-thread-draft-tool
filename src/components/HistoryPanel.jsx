@@ -217,7 +217,7 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
   return (
     <Stack gap={3}>
       <div>
-        <Button variant="ghost" onClick={onBack} disabled={locked}>← All revisions</Button>
+        <Button variant="ghost" icon="back" mirror onClick={onBack} disabled={locked}>All revisions</Button>
       </div>
       <p className="history-revision" dir="auto">{rowTitle(row)}</p>
       <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} orientation="column" />

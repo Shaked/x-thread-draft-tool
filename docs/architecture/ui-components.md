@@ -123,6 +123,7 @@ Some components have a second implementation behind the Components feature flag 
 | `variant` | `primary` \| `secondary` \| `ghost` \| `danger` \| `danger-quiet` | `secondary` | One `primary` per screen. |
 | `size` | `sm` \| `md` \| `lg` | `md` | 36 (44 on touch), 44 or 52 px high. |
 | `icon` | icon name | | Shown before the label. |
+| `mirror` | boolean | `false` | Flips the icon in right-to-left text (the Back link). |
 | `loading` | boolean | `false` | Same width; a spinner replaces the icon; clicks ignored; `aria-busy`. |
 | `loadingLabel` | string | the label | Shown while loading. |
 | `disabled` | boolean | `false` | Native disabled. |

@@ -9,8 +9,6 @@ import { normalizeImages } from '../utils/images'
 import { set as storeSet, del as idbDel, get as idbGet } from 'idb-keyval'
 import ThreadComposer from '../components/ThreadComposer'
 import LiveStatus from '../components/LiveStatus'
-import AgentLinkButton from '../components/AgentLinkButton'
-import XThreadLinkButton from '../components/XThreadLinkButton'
 import ShareLinkButton from '../components/ShareLinkButton'
 import ExportOptions from '../components/ExportOptions'
 import HistoryPanel from '../components/HistoryPanel'
@@ -67,7 +65,7 @@ export default function DraftEditor({ user }) {
         <PageHeader title="Private draft" />
         <Stack gap={4}>
           <ViewAsLock />
-          <div><Button variant="secondary" to="/">← Back</Button></div>
+          <div><Button variant="secondary" to="/" icon="back" mirror>Back</Button></div>
         </Stack>
       </Page>
     )
@@ -519,7 +517,7 @@ function DraftEditorBody({ user }) {
     <div className="draft-editor">
       <PageHeader
         sticky
-        back={{ to: '/', label: '← Back', onClick: handleBack }}
+        back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
             <Input value={draft.title} onChange={handleTitleChange} disabled={Boolean(viewAs)} ariaLabel="Draft title" placeholder="Untitled Draft" />
@@ -541,8 +539,6 @@ function DraftEditorBody({ user }) {
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
             <ShareLinkButton draftId={id} />
-            <AgentLinkButton draftId={id} />
-            <XThreadLinkButton draftId={id} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
               <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">

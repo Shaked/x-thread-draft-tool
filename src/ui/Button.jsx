@@ -5,10 +5,10 @@ import './Button.css'
 
 // The inside of a button: its icon (or the spinner while loading) and its label. Both labels share one grid cell,
 // so the button keeps its width; the one not shown is hidden from screen readers too.
-function ButtonContent({ icon, loading, loadingLabel, children }) {
+function ButtonContent({ icon, mirror, loading, loadingLabel, children }) {
   return (
     <>
-      {loading ? <span className="ui-button__spinner" aria-hidden="true" /> : icon && <Icon name={icon} />}
+      {loading ? <span className="ui-button__spinner" aria-hidden="true" /> : icon && <Icon name={icon} mirror={mirror} />}
       <span className="ui-button__stack">
         <span className={`ui-button__text${loading ? ' ui-button__text--inactive' : ''}`} aria-hidden={loading || undefined}>
           {children}
@@ -26,6 +26,7 @@ export default function Button({
   variant = 'secondary',
   size = 'md',
   icon,
+  mirror = false,
   loading = false,
   loadingLabel,
   disabled = false,
@@ -67,7 +68,7 @@ export default function Button({
     'aria-describedby': disabledReason ? reasonId : undefined,
     title: disabledReason || title
   }
-  const content = <ButtonContent icon={icon} loading={loading} loadingLabel={loadingLabel}>{children}</ButtonContent>
+  const content = <ButtonContent icon={icon} mirror={mirror} loading={loading} loadingLabel={loadingLabel}>{children}</ButtonContent>
 
   let control
   if (to) control = <Link to={to} {...shared}>{content}</Link>

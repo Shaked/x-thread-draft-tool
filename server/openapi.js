@@ -374,7 +374,7 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
-        summary: 'Update title and/or posts (owner only). One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
+        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } } } } },

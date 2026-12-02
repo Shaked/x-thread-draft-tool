@@ -95,7 +95,7 @@ export default function TokensPage() {
 
   return (
     <Page width="narrow">
-      <PageHeader title="API tokens" back={{ to: '/', label: '← Back to drafts' }} />
+      <PageHeader title="API tokens" back={{ to: '/', label: 'Back to drafts' }} />
       <Stack gap={8}>
         <p>
           AI apps you connect are listed on <Link to="/settings/apps">Connected apps</Link>.

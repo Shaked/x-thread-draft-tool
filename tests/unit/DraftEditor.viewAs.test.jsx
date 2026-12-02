@@ -14,8 +14,6 @@ vi.mock('../../src/utils/api', () => ({
   authApi: { login: vi.fn() }
 }))
 vi.mock('idb-keyval', () => ({ set: vi.fn(() => Promise.resolve()), del: vi.fn(() => Promise.resolve()), get: vi.fn(() => Promise.resolve(undefined)) }))
-vi.mock('../../src/components/AgentLinkButton', () => ({ default: () => null }))
-vi.mock('../../src/components/XThreadLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/AppBar', () => ({ default: ({ children }) => <div>{children}</div> }))
 vi.mock('../../src/components/AppMenu', () => ({ default: () => null }))
 
