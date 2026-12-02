@@ -69,7 +69,9 @@ describe('UI component list', () => {
     const html = renderToStaticMarkup(createElement(Menu, { trigger: { label: 'Copy', icon: 'copy', iconOnly: true }, items: [{ label: 'Copy text', onSelect() {} }] }))
     expect(html).toContain('aria-label="Copy"')
     expect(html).toContain('aria-haspopup="menu"')
-    expect(html.replace(/<[^>]*>/g, '')).toBe('')
+    const holder = document.createElement('div')
+    holder.innerHTML = html
+    expect(holder.textContent).toBe('')
   })
 
   it('CopyButton shows Copied after its action resolves, then goes back after 2 s', async () => {
