@@ -133,7 +133,7 @@ curl -s -X POST $BASE/api/drafts -H "Authorization: Bearer $TOKEN" -H 'content-t
 # Summaries of the list (no post text): add view=summary. Counts only, so it stays small.
 curl -s "$BASE/api/drafts?published=false&view=summary" -H "Authorization: Bearer $TOKEN"
 
-# Outline (owner only): per post index, chars, remaining, over_limit, image_count and a 40-character preview
+# Outline (owner only): per post index, chars, remaining, over_limit, image_count, images, embeddedTweet (the tweet url or null) and a 40-character preview
 curl -s $BASE/api/drafts/DRAFT_ID/outline -H "Authorization: Bearer $TOKEN"
 
 # Revisions (owner only, 404 for anyone else): newest first, limit 1..100 (default 30), before=<seq> for the next page (next_before in the answer).

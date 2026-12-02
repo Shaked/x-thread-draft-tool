@@ -389,10 +389,10 @@ export const OPENAPI = {
     },
     '/drafts/{id}/outline': {
       get: {
-        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
+        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count, embeddedTweet: the tweet url or null), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
         security: BEARER,
         parameters: [ID],
-        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
+        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, images, embeddedTweet, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
       }
     },
     '/drafts/{id}/revisions': {

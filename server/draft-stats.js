@@ -10,6 +10,8 @@ const charsOf = (post) => xLength(typeof post?.text === 'string' ? post.text : '
 const imagesOf = (post) => (Array.isArray(post?.images) ? post.images.length : 0)
 // Image entries are { url } objects or, in older drafts, plain url strings.
 const imageUrls = (post) => (Array.isArray(post?.images) ? post.images.map((image) => (typeof image === 'string' ? image : image?.url)) : [])
+// The embedded tweet url as stored when it is a non-blank string; anything else (missing, null, blank, not a string) is null (#659).
+const embedOf = (post) => (typeof post?.embeddedTweet === 'string' && post.embeddedTweet.trim() !== '' ? post.embeddedTweet : null)
 
 /** The draft without its posts: id, title, state and counts. */
 export function summarize(draft) {
@@ -30,8 +32,8 @@ export function summarize(draft) {
 
 /**
  * The summary plus one line per post: 1-based index, length, room left, image count and a short preview.
- * With `withImages` (GET /drafts/:id/outline) each post also lists its image urls in order; write results
- * leave them out to stay short.
+ * With `withImages` (GET /drafts/:id/outline) each post also lists its image urls in order and its embedded
+ * tweet url or null (#659); write results leave them out to stay short.
  */
 export function outline(draft, { withImages = false } = {}) {
   return {
@@ -45,7 +47,7 @@ export function outline(draft, { withImages = false } = {}) {
         remaining: LIMIT - chars,
         over_limit: chars > LIMIT,
         image_count: imagesOf(post),
-        ...(withImages ? { images: imageUrls(post) } : {}),
+        ...(withImages ? { images: imageUrls(post), embeddedTweet: embedOf(post) } : {}),
         preview: Array.from(typeof post?.text === 'string' ? post.text : '').slice(0, PREVIEW_CHARS).join('')
       }
     })

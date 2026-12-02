@@ -94,7 +94,7 @@ const TOOLS = [
   {
     name: 'get_draft_outline',
     description:
-      'Count the posts and characters of one of your drafts: per post its index, chars, remaining, over_limit, image_count and a 40-character preview, plus totals. No full text: use get_draft for that.' +
+      'Count the posts and characters of one of your drafts: per post its index, chars, remaining, over_limit, image_count, embeddedTweet (the tweet url, or null) and a 40-character preview, plus totals. No full text: use get_draft for that.' +
       CONTENT_NOTE,
     inputSchema: ID_ONLY,
     annotations: { readOnlyHint: true },

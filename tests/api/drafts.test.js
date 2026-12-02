@@ -322,9 +322,10 @@ describe('GET /api/drafts/:id/outline', () => {
         over_limit: false,
         image_count: 0,
         images: [],
+        embeddedTweet: null,
         preview: 'Hello there, this is the first post of the thread'.slice(0, 40)
       },
-      { id: 'second', index: 2, chars: 300, remaining: -20, over_limit: true, image_count: 1, images: ['https://x.example/2.png'], preview: 'a'.repeat(40) }
+      { id: 'second', index: 2, chars: 300, remaining: -20, over_limit: true, image_count: 1, images: ['https://x.example/2.png'], embeddedTweet: null, preview: 'a'.repeat(40) }
     ])
   })
 
