@@ -3,6 +3,8 @@
 - Copy image and Remove image on a picture are now icon buttons, not text buttons, and the picture stays clear.
 - Copy image shows a check icon for two seconds after a copy.
 
+Screenshot: ![Carousel with icon buttons over the picture, 390 px](img/20261202-180000-carousel-icon-buttons.png)
+
 Area: Editor
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/703
 
