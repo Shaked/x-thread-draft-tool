@@ -4,7 +4,7 @@ import './ImageCarousel.css'
 
 // The image carousel for one post's images. Moved out of PostBox.jsx (plan Task 10); the behaviour is the same:
 // next and previous (wrapping), one dot per image, remove the shown image, and a counter.
-export default function ImageCarousel({ images, imageIndex, readOnly, onRemoveCurrent, onPrev, onNext, onSelect }) {
+export default function ImageCarousel({ images, imageIndex, readOnly, copied, onCopy, onRemoveCurrent, onPrev, onNext, onSelect }) {
   const img = images[imageIndex]
   const imageUrl = typeof img === 'string' ? img : img.url
   const many = images.length > 1
@@ -20,13 +20,16 @@ export default function ImageCarousel({ images, imageIndex, readOnly, onRemoveCu
           decoding="async"
         />
 
-        {!readOnly && (
-          <div className="image-carousel-remove">
+        <div className="image-carousel-remove">
+          <Button variant="secondary" size="sm" title="Copy image" onClick={onCopy}>
+            {copied ? '\u2713 Copied' : 'Copy image'}
+          </Button>
+          {!readOnly && (
             <Button variant="danger" size="sm" title="Remove image" onClick={onRemoveCurrent}>
               Remove image
             </Button>
-          </div>
-        )}
+          )}
+        </div>
 
         {many && (
           <>

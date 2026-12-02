@@ -9,6 +9,7 @@ import { useViewAs, viewAsReason } from '../utils/viewAs'
 import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
+import { usePostCopy } from '../utils/useCopied.js'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -26,8 +27,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const [detectingUrls, setDetectingUrls] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [embedVisible, setEmbedVisible] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const copiedTimerRef = useRef(null)
   const embedShown = embedVisible || typeof IntersectionObserver === 'undefined'
   const textareaRef = useRef(null)
   const imageUploadRef = useRef(null)
@@ -41,6 +40,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const embeddedTweet = post?.embeddedTweet || null
   const charCount = xLength(text)
   const isOverLimit = charCount > MAX_CHARS
+  const copy = usePostCopy(post, imageIndex)
+
 
   const detectRTL = (text) => {
     const rtlRegex = /[\u0591-\u07FF\u200F\u202B\u202E\uFB1D-\uFDFD\uFE70-\uFEFC]/
@@ -136,7 +137,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
       if (urlDetectionTimeoutRef.current) {
         clearTimeout(urlDetectionTimeoutRef.current)
       }
-      clearTimeout(copiedTimerRef.current)
     }
   }, [])
 
@@ -212,17 +212,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     }
   }
 
-  const handleCopyText = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      clearTimeout(copiedTimerRef.current)
-      copiedTimerRef.current = setTimeout(() => setCopied(false), 2000)
-    } catch (err) {
-      console.error('Failed to copy text:', err)
-    }
-  }
-
   return (
     <div className="post-box">
       <div className="post-header">
@@ -233,7 +222,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         )}
         <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
-          <CopyPostButton disabled={!text} copied={copied} onCopy={handleCopyText} />
+          <CopyPostButton disabled={copy.empty} copied={copy.post[0]} onCopy={copy.post[1]} />
           <RemovePostButton
             readOnly={readOnly}
             reason={reason}
@@ -291,6 +280,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             containerRef={embedContainerRef}
             readOnly={locked}
             onRemove={handleRemoveEmbed}
+            copied={copy.link[0]}
+            onCopy={copy.link[1]}
           />
         )}
 
@@ -308,6 +299,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             images={images}
             imageIndex={imageIndex}
             readOnly={locked}
+            copied={copy.image[0]}
+            onCopy={copy.image[1]}
             onRemoveCurrent={removeCurrentImage}
             onPrev={prevImage}
             onNext={nextImage}
@@ -323,7 +316,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
 
 // The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
-function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
+function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove, copied, onCopy }) {
   return (
     <div className="embedded-tweet-container" ref={containerRef}>
       {embedShown ? (
@@ -335,11 +328,16 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
       ) : (
         <div className="embed-status">Tweet will load when visible…</div>
       )}
-      {!readOnly && (
-        <Button variant="danger-quiet" size="sm" onClick={onRemove}>
-          Remove embed
+      <div className="embed-actions">
+        <Button variant="secondary" size="sm" title="Copy link" onClick={onCopy}>
+          {copied ? '\u2713 Copied' : 'Copy link'}
         </Button>
-      )}
+        {!readOnly && (
+          <Button variant="danger-quiet" size="sm" onClick={onRemove}>
+            Remove embed
+          </Button>
+        )}
+      </div>
     </div>
   )
 }

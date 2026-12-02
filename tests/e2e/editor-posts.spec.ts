@@ -8,6 +8,9 @@ const BASE = process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'
 const ORIGIN = new URL(BASE).origin
 const DESKTOP = { width: 1280, height: 800 }
 
+// Two tests here read the system clipboard, which is shared between workers, so this file runs in one worker, in order.
+test.describe.configure({ mode: 'serial' })
+
 let api: APIRequestContext
 let token = ''
 
@@ -132,6 +135,65 @@ test('the counter shows the over-limit state, and Hebrew text is right to left',
 
     await expect(page.getByLabel('Post 3 text')).toHaveAttribute('dir', 'rtl')
     await expect(page.getByLabel('Post 1 text')).toHaveAttribute('dir', 'ltr')
+  } finally {
+    await context.close()
+  }
+})
+
+// Copy image, Copy link and Copy post (#662). The picture is a data URL so the test needs no upload.
+const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+
+test('Copy image, Copy link and Copy post put the picture, the link, and text with image tags on the clipboard', async ({ browser }) => {
+  const created = await api.post('/api/drafts', {
+    headers: { authorization: `Bearer ${token}` },
+    data: { title: 'Copy buttons', posts: [{ id: 'c1', text: 'Hello copy', images: [PIXEL], embeddedTweet: 'https://x.com/jack/status/20' }] }
+  })
+  expect(created.ok()).toBeTruthy()
+  const id = (await created.json()).draft.id as string
+  const context = await browser.newContext({ viewport: DESKTOP, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
+  await context.route(`${ORIGIN}/**`, (route) => {
+    if (new URL(route.request().url()).pathname.startsWith('/api/')) {
+      return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })
+    }
+    return route.continue()
+  })
+  const page = await context.newPage()
+  try {
+    await page.goto(`${BASE}/draft/${id}`)
+    await page.getByLabel('Draft title').waitFor()
+    const post = page.locator('.post-box').first()
+
+    // The system clipboard is shared by the tests that run at the same time, so each check clicks again until it reads its own value.
+    const readTypes = () => page.evaluate(async () => (await navigator.clipboard.read())[0].types).catch(() => [] as string[])
+    const readPost = () => page.evaluate(async () => {
+      const item = (await navigator.clipboard.read())[0]
+      return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
+    }).catch((e) => ({ plain: String(e), html: '' }))
+
+    await expect(async () => {
+      const button = post.getByRole('button', { name: /Copy image|Copied/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
+      expect(await readTypes()).toContain('image/png')
+    }).toPass()
+
+    await expect(async () => {
+      const button = post.getByRole('button', { name: /Copy link|Copied/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://x.com/jack/status/20')
+    }).toPass()
+
+    await expect(async () => {
+      const button = post.getByRole('button', { name: /^(Copy|✓ Copied)$/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
+      const copied = await readPost()
+      expect(copied.plain).toBe('Hello copy\n\nhttps://x.com/jack/status/20')
+      expect(copied.html).toContain('Hello copy')
+      expect(copied.html).toContain('https://x.com/jack/status/20')
+      expect(copied.html).toContain(`<img src="${PIXEL}"`)
+    }).toPass()
   } finally {
     await context.close()
   }
