@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -38,7 +38,7 @@ describe('ExportOptions', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the menu closed until Export is clicked, then shows the four actions', async () => {
+  it('keeps the menu closed until Export is clicked, then shows the seven actions', async () => {
     const user = userEvent.setup()
     renderExport(posts)
     expect(screen.queryByRole('menuitem', { name: 'Copy all text' })).not.toBeInTheDocument()
@@ -107,5 +107,30 @@ describe('ExportOptions', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Copy all links' }))
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://x.com/a/status/1\nhttps://x.com/a/status/2'))
+  })
+
+  it('Copy all posts calls clipboard.write at once, with no await before it (Safari)', () => {
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(), write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    renderExport(posts)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy all posts' }))
+
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('says Copied 1 post in the singular', async () => {
+    const user = userEvent.setup()
+    const write = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn(), write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    renderExport([posts[0]])
+
+    await user.click(screen.getByRole('button', { name: 'Export' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Copy all posts' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Copied 1 post$/)
   })
 })

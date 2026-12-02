@@ -31,13 +31,24 @@ export async function copyImage(url) {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlobOf(url) })])
 }
 
-// The post's pictures as absolute addresses (the same ones the HTML uses).
-const imageHrefsOf = (post, origin) => (post?.images || []).map((img) => new URL(imageUrlOf(img), origin).href)
+// An absolute http(s) address, or null. Anything else (javascript:, data:, a broken address) is never written to the clipboard.
+const webAddressOf = (value, origin) => {
+  if (!value) return null
+  try {
+    const url = new URL(value, origin)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
+
+// The post's pictures as absolute http(s) addresses (the same ones the HTML uses).
+const imageHrefsOf = (post, origin) => (post?.images || []).map((img) => webAddressOf(imageUrlOf(img), origin)).filter(Boolean)
 
 // What Copy post puts on the clipboard: plain text (post text, then the link) and HTML (the text, the link, every image).
 function postClipboardParts(post, origin = window.location.origin) {
   const text = post?.text || ''
-  const link = post?.embeddedTweet || ''
+  const link = webAddressOf(post?.embeddedTweet, origin) || ''
   const images = imageHrefsOf(post, origin)
   const plain = [text, link].filter(Boolean).join('\n\n')
   const html = [
@@ -52,7 +63,7 @@ function postClipboardParts(post, origin = window.location.origin) {
 // Plain: each post as i/N, its text and link, then its image addresses one per line; posts are separated by a blank line, ---, and a blank line.
 // HTML: each post as <p><b>i/N</b></p> and the same blocks as Copy post; posts are separated by <hr>.
 export function draftClipboardParts(posts, origin = window.location.origin) {
-  const kept = (posts || []).filter((post) => post?.text || post?.embeddedTweet || post?.images?.length)
+  const kept = (posts || []).filter((post) => post?.text || webAddressOf(post?.embeddedTweet, origin) || imageHrefsOf(post, origin).length)
   const blocks = kept.map((post, index) => {
     const label = `${index + 1}/${kept.length}`
     const { plain, html } = postClipboardParts(post, origin)
@@ -69,7 +80,7 @@ export function draftClipboardParts(posts, origin = window.location.origin) {
 }
 
 // The lines of Copy all links (each post's link) and Copy all image addresses (each picture's absolute address), one per line.
-export const draftLinks = (posts) => (posts || []).map((post) => post?.embeddedTweet).filter(Boolean)
+export const draftLinks = (posts, origin = window.location.origin) => (posts || []).map((post) => webAddressOf(post?.embeddedTweet, origin)).filter(Boolean)
 export const draftImageAddresses = (posts, origin = window.location.origin) => (posts || []).flatMap((post) => imageHrefsOf(post, origin))
 
 // Copy text: only the post text, no link and no images.

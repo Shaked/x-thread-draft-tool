@@ -169,6 +169,15 @@ describe('draftClipboardParts (Copy all posts)', () => {
 })
 
 describe('copyDraft', () => {
+  it('calls clipboard.write straight from the call, before any await (Safari)', () => {
+    const write = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    const pending = copyDraft([{ text: 'a' }])
+    expect(write).toHaveBeenCalledTimes(1)
+    return pending
+  })
+
   it('writes one item with text/plain and text/html, and returns the number of posts', async () => {
     const write = vi.fn().mockResolvedValue()
     vi.stubGlobal('navigator', { clipboard: { write } })
@@ -179,5 +188,38 @@ describe('copyDraft', () => {
     const data = write.mock.calls[0][0][0].data
     expect(Object.keys(data).sort()).toEqual(['text/html', 'text/plain'])
     expect(await blobText(data['text/plain'])).toBe(draftClipboardParts([{ text: 'a' }, { text: 'b', images: ['/x.png'] }]).plain)
+  })
+})
+
+describe('only http and https addresses are written', () => {
+  const posts = [{ id: 'j', text: 'Safe', embeddedTweet: 'javascript:alert(1)', images: ['javascript:alert(2)', '/ok.png'] }]
+
+  it('Copy all posts writes neither javascript: link nor javascript: picture, in the text or the HTML', async () => {
+    const write = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    await copyDraft(posts)
+    const data = write.mock.calls[0][0][0].data
+    const plain = await blobText(data['text/plain'])
+    const html = await blobText(data['text/html'])
+    expect(plain).not.toContain('javascript:')
+    expect(html).not.toContain('javascript:')
+    expect(html).not.toContain('&lt;a href')
+    expect(plain).toBe(`1/1\nSafe\n${window.location.origin}/ok.png`)
+  })
+
+  it('Copy post writes neither javascript: link nor javascript: picture', async () => {
+    const write = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    await copyPost(posts[0])
+    const data = write.mock.calls[0][0][0].data
+    expect(await blobText(data['text/plain'])).not.toContain('javascript:')
+    expect(await blobText(data['text/html'])).not.toContain('javascript:')
+  })
+
+  it('draftLinks and draftImageAddresses drop the javascript: entries', () => {
+    expect(draftLinks(posts, 'https://app.test')).toEqual([])
+    expect(draftImageAddresses(posts, 'https://app.test')).toEqual(['https://app.test/ok.png'])
   })
 })
