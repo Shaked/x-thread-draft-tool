@@ -1,4 +1,5 @@
 import { query } from '../db.js'
+import { scheduleShareViewCleanup } from '../share/retention.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -35,6 +36,7 @@ async function getShare({ url, path }) {
     [token]
   )
   if (!consumed.rows[0]) return gone(format)
+  scheduleShareViewCleanup()
 
   const { rows } = await query(
     `select d.title, d.posts, d.created_at,
