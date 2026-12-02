@@ -305,7 +305,7 @@ test.describe('screens', () => {
       }
       const copyThread = async (p: Page) => {
         await p.getByRole('button', { name: 'Export' }).click()
-        await p.getByRole('menuitem', { name: 'Copy thread' }).click()
+        await p.getByRole('menuitem', { name: 'Copy all text' }).click()
         await p.getByRole('status').filter({ hasText: 'Thread copied!' }).waitFor()
         await p.waitForTimeout(400)
       }

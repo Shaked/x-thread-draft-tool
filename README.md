@@ -24,7 +24,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Private drafts, share links** - A draft opens only for its owner. Other people see it through a share link that expires (1 hour by default, up to 7 days) or works once
 - **JSON export** - Download drafts for backup
 - **Markdown export** - Export threads with formatting
-- **Copy to clipboard** - With or without numbering
+- **Copy to clipboard** - The whole draft (every post with its text, link and images, as text and HTML), all text, with numbering, all links, or all image addresses
 
 ### User Experience
 - **PWA support** - Install as mobile app
@@ -184,7 +184,7 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 ### Shareable Links
 
-Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** menu: a reusable link with a chosen lifetime, or one of its two one-time items, "One-time X preview link" and "One-time link for an agent" (one-time links that stop after 1 hour).
+Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** menu: a reusable link with a chosen lifetime, or one of its two one-time items, "One-time X preview link" and "One-time link for an agent" (one-time links that stop after 1 hour). An admin also sees a **Viewers** button next to Share: who opened the draft's share links (a signed-in viewer by GitHub name and picture, an anonymous one by country, device, time and IP prefix), with a Clear button.
 
 When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line. With the switch on, each successful open is also recorded (time, country, IP prefix, browser summary, GitHub account if signed in); they are kept for 30 days after the last visit, then deleted.
 

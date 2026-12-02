@@ -73,7 +73,7 @@ jobs:
 
       # Telegram notices for production only (epic #241). Both steps run even when the smoke step
       # failed, never fail the job (continue-on-error), and send nothing without the two secrets.
-      # The commit title and sha come in through env, never through ${{ }} inside run.
+      # The commit sha comes in through env, never through ${{ }} inside run; the script reads the title and the description from git (issue #692).
       # The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
       # the script finds and validates it (docs/changelogs/img/<name>.png, regular file, no symlink, under 200 KB).
       - name: "Telegram: production is live and tested"
@@ -85,9 +85,7 @@ jobs:
           NOTIFY_KIND: live
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
           NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="$(git log -1 --format=%s "$DEPLOY_SHA" 2>/dev/null)"
-          NOTIFY_SHA="$DEPLOY_SHA" NOTIFY_TITLE="${title:-(title not found)}" node scripts/notify-telegram.mjs
+        run: NOTIFY_SHA="$DEPLOY_SHA" node scripts/notify-telegram.mjs
 
       # Sends when the smoke step failed, or was skipped because checkout or setup-node failed
       # before it ran. !cancelled() keeps a cancelled run (a newer deployment replaced it) silent.
@@ -100,6 +98,4 @@ jobs:
           NOTIFY_KIND: failed
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
           NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          title="$(git log -1 --format=%s "$DEPLOY_SHA" 2>/dev/null)"
-          NOTIFY_SHA="$DEPLOY_SHA" NOTIFY_TITLE="${title:-(title not found)}" node scripts/notify-telegram.mjs
+        run: NOTIFY_SHA="$DEPLOY_SHA" node scripts/notify-telegram.mjs
