@@ -5,3 +5,5 @@
 - Apps and bots sit in a collapsed list, not counted. Clear asks first, then empties the list. Admins only for now.
 
 Area: Drafts
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/707
+Screenshot: ![Viewers panel on a phone, 390 px](img/20261202-202920-share-viewers-panel.png)
