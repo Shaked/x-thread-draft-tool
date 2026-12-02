@@ -23,6 +23,8 @@ const EXCLUDED = {
   'GET /drafts/:id/revisions': '#378 (H5): the MCP tools list_revisions, get_revision and restore_revision come in H7, #380',
   'GET /drafts/:id/revisions/:seq': '#378 (H5): the MCP tools come in H7, #380',
   'POST /drafts/:id/revisions/:seq/restore': '#379 (H6): the MCP tool restore_revision comes in H7, #380',
+  'GET /drafts/:id/share-views': '#672 (S4): the MCP tool list_share_views is held for an owner decision on the discovery floors',
+  'DELETE /drafts/:id/share-views': '#672 (S4): clearing the views is for the Viewers panel (#673)',
   'GET /share/:token': 'Public one-time read; the link is the product, not a tool',
   'GET /openapi.json': 'Documentation, not a user function',
   'GET /health': 'Health check, not a user function',

@@ -33,7 +33,9 @@ const CASES = {
   'DELETE /drafts/:id/images': { body: { post_id: POST_ID } },
   'GET /drafts/:id/revisions': {},
   'GET /drafts/:id/revisions/:seq': {},
-  'POST /drafts/:id/revisions/:seq/restore': {}
+  'POST /drafts/:id/revisions/:seq/restore': {},
+  'GET /drafts/:id/share-views': {},
+  'DELETE /drafts/:id/share-views': {}
 }
 
 const draftRoutes = ROUTES.filter((entry) => entry.path.startsWith('/drafts/:id'))
@@ -84,6 +86,11 @@ describe('tenant isolation on /drafts/:id routes', () => {
         .replace('/:id', `/${draft.id}`) + (spec.search ?? '')
     const send = (cookie) => route(apiRequest(`/api${path}`, { method: entry.method, body: spec.body, cookie }))
 
+    // One view of alice's link, so a clear by bob has a row to (wrongly) delete.
+    await db.pg.query(
+      "insert into share_link_views (draft_id, owner_id, link_ref, format, dedupe_key) values ($1, $2, 'a1b2c3d4e5f60718', 'html', 'anon:-|-')",
+      [draft.id, alice.id]
+    )
     const before = await db.pg.query('select * from drafts where id = $1', [draft.id])
     const shares = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
 
@@ -94,5 +101,7 @@ describe('tenant isolation on /drafts/:id routes', () => {
     expect(after.rows).toEqual(before.rows)
     const sharesAfter = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
     expect(sharesAfter.rows[0].n).toBe(shares.rows[0].n)
+    const views = await db.pg.query('select count(*)::int as n from share_link_views where draft_id = $1', [draft.id])
+    expect(views.rows[0].n).toBe(1)
   })
 })

@@ -7,6 +7,7 @@ import { deviceRoutes } from './routes/device.js'
 import { draftRoutes } from './routes/drafts.js'
 import { draftEditRoutes } from './routes/draft-edits.js'
 import { revisionRoutes } from './routes/revisions.js'
+import { shareViewRoutes } from './routes/share-views.js'
 import { grantRoutes } from './routes/grants.js'
 import { imageRoutes } from './routes/images.js'
 import { shareRoutes } from './routes/share.js'
@@ -39,6 +40,7 @@ export const ROUTES = [
   ...draftRoutes,
   ...draftEditRoutes,
   ...revisionRoutes,
+  ...shareViewRoutes,
   ...grantRoutes,
   ...imageRoutes,
   ...uploadLinkRoutes,

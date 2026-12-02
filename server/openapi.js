@@ -395,6 +395,30 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
       }
     },
+    '/drafts/{id}/share-views': {
+      get: {
+        summary: 'Who opened the share links of a draft (owner only: another user gets 404, a view-as caller 403). Returns total_views and unique_viewers (bots and AI apps not counted) and viewers, newest first, one per viewer and link_ref. kind user: login, name, avatar_url, device, country, views, first_seen_at, last_seen_at (never an IP). kind anonymous: ip_prefix (a /24 or /48, never a full address), device, country and the same counts. kind app: a bot or AI app, name and counts.',
+        security: BEARER,
+        parameters: [ID],
+        responses: {
+          ...json({ type: 'object', properties: { total_views: { type: 'integer' }, unique_viewers: { type: 'integer' }, viewers: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string', enum: ['user', 'anonymous', 'app'] }, link_ref: { type: 'string' }, views: { type: 'integer' }, first_seen_at: { type: 'string', format: 'date-time' }, last_seen_at: { type: 'string', format: 'date-time' }, country: { type: ['string', 'null'] }, device: { type: ['string', 'null'] }, login: { type: 'string' }, name: { type: 'string' }, avatar_url: { type: ['string', 'null'] }, ip_prefix: { type: ['string', 'null'] } } } } } }),
+          401: UNAUTHORIZED,
+          403: { description: 'A view-as caller cannot open drafts', content: errorContent() },
+          404: NOT_FOUND
+        }
+      },
+      delete: {
+        summary: 'Clear every recorded view of a draft (owner only: another user gets 404). Returns { ok: true, cleared } with the number of rows removed.',
+        security: BEARER,
+        parameters: [ID],
+        responses: {
+          ...json({ type: 'object', properties: { ok: { type: 'boolean' }, cleared: { type: 'integer' } } }),
+          401: UNAUTHORIZED,
+          403: { description: 'A view-as caller cannot open drafts', content: errorContent() },
+          404: NOT_FOUND
+        }
+      }
+    },
     '/drafts/{id}/revisions': {
       get: {
         summary: 'List the revisions of a draft, newest first (owner only: another user gets 404, a view-as caller 403). Each: seq, version, created_at, actor_kind, actor_name, label and summary (a short English line about the change from the revision before; no post text). next_before is the seq to pass as before for the next page, or null.',
