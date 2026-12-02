@@ -22,7 +22,7 @@
   object-fit: contain;
 }
 
-/* The remove button sits over the picture, at the block start and the inline end. */
+/* Copy image and Remove image are two 44 px icon buttons over the picture, at the block start and the inline end. */
 .image-carousel-remove {
   position: absolute;
   inset-block-start: var(--space-2);
@@ -48,16 +48,28 @@
   inset-inline-end: var(--space-2);
 }
 
-.image-carousel-nav .ui-icon-button {
+.image-carousel-nav .ui-icon-button,
+.image-carousel-remove .ui-icon-button {
   background-color: var(--color-overlay);
   color: var(--color-on-overlay);
   border-radius: var(--radius-full);
   backdrop-filter: blur(var(--blur-overlay));
 }
 
+/* Remove image: the danger tone as a solid disc, so the white-on-picture rule still holds in light mode. */
+.image-carousel-remove .ui-icon-button--danger {
+  background-color: var(--color-danger);
+  color: var(--color-text-on-danger);
+}
+
 @media (hover: hover) {
-  .image-carousel-nav .ui-icon-button:hover {
+  .image-carousel-nav .ui-icon-button:not([aria-disabled='true']):not(:disabled):hover,
+  .image-carousel-remove .ui-icon-button:not([aria-disabled='true']):not(:disabled):hover {
     background-color: var(--color-overlay-strong);
+  }
+
+  .image-carousel-remove .ui-icon-button--danger:not([aria-disabled='true']):not(:disabled):hover {
+    background-color: var(--color-danger-hover);
   }
 }
 
@@ -119,4 +131,14 @@
   color: var(--color-text-soft);
   font-weight: var(--font-weight-semibold);
   margin-inline-start: var(--space-2);
+}
+
+/* The "Copied" announcement for screen readers: visually hidden, still in the page. */
+.image-carousel-status {
+  position: absolute;
+  inline-size: var(--border-width);
+  block-size: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

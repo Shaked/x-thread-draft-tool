@@ -21,8 +21,7 @@ Decided by the owner on 2026-11-26: MIT ("Mit is fine", a comment on #502 at 07:
 
 - Step 0 (section 7) adds `LICENSE` at the root with the MIT text and the line `Copyright (c) 2026 Shaked`
   (the GitHub login, the likelier reading; the owner can change the name in that PR).
-- The same PR says in `README.md` and in `LICENSE` that `THIRD_PARTY_LICENSES/` keeps its own licences: pstack
-  (MIT, Lauren Tan) and Rare UI in `src/ui/rare/` (MIT with Commons Clause and attribution). The root licence does
+- The same PR says in `README.md` and in `LICENSE` that `THIRD_PARTY_LICENSES/` keeps its own licences: Rare UI in `src/ui/rare/` (MIT with Commons Clause and attribution). The root licence does
   not relicense them.
 - Every `plugin.json` gets `"license": "MIT"`, and every plugin gets its own `plugins/<name>/LICENSE`, the same
   text as the root file. Reason: an installed plugin is a copy of its folder only ("Files outside the plugin
@@ -194,7 +193,7 @@ the markers `CLAIM`, `HANDOFF`, `RELEASE`, the owner words in `OWNER_QUESTION`, 
 | `reply-style.maxLineLength` | `160` | The `long-line` rule |
 | `reply-style.changelogAreas` | `[]` (any one word) | The `Area:` line of `--kind=changelog` |
 | `reply-style.extraTemplates` | `{}` | Project templates the skill lists next to its own (this repo: changelog entry, Telegram, janitor summary, status board) |
-| `reply-style.writingSkills` | `[]` | Writing skills the skill tells the agent to apply, by name (this repo: the pstack copies) |
+| `reply-style.writingSkills` | `[]` | Writing skills the skill tells the agent to apply, by name (this repo: the skills of the pstack plugin, `pstack:unslop` and the like) |
 
 Fixed, not configurable: the opt-in variable `REPLY_STYLE=owner`; the comment lint's Claude Code footer and its
 `HANDOFF` and `Decision` markers. The three `--kind` shapes (reply, changelog, telegram) stay in the plugin lint as
@@ -308,7 +307,7 @@ All tests run with `npm run test:unit` (vitest, no network, no model, no person)
 | `e2e-contract-tests` skill | skill | generic after cleaning, later | The method is general; it names this repo's helpers (`route()`, PGlite, test paths), which become examples |
 | `product-care` skill | skill | stays here | Every fact is about this product's clients and platform |
 | `high-risk-features`, `build-and-test`, `deploy-and-release`, `js-ts-quality` | skill | stays here | Short notes about this app's code and checks |
-| `pstack-unslop`, `pstack-technical-writing`, `pstack-bro` | skill | third party, not republished | MIT by Lauren Tan (`THIRD_PARTY_LICENSES/pstack.md`). Upstream is https://github.com/cursor/plugins/tree/792440e8a560a4a3f63748cdee70491ecd412982/pstack, a Cursor plugin repo; whether Claude Code can install it is not checked. The plugin names writing skills through `writingSkills`; this repo keeps its copies |
+| `pstack:unslop`, `pstack:technical-writing`, `pstack:bro` | skill | third party, not copied | They come from the pstack plugin (`pstack@cursor-plugins`, MIT by Lauren Tan) of the `cursor/plugins` marketplace. This repo keeps no copy; the plugin names them through `writingSkills` |
 | `scripts/update-claude-index.mjs`, `CLAUDE.md`, `AGENTS.md` | script, docs | stays here | This repo's own map and rules; they point to the plugins |
 
 ## 7. Build steps (task issues under #407)

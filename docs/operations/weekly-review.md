@@ -44,9 +44,8 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
    the speed rules of #306, not these.
 5. **Reply style.** `plugins/reply-style/` (the skill, its templates and rules; `.claude/skills/reply-style` is a symlink to it) is updated in the same "skill" PR, as the
    skill itself says.
-6. **pstack.** Look at https://github.com/cursor/plugins/tree/main/pstack for a version newer than 0.15.46, the one
-   copied into `.claude/skills/pstack-*` (`THIRD_PARTY_LICENSES/pstack.md`). If one exists, open an issue. Never update
-   the copied files on its own.
+6. **pstack.** The writing skills come from the pstack plugin of the `cursor/plugins` marketplace (no copies in this repo).
+   Check that `claude plugin list` shows `pstack@cursor-plugins` enabled; if it does not, open an issue. Never copy plugin files into the repo.
 
 ## What the agent may decide and merge
 

@@ -200,3 +200,42 @@ test('Copy image, Copy link and Copy all put the picture, the link, and text wit
     await context.close()
   }
 })
+
+// The carousel's Copy image and Remove image are icon buttons over the picture (#681 Task 4): both keep their names,
+// and together they are at most 96 px wide on a phone.
+test('carousel Copy image and Remove image are icon buttons, 96 px together or less at 390 px', async ({ browser }) => {
+  const created = await api.post('/api/drafts', {
+    headers: { authorization: `Bearer ${token}` },
+    data: { title: 'Carousel buttons', posts: [{ id: 'k1', text: 'Carousel', images: [PIXEL, PIXEL] }] }
+  })
+  expect(created.ok()).toBeTruthy()
+  const id = (await created.json()).draft.id as string
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: 'block' })
+  await context.route(`${ORIGIN}/**`, (route) => {
+    if (new URL(route.request().url()).pathname.startsWith('/api/')) {
+      return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })
+    }
+    return route.continue()
+  })
+  const page = await context.newPage()
+  try {
+    await page.goto(`${BASE}/draft/${id}`)
+    await page.getByLabel('Draft title').waitFor()
+    const copy = page.getByRole('button', { name: 'Copy image' })
+    const remove = page.getByRole('button', { name: 'Remove image' })
+    await expect(copy).toBeVisible()
+    await expect(remove).toBeVisible()
+    const [a, b] = await Promise.all([copy.boundingBox(), remove.boundingBox()])
+    expect(a && b).toBeTruthy()
+    const width = Math.max(a!.x + a!.width, b!.x + b!.width) - Math.min(a!.x, b!.x)
+    expect(width).toBeLessThanOrEqual(96)
+
+    // On hover the picture's buttons take the strong overlay, and the icon stays white (the accent-soft hover must not win).
+    const restBg = await copy.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await copy.hover()
+    await expect.poll(() => copy.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(restBg)
+    expect(await copy.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)')
+  } finally {
+    await context.close()
+  }
+})
