@@ -155,6 +155,16 @@ describe('run', () => {
     expect(lines).toEqual(['notify sent'])
   })
 
+  it('dry run prints the message, makes no call and never prints the token (issue #697)', async () => {
+    const fetchImpl = fakeFetch({ status: 200 })
+    const { lines, log } = logger()
+    expect(await run({ ...env, NOTIFY_DRY_RUN: '1' }, { fetchImpl, log })).toBe('dry-run')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(lines.join('\n')).toContain(PR_URL)
+    expect(lines[lines.length - 1]).toBe('notify dry run: not sent')
+    expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
   it('escapes a title with markup before it is sent', async () => {
     const fetchImpl = fakeFetch({ status: 200 })
     const { log } = logger()

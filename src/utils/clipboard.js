@@ -45,6 +45,9 @@ function postClipboardParts(post, origin = window.location.origin) {
   return { plain, html }
 }
 
+// Copy text: only the post text, no link and no images.
+export const copyPostText = (post) => copyText(post?.text || '')
+
 export async function copyPost(post) {
   const { plain, html } = postClipboardParts(post)
   if (typeof ClipboardItem === 'undefined') return copyText(plain)

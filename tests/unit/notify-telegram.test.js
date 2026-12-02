@@ -397,6 +397,58 @@ describe('speed alert shape (task M7, #446)', () => {
   })
 })
 
+describe('dry run (issue #697)', () => {
+  const data = {
+    sha: SHA,
+    title: 'Fix the thing',
+    url: PR_URL,
+    runUrl: RUN_URL,
+    previewUrl: PREVIEW_URL,
+    headline: 'Delivery is slower than its limit: CI checks',
+    numberLine: 'This merge took 3 min 38 s in CI checks. The limit is 2 min 30 s (45 % over), since 2026-11-24 14:10 UTC (7 in a row).',
+    causeLine: 'Likely cause: Fonts took 1 min 10 s against a usual 20 s.',
+    actionLine: 'Needs you: nothing yet.',
+    links: [['Speed table', RUN_URL]],
+  }
+  const KINDS = ['live', 'failed', 'preview', 'owner', 'cleanup', 'cleanup-started', 'weekly-started', 'speed', 'metrics']
+
+  it.each(KINDS)('prints the plain %s message, makes no call and never prints the token', async (kind) => {
+    const msg = buildMessage(kind, data)
+    expect(msg).not.toBeNull()
+    const fetchImpl = fakeFetch({ status: 200 })
+    const { lines, log } = logger()
+    const result = await notify({ token: TOKEN, chatId: '42', ...msg, dryRun: true, fetchImpl, log })
+    expect(result).toBe('dry-run')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(lines).toEqual([msg.plain, 'notify dry run: not sent'])
+    expect(lines.join('\n')).not.toContain(TOKEN)
+  })
+
+  it('needs no secrets: dry run works with an empty token and chat id', async () => {
+    const msg = buildMessage('owner', data)
+    const fetchImpl = fakeFetch()
+    const { lines, log } = logger()
+    expect(await notify({ token: '', chatId: '', ...msg, dryRun: true, fetchImpl, log })).toBe('dry-run')
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(lines[lines.length - 1]).toBe('notify dry run: not sent')
+  })
+
+  it('the CLI with NOTIFY_DRY_RUN=1 prints the message, exits 0 and never calls fetch', async () => {
+    const { spawnSync } = await import('node:child_process')
+    // fetch throws if it is ever called, so a call would show as "notify failed" in the output.
+    const stub = 'data:text/javascript,globalThis.fetch=async()=>{throw new Error("fetch called")}'
+    const r = spawnSync(process.execPath, ['--import', stub, 'scripts/notify-telegram.mjs'], {
+      env: { PATH: process.env.PATH, NOTIFY_DRY_RUN: '1', NOTIFY_KIND: 'owner', NOTIFY_TITLE: 'T', NOTIFY_URL: ISSUE_URL, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '42' },
+      encoding: 'utf8',
+    })
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('notify dry run: not sent')
+    expect(r.stdout).toContain(ISSUE_URL)
+    expect(r.stdout).not.toContain('notify failed')
+    expect(`${r.stdout}${r.stderr}`).not.toContain(TOKEN)
+  })
+})
+
 describe('CLI exit code (#338)', () => {
   const run = async (env) => {
     const { spawnSync } = await import('node:child_process')
