@@ -75,8 +75,17 @@ xenc1:<key_no>:<mac>:<payload>
   length is not stored; a length leak to whoever holds the database is accepted for design A.
 - **No ambiguity with plain text.** A value is sealed only if it matches
   `^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$`. Every write route refuses (400) a plain title, text or
-  embedded tweet URL that matches this pattern, so no new plain value can look sealed. H14's dry run counts old plain
-  values that match (expected 0) and stops if there are any.
+  embedded tweet URL that matches this pattern, so no new plain value can look sealed (from H13a on, section 5).
+  **Old plain values are checked before any sealed read is trusted** (Codex finding on PR 664): a matching value can
+  be only 69 characters long, and today's validators accept it.
+  - A value is read as sealed only if it matches the pattern **and** its owner has a `user_data_keys` row with that
+    `key_no`. Before H13b no user has a key, so H13a reads every existing value as plain, whatever it looks like.
+  - H13a adds a read-only collision scan (dry run, counts only, never the values): every `drafts.title`, post `text`
+    and `embeddedTweet`, `draft_revisions.title` and `draft_post_versions.body` field that matches the pattern.
+    Admin status shows the count.
+  - **H13b merges only when that count is 0** on Production, read after H13a's 400 rule is live (so no new match can
+    appear between the scan and the cutover). If the count is not 0, H13b stops and the rows are listed by draft id
+    for an owner decision; nothing is rewritten without it.
 
 ## 3. What is sealed, and what stays plain
 
@@ -126,9 +135,11 @@ Built in two PRs, so that a rollback never shows sealed strings to users:
 
 1. **H13a, read both forms.** Adds `server/data-crypto.js`, migration 016 (`data_key_masters`, `user_data_keys`,
    the keep-unchanged SQL function), the auth statements that also return the caller's wrapped active user key,
-   reading of sealed values, the 400 for plain values that look sealed, admin status lines. **Writes stay plain**
+   reading of sealed values, the 400 for plain values that look sealed, the collision scan (section 2.3), admin status
+   lines. **Writes stay plain**
    even with a key set. Safe to deploy and to roll back.
-2. **H13b, seal new writes.** Turns on sealing where an active master is set. From this deploy on, every new or
+2. **H13b, seal new writes.** Merges only when the collision scan reads 0 on Production. Turns on sealing where an
+   active master is set. From this deploy on, every new or
    changed title, text and embedded tweet is sealed. Old rows stay plain and still read. Rolling back H13b leaves
    H13a, which reads sealed rows: safe. **Never roll back past H13a once H13b wrote sealed rows**: older code would
    show `xenc1:...` as post text to users and AI apps. Fix forward instead.
@@ -210,6 +221,8 @@ Do these once, before H13b merges. H13a needs nothing from you.
 - Fingerprint: a known test vector, and the shell command of section 7 step 4 gives the same 16 hex characters.
 - Master variable not 32 bytes: startup error names the variable, the message holds no part of the value.
 - The sealed pattern: every sealed value matches it; plain samples (including `xenc1:` text typed by a user) do not.
+- A plain value that matches the pattern, owned by a user with no key (or no key of that `key_no`), reads as plain;
+  the collision scan counts it.
 
 Route and database tests (`tests/api/`, PGlite, a test master set in the test only):
 - Every write route (REST and MCP: create, PATCH draft, PATCH post, add post, duplicate, restore, publish) stores
