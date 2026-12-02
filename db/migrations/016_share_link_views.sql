@@ -16,7 +16,7 @@ create table if not exists share_link_views (
   first_seen_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
   views integer not null default 1 check (views >= 1),
-  ip_prefix text check (ip_prefix is null or ip_prefix ~ '/(24|48)$'),
+  ip_prefix text check (ip_prefix is null or ip_prefix ~ '^(\d{1,3}\.){3}0/24$' or ip_prefix ~ '^[0-9a-f]{1,4}(:[0-9a-f]{1,4}){2}::/48$'),
   country text check (country is null or country ~ '^[A-Z]{2}$'),
   ua_summary text check (ua_summary is null or char_length(ua_summary) <= 80),
   is_bot boolean not null default false,

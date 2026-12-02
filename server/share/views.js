@@ -36,7 +36,9 @@ export function ipPrefix(input) {
     return `${octets[0]}.${octets[1]}.${octets[2]}.0/24`
   }
   const groups = ipv6Groups(ip)
-  if (!groups) return null
+  // The loopback address and the hex form of an IPv4-mapped address name no visitor's network: no prefix.
+  if (!groups || (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1)) return null
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) return null
   return `${groups.slice(0, 3).map((group) => group.toString(16)).join(':')}::/48`
 }
 
@@ -54,7 +56,7 @@ const BOTS = [
   [/facebookexternalhit/i, 'Facebook link preview'],
   [/Twitterbot/i, 'Twitterbot'],
   [/Slackbot/i, 'Slackbot'],
-  [/bot|crawl|spider/i, 'Other bot']
+  [/bot\/|\bbot\b|crawl|spider/i, 'Other bot']
 ]
 const BROWSERS = [
   [/Edg\//, 'Edge'],

@@ -49,6 +49,12 @@ describe('ipPrefix', () => {
     expect(ipPrefix('2001:db8::1')).toBe('2001:db8:0::/48')
   })
 
+  it('gives null for the loopback address and for the hex form of an IPv4-mapped address', () => {
+    expect(ipPrefix('::1')).toBeNull()
+    expect(ipPrefix('::ffff:cb00:7105')).toBeNull()
+    expect(ipPrefix('::ffff:203.0.113.77')).toBe('203.0.113.0/24')
+  })
+
   it('gives null for garbage, a bad octet, a zone id, a doubled gap, and text that is not an address', () => {
     for (const bad of [null, undefined, 42, {}, '', '   ', '203.0.113', '203.0.113.256', '203.0.113.1.5', '203.0.113.1/24', 'fe80::1%eth0', '2001:db8::1::2', ':::', 'not an ip', 'הכתובת 203.0.113.1']) {
       expect(ipPrefix(bad), JSON.stringify(bad)).toBeNull()
@@ -73,6 +79,15 @@ describe('uaSummary and uaIsBot', () => {
     expect(uaSummary(claude)).toBe('Claude-User, AI app')
     expect(uaSummary(google)).toBe('Googlebot, bot')
     expect([uaIsBot(chatgpt), uaIsBot(claude), uaIsBot(google), uaIsBot(CHROME_WINDOWS)]).toEqual([true, true, true, false])
+  })
+
+  it('does not take a phone model with bot in its name for a robot, and still names a bot whose name ends in Bot', () => {
+    const cubot = 'Mozilla/5.0 (Linux; Android 12; CUBOT X20 Build/SP1A) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
+    expect(uaSummary(cubot)).toBe('Chrome on Android, phone')
+    expect(uaIsBot(cubot)).toBe(false)
+    const yandex = 'Mozilla/5.0 (compatible; YandexBot/3.0; +http://yandex.com/bots)'
+    expect(uaSummary(yandex)).toBe('Other bot, bot')
+    expect(uaIsBot(yandex)).toBe(true)
   })
 
   it('reads Hebrew junk and hostile input as an unknown browser, with no Hebrew and no raw text in the summary', () => {
@@ -118,9 +133,10 @@ describe('the table', () => {
     ])
   })
 
-  it('has the owner index', async () => {
-    const { rows } = await db.pg.query(`select indexname from pg_indexes where tablename = 'share_link_views' and indexname = 'share_link_views_owner_idx'`)
+  it('has the owner index, on owner, draft and last seen newest first', async () => {
+    const { rows } = await db.pg.query(`select indexdef from pg_indexes where tablename = 'share_link_views' and indexname = 'share_link_views_owner_idx'`)
     expect(rows).toHaveLength(1)
+    expect(rows[0].indexdef).toContain('(owner_id, draft_id, last_seen_at DESC)')
   })
 
   it('refuses a raw IP, a bad country, a long summary, a bad reference and a bad format', async () => {
@@ -130,6 +146,7 @@ describe('the table', () => {
       [draft.id, alice.id, overrides.ref ?? 'a1b2c3d4e5f60718', overrides.format ?? 'html', overrides.ip ?? '203.0.113.0/24', overrides.country ?? 'IL', overrides.ua ?? 'Chrome on Windows, desktop']
     )
     await expect(attempt({ ip: '203.0.113.7' })).rejects.toThrow()
+    await expect(attempt({ ip: '203.0.113.77/24' })).rejects.toThrow()
     await expect(attempt({ country: 'il' })).rejects.toThrow()
     await expect(attempt({ ua: 'A'.repeat(81) })).rejects.toThrow()
     await expect(attempt({ ref: 'short' })).rejects.toThrow()
