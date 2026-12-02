@@ -22,6 +22,24 @@ describe('reply-lint on the three real replies', () => {
   })
 })
 
+describe('reply-lint counts words of any script (#646)', () => {
+  it('passes a short non-Latin name in a label description: Hebrew, mixed Hebrew and Latin, Arabic, CJK', () => {
+    expect(rules('#5 (שלום עולם בדיקה) is open.')).toEqual([])
+    expect(rules('#5 (שלום A issue) is open.')).toEqual([])
+    expect(rules('#5 (𠀀 the issue) is open.')).toEqual([])
+    expect(rules('#5 (مرحبا بكم في الموقع) is open.')).toEqual([])
+    expect(rules('#5 (שלום, עולם — בדיקה) is open.')).toEqual([])
+  })
+
+  it('still fails a label with too few words, whatever the script', () => {
+    expect(rules('#5 (שלום) is open.')).toEqual(['bare-label'])
+    expect(rules('#5 (שלום עולם) is open.')).toEqual(['bare-label'])
+    expect(rules('#5 (مرحبا بكم) is open.')).toEqual(['bare-label'])
+    expect(rules('#5 is open.')).toEqual(['bare-label'])
+    expect(rules('#5 (one two) is open.')).toEqual(['bare-label'])
+  })
+})
+
 describe('reply-lint rules', () => {
   it('accepts a label with a link or 3 to 6 words, only checks the first mention', () => {
     expect(rules('[#279 tool text wording](https://x.test/279), then #279 again.')).toEqual([])
