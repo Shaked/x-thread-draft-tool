@@ -191,15 +191,24 @@ function RevisionView({ draftId, seq, row, onBack, onRestore }) {
 
 // `onRestore(seq)` restores and resolves ('restored' or 'conflict') when the editor shows the answer; it throws the API error otherwise.
 export default function HistoryPanel({ open, onClose, draftId, onRestore }) {
+  // While a restore runs the panel cannot be closed: the editor behind it is locked, so no text is typed before the answer lands.
+  const [restoring, setRestoring] = useState(false)
   return (
-    <Dialog open={open} onClose={onClose} title="History" placement="sheet-start" actions={[{ label: 'Close', variant: 'secondary', onClick: onClose }]}>
-      <HistoryBody draftId={draftId} onRestore={onRestore} />
+    <Dialog
+      open={open}
+      onClose={onClose}
+      dismissible={!restoring}
+      title="History"
+      placement="sheet-start"
+      actions={[{ label: 'Close', variant: 'secondary', onClick: onClose, disabled: restoring }]}
+    >
+      <HistoryBody draftId={draftId} onRestore={onRestore} onRestoring={setRestoring} />
     </Dialog>
   )
 }
 
 // Mounted while the panel is open, so every opening starts at the list.
-function HistoryBody({ draftId, onRestore }) {
+function HistoryBody({ draftId, onRestore, onRestoring }) {
   const [rows, setRows] = useState(null)
   const [next, setNext] = useState(null)
   const [error, setError] = useState(null)
@@ -236,7 +245,13 @@ function HistoryBody({ draftId, onRestore }) {
   }
 
   const restore = async (seq) => {
-    const result = await onRestore(seq)
+    onRestoring(true)
+    let result
+    try {
+      result = await onRestore(seq)
+    } finally {
+      onRestoring(false)
+    }
     if (result === 'conflict') return
     setSelected(null)
     loadFirst()

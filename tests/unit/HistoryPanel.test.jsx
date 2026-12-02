@@ -70,6 +70,24 @@ describe('compare requests', () => {
   })
 })
 
+describe('restore in flight', () => {
+  it('cannot be closed until the restore answers', async () => {
+    const row = { seq: 2, actor_name: 'Editor', actor_kind: 'user', created_at: new Date().toISOString(), label: null, summary: 'changed post 1' }
+    draftsApi.revisions.mockResolvedValue({ revisions: [row], next_before: null })
+    draftsApi.revision.mockResolvedValue({ revision: row, state: { posts: [] }, diff: { title: null, added: [], removed: [], moved: [], rewritten: [], edited: [] } })
+    let finish
+    const onRestore = vi.fn(() => new Promise((resolve) => (finish = resolve)))
+    renderPanel({ onRestore })
+    await userEvent.click(await screen.findByText('Open'))
+    await userEvent.click(await screen.findByText('Restore this version'))
+    await userEvent.click(screen.getAllByText('Restore this version').at(-1))
+    await waitFor(() => expect(onRestore).toHaveBeenCalled())
+    expect(screen.getByText('Close').closest('button').getAttribute('aria-disabled') ?? String(screen.getByText('Close').closest('button').disabled)).toBe('true')
+    finish('restored')
+    await waitFor(() => expect(screen.getByText('Close').closest('button').getAttribute('aria-disabled')).not.toBe('true'))
+  })
+})
+
 describe('helpers', () => {
   it('writes the age in plain words', () => {
     const now = Date.parse('2026-12-02T12:00:00Z')
