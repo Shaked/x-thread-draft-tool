@@ -6,7 +6,7 @@ Read [`AGENTS.md`](./AGENTS.md) first: it holds the rules for every session in t
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-11-27 01:03:11.663 UTC_
+_Last refreshed: 2026-12-02 19:38:12.421 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -26,9 +26,6 @@ _Last refreshed: 2026-11-27 01:03:11.663 UTC_
 - Skill: Emit metrics: [`.claude/skills/metrics-emit/SKILL.md`](./.claude/skills/metrics-emit/SKILL.md)
 - Skill: Read and act on metrics: [`.claude/skills/metrics-read-act/SKILL.md`](./.claude/skills/metrics-read-act/SKILL.md)
 - Skill: Product care (what to watch for this product): [`.claude/skills/product-care.md`](./.claude/skills/product-care.md)
-- pstack-bro: [`.claude/skills/pstack-bro/SKILL.md`](./.claude/skills/pstack-bro/SKILL.md)
-- Technical writing: [`.claude/skills/pstack-technical-writing/SKILL.md`](./.claude/skills/pstack-technical-writing/SKILL.md)
-- Unslop: [`.claude/skills/pstack-unslop/SKILL.md`](./.claude/skills/pstack-unslop/SKILL.md)
 - Skill: Reply style (templates for replies to the owner): [`.claude/skills/reply-style/SKILL.md`](./.claude/skills/reply-style/SKILL.md)
 - Skill: Task janitor: [`.claude/skills/task-janitor/SKILL.md`](./.claude/skills/task-janitor/SKILL.md)
 - Skill: UI debug (screenshots, errors and layout with the right tools): [`.claude/skills/ui-debug/SKILL.md`](./.claude/skills/ui-debug/SKILL.md)
