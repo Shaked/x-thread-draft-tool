@@ -1,6 +1,6 @@
 # Keep images that a saved version still shows
 
-- A photo removed from a draft stays in storage while an earlier saved version of that draft still shows it, so restoring that version does not show a broken picture.
+- A removed photo stays in storage while an earlier saved version of the draft still shows it, so restoring that version keeps the picture.
 - A photo that an earlier version of another draft still shows is kept when the draft using it is deleted or published.
 
 Area: Drafts
