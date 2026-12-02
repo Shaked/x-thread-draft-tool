@@ -290,7 +290,7 @@ const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
       when p.value->'embeddedTweet' is null or jsonb_typeof(p.value->'embeddedTweet') = 'null' then 'null'::jsonb
       else p.value->'embeddedTweet' end)
     else p.value end order by p.ordinality)
-  from jsonb_array_elements(${expr}) with ordinality as p(value, ordinality)), '[]'::jsonb)`
+  from jsonb_array_elements(case when jsonb_typeof(${expr}) = 'array' then ${expr} else '[]'::jsonb end) with ordinality as p(value, ordinality)), '[]'::jsonb)`
 
 /**
  * The sent posts ($4) merged into the stored ones, as SQL (#660): a sent post whose id a stored post has
@@ -300,7 +300,7 @@ const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
  * drafts.posts, so the UPDATE and the replay check stay one statement on the newest row.
  */
 const MERGED_POSTS = `coalesce((select jsonb_agg(
-    coalesce((select o.p from jsonb_array_elements(drafts.posts) with ordinality as o(p, ord)
+    coalesce((select o.p from jsonb_array_elements(case when jsonb_typeof(drafts.posts) = 'array' then drafts.posts else '[]'::jsonb end) with ordinality as o(p, ord)
                where o.p->'id' = n.p->'id' order by o.ord limit 1),
              '{"text":"","images":[],"embeddedTweet":null}'::jsonb) || n.p
     order by n.ord)
