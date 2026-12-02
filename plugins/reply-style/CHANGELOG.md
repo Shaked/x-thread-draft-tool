@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The lint counts words of any script: a label description in Hebrew, Arabic or CJK counts its words like Latin ones (rule `bare-label`). Latin rules are unchanged.
+
 ## 0.3.0
 
 - The handoff template has a `## Models` section for who did what, and a last line `RELEASE` for task queues that use claims (leave it out otherwise).

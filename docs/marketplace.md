@@ -9,7 +9,7 @@ from a small file in the project that uses it. The plan and the decisions are in
 
 | Plugin | Version | What it gives a project |
 |---|---|---|
-| `reply-style` | 0.3.0 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
+| `reply-style` | 0.3.1 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
 | `metrics` | 0.2.0 | Two skills for a central metrics service: how to join it, and how to read its summary and act on it. |
 | `task-janitor` | 0.1.0 | A read-only report of an issue tracker and the Claude Code sessions that work on it, a status board, and the `/janitor` and `/status` commands. |
 | `contract-tests` | 0.1.0 | A method for end-to-end contract tests that run without a person, a client binary, a browser sign-in or a model call. |
@@ -155,13 +155,13 @@ added from `Shaked/x-thread-draft-tool` (the GitHub source, `main` at `b667c1f`)
 
 - `claude plugin marketplace add Shaked/x-thread-draft-tool` → `Successfully added marketplace: agent-kit`.
 - `claude plugin install <name>@agent-kit --scope user` for all five plugins → each `Successfully installed`;
-  `claude plugin list --json` shows `reply-style` 0.3.0, `metrics` 0.2.0, `task-janitor` 0.1.0, `contract-tests` 0.1.0,
+  `claude plugin list --json` shows `reply-style` 0.3.1, `metrics` 0.2.0, `task-janitor` 0.1.0, `contract-tests` 0.1.0,
   `pr-workflow` 0.1.0, all `enabled: true`.
 - `claude plugin marketplace add Shaked/x-thread-draft-tool --scope project` in an empty git folder, then
   `claude plugin install reply-style@agent-kit --scope project` → the project `.claude/settings.json` gets
   `extraKnownMarketplaces` (github, `Shaked/x-thread-draft-tool`) and `enabledPlugins` (`reply-style@agent-kit: true`).
 - `claude plugin marketplace update agent-kit` → `Successfully updated marketplace`; `claude plugin update reply-style@agent-kit`
-  → `already at the latest version (0.3.0)`.
+  → `already at the latest version (0.3.1)`.
 - `claude plugin details reply-style@agent-kit` → `Skills (1) reply-style`, `Hooks (1) Stop`.
 - `claude plugin validate . --strict` and each `plugins/<name>` with `--strict` → `Validation passed`. The validator also
   prints "plugin directory" hints (an install line in each README, an icon, a licence line). They do not change the

@@ -7,7 +7,7 @@
 // Each finding prints `line N: rule: message`.
 //
 // Rules:
-//   bare-label      the first mention of a label (#12, Q1, T7) has no 3 to 6 words saying what it is
+//   bare-label      the first mention of a label (#12, Q1, T7) has no 3 to 6 words saying what it is (words of any script count)
 //   option-letters  options named by letters only (A, B or C; **A:**; reply "A"; (a) and (b))
 //   unchanged       "unchanged" or "still open": say what it is and what happens next
 //   blocked         "blocked" not followed by "on" or "by" a human (reply-style.humans): only a human blocks
@@ -82,9 +82,9 @@ function ruleSet(config) {
   }
 }
 
-/** Word count of a description, labels and punctuation left out. */
+/** Word count of a description, labels and punctuation left out. A word is letters or digits of any script (Hebrew, Arabic, CJK). */
 function words(text) {
-  return text.split(/\s+/).map((w) => w.replace(/^[^\w#]+|[^\w]+$/g, '')).filter((w) => w && !IS_LABEL.test(w)).length
+  return text.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{M}\p{N}_#]+|[^\p{L}\p{M}\p{N}_]+$/gu, '')).filter((w) => w && !IS_LABEL.test(w)).length
 }
 const enough = (text) => { const n = words(text); return n >= 3 && n <= 6 }
 
