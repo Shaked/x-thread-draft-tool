@@ -16,3 +16,9 @@
 - MCP connector at `/api/mcp` (OAuth 2.1 with PKCE, rotating refresh tokens). Setup and tools: [docs/agents/mcp.md](../agents/mcp.md); Hebrew setup: [docs/agents/mcp.he.md](../agents/mcp.he.md).
 
 The MCP connector also offers seven slash commands (prompts): `thread_from_notes`, `tighten_draft`, `review_before_publish`, `rewrite_hook`, `new_thread`, `my_drafts` and `share_draft`. It serves one skill, `x-thread-drafts` (at `skill://x-thread-drafts/SKILL.md`). Some tools also show a small view inside Claude or ChatGPT: the thread, the drafts list and the share card ([views](../agents/mcp.md#views-in-claude-and-chatgpt)). The labels and buttons of the three views are in English and Hebrew (#371): the view uses the host's locale when the host sends one, else the main script of the draft text, else English; in Hebrew the page is right to left and post text keeps its own direction. Requests may be in Hebrew (עברית), using words such as טיוטה (draft), שרשור (thread) and ציוץ (tweet). X and Twitter (X/טוויטר) are the same service. Publishing a draft in this app posts nothing to X/Twitter.
+
+## Server-key encryption of draft text (in progress, #389)
+
+- Step 1a (#677) adds only the building blocks: `server/data-crypto.js` (master keys `DRAFT_MASTER_KEY_<n>`, per-user wrapped keys, `xenc1:` sealed values, read rules before and after the cutover, the read-only collision scan) and migration `017_data_seal.sql` (`data_key_masters`, `user_data_keys`, keep-unchanged SQL functions).
+- No route calls it yet and every write stays plain, so there is no behavior change and no API, MCP or UI change. Rollback: nothing to undo; older code ignores the new tables.
+- Still to come: step 1b (auth statements return the wrapped user key, the 400 rules for look-alike values, admin status), then sealing on writes (H13b).
