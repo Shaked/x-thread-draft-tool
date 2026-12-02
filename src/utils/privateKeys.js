@@ -8,10 +8,10 @@ import { WORDS } from './wordlist.js'
 
 // OWASP Password Storage Cheat Sheet figure for PBKDF2-HMAC-SHA-256, as stated in issue #393.
 export const DEFAULT_ITERATIONS = 600000
-export const MAX_ITERATIONS = 10000000 // same cap the server will apply (spec of #393)
-export const MIN_PASSPHRASE_LENGTH = 16
-export const GENERATED_WORDS = 6
-export const RECOVERY_CODE_LENGTH = 24
+const MAX_ITERATIONS = 10000000 // same cap the server will apply (spec of #393)
+const MIN_PASSPHRASE_LENGTH = 16
+const GENERATED_WORDS = 6
+const RECOVERY_CODE_LENGTH = 24
 // Crockford base32: no I, L, O, U.
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 const VERSION = 1
@@ -46,7 +46,7 @@ function fromB64u(str) {
 const randomBytes = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n))
 
 // Uniform integer in [0, n) by rejection sampling over 32 bits: no modulo bias.
-export function uniformIndex(n) {
+function uniformIndex(n) {
   const limit = 0x100000000 - (0x100000000 % n)
   const buf = new Uint32Array(1)
   for (;;) {
