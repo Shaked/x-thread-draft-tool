@@ -177,6 +177,7 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKE
   -H 'content-type: application/json' -d '{"url":"https://example.com/b.png","replace":"OLD_IMAGE_URL"}'
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"post_id":"p1"}'                              # or {"url":"IMAGE_URL"}; → { draft, removed, deleted }
+# A file is deleted only when no draft and no saved version of one of your drafts uses it (else deleted is 0).
 
 # Duplicate (owner) → 201 with the copy, titled "<title> (copy)"
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/duplicate -H "Authorization: Bearer $TOKEN"
