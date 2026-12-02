@@ -33,7 +33,7 @@ function fieldsOf(uid, draftId, title, posts) {
 }
 
 /** The keys of the caller's user for the key numbers in `numbers`: from the auth statement when it is the active key, else one statement. */
-async function keysFor(session, numbers) {
+async function keysFor(session, numbers, run) {
   const known = session.dataKeys
   let rows
   let cutover
@@ -41,7 +41,7 @@ async function keysFor(session, numbers) {
     rows = [known.active]
     cutover = known.cutover
   } else {
-    const { rows: found } = await query(
+    const { rows: found } = await run(
       `select exists(select 1 from data_key_masters where sealing_on_since is not null) as cutover,
               coalesce((select jsonb_agg(to_jsonb(k)) from (select key_no, master_no, wrapped from user_data_keys where user_id = $1) k), '[]'::jsonb) as keys`,
       [session.uid]
@@ -71,11 +71,11 @@ function refusal(error, session) {
  * Opens every sealed value of `items` = [[value, where], ...] for `session`; resolves to the plain values in the same order.
  * The common case, no value that looks sealed, returns at once with no statement and no master.
  */
-export async function readValues(session, items) {
+export async function readValues(session, items, run = query) {
   const sealed = items.filter(([value]) => looksSealed(value))
   if (sealed.length === 0) return items.map(([value]) => value)
   try {
-    const { keys, cutover } = await keysFor(session, [...new Set(sealed.map(([value]) => Number(value.split(':')[1])))])
+    const { keys, cutover } = await keysFor(session, [...new Set(sealed.map(([value]) => Number(value.split(':')[1])))], run)
     return await Promise.all(items.map(([value, where]) => readValue(value, where, { keys, cutover })))
   } catch (error) {
     throw refusal(error, session)
@@ -83,10 +83,11 @@ export async function readValues(session, items) {
 }
 
 /** The draft with its title and post texts opened (the same object when nothing in it looks sealed). `draft` needs id, title and posts. */
-export async function openDraft(session, draft) {
+/** `run` is the query function: inside a transaction pass its own, since the pool has one connection and the transaction holds it. */
+export async function openDraft(session, draft, run = query) {
   if (!draft || (!JSON.stringify([draft.title, draft.posts]).includes(SEALED_PREFIX))) return draft
   const fields = fieldsOf(session.uid, draft.id, draft.title, draft.posts)
-  const plain = await readValues(session, fields)
+  const plain = await readValues(session, fields, run)
   // fieldsOf gave two entries (text, embeddedTweet) for every post that is an object, in order.
   let at = 1
   const posts = Array.isArray(draft.posts)
@@ -101,15 +102,18 @@ export async function openDraft(session, draft) {
 }
 
 /** A revision state: its title and its bodies (version key -> post object; the post's own id is `body.id`), opened. Same objects when nothing looks sealed. */
-export async function openState(session, draftId, title, bodies) {
+export async function openState(session, draftId, title, bodies, run = query) {
   if (!JSON.stringify([title, bodies]).includes(SEALED_PREFIX)) return { title, bodies }
   const ids = Object.keys(bodies ?? {}).filter((id) => bodies[id] !== null && typeof bodies[id] === 'object')
   const items = [[title, { userId: session.uid, draftId, postId: '', field: 'title' }]]
   for (const id of ids) for (const field of ['text', 'embeddedTweet']) items.push([bodies[id][field], { userId: session.uid, draftId, postId: typeof bodies[id].id === 'string' ? bodies[id].id : '', field }])
-  const plain = await readValues(session, items)
+  const plain = await readValues(session, items, run)
   const opened = { ...bodies }
   ids.forEach((id, i) => {
     opened[id] = { ...bodies[id], ...(bodies[id].text !== undefined ? { text: plain[1 + 2 * i] } : {}), ...(bodies[id].embeddedTweet !== undefined ? { embeddedTweet: plain[2 + 2 * i] } : {}) }
   })
   return { title: plain[0], bodies: opened }
 }
+
+/** The id as Postgres prints a uuid (lower case). The associated data holds the exact id string, so a request in upper case must not change it. */
+export const canonicalId = (id) => String(id).toLowerCase()

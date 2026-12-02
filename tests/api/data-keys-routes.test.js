@@ -125,6 +125,20 @@ describe('reading', () => {
     expect(rev.text).not.toContain('xenc1:')
   })
 
+  it('an upper-case draft id still opens (the id in the associated data is the stored one), also in duplicate and revisions; publish opens inside its transaction', async () => {
+    keys = await giveKey(alice)
+    const draft = await sealedDraft(alice, keys)
+    const upper = draft.id.toUpperCase()
+    const got = await bodyOf(await call('GET', `/drafts/${upper}`))
+    expect(got.json.draft.title).toBe('Sealed title')
+    expect((await bodyOf(await call('POST', `/drafts/${upper}/duplicate`))).status).toBe(201)
+    const seq = (await db.pg.query('select max(seq)::int as s from draft_revisions where draft_id = $1', [draft.id])).rows[0].s
+    expect((await call('GET', `/drafts/${upper}/revisions/${seq}?against=current`)).status).toBe(200)
+    const published = await bodyOf(await call('POST', `/drafts/${draft.id}/publish`))
+    expect(published.status).toBe(200)
+    expect(published.json.draft.posts[0].text).toBe('First sealed post')
+  })
+
   it('another user never reads it, and a tampered value answers 500 with no sealed string', async () => {
     keys = await giveKey(alice)
     const draft = await sealedDraft(alice, keys)

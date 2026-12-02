@@ -7,7 +7,7 @@
 import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { requireUser } from '../session.js'
-import { openDraft, openState } from '../data-keys.js'
+import { canonicalId, openDraft, openState } from '../data-keys.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { listBlobPrefix } from '../blob.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
@@ -186,7 +186,7 @@ async function getRevision({ request, params, url }) {
   if (!row?.owned || !row.rev) throw notFound()
   if (row.want_seq !== null && row.against_seq === null) throw notFound()
 
-  const opened = await openedStates(session, params.id, row)
+  const opened = await openedStates(session, canonicalId(params.id), row)
   const rebuilt = (s) => opened.get(s)
   const state = rebuilt(seq)
   let from = EMPTY
@@ -280,7 +280,7 @@ async function restoreRevision({ request, params }) {
   const row = rows[0]
   if (!row?.owned || !row.found) throw notFound()
   if (row.draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  const { title: stateTitle, bodies } = await openState(session, params.id, row.title, row.bodies)
+  const { title: stateTitle, bodies } = await openState(session, canonicalId(params.id), row.title, row.bodies)
   const state = stateOf(stateTitle, row.post_order, bodies)
   const { posts, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
   const label = `Restored revision ${seq}`

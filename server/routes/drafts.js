@@ -1,7 +1,7 @@
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
-import { openDraft, readValues } from '../data-keys.js'
+import { canonicalId, openDraft, readValues } from '../data-keys.js'
 import { looksSealed } from '../data-crypto.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
@@ -138,7 +138,7 @@ async function duplicateDraft({ request, params }) {
     [params.id, session.uid]
   )
   if (!sourceRows[0]) throw notFound()
-  const source = await openDraft(session, { id: params.id, ...sourceRows[0] })
+  const source = await openDraft(session, { id: canonicalId(params.id), ...sourceRows[0] })
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
   const { rows } = await query(
@@ -289,7 +289,7 @@ async function getDraft({ request, params }) {
   if (!rows[0]) throw notFound()
   const { unchanged, ...found } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
-  const draft = await openDraft(session, { ...found, id: params.id })
+  const draft = await openDraft(session, found)
   const posts = readablePosts(draft.posts)
   return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
@@ -467,7 +467,7 @@ async function publishDraft({ request, params }) {
   const { response, doomed } = await transaction(async (q) => {
     const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
     if (!found[0]) throw notFound()
-    const draft = await openDraft(session, found[0])
+    const draft = await openDraft(session, found[0], q)
     if (draft.is_published) return { response: json({ draft }, 200, etagHeaders(draft.version)), doomed: [] }
     if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(draft), doomed: [] }
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
@@ -484,7 +484,7 @@ async function publishDraft({ request, params }) {
         returning ${COLUMNS}`,
       [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
     )
-    return { response: json({ draft: await openDraft(session, rows[0]) }, 200, etagHeaders(rows[0].version)), doomed }
+    return { response: json({ draft: await openDraft(session, rows[0], q) }, 200, etagHeaders(rows[0].version)), doomed }
   })
   if (doomed.length) await deleteBlobUrls(doomed)
   return response
