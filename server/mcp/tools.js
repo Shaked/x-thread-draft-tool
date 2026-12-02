@@ -9,6 +9,7 @@ import { runAs } from '../caller-context.js'
 import { randomUUID } from 'node:crypto'
 import { uiResourceUri } from './ui/index.js'
 import { blobOrigin } from './ui/origin.js'
+import { signPosts } from '../image-links.js'
 import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
@@ -855,7 +856,7 @@ function threadMeta(ctx, outlineValue, posts) {
     'x-thread/outline': outlineValue,
     'x-thread/editorBase': `${ctx.origin}/draft/`,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
-    ...(posts ? { 'x-thread/posts': posts } : {})
+    ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin) } : {})
   }
 }
 

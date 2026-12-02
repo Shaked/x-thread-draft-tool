@@ -653,6 +653,20 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { url: { type: 'string' }, sourceUrl: { type: 'string' } } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 415: BAD_REQUEST, 502: { description: 'Image host failed', content: errorContent() } }
       }
     },
+    '/images/{uid}/{draft}/{file}': {
+      get: {
+        summary: 'Read a private image (#387). Only its owner (the user id in the path), or anyone with a signed link (exp and sig query, valid 10 minutes, made for the share page). Every other case is 404, also viewing as the owner.',
+        security: BEARER,
+        parameters: [
+          { name: 'uid', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'draft', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'file', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'exp', in: 'query', required: false, schema: { type: 'integer' } },
+          { name: 'sig', in: 'query', required: false, schema: { type: 'string' } }
+        ],
+        responses: { 200: { description: 'The image bytes (cache-control private, nosniff)', content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } }, 404: NOT_FOUND }
+      }
+    },
     '/share/{token}': {
       get: {
         summary: 'Read a share link. A one-time link works once; a reusable link works until it expires or is stopped. Otherwise 410. Append .md, .html or ?format=html|md.',

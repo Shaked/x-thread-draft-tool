@@ -1,3 +1,4 @@
+import { displayImageUrl } from '../utils/image-src'
 import IconButton from '../ui/IconButton'
 import './ImageCarousel.css'
 
@@ -12,7 +13,7 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
     <div className="image-carousel">
       <div className="image-carousel-frame">
         <img
-          src={imageUrl}
+          src={displayImageUrl(imageUrl)}
           alt={`Preview ${imageIndex + 1}`}
           className="image-carousel-image"
           loading="lazy"

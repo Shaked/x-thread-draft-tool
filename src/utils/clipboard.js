@@ -1,5 +1,7 @@
 // Clipboard writes for the editor's Copy buttons (#662, #679) and the Export menu (#682). Each one throws on failure; the caller shows a toast.
 
+import { displayImageUrl } from './image-src'
+
 export async function copyText(text) {
   if (!navigator.clipboard?.writeText) throw new Error('This browser cannot copy text')
   await navigator.clipboard.writeText(text)
@@ -11,7 +13,7 @@ const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 
 // The picture as a PNG blob. A PNG is written as it is; any other type is drawn on a canvas and converted.
 async function pngBlobOf(url) {
-  const res = await fetch(url)
+  const res = await fetch(displayImageUrl(url))
   if (!res.ok) throw new Error('Could not load the image')
   const blob = await res.blob()
   if (blob.type === 'image/png') return blob
