@@ -155,13 +155,13 @@ added from `Shaked/x-thread-draft-tool` (the GitHub source, `main` at `b667c1f`)
 
 - `claude plugin marketplace add Shaked/x-thread-draft-tool` → `Successfully added marketplace: agent-kit`.
 - `claude plugin install <name>@agent-kit --scope user` for all five plugins → each `Successfully installed`;
-  `claude plugin list --json` shows `reply-style` 0.3.1, `metrics` 0.2.0, `task-janitor` 0.1.0, `contract-tests` 0.1.0,
+  `claude plugin list --json` shows `reply-style` 0.3.0, `metrics` 0.2.0, `task-janitor` 0.1.0, `contract-tests` 0.1.0,
   `pr-workflow` 0.1.0, all `enabled: true`.
 - `claude plugin marketplace add Shaked/x-thread-draft-tool --scope project` in an empty git folder, then
   `claude plugin install reply-style@agent-kit --scope project` → the project `.claude/settings.json` gets
   `extraKnownMarketplaces` (github, `Shaked/x-thread-draft-tool`) and `enabledPlugins` (`reply-style@agent-kit: true`).
 - `claude plugin marketplace update agent-kit` → `Successfully updated marketplace`; `claude plugin update reply-style@agent-kit`
-  → `already at the latest version (0.3.1)`.
+  → `already at the latest version (0.3.0)`.
 - `claude plugin details reply-style@agent-kit` → `Skills (1) reply-style`, `Hooks (1) Stop`.
 - `claude plugin validate . --strict` and each `plugins/<name>` with `--strict` → `Validation passed`. The validator also
   prints "plugin directory" hints (an install line in each README, an icon, a licence line). They do not change the
