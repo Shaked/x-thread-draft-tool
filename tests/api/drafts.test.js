@@ -144,7 +144,7 @@ describe('owner-only writes', () => {
     expect(res.status).toBe(200)
     const { draft: updated } = await json(res)
     expect(updated.title).toBe('b')
-    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [] }])
+    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [], embeddedTweet: null }]) // #660: a new post gets the empty embed default
   })
 
   it('PATCH rejects a post that is not an object with a string id, and keeps the draft', async () => {
