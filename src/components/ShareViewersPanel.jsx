@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { draftsApi } from '../utils/api'
+import { adminApi, draftsApi } from '../utils/api'
 import { isAdmin } from '../utils/currentUser'
 import Dialog, { useConfirm } from '../ui/Dialog'
 import { useToast } from '../ui/Toast'
@@ -14,6 +14,12 @@ import './ShareViewersPanel.css'
 // the list that the API keeps (#672). English, like the rest of the editor. Names and text are user text: dir="auto".
 
 const EMPTY = { total_views: 0, unique_viewers: 0, viewers: [] }
+
+// The owner's share_views switch (#671): 'on', 'off', or 'unknown' when the flags cannot be read.
+const recordingOf = (flags) => {
+  const value = flags?.find((flag) => flag.name === 'share_views')?.value
+  return value === 'on' || value === 'off' ? value : 'unknown'
+}
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -35,7 +41,7 @@ const deviceName = (device) => DEVICES[device] ?? 'Device unknown'
 // Items of one line, joined by a middle dot.
 function Meta({ items }) {
   return (
-    <p className="viewer__meta" dir="ltr">
+    <p className="viewer__meta">
       {items.map((item, index) => (
         <Fragment key={index}>
           {index > 0 && ' · '}
@@ -78,17 +84,17 @@ function ViewersBody({ draftId }) {
   const ask = useConfirm()
   const toast = useToast()
   // status: 'loading', 'ready' (data is the answer) or 'error'. `attempt` counts the reads, so a retry reads again.
-  const [view, setView] = useState({ status: 'loading', data: EMPTY })
+  const [view, setView] = useState({ status: 'loading', data: EMPTY, recording: 'unknown' })
   const [attempt, setAttempt] = useState(0)
   const [clearing, setClearing] = useState(false)
 
   useEffect(() => {
     let current = true
-    draftsApi.shareViews(draftId).then(
-      (data) => current && setView({ status: 'ready', data }),
+    Promise.all([draftsApi.shareViews(draftId), adminApi.flags().catch(() => null)]).then(
+      ([data, flags]) => current && setView({ status: 'ready', data, recording: recordingOf(flags) }),
       (err) => {
         console.error('Viewers error:', err)
-        if (current) setView({ status: 'error', data: EMPTY })
+        if (current) setView({ status: 'error', data: EMPTY, recording: 'unknown' })
       }
     )
     return () => {
@@ -97,7 +103,7 @@ function ViewersBody({ draftId }) {
   }, [draftId, attempt])
 
   const retry = () => {
-    setView({ status: 'loading', data: EMPTY })
+    setView({ status: 'loading', data: EMPTY, recording: 'unknown' })
     setAttempt((count) => count + 1)
   }
 
@@ -112,7 +118,7 @@ function ViewersBody({ draftId }) {
     setClearing(true)
     try {
       await draftsApi.clearShareViews(draftId)
-      setView({ status: 'ready', data: EMPTY })
+      setView((current) => ({ ...current, status: 'ready', data: EMPTY }))
       toast({ message: 'Viewers cleared.', tone: 'success' })
     } catch (err) {
       console.error('Clear viewers error:', err)
@@ -122,16 +128,21 @@ function ViewersBody({ draftId }) {
     }
   }
 
-  const { status, data } = view
+  const { status, data, recording } = view
   return (
-    <div className="viewers">
+    <div className="viewers" dir="ltr">
       {status === 'loading' && <Skeleton lines={3} />}
       {status === 'error' && (
         <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" onClick={retry}>Try again</Button>}>
           Could not load the viewers.
         </Banner>
       )}
-      {status === 'ready' && <Viewers data={data} />}
+      {status === 'ready' && recording === 'off' && (
+        <Banner tone="info" role="none">
+          Recording is off, so new opens are not recorded. The share_views flag turns it on; the admin page has no switch for it yet.
+        </Banner>
+      )}
+      {status === 'ready' && <Viewers data={data} recording={recording} />}
       {status === 'ready' && (
         <div className="viewers__foot">
           <Button
@@ -149,15 +160,20 @@ function ViewersBody({ draftId }) {
   )
 }
 
-function Viewers({ data }) {
+function Viewers({ data, recording }) {
   if (data.viewers.length === 0) {
-    return <EmptyState title="No one has opened a share link yet" description="Each open shows here once it is recorded." />
+    // With recording on, an empty list means nobody has opened a link. Otherwise nothing is recorded, so say that instead.
+    return recording === 'on' ? (
+      <EmptyState title="No one has opened a share link yet" description="Each open shows here once it is recorded." />
+    ) : (
+      <EmptyState title="No recorded opens" description="Opens are recorded only while the share-view log is on." />
+    )
   }
   const people = data.viewers.filter((viewer) => viewer.kind !== 'app')
   const apps = data.viewers.filter((viewer) => viewer.kind === 'app')
   return (
     <>
-      <p className="viewers__totals" dir="ltr">
+      <p className="viewers__totals">
         {plural(data.total_views, 'view')} · {plural(data.unique_viewers, 'viewer')}
       </p>
       {people.length > 0 ? (
@@ -209,7 +225,7 @@ function PersonRow({ viewer }) {
       <div className="viewer__body">
         <p className="viewer__name">Anonymous viewer</p>
         <Meta items={[countryName(viewer.country), deviceName(viewer.device), plural(viewer.views, 'view'), seen]} />
-        <p className="viewer__meta" dir="ltr">
+        <p className="viewer__meta">
           IP prefix <span dir="ltr">{viewer.ip_prefix ?? 'unknown'}</span>
         </p>
       </div>

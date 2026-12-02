@@ -6,17 +6,24 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 // Fake answers only: alice and bob are signed in, every anonymous viewer is in 203.0.113.0/24, and one AI app.
-const { shareViewsMock, clearShareViewsMock } = vi.hoisted(() => ({
+const { shareViewsMock, clearShareViewsMock, flagsMock } = vi.hoisted(() => ({
   shareViewsMock: vi.fn(),
-  clearShareViewsMock: vi.fn()
+  clearShareViewsMock: vi.fn(),
+  flagsMock: vi.fn()
 }))
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: {
     shareViews: (...args) => shareViewsMock(...args),
     clearShareViews: (...args) => clearShareViewsMock(...args)
+  },
+  adminApi: {
+    flags: (...args) => flagsMock(...args)
   }
 }))
+
+// The owner's share_views switch, as GET /api/admin/flags answers it.
+const flagsWith = (value) => [{ name: 'share_views', value, values: ['off', 'on'], default: 'off' }]
 
 import ShareViewersPanel from '../../src/components/ShareViewersPanel.jsx'
 
@@ -29,8 +36,9 @@ const FAKE = {
   total_views: 7,
   unique_viewers: 3,
   viewers: [
-    { ...base, kind: 'user', login: 'alice', name: 'Alice Example', avatar_url: 'https://avatars.example.test/alice.png', device: 'desktop', country: 'IL', views: 4 },
-    { ...base, kind: 'user', login: 'bob', name: 'Bob Example', avatar_url: null, device: 'phone', country: 'US', views: 2, last_seen_at: ago(30) },
+    // Signed-in rows carry an ip_prefix in these fake answers too, so the panel must hide it for them.
+    { ...base, kind: 'user', login: 'alice', name: 'Alice Example', avatar_url: 'https://avatars.example.test/alice.png', device: 'desktop', country: 'IL', views: 4, ip_prefix: '203.0.113.0/24' },
+    { ...base, kind: 'user', login: 'bob', name: 'Bob Example', avatar_url: null, device: 'phone', country: 'US', views: 2, last_seen_at: ago(30), ip_prefix: '203.0.113.0/24' },
     { ...base, kind: 'anonymous', ip_prefix: '203.0.113.0/24', device: 'phone', country: 'IL', views: 1, last_seen_at: ago(90) },
     { ...base, kind: 'app', link_ref: 'ffff000011112222', name: 'ClaudeBot, AI app', country: null, views: 3, last_seen_at: ago(5) }
   ]
@@ -61,6 +69,7 @@ describe('ShareViewersPanel', () => {
   beforeEach(() => {
     shareViewsMock.mockReset().mockResolvedValue(FAKE)
     clearShareViewsMock.mockReset().mockResolvedValue({ ok: true, cleared: 7 })
+    flagsMock.mockReset().mockResolvedValue(flagsWith('on'))
   })
 
   afterEach(() => {
@@ -91,6 +100,9 @@ describe('ShareViewersPanel', () => {
     // Bob has no picture: a blank avatar, no image.
     expect(within(dialog).getByText('Bob Example').closest('li').querySelector('img')).toBeNull()
     expect(within(dialog).getByText('@alice')).toBeInTheDocument()
+    // A signed-in viewer is never shown by IP prefix, even when the answer carries one.
+    expect(within(dialog).getByText('Alice Example').closest('li').textContent).not.toContain('IP prefix')
+    expect(within(dialog).getByText('Bob Example').closest('li').textContent).not.toContain('IP prefix')
   })
 
   it('shows an anonymous viewer with the country, device, time and IP prefix, never a raw IP', async () => {
@@ -114,6 +126,13 @@ describe('ShareViewersPanel', () => {
     const summary = await within(dialog).findByText('Apps and bots (1)')
     const details = summary.closest('details')
     expect(details.open).toBe(false)
+
+    // The main list (not the one inside the collapsed section) has no app rows.
+    const mainList = dialog.querySelector('.viewers > .viewers__list')
+    expect(mainList).not.toBeNull()
+    expect(mainList.textContent).not.toContain('ClaudeBot, AI app')
+    // The app row appears once in the dialog: only in the collapsed list.
+    expect(dialog.textContent.split('ClaudeBot, AI app').length - 1).toBe(1)
 
     await user.click(summary)
     expect(details.open).toBe(true)
@@ -163,6 +182,40 @@ describe('ShareViewersPanel', () => {
     await user.click(within(alert).getByRole('button', { name: 'Try again' }))
     expect(await within(dialog).findByText('Alice Example')).toBeInTheDocument()
     expect(shareViewsMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('says nothing is recorded, not that nobody opened a link, when the share-view switch is off', async () => {
+    shareViewsMock.mockReset().mockResolvedValue(EMPTY)
+    flagsMock.mockReset().mockResolvedValue(flagsWith('off'))
+    const user = userEvent.setup()
+    renderPanel()
+    const dialog = await openPanel(user)
+
+    expect(await within(dialog).findByText('No recorded opens')).toBeInTheDocument()
+    expect(within(dialog).getByText('Opens are recorded only while the share-view log is on.')).toBeInTheDocument()
+    expect(within(dialog).queryByText('No one has opened a share link yet')).toBeNull()
+  })
+
+  it('warns that recording is off, and keeps the list it already has', async () => {
+    flagsMock.mockReset().mockResolvedValue(flagsWith('off'))
+    const user = userEvent.setup()
+    renderPanel()
+    const dialog = await openPanel(user)
+
+    expect(await within(dialog).findByText(/Recording is off/)).toBeInTheDocument()
+    expect(within(dialog).getByText('Alice Example')).toBeInTheDocument()
+  })
+
+  it('says nobody has opened a link when the switch is on and the list is empty', async () => {
+    shareViewsMock.mockReset().mockResolvedValue(EMPTY)
+    flagsMock.mockReset().mockResolvedValue(flagsWith('on'))
+    const user = userEvent.setup()
+    renderPanel()
+    const dialog = await openPanel(user)
+
+    expect(await within(dialog).findByText('No one has opened a share link yet')).toBeInTheDocument()
+    expect(within(dialog).queryByText('No recorded opens')).toBeNull()
+    expect(within(dialog).queryByText(/Recording is off/)).toBeNull()
   })
 
   it('shows an empty state and a disabled Clear when nobody has opened a link', async () => {
