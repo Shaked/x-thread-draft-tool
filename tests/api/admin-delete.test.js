@@ -157,9 +157,16 @@ describe('admin_delete_user', () => {
     const other = await target('other', 11, { files: 2 })
     const creds = await seedContent(gone)
     await seedContent(other)
+    // Two share-link views: one on the target's own draft (the target is the owner), one on the other user's draft (the target is the viewer).
+    const goneDraft = (await db.pg.query('select id from drafts where user_id = $1', [gone.id])).rows[0].id
+    const otherDraft = (await db.pg.query('select id from drafts where user_id = $1', [other.id])).rows[0].id
+    await db.pg.query("insert into share_link_views (draft_id, owner_id, link_ref, format, ip_prefix, dedupe_key) values ($1, $2, '0123456789abcdef', 'html', '203.0.113.0/24', 'anon:203.0.113.0/24|-')", [goneDraft, gone.id])
+    await db.pg.query("insert into share_link_views (draft_id, owner_id, viewer_user_id, link_ref, format, ip_prefix, dedupe_key) values ($1, $2, $3, '0123456789abcdef', 'md', '203.0.113.0/24', $4)", [otherDraft, other.id, gone.id, `user:${gone.id}`])
     const out = await dry(token, gone)
+    expect(out.data.will_delete.share_views).toBe(2)
     const done = await real(token, gone, out.data.confirm_token)
     expect(done.data).toMatchObject({ deleted: true, user: { id: gone.id, login: 'gone' }, files_deleted: 3, bytes_deleted: 30, removed: out.data.will_delete })
+    expect((await db.pg.query('select count(*)::int as n from share_link_views')).rows[0].n).toBe(0)
 
     for (const [table, column] of [['users', 'id'], ['drafts', 'user_id'], ['api_tokens', 'user_id'], ['oauth_grants', 'user_id'], ['share_tokens', 'created_by'], ['mcp_rate_limits', 'user_id']]) {
       expect(await rowsOf(table, column, gone.id)).toBe(0)
