@@ -186,8 +186,20 @@ describe('the production messages use it', () => {
       runUrl: `${app.repoUrl}/actions/runs/1`,
     }, app)
     const caption = cutCaption(msg.html)
-    const visible = caption.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, '.')
-    expect(Array.from(visible).length).toBeLessThanOrEqual(CAPTION_MAX)
+    // Count visible characters with a small scanner: a tag counts 0, an entity counts 1.
+    let visible = 0
+    let inTag = false
+    let inEntity = false
+    for (const ch of caption) {
+      if (inTag) inTag = ch !== '>'
+      else if (inEntity) inEntity = ch !== ';'
+      else if (ch === '<') inTag = true
+      else {
+        visible += 1
+        inEntity = ch === '&'
+      }
+    }
+    expect(visible).toBeLessThanOrEqual(CAPTION_MAX)
     expect(msg.html.length).toBeLessThan(4096)
   })
 })

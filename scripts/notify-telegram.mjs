@@ -16,8 +16,8 @@
 //
 // CLI (the workflows pass every value through environment variables, never inside the shell text):
 //   NOTIFY_KIND, NOTIFY_SHA, NOTIFY_TITLE, NOTIFY_URL, NOTIFY_RUN_URL, NOTIFY_PREVIEW_URL,
-//   (kinds live and failed: the title, the first bullet and the PR link come from the changelog entry the deployed merge added,
-//   read from git by deployedChanges; the workflow passes only NOTIFY_SHA, issue #692)
+//   Kinds live and failed: the title, the first bullet and the PR link come from the changelog entry the deployed merge
+//   added. deployedChanges reads them from git, so the workflow passes only NOTIFY_SHA (issue #692).
 //   (kind live only: the screenshot of the changelog entry the commit added is sent as a photo, issue #628)
 //   NOTIFY_FAIL_ON_ERROR=1 (exit 1 when the send failed; default exit 0)
 //   NOTIFY_DRY_RUN=1: prints the plain message and says it was not sent. No secrets, no fetch.
