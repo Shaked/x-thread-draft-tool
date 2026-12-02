@@ -1,8 +1,18 @@
 // @vitest-environment node
 // Share-link view retention (E636 task S6). Fake users alice and bob, fake IPs from 203.0.113.0/24.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const pendingWrites = []
+vi.mock('@vercel/functions', async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, waitUntil: (promise) => pendingWrites.push(promise) }
+})
+vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}) }))
+
+import { setQueryImpl } from '../../server/db.js'
+import { route } from '../../server/router.js'
 import { VIEW_DELETE_BATCH, VIEW_RETENTION_DAYS, deleteOldShareViews, resetShareViewCleanupClock, scheduleShareViewCleanup } from '../../server/share/retention.js'
-import { setupTestDb } from './helpers/db.js'
+import { apiRequest, setupTestDb } from './helpers/db.js'
 
 const NOW = new Date('2026-12-02T12:00:00.000Z')
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -21,6 +31,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.reset()
   resetShareViewCleanupClock()
+  pendingWrites.length = 0
   alice = await db.insertUser({ github_id: 2001, login: 'alice' })
   bob = await db.insertUser({ github_id: 2002, login: 'bob' })
   aliceDraft = await db.insertDraft(alice.id)
@@ -73,19 +84,91 @@ describe('deleteOldShareViews', () => {
   })
 })
 
+const realQuery = () => async (text, params = []) => {
+  const result = await db.pg.query(text, params)
+  return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+}
+// A database that refuses only the cleanup statement. The error text carries a fake IP, to prove it is never logged.
+const SECRET = 'boom 203.0.113.9 secret-token'
+const failCleanup = () =>
+  setQueryImpl(async (text, params = []) => {
+    if (text.includes('delete from share_link_views')) throw new Error(SECRET)
+    return realQuery()(text, params)
+  })
+
 describe('scheduleShareViewCleanup', () => {
-  it('runs once an hour, and a failed run does not throw', async () => {
-    await insertView(aliceDraft.id, alice.id, new Date(Date.now() - 31 * DAY_MS).toISOString(), 'old')
+  let errors
+
+  beforeEach(() => {
+    errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    setQueryImpl(realQuery())
+    vi.restoreAllMocks()
+  })
+
+  it('runs once an hour', async () => {
     const start = Date.now()
-    scheduleShareViewCleanup(start)
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await insertView(aliceDraft.id, alice.id, new Date(start - 31 * DAY_MS).toISOString(), 'old')
+    await scheduleShareViewCleanup(start)
     expect(await keys()).toEqual([])
-    await insertView(aliceDraft.id, alice.id, new Date(Date.now() - 31 * DAY_MS).toISOString(), 'old2')
-    scheduleShareViewCleanup(start + 60_000)
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await insertView(aliceDraft.id, alice.id, new Date(start - 31 * DAY_MS).toISOString(), 'old2')
+    expect(scheduleShareViewCleanup(start + 60_000)).toBeNull()
     expect(await keys()).toEqual(['old2'])
-    scheduleShareViewCleanup(start + 61 * 60_000)
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await scheduleShareViewCleanup(start + 61 * 60_000)
     expect(await keys()).toEqual([])
+  })
+
+  it('does not throw, rejects nothing and logs only the fixed text when the delete fails', async () => {
+    failCleanup()
+    await insertView(aliceDraft.id, alice.id, ago(40 * DAY_MS), 'old')
+    let run
+    expect(() => {
+      run = scheduleShareViewCleanup()
+    }).not.toThrow()
+    await expect(run).resolves.toBeUndefined()
+    expect(errors).toHaveBeenCalledTimes(1)
+    expect(errors.mock.calls[0][0]).toBe('[share-views] retention cleanup failed')
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('203.0.113.9')
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('secret-token')
+    expect(await keys()).toEqual(['old'])
+  })
+})
+
+describe('GET /api/share/:token', () => {
+  let cookie
+  let shareToken
+
+  beforeEach(async () => {
+    cookie = await db.cookieFor(alice)
+    const created = await route(apiRequest(`/api/drafts/${aliceDraft.id}/share-tokens`, { method: 'POST', cookie, body: { one_time: false } }))
+    shareToken = (await created.json()).token
+  })
+
+  afterEach(() => {
+    setQueryImpl(realQuery())
+    vi.restoreAllMocks()
+  })
+
+  it('removes an old view row after a share open, and keeps a fresh one', async () => {
+    await insertView(aliceDraft.id, alice.id, new Date(Date.now() - 31 * DAY_MS).toISOString(), 'old')
+    await insertView(bobDraft.id, bob.id, new Date(Date.now() - DAY_MS).toISOString(), 'fresh')
+    const res = await route(apiRequest(`/api/share/${shareToken}.md`))
+    expect(res.status).toBe(200)
+    await Promise.all(pendingWrites)
+    expect(await keys()).toEqual(['fresh'])
+  })
+
+  it('still answers 200 while the cleanup fails', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    failCleanup()
+    await insertView(aliceDraft.id, alice.id, new Date(Date.now() - 31 * DAY_MS).toISOString(), 'old')
+    const res = await route(apiRequest(`/api/share/${shareToken}.md`))
+    expect(res.status).toBe(200)
+    await Promise.all(pendingWrites)
+    expect(errors.mock.calls.map((call) => call[0])).toEqual(['[share-views] retention cleanup failed'])
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('secret-token')
+    expect(await keys()).toEqual(['old'])
   })
 })

@@ -4,6 +4,9 @@
 // these numbers on purpose; raising one needs an Opus APPROVE and a reason in the pull request.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const waited = []
+vi.mock('@vercel/functions', async (importOriginal) => ({ ...(await importOriginal()), waitUntil: (promise) => waited.push(promise) }))
+
 vi.mock('../../server/blob.js', () => ({
   putBlob: vi.fn(async (pathname) => ({ url: `https://store.public.blob.vercel-storage.com/${pathname}` })),
   deleteBlobUrls: vi.fn(async () => {})
@@ -15,6 +18,7 @@ import { decodeJwt } from 'jose'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { createApiToken } from '../../server/tokens.js'
 import { measured } from '../../server/perf.js'
+import { recordShareView } from '../../server/share/views.js'
 import { setQueryImpl, transaction } from '../../server/db.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
@@ -237,6 +241,35 @@ describe('query budget per flow (plan section 3.2)', () => {
     const spy = spyPerf()
     const q = await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie, body: { title: 'Changed' } }))
     expect(q).toBe(2)
+  })
+})
+
+describe('share link view recording', () => {
+  it('GET /share/:token: 2 before the answer, with the owner flag on', async () => {
+    await db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: 'on' })])
+    const created = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens`, { method: 'POST', cookie, body: { one_time: false } }))
+    const { token: shareToken } = await created.json()
+    const spy = spyPerf()
+    waited.length = 0
+    const q = await roundTrips(spy, apiRequest(`/api/share/${shareToken}.md`, { headers: { 'x-real-ip': '203.0.113.9' } }))
+    // The recording write ran (it is awaited here), and it is not one of the request's statements.
+    await Promise.all(waited.splice(0))
+    expect((await db.pg.query('select count(*)::int as n from share_link_views')).rows[0].n).toBe(1)
+    const perf = spy.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith('[perf] ') && line.includes('/share/:token'))
+    expect(JSON.parse(perf.at(-1).slice('[perf] '.length)).q).toBe(2)
+    expect(q).toBe(2)
+  })
+
+  it('the recording write is not counted in the request even when it finishes before the answer', async () => {
+    spyPerf()
+    const handler = measured(async () => {
+      recordShareView({ draftId: draft.id, ownerId: alice.id, token: 'a3f5c9d2-1111-4222-8333-444455556666', format: 'md', ip: '203.0.113.9' })
+      await Promise.all(waited.splice(0))
+      return new Response('ok')
+    })
+    const res = await handler(new Request(`${APP_URL}/api/x`))
+    expect((await db.pg.query('select count(*)::int as n from share_link_views')).rows[0].n).toBe(1)
+    expect(res.headers.get('server-timing')).toContain('q;desc="0"')
   })
 })
 

@@ -4,7 +4,7 @@
 - Deletion runs quietly in small batches after a share link is opened, at most once an hour. It never slows down or breaks the share page.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/702
 
 ## Technical details
 

@@ -186,7 +186,7 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** menu: a reusable link with a chosen lifetime, or one of its two one-time items, "One-time X preview link" and "One-time link for an agent" (one-time links that stop after 1 hour).
 
-When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line.
+When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line. With the switch on, each successful open is also recorded (time, country, IP prefix, browser summary, GitHub account if signed in); they are kept for 30 days after the last visit, then deleted.
 
 
 ### X-thread preview links

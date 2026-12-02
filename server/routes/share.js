@@ -1,5 +1,9 @@
+import { ipAddress } from '@vercel/functions'
 import { query } from '../db.js'
+import { logError } from '../log-error.js'
+import { verifiedPayload } from '../session.js'
 import { scheduleShareViewCleanup } from '../share/retention.js'
+import { recordShareView } from '../share/views.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -15,7 +19,7 @@ function gone(format) {
  * link is consumed in one atomic UPDATE, so it works exactly once even under concurrent requests.
  * A reusable link (one_time false) only records the read time.
  */
-async function getShare({ url, path }) {
+async function getShare({ request, url, path }) {
   const pathUrl = new URL(url.href)
   pathUrl.pathname = `/${path}`
   const { token, format } = extractTokenAndFormat(pathUrl)
@@ -38,7 +42,7 @@ async function getShare({ url, path }) {
   if (!consumed.rows[0]) return gone(format)
 
   const { rows } = await query(
-    `select d.title, d.posts, d.created_at,
+    `select d.user_id, d.title, d.posts, d.created_at,
             coalesce(u.name, u.login) as author_name,
             u.login as author_handle,
             u.avatar_url as author_avatar,
@@ -49,8 +53,6 @@ async function getShare({ url, path }) {
     [consumed.rows[0].draft_id]
   )
   if (!rows[0]) return gone(format)
-  // After the foreground queries: the database pool has one connection, so the cleanup must not queue ahead of them.
-  scheduleShareViewCleanup()
 
   const row = rows[0]
   const payload = {
@@ -62,8 +64,35 @@ async function getShare({ url, path }) {
     created_at: row.created_at ? new Date(row.created_at).toISOString() : null
   }
 
-  if (format === 'html') return htmlResponse(renderHtml(payload, { viewNotice: row.share_views === 'on' }), 200)
-  return textResponse(renderMarkdown(payload.title, payload.posts), 200)
+  const response =
+    format === 'html'
+      ? htmlResponse(renderHtml(payload, { viewNotice: row.share_views === 'on' }), 200)
+      : textResponse(renderMarkdown(payload.title, payload.posts), 200)
+  // After the answer is built, like the recording: the cleanup must not queue ahead of the foreground queries.
+  scheduleShareViewCleanup()
+  if (row.share_views === 'on') await recordView({ request, draftId: consumed.rows[0].draft_id, ownerId: row.user_id, token, format })
+  return response
+}
+
+// Only after the answer is built and only for an owner who switched views on. The viewer is read from the cookie's
+// signature alone (no database, never authenticate), so a bad cookie, a suspended viewer or a view-as claim cannot
+// change the answer. Nothing here throws.
+async function recordView({ request, draftId, ownerId, token, format }) {
+  try {
+    const viewer = await verifiedPayload(request)
+    recordShareView({
+      draftId,
+      ownerId,
+      token,
+      format,
+      viewerUserId: typeof viewer?.uid === 'string' ? viewer.uid : null,
+      ip: ipAddress(request) ?? null,
+      country: request.headers.get('x-vercel-ip-country'),
+      userAgent: request.headers.get('user-agent')
+    })
+  } catch (err) {
+    logError('[share-views] record failed', err)
+  }
 }
 
 export const shareRoutes = [{ method: 'GET', path: '/share/:token', handler: getShare }]

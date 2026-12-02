@@ -1,7 +1,9 @@
 // Retention of share-link views (E636 task S6). Rows whose last_seen_at is older than 30 days are deleted, in batches.
-// Best effort: a failure is logged without any row data and never touches the share answer.
+// Best effort: a failure goes to logError (fixed text, no row data) and never touches the share answer.
 import { waitUntil } from '@vercel/functions'
 import { query } from '../db.js'
+import { logError } from '../log-error.js'
+import { outsideRequest } from '../perf.js'
 
 export const VIEW_RETENTION_DAYS = 30
 export const VIEW_DELETE_BATCH = 500
@@ -26,17 +28,24 @@ export async function deleteOldShareViews({ now = new Date(), days = VIEW_RETENT
   return rowCount
 }
 
-/** Starts one deletion batch after a share request, at most once an hour per server instance. Never throws. */
+/**
+ * Starts one deletion batch after a share request, at most once an hour per server instance. Never throws.
+ * The batch runs outside the request's statement count. Returns the batch's promise (it never rejects), or null when skipped.
+ */
 export function scheduleShareViewCleanup(nowMs = Date.now()) {
-  if (nowMs - lastRun < RUN_EVERY_MS) return
+  if (nowMs - lastRun < RUN_EVERY_MS) return null
   lastRun = nowMs
-  const run = deleteOldShareViews().catch(() => {
-    console.error('[share-views] retention cleanup failed')
-  })
   try {
-    waitUntil(run)
-  } catch {
-    // Outside Vercel waitUntil is not available; the batch still runs.
+    const run = outsideRequest(() => deleteOldShareViews()).catch((err) => logError('[share-views] retention cleanup failed', err))
+    try {
+      waitUntil(run)
+    } catch {
+      // Outside Vercel waitUntil is not available; the batch still runs.
+    }
+    return run
+  } catch (err) {
+    logError('[share-views] retention cleanup failed', err)
+    return null
   }
 }
 
