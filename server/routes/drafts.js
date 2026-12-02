@@ -338,7 +338,7 @@ async function updateDraft({ request, params }) {
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2
-            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
+            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS}`,
           [params.id, session.uid, title, posts, tag, actor.kind, actor.name]
@@ -349,7 +349,7 @@ async function updateDraft({ request, params }) {
       const { rows: found } = await query(
         `select ${COLUMNS},
                 ($3::text is null or title = $3::text) as same_title,
-                ($4::jsonb is null or ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
+                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
            from drafts where id = $1 and user_id = $2`,
         [params.id, session.uid, title, posts]
       )

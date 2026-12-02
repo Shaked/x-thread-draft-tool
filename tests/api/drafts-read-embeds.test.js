@@ -182,3 +182,14 @@ describe('#688: a PATCH on a draft whose stored posts is not an array', () => {
     expect(other.status).toBe(404)
   })
 })
+
+describe('#688: an empty post list clears a draft whose stored posts is not an array', () => {
+  it('PATCH posts [] writes [] at version + 1, not a no-op', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'Damaged', posts: { a: 1 } })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie: aliceCookie, body: { posts: [] } }))
+    expect(res.status).toBe(200)
+    const { rows } = await db.pg.query('select version, posts from drafts where id = $1', [draft.id])
+    expect(rows[0].version).toBe(draft.version + 1)
+    expect(rows[0].posts).toEqual([])
+  })
+})
