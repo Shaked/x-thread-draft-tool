@@ -1,0 +1,63 @@
+/* History panel (H9): changed posts. Removed words are struck through and added words underlined, so colour is never the only signal. */
+.history-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.history-posts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  list-style: none;
+  padding: var(--space-0);
+}
+
+.history-post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+  list-style: none;
+}
+
+.history-post__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.history-post__head h4 {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.history-post__label {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}
+
+.history-post__text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.history-post__text del {
+  text-decoration: line-through;
+  background-color: var(--color-danger-soft);
+}
+
+.history-post__text ins {
+  text-decoration: underline;
+  background-color: var(--color-success-soft);
+}
+
+.history-revision {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
