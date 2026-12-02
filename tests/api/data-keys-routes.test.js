@@ -139,6 +139,15 @@ describe('reading', () => {
     expect(published.json.draft.posts[0].text).toBe('First sealed post')
   })
 
+  it('only the keys a value needs are unwrapped: a damaged unrelated key does not block it (also on a share page)', async () => {
+    keys = await giveKey(alice, 1)
+    const draft = await sealedDraft(alice, keys)
+    await db.pg.query(`insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, 2, 1, $2)`, [alice.id, 'D'.repeat(80)])
+    expect((await bodyOf(await call('GET', `/drafts/${draft.id}`))).json.draft.title).toBe('Sealed title')
+    const token = (await bodyOf(await call('POST', `/drafts/${draft.id}/share-tokens`, {}))).json.token
+    expect(await (await route(apiRequest(`/api/share/${token}.md`))).text()).toContain('First sealed post')
+  })
+
   it('another user never reads it, and a tampered value answers 500 with no sealed string', async () => {
     keys = await giveKey(alice)
     const draft = await sealedDraft(alice, keys)

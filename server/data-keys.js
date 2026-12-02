@@ -50,6 +50,7 @@ async function keysFor(session, numbers, run) {
     cutover = found[0].cutover === true
   }
   // No key row and not the cutover: every sealed-looking value is an old plain value, so no master is needed to read it.
+  rows = rows.filter((row) => numbers.includes(row.key_no)) // an unrelated damaged key must not make this value unreadable
   if (rows.length === 0) return { keys: new Map(), cutover }
   let masters
   try {
