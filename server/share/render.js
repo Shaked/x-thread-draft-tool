@@ -236,8 +236,8 @@ function verifiedBadge() {
 }
 
 // The line viewers see when the owner has the share-view log on (E636 task S2, #670). One line per language; each has its own direction.
-export const VIEW_NOTICE_EN = 'The author can see that this link was opened: when, country, browser, and your GitHub name if you are signed in.'
-export const VIEW_NOTICE_HE = 'המחבר יכול לראות שהקישור הזה נפתח: מתי, מאיזו מדינה, באיזה דפדפן, ושם המשתמש שלך ב-GitHub אם אתה מחובר.'
+export const VIEW_NOTICE_EN = 'The author can see when this link was opened and how often, your country and part of your IP address, your browser and device, and your GitHub name and picture if you are signed in.'
+export const VIEW_NOTICE_HE = 'המחבר/ת יכול/ה לראות מתי הקישור הזה נפתח וכמה פעמים, את המדינה וחלק מכתובת ה-IP שלך, את הדפדפן והמכשיר, ואת השם והתמונה שלך ב-GitHub אם התחברת.'
 const VIEW_NOTICE_CSS = '.x-view-notices{margin:0;padding:16px;color:#71767b;font-size:13px;line-height:1.4}.x-view-notice{margin:0 0 6px}'
 
 function viewNoticeHtml() {

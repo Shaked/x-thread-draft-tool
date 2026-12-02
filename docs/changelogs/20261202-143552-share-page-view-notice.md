@@ -1,7 +1,8 @@
 # Share page says when a visit is recorded
 
 - When the author turns on the view log, the share page tells the viewer that the author can see the link was opened, in English and Hebrew.
-- The line says what the author sees: when, country, browser, and your GitHub name if you are signed in.
+- The author can see when and how often the link was opened, your country and part of your IP address.
+- The author can also see your browser and device, and your GitHub name and picture if you are signed in.
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/687
