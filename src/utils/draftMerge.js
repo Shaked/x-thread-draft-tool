@@ -3,6 +3,8 @@
 // Returns the merged { title, posts } or null (null means: show the conflict banner). It never picks one side's text
 // for a post that both sides changed, and it never drops a post or a title that one side changed.
 
+import { embedOf } from './draftChanges.js'
+
 const stable = (value) => {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`
   if (value !== null && typeof value === 'object') {
@@ -17,8 +19,10 @@ const sameIds = (a, b) => a.length === b.length && a.every((id, i) => id === b[i
 
 /** What one side changed against base: the ids whose content changed or that were removed, and whether the order or set of posts changed. */
 function changesOf(base, side) {
-  const baseById = new Map(postsOf(base).map((post) => [post.id, stable(post)]))
-  const sideById = new Map(postsOf(side).map((post) => [post.id, stable(post)]))
+  // A blank or missing embed and null are the same embed (#657), so they are not a change.
+  const content = (post) => stable({ ...post, embeddedTweet: embedOf(post) })
+  const baseById = new Map(postsOf(base).map((post) => [post.id, content(post)]))
+  const sideById = new Map(postsOf(side).map((post) => [post.id, content(post)]))
   const touched = new Set()
   for (const [id, content] of baseById) if (sideById.has(id) ? sideById.get(id) !== content : true) touched.add(id)
   return { touched, structural: !sameIds(idsOf(base), idsOf(side)), titleChanged: (side?.title ?? '') !== (base?.title ?? '') }

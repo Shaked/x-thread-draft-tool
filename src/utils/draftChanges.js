@@ -5,6 +5,14 @@
 const textOf = (post) => (typeof post?.text === 'string' ? post.text : '')
 const imagesOf = (post) => (Array.isArray(post?.images) ? post.images.map((image) => (typeof image === 'string' ? image : image?.url)) : [])
 const sameList = (a, b) => a.length === b.length && a.every((value, i) => value === b[i])
+// The embed a read gives (#657): a non-blank string as stored; null, missing, "" and blank give null; any other type as it is.
+// Compared after this, so "" and null are not a change.
+export const embedOf = (post) => {
+  const value = post?.embeddedTweet
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') return value
+  return value.trim() === '' ? null : value
+}
 
 /**
  * The ids of `after` (in order) that keep their order relative to each other: the longest run of posts whose places
@@ -66,7 +74,7 @@ export function changesOf(before, after) {
       return
     }
     const old = oldPosts[oldIndex.get(key)]
-    const edited = textOf(old) !== textOf(post) || !sameList(imagesOf(old), imagesOf(post)) || (old?.embeddedTweet ?? null) !== (post?.embeddedTweet ?? null)
+    const edited = textOf(old) !== textOf(post) || !sameList(imagesOf(old), imagesOf(post)) || JSON.stringify(embedOf(old)) !== JSON.stringify(embedOf(post))
     const moved = !steady.has(key)
     if (!edited && !moved) return
     const entry = { id: post.id, status: edited ? 'edited' : 'moved', index: i + 1, before: textOf(old), after: textOf(post) }

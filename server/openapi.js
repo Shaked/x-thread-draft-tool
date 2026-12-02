@@ -73,7 +73,7 @@ export const OPENAPI = {
           id: { type: 'string' },
           text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'] }
+          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' }
         }
       },
       Draft: {
@@ -389,10 +389,10 @@ export const OPENAPI = {
     },
     '/drafts/{id}/outline': {
       get: {
-        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
+        summary: 'Counts and a 40-character preview per post (index, chars, remaining, over_limit, image_count, embeddedTweet: the tweet url or null), without the full text. Owner only: another user gets 404, a signed-out caller 401.',
         security: BEARER,
         parameters: [ID],
-        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
+        responses: { ...json({ type: 'object', properties: { draft: { type: 'object', description: 'The summary fields plus posts: [{ id, index, chars, remaining, over_limit, image_count, images, embeddedTweet, preview }]' } } }), 401: UNAUTHORIZED, 404: NOT_FOUND }
       }
     },
     '/drafts/{id}/revisions': {
@@ -524,7 +524,7 @@ export const OPENAPI = {
         }
       },
       delete: {
-        summary: 'Remove one post (owner only). A draft keeps at least one post. Images only that post used are deleted. If-Match with a stale version is 412.',
+        summary: 'Remove one post (owner only). A draft keeps at least one post. Images only that post used are deleted, unless a saved version or another draft still uses them. If-Match with a stale version is 412.',
         security: BEARER,
         parameters: [ID, POST_ID, IF_MATCH],
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 409: EDIT_CONFLICT, 412: PRECONDITION_FAILED, 422: EDIT_REFUSED }

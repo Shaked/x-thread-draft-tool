@@ -137,7 +137,7 @@ async function addPost({ request, params }) {
   })
 }
 
-/** DELETE /api/drafts/:id/posts/:postId: a draft keeps at least one post. Images only that post used are deleted. */
+/** DELETE /api/drafts/:id/posts/:postId: a draft keeps at least one post. Images only that post used are deleted, unless a saved version or another draft still uses them. */
 function removePost({ request, params }) {
   return editPosts(request, params.id, (posts) => {
     const index = indexOfPost(posts, params.postId)
