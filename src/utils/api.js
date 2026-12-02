@@ -198,6 +198,24 @@ export const draftsApi = {
     return request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
+  /** The history (H9): `{ revisions, next_before }`, newest first. Pass `next_before` as `before` for older ones. */
+  revisions(id, { before } = {}) {
+    const query = before ? `?before=${encodeURIComponent(before)}` : ''
+    return request(`/drafts/${encodeURIComponent(id)}/revisions${query}`)
+  },
+
+  /** One revision: `{ revision, state, against, diff }`. `against` is 'current', a seq, or absent (the revision before). */
+  revision(id, seq, against) {
+    const query = against === undefined ? '' : `?against=${encodeURIComponent(against)}`
+    return request(`/drafts/${encodeURIComponent(id)}/revisions/${encodeURIComponent(seq)}${query}`)
+  },
+
+  /** Restore a revision. `version` goes as If-Match: a stale one is a 412 with the current draft. Answers `{ draft, restored_from, images_not_restored, written }`. */
+  restoreRevision(id, seq, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    return request(`/drafts/${encodeURIComponent(id)}/revisions/${encodeURIComponent(seq)}/restore`, { method: 'POST', headers })
+  },
+
   /** Returns the token. No options: a one-time link that expires in an hour (the server default). */
   async createShareToken(id, options) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/share-tokens`, { method: 'POST', body: options })

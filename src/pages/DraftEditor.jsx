@@ -13,6 +13,7 @@ import AgentLinkButton from '../components/AgentLinkButton'
 import XThreadLinkButton from '../components/XThreadLinkButton'
 import ShareLinkButton from '../components/ShareLinkButton'
 import ExportOptions from '../components/ExportOptions'
+import HistoryPanel from '../components/HistoryPanel'
 import { useToast } from '../ui/Toast'
 import { useConfirm } from '../ui/Dialog'
 import Badge from '../ui/Badge'
@@ -94,6 +95,7 @@ function DraftEditorBody({ user }) {
   const [conflict, setConflict] = useState(null)
   // After "Show their changes": my text, for copying.
   const [copyText, setCopyText] = useState(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
   const saveTimeoutRef = useRef(null)
   const lastSavedRef = useRef(null)
@@ -415,6 +417,38 @@ function DraftEditorBody({ user }) {
     }
   }
 
+  // History (H9): save what is typed first, so the list and the compare see it.
+  const openHistory = async () => {
+    if (draftRef.current && JSON.stringify(draftRef.current) !== lastSavedRef.current) await saveDraft(draftRef.current, true)
+    setHistoryOpen(true)
+  }
+
+  // Restore a revision with the version the editor holds. On 412 the existing conflict banner shows. Returns 'conflict' or 'restored'.
+  const restoreRevision = async seq => {
+    // An upload in flight writes its result from the draft it started with, which would undo the restore (like a merge).
+    if (uploadsPending()) throw new Error('An image is still uploading. Wait for it to finish, then try again.')
+    if (JSON.stringify(draftRef.current) !== lastSavedRef.current && !(await saveDraft(draftRef.current, true))) {
+      throw new Error('Your latest edits could not be saved, so nothing was restored. Try again.')
+    }
+    try {
+      const answer = await draftsApi.restoreRevision(id, seq, versionRef.current)
+      const restored = normalizeDraft(answer.draft)
+      versionRef.current = answer.draft.version
+      lastSavedRef.current = JSON.stringify(restored)
+      setDraft(restored)
+      idbSet(`draft-${id}`, answer.draft).catch(() => {})
+      const missing = answer.images_not_restored
+      if (missing > 0) toast({ message: `${missing} ${missing === 1 ? 'image' : 'images'} could not be restored` })
+      return 'restored'
+    } catch (err) {
+      if (err.status !== 412) throw err
+      conflictRef.current = true
+      setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft })
+      setHistoryOpen(false)
+      return 'conflict'
+    }
+  }
+
   const handleTitleChange = (newTitle) => {
     setDraft({ ...draft, title: newTitle })
   }
@@ -500,6 +534,7 @@ function DraftEditorBody({ user }) {
               paused={live.paused}
               onResume={live.resume}
             />
+            <Button variant="secondary" icon="history" onClick={openHistory} haspopup="dialog" ariaLabel="History">History</Button>
           </>
         }
         actions={
@@ -516,6 +551,8 @@ function DraftEditorBody({ user }) {
           </>
         }
       />
+
+      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} />
 
       <div className="editor-content">
         <div className="main-panel">
