@@ -855,6 +855,7 @@ function threadMeta(ctx, outlineValue, posts) {
   return {
     'x-thread/outline': outlineValue,
     'x-thread/editorBase': `${ctx.origin}/draft/`,
+    'x-thread/appOrigin': ctx.origin,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
     ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
   }
@@ -864,7 +865,7 @@ function threadMeta(ctx, outlineValue, posts) {
 function markdownOf({ structuredContent: body, _meta: meta }) {
   const source = body.draft || body
   const posts = meta['x-thread/posts'] || source.posts
-  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft) })
+  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft), appOrigin: meta['x-thread/appOrigin'] })
 }
 
 /**

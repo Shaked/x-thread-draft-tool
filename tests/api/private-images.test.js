@@ -142,6 +142,15 @@ describe('attaching a private upload', () => {
   })
 })
 
+describe('export', () => {
+  it('writes a signed link, not the private address, in the JSON export of the owner', async () => {
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])
+    const body = await (await route(apiRequest(`/api/drafts/${draft.id}/export`, { cookie: aliceCookie }))).text()
+    expect(body).toMatch(/\/api\/images\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[^"?]+\?exp=\d+&sig=[0-9a-f]{64}/)
+    expect(body).not.toContain('private.blob.vercel-storage.com')
+  })
+})
+
 describe('share page', () => {
   it('shows a private image through a signed link', async () => {
     await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])

@@ -4,11 +4,11 @@
 /* global document, el, linkButton, safeImage, safeUrl, tr */
 
 /** The images of a post as a grid of pictures (https images on the one image origin) and links; null when there is none to show. */
-export function imagesNode(images, imageOrigin, open) {
+export function imagesNode(images, imageOrigin, open, base) {
   const items = []
   images.forEach((img, n) => {
     const url = typeof img === 'string' ? img : img && img.url
-    const safe = safeImage(url, imageOrigin)
+    const safe = safeImage(url, imageOrigin, base)
     if (safe) {
       const pic = document.createElement('img')
       pic.setAttribute('src', safe)

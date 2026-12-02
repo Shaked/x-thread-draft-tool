@@ -6,18 +6,20 @@ import { createHash } from 'node:crypto'
 import { THREAD_VIEW } from './thread.js'
 import { DRAFTS_VIEW } from './drafts.js'
 import { SHARE_VIEW } from './share.js'
-import { blobOrigin, isBlobOrigin } from './origin.js'
+import { appOrigin, blobOrigin, isBlobOrigin } from './origin.js'
 import { hostTable } from './hosts.js'
 
 const MIME_TYPE = 'text/html;profile=mcp-app'
 const VIEWS = [THREAD_VIEW, DRAFTS_VIEW, SHARE_VIEW]
 // Resolved once at load: the one image host the CSP allows, or no host when the store id is unknown.
 const BLOB_ORIGIN = blobOrigin()
+// The app's own origin, also an image host: signed links of private images (#387) load from it.
+const APP_ORIGIN = appOrigin()
 
 // The views for one image origin. The CSP and the URIs follow the origin, so a view and its CSP always match.
 function entriesFor(imageOrigin) {
   const origin = isBlobOrigin(imageOrigin) ? imageOrigin : null
-  const hosts = origin ? [origin] : []
+  const hosts = [origin, APP_ORIGIN].filter((host, i, all) => host && all.indexOf(host) === i)
   return VIEWS.map((view) => {
     const html = view.html(origin)
     const hash = createHash('sha256').update(html, 'utf8').digest('hex').slice(0, 12)

@@ -3,7 +3,8 @@ import { copyDraft, copyImage, copyPost, copyPostText, copyText, draftClipboardP
 
 afterEach(() => vi.unstubAllGlobals())
 
-const blobText = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob) })
+// The clipboard values are promises of blobs (the write starts at once, #387), so both are awaited.
+const blobText = async (value) => { const blob = await value; return new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob) }) }
 
 // What copyPost wrote, as { plain, html }.
 async function written(post) {
@@ -229,5 +230,27 @@ describe('only http and https addresses are written', () => {
   it('draftLinks and draftImageAddresses drop the javascript: entries', () => {
     expect(draftLinks(posts, 'https://app.test')).toEqual([])
     expect(draftImageAddresses(posts, 'https://app.test')).toEqual(['https://app.test/ok.png'])
+  })
+})
+
+describe('private images in copied posts (#387)', () => {
+  const UID = '11111111-1111-4111-8111-111111111111'
+  const DID = '22222222-2222-4222-8222-222222222222'
+  const PRIVATE = `https://s1.private.blob.vercel-storage.com/drafts/${UID}/${DID}/a.png`
+
+  it('embeds the bytes of a private image, fetched through the app, and leaves other images alone', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const { html } = await written({ text: 'hi', images: [PRIVATE, 'https://h.test/b.jpg'] })
+    expect(fetchMock).toHaveBeenCalledWith(`/api/images/${UID}/${DID}/a.png`)
+    expect(html).toMatch(/<img src="data:image\/png;base64,/)
+    expect(html).not.toContain('private.blob.vercel-storage.com')
+    expect(html).toContain('<img src="https://h.test/b.jpg">')
+  })
+
+  it('keeps the stored address when the picture cannot be fetched', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+    const { html } = await written({ text: 'hi', images: [PRIVATE] })
+    expect(html).toContain(PRIVATE)
   })
 })

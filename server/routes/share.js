@@ -4,7 +4,7 @@ import { logError } from '../log-error.js'
 import { verifiedPayload } from '../session.js'
 import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
-import { signPosts } from '../image-links.js'
+import { linkOrigin, signPosts } from '../image-links.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -59,7 +59,7 @@ async function getShare({ request, url, path }) {
   const payload = {
     title: row.title || '',
     // Private images get a signed link that lives 10 minutes (#387); public (old) images keep their URL.
-    posts: signPosts(row.posts || [], (process.env.PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, ''), row.user_id),
+    posts: signPosts(row.posts || [], linkOrigin(request), row.user_id),
     author_name: row.author_name || null,
     author_handle: row.author_handle || null,
     author_avatar: row.author_avatar || null,

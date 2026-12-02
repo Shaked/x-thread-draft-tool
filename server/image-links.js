@@ -54,3 +54,8 @@ export function signPosts(posts, origin, uid) {
   const swap = (img) => (typeof img === 'string' ? signedImageUrl(img, origin, uid) : img && typeof img.url === 'string' ? { ...img, url: signedImageUrl(img.url, origin, uid) } : img)
   return posts.map((post) => (Array.isArray(post?.images) ? { ...post, images: post.images.map(swap) } : post))
 }
+
+/** The origin signed links point at: PUBLIC_APP_URL, else the request's own origin. */
+export function linkOrigin(request) {
+  return (process.env.PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '')
+}

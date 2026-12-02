@@ -1,4 +1,5 @@
 import { exportAsNumberedText, exportAsPlainText } from '../utils/exportFormats.js'
+import { inlinePrivateImages } from '../utils/image-src.js'
 import { copyDraft, copyText, draftClipboardParts, draftImageAddresses, draftLinks } from '../utils/clipboard.js'
 import Menu from '../ui/Menu'
 import { useToast } from '../ui/Toast'
@@ -28,11 +29,12 @@ export default function ExportOptions({ draft }) {
     URL.revokeObjectURL(url)
   }
 
-  const exportAsMarkdown = () => {
+  const exportAsMarkdown = async () => {
     const totalPosts = posts.length
     let markdown = `# ${draft.title || 'Thread'}\n\n`
 
-    posts.forEach((post, index) => {
+    // Private images are written as embedded bytes (#387), so the file shows them without the app.
+    ;(await inlinePrivateImages(posts)).forEach((post, index) => {
       markdown += `## ${index + 1}/${totalPosts}\n\n`
       markdown += `${post.text}\n\n`
 

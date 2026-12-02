@@ -1,6 +1,6 @@
 // Clipboard writes for the editor's Copy buttons (#662, #679) and the Export menu (#682). Each one throws on failure; the caller shows a toast.
 
-import { displayImageUrl } from './image-src'
+import { displayImageUrl, inlinePrivateImages } from './image-src'
 
 export async function copyText(text) {
   if (!navigator.clipboard?.writeText) throw new Error('This browser cannot copy text')
@@ -92,12 +92,13 @@ export const draftImageAddresses = (posts, origin = window.location.origin) => (
 export const copyPostText = (post) => copyText(post?.text || '')
 
 export async function copyPost(post) {
-  const { plain, html } = postClipboardParts(post)
-  if (typeof ClipboardItem === 'undefined') return copyText(plain)
+  // Private images are embedded as bytes (#387). The write starts at once, with promises, so Safari accepts it.
+  const parts = inlinePrivateImages([post]).then(([inlined]) => postClipboardParts(inlined))
+  if (typeof ClipboardItem === 'undefined') return copyText((await parts).plain)
   await navigator.clipboard.write([
     new ClipboardItem({
-      'text/plain': new Blob([plain], { type: 'text/plain' }),
-      'text/html': new Blob([html], { type: 'text/html' })
+      'text/plain': parts.then(({ plain }) => new Blob([plain], { type: 'text/plain' })),
+      'text/html': parts.then(({ html }) => new Blob([html], { type: 'text/html' }))
     })
   ])
 }
@@ -105,15 +106,16 @@ export async function copyPost(post) {
 // Copy all posts: one clipboard item with the plain text and the HTML. Returns how many posts were copied.
 // Like copyPost, the write is called at once, with no await before it (Safari). X's composer takes plain text only.
 export async function copyDraft(posts) {
-  const { plain, html, count } = draftClipboardParts(posts)
+  const { count } = draftClipboardParts(posts)
+  const parts = inlinePrivateImages(posts).then((inlined) => draftClipboardParts(inlined))
   if (typeof ClipboardItem === 'undefined') {
-    await copyText(plain)
+    await copyText((await parts).plain)
     return count
   }
   await navigator.clipboard.write([
     new ClipboardItem({
-      'text/plain': new Blob([plain], { type: 'text/plain' }),
-      'text/html': new Blob([html], { type: 'text/html' })
+      'text/plain': parts.then(({ plain }) => new Blob([plain], { type: 'text/plain' })),
+      'text/html': parts.then(({ html }) => new Blob([html], { type: 'text/html' }))
     })
   ])
   return count
