@@ -171,22 +171,28 @@ test('Copy image, Copy link and Copy post put the picture, the link, and text wi
     }).catch((e) => ({ plain: String(e), html: '' }))
 
     await expect(async () => {
-      await post.getByRole('button', { name: 'Copy image' }).click()
+      const button = post.getByRole('button', { name: /Copy image|Copied/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
       expect(await readTypes()).toContain('image/png')
     }).toPass()
 
     await expect(async () => {
-      await post.getByRole('button', { name: 'Copy link' }).click()
+      const button = post.getByRole('button', { name: /Copy link|Copied/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://x.com/jack/status/20')
     }).toPass()
 
     await expect(async () => {
-      await post.getByRole('button', { name: 'Copy', exact: true }).click()
+      const button = post.getByRole('button', { name: /^(Copy|✓ Copied)$/ })
+      await button.click()
+      await expect(button).toHaveText(/Copied/)
       const copied = await readPost()
       expect(copied.plain).toBe('Hello copy\n\nhttps://x.com/jack/status/20')
       expect(copied.html).toContain('Hello copy')
       expect(copied.html).toContain('https://x.com/jack/status/20')
-      expect(copied.html).toContain('<img src=')
+      expect(copied.html).toContain(`<img src="${PIXEL}"`)
     }).toPass()
   } finally {
     await context.close()

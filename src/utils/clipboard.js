@@ -1,6 +1,7 @@
 // Clipboard writes for the editor's Copy buttons (#662). Each one throws on failure; the caller shows a toast.
 
 export async function copyText(text) {
+  if (!navigator.clipboard?.writeText) throw new Error('This browser cannot copy text')
   await navigator.clipboard.writeText(text)
 }
 
@@ -25,6 +26,7 @@ async function pngBlobOf(url) {
 }
 
 export async function copyImage(url) {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('This browser cannot copy pictures')
   // write() is called at once with the picture's promise: Safari refuses a write that starts after an await (WebKit bug 222262).
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlobOf(url) })])
 }
@@ -36,8 +38,8 @@ function postClipboardParts(post, origin = window.location.origin) {
   const images = (post?.images || []).map((img) => new URL(imageUrlOf(img), origin).href)
   const plain = [text, link].filter(Boolean).join('\n\n')
   const html = [
-    text && `<p>${escapeHtml(text).replace(/\n/g, '<br>')}</p>`,
-    link && `<p><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`,
+    text && `<p dir="auto">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`,
+    link && `<p dir="auto"><a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`,
     ...images.map((src) => `<p><img src="${escapeHtml(src)}"></p>`)
   ].filter(Boolean).join('')
   return { plain, html }
