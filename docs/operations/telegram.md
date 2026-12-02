@@ -106,6 +106,13 @@ The text is sent as HTML with escaping. Only if Telegram answers HTTP 400 with a
 
 ## How to test
 
+Dry run (no secret, no network, no message sent). Set `NOTIFY_DRY_RUN=1` and the same variables the workflow passes. The script prints the plain message, then the line `notify dry run: not sent`, and exits 0. It never calls fetch, so a token value is not needed (a fake one is fine). Every kind works:
+
+- `NOTIFY_KIND=live|failed|preview|owner|cleanup|cleanup-started|weekly-started|speed|metrics` with `NOTIFY_TITLE`, `NOTIFY_URL`, `NOTIFY_SHA`, `NOTIFY_RUN_URL` or `NOTIFY_PREVIEW_URL` as the kind needs: `node scripts/notify-telegram.mjs`.
+- Label events: `LABEL_NAME`, `SENDER_LOGIN`, `OWNER_LOGIN`, `TARGET_IS_PR`, `TARGET_TITLE`, `TARGET_URL` with `NOTIFY_DRY_RUN=1`: `node scripts/notify-label.mjs`. A label that sends nothing still prints its skip line.
+
+The tests in `tests/unit/notify-telegram.test.js` and `tests/unit/notify-label.test.js` use this path with a fake fetch.
+
 - Try-preview: add the label `try-preview` to a pull request. The pull request's code must contain `.github/workflows/notify-labels.yml`. A pull request event starts the workflow only if that file is there (not checked: whether GitHub uses the pull request's own commit or its test merge). Use a pull request opened after #249.
 - Needs you: add the label `owner` to an issue or a pull request.
 - Cleanup review: add the label `cleanup-pr` to a pull request. The label workflow must be in the default branch (it runs the script from there). A PR whose first body line starts with `Summary:` shows that line.
