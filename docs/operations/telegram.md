@@ -111,9 +111,9 @@ Task N1 of epic #407. The label `owner` waits `NOTIFY_SETTLE_SECONDS` (default 3
 1. The item is open.
 2. `owner` is still on it and `parked` is not.
 3. There is an open ask: the latest agent comment (it ends with the Claude Code footer) that has a non-empty `## Blocked on you`, or a TL;DR starting "<N> question(s) for you", or a first line ending in "?". For a pull request also a body whose first line starts `Owner decision:` or that has a non-empty `## Blocked on you`.
-4. The ask was not announced before: no earlier `labeled owner` event since the ask.
+4. The ask was not announced before: no earlier `labeled owner` event since the ask that came at least the settle time before the newest one (a closer one was cancelled by the newer job and sent nothing).
 
-An ask clears when, after it, Shaked comments without the agent footer, an agent comment starts with Decision, Owner decision or "dispatcher applied the default", the item closes or merges, or the label is removed. A closed item with an open ask sends nothing (the janitor reports it). The job log line says why: `notify skipped: no open ask`, `label removed`, `closed`, `already announced`. The workflow has `concurrency: notify-owner-<number>` with cancel-in-progress, so a second label event on the same item replaces the first.
+An ask clears when, after it, Shaked comments without the agent footer, an agent comment starts with Decision, Owner decision or "dispatcher applied the default", the item closes or merges, or the label is removed. A pull request body ask is dated from the pull request's creation (the REST data has no edit time for the body), so an owner comment made after creation but before the body was edited counts as an answer. Put the ask in a `## Blocked on you` comment to avoid this. A closed item with an open ask sends nothing (the janitor reports it). The job log line says why: `notify skipped: no open ask`, `label removed`, `closed`, `already announced`. The workflow has `concurrency: notify-owner-<number>` with cancel-in-progress, so a second label event on the same item replaces the first.
 
 ## How to test
 

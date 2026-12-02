@@ -54,7 +54,7 @@ function prBodyAsk(body) {
 
 // item: the REST issue (state, labels, body, html_url, created_at, pull_request?).
 // timeline: the REST timeline events. now: unused by the rule (the caller waits first); kept for the log.
-// owner: the owner's login; when set, only that account's own comment clears an ask.
+// owner: the owner's login; settleSeconds: the settle wait; when set, only that account's own comment clears an ask.
 // Returns { send, reason, ask: { text, url } | null }.
 function findAsk(item, comments) {
   let ask = null
@@ -79,7 +79,16 @@ function isCleared(ask, comments, owner) {
   })
 }
 
-export function needsYou({ item = {}, timeline = [], now: _now = Date.now(), owner = '' } = {}) {
+// An earlier `labeled owner` event since the ask counts as an announcement only when it came at least the
+// settle time before the newest one: a job for a closer event was cancelled by the newer job and sent nothing.
+function wasAnnounced(events, askAt, settleSeconds) {
+  const labeled = events.filter((e) => e.event === 'labeled' && e.label?.name === 'owner' && time(e.created_at) > askAt).map((e) => time(e.created_at))
+  if (labeled.length < 2) return false
+  const newest = Math.max(...labeled)
+  return labeled.some((t) => t < newest && newest - t >= settleSeconds * 1000)
+}
+
+export function needsYou({ item = {}, timeline = [], now: _now = Date.now(), owner = '', settleSeconds = 300 } = {}) {
   const skip = (reason, ask = null) => ({ send: false, reason, ask })
   if (item.state && item.state !== 'open') return skip('closed')
   const labels = (item.labels || []).map((l) => (typeof l === 'string' ? l : l.name))
@@ -94,8 +103,7 @@ export function needsYou({ item = {}, timeline = [], now: _now = Date.now(), own
   if (!ask) return skip('no open ask')
   const shown = { text: ask.text, url: ask.url }
   if (isCleared(ask, comments, owner)) return skip('answered', shown)
-  const announced = events.filter((e) => e.event === 'labeled' && e.label?.name === 'owner' && time(e.created_at) > ask.at).length
-  if (announced > 1) return skip('already announced', shown)
+  if (wasAnnounced(events, ask.at, settleSeconds)) return skip('already announced', shown)
   return { send: true, reason: 'open ask', ask: shown }
 }
 

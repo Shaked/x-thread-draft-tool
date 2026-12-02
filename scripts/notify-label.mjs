@@ -35,7 +35,7 @@ async function ownerVerdict(env, { fetchImpl, log, sleep, now }) {
   if (settle > 0) await sleep(settle * 1000)
   try {
     const { item, timeline } = await readItem({ repo: env.REPO || '', number: env.ITEM_NUMBER || '', token: env.GITHUB_TOKEN || '', fetchImpl })
-    const verdict = needsYou({ item, timeline, now: now(), owner: env.OWNER_LOGIN || '' })
+    const verdict = needsYou({ item, timeline, now: now(), owner: env.OWNER_LOGIN || '', settleSeconds: settle })
     if (verdict.send) return verdict
     log(`notify skipped: ${verdict.reason}`)
   } catch (err) {

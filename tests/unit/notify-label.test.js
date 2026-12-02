@@ -79,6 +79,8 @@ describe('labelMessage', () => {
   })
 })
 
+const isTelegram = (url) => new URL(url).hostname === 'api.telegram.org'
+
 function fakeFetch(...answers) {
   const list = answers.length ? answers : [{ status: 200 }]
   return vi.fn(async () => {
@@ -140,19 +142,19 @@ describe('run', () => {
       const calls = []
       const fetchImpl = vi.fn(async (url) => {
         calls.push(url)
-        if (url.includes('api.telegram.org')) return { ok: true, status: 200, json: async () => ({}) }
+        if (isTelegram(url)) return { ok: true, status: 200, json: async () => ({}) }
         return { ok: true, status: 200, json: async () => (url.includes('/timeline') ? timeline : { html_url: ISSUE_URL, labels: [{ name: 'owner' }], state: 'open', ...item }) }
       })
       return { fetchImpl, calls }
     }
-    const telegramCalls = (calls) => calls.filter((u) => u.includes('api.telegram.org')).length
+    const telegramCalls = (calls) => calls.filter((u) => isTelegram(u)).length
 
     it('sends once, names the ask and links the ask comment', async () => {
       const { fetchImpl, calls } = world({}, [ask, label('2026-12-01T09:01:00Z')])
       const { lines, log } = logger()
       expect(await run(ownerEnv, { fetchImpl, log })).toBe('sent')
       expect(telegramCalls(calls)).toBe(1)
-      const tg = fetchImpl.mock.calls.find(([u]) => u.includes('api.telegram.org'))
+      const tg = fetchImpl.mock.calls.find(([u]) => isTelegram(u))
       const body = JSON.parse(tg[1].body)
       expect(body.text).toContain('Needs you: Which colour ships')
       expect(body.text).toContain(`href="${ISSUE_URL}#issuecomment-9"`)
