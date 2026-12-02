@@ -118,3 +118,27 @@ describe('#657: reads of a 17-post draft with the embed on post 17', () => {
     expect(draft.posts.filter((post, i) => i !== 16).map((post) => post.embeddedTweet)).toEqual(Array(16).fill(null))
   })
 })
+
+describe('#657: edit results do not count a blank embed as an edit', () => {
+  const blankEmbeds = () => [
+    { id: 'a', text: 'one', images: [{ url: 'https://x.example/1.png' }], embeddedTweet: '' },
+    { id: 'b', text: 'two', images: [], embeddedTweet: '  ' }
+  ]
+
+  it('a title-only update_draft on a draft with "" and blank embeds reports no changed posts', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'Before', posts: blankEmbeds() })
+    const read = await call('get_draft', { id: draft.id })
+    const result = await call('update_draft', { id: draft.id, title: 'After', version: read.structuredContent.draft.version })
+    expect(result.isError).toBe(false)
+    expect(result._meta['x-thread/changes'].posts).toEqual([])
+  })
+
+  it('update_post on one post of a draft with "" and blank embeds reports only that post', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'Edit', posts: blankEmbeds() })
+    const read = await call('get_draft', { id: draft.id })
+    const result = await call('update_post', { id: draft.id, post_id: 'a', text: 'one, changed', version: read.structuredContent.draft.version })
+    expect(result.isError).toBe(false)
+    expect(result._meta['x-thread/changes'].posts.map((post) => post.id)).toEqual(['a'])
+  })
+})
+
