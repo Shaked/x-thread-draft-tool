@@ -30,7 +30,7 @@ const attemptsFor = (posts) => Math.max(8, 4 * posts.length + 1)
 export const POST_NOT_FOUND = 'Post not found in this draft'
 // #394: on a locked draft these routes move and remove whole posts and images. An AI app or a token adds a post (sealed here)
 // and an image from a URL (the file sealed here); the browser adds both itself (a later step).
-export const LOCKED_EDIT_ERROR = 'This draft is locked. Text and images are added to it in the browser.'
+export const LOCKED_EDIT_ERROR = 'This draft is locked. The browser writes it sealed; an AI app or API token adds text with add_post or update_post and images with add_image_from_url and a url.'
 const REMOVE_IMAGE_ARGS = 'Give url to remove one image, or post_id to remove every image of that post.'
 
 /** The draft as it was before an edit, on the Response of the route (only an in-process caller reads it; #405). */
@@ -147,7 +147,7 @@ async function addPost({ request, params }) {
       // #394 PR B: the text is checked above (long-post rule) and sealed here; the server cannot compare it with a stored post.
       if (!sealsForCaller(session)) return failure(LOCKED_EDIT_ERROR, 409)
       if (existing) return failure('A post with this post_id already exists. This draft is locked, so its text cannot be compared: if you sent it before, it is saved; use update_post to change it.', 409)
-      if (body.post_id !== undefined && body.post_id.length > 64) return failure('post_id of a locked draft is at most 64 characters', 400)
+      if (body.post_id !== undefined && body.post_id.length > 64) return failure('post_id of a locked draft is 1 to 64 letters, digits, _ or -: send a shorter post_id, or none and the server picks one.', 400)
       const id = body.post_id ?? crypto.randomUUID()
       return place(posts, { id, ...(await sealPost(await publicKeyOf(session.uid), draft.id, id, body.text)), images: [] })
     }
@@ -256,6 +256,8 @@ async function addImage({ request, params }) {
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
   if (rows[0].is_published) throw new HttpError(409, PUBLISHED_ERROR)
   const { locked } = rows[0]
+  // #394 PR B: an app or a token gets the file sealed here; the browser writes its locked posts itself (sealed PATCH).
+  if (locked && !sealsForCaller(session)) throw new HttpError(409, LOCKED_EDIT_ERROR)
   const early = plan('pending')(withMissingPostIds(rows[0].posts))
   if (early.error) throw new HttpError(early.status, early.error)
   // #419: a file this process stored for the caller a moment ago (POST /images, the bytes path of the tool) is attached as it is:

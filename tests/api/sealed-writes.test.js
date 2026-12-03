@@ -279,3 +279,56 @@ describe('sealed images from a URL', () => {
     expect(putBlob).not.toHaveBeenCalled()
   })
 })
+
+describe('limits and refusals of sealed writes (fix round 1 of PR 722)', () => {
+  it('a sealed create takes at most 200 posts (each costs one key agreement)', async () => {
+    const posts = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, text: 't' }))
+    const before = (await db.pg.query('select count(*)::int as n from drafts')).rows[0].n
+    const res = await asToken('/drafts', { method: 'POST', body: { locked: true, posts: posts(201) } })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('at most 200 posts')
+    expect((await db.pg.query('select count(*)::int as n from drafts')).rows[0].n).toBe(before)
+    expect((await asToken('/drafts', { method: 'POST', body: { locked: true, posts: posts(200) } })).status).toBe(201)
+  })
+
+  it('the browser: an image from a URL is sealed for it too; adding one into a locked post is 409 (it writes its posts sealed)', async () => {
+    const draft = await tokenDraft()
+    expect((await call('/images/from-url', { method: 'POST', body: { draftId: draft.id, url: 'https://example.com/e.png' } })).status).toBe(201)
+    expect(putBlob.mock.calls[0][0].endsWith('.sealed')).toBe(true)
+    putBlob.mockClear()
+    const res = await call(`/drafts/${draft.id}/images`, { method: 'POST', body: { url: 'https://example.com/e.png', post_id: 'p1' } })
+    expect(res.status).toBe(409)
+    expect(putBlob).not.toHaveBeenCalled()
+    expect((await stored(draft.id)).version).toBe(draft.version)
+  })
+
+  it('a stored public key that is not a valid key is a 409 with nothing stored, for text and for an image', async () => {
+    const draft = await tokenDraft()
+    await db.pg.query(`update user_keys set public_key = '{"kty":"EC","crv":"P-256","x":"AAAA","y":"BBBB"}'::jsonb where user_id = $1`, [carol.id])
+    try {
+      for (const [path, init] of [
+        [`/drafts/${draft.id}/posts/p1`, { method: 'PATCH', body: { text: 'x' } }],
+        [`/drafts/${draft.id}`, { method: 'PATCH', body: { title: 'x' } }],
+        [`/drafts/${draft.id}/posts`, { method: 'POST', body: { text: 'x' } }],
+        ['/images/from-url', { method: 'POST', body: { draftId: draft.id, url: 'https://example.com/f.png' } }]
+      ]) expect((await asToken(path, init)).status, path).toBe(409)
+      expect(putBlob).not.toHaveBeenCalled()
+      expect((await stored(draft.id)).version).toBe(draft.version)
+    } finally {
+      await db.pg.query('update user_keys set public_key = $2::jsonb where user_id = $1', [carol.id, JSON.stringify(key.pub)])
+    }
+  })
+})
+
+describe('a user with a key still writes normal drafts in plain text (fix round 1 of PR 722)', () => {
+  it('update_post and update_draft (title) on a normal draft of a user with a key: plain, not sealed', async () => {
+    const normal = await db.insertDraft(carol.id, { title: 'Plain title', posts: [{ id: 'p1', text: 'plain one', images: [], embeddedTweet: null }] })
+    expect((await tool('update_post', { id: normal.id, post_id: 'p1', text: 'plain two' })).isError).toBeFalsy()
+    expect((await tool('update_draft', { id: normal.id, title: 'Plain title 2' })).isError).toBeFalsy()
+    expect((await asToken(`/drafts/${normal.id}/posts/p1`, { method: 'PATCH', body: { text: 'plain three' } })).status).toBe(200)
+    expect((await asToken(`/drafts/${normal.id}`, { method: 'PATCH', body: { title: 'Plain title 3' } })).status).toBe(200)
+    const read = await (await asToken(`/drafts/${normal.id}`)).json()
+    expect(read.draft).toMatchObject({ title: 'Plain title 3', posts: [{ id: 'p1', text: 'plain three' }] })
+    expect((await stored(normal.id)).locked).toBe(false)
+  })
+})

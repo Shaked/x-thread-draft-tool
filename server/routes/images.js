@@ -11,8 +11,7 @@ import { rememberFresh } from '../fresh-uploads.js'
 import { authenticate } from '../session.js'
 import { verifyLink } from '../image-links.js'
 import { LOCKED_IMAGE_ERROR } from '../locked-drafts.js'
-import { publicKeyOf } from '../sealed-writes.js'
-import { imageInfo, sealBytes } from '../../src/utils/sealedBox.js'
+import { publicKeyOf, sealFile } from '../sealed-writes.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const MAX_BYTES = 4 * 1024 * 1024 // Vercel's request body limit is 4.5 MB
@@ -29,7 +28,7 @@ export async function storeChecked(uid, draftId, raw, { locked = false } = {}) {
   const fileId = crypto.randomUUID()
   const pathname = `drafts/${uid}/${draftId}/${fileId}.${locked ? 'sealed' : EXTENSIONS[contentType]}`
   const blob = locked
-    ? await putBlob(pathname, await sealBytes(await publicKeyOf(uid), imageInfo(draftId, fileId), bytes), { contentType: 'application/octet-stream' })
+    ? await putBlob(pathname, await sealFile(await publicKeyOf(uid), draftId, fileId, bytes), { contentType: 'application/octet-stream' })
     : await putBlob(pathname, bytes, { contentType })
   await recordImage(uid, blob.url, bytes.byteLength)
   if (!locked) rememberFresh(uid, blob.url) // a sealed file is for its locked draft only

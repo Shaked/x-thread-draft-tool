@@ -14,11 +14,12 @@ import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
 import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
-import { publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
+import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
 const POST_TEXT_MAX = 280
+const MAX_SEALED_POSTS = 200
 const EMPTY_POST = () => ({ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null })
 
 export function isUuid(value) {
@@ -287,6 +288,8 @@ async function createSealedDraft(session, body) {
   if (body.id !== undefined) throw new HttpError(400, 'id is chosen by the server for a locked draft that an app creates')
   const title = body.title === undefined ? '' : validTitle(body.title)
   const plain = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
+  // Each post costs one key agreement to seal: a cap keeps one request from making the server seal without end.
+  if (plain.length > MAX_SEALED_POSTS) throw new HttpError(400, `A locked draft is created with at most ${MAX_SEALED_POSTS} posts; add more with add_post.`)
   if (plain.some((post) => Array.isArray(post.images) && post.images.length > 0)) {
     throw new HttpError(400, 'Images are added to a locked draft one by one with a URL (POST /drafts/:id/images, add_image_from_url).')
   }
@@ -421,6 +424,9 @@ async function updateDraft({ request, params }) {
   // the row's `locked` against it, so the check and the write are one statement.
   const sealed = bodyIsSealed(body, isBrowser(session))
   if (sealed) requireBrowserForSealed(session)
+  // #394 PR B: an app's plain text for a locked draft goes to the seal before any query that would carry it.
+  const lockedRow = sealed ? null : await lockedRowFor(session, params.id)
+  if (lockedRow) return sealedTitleWrite(session, lockedRow.id, body, tagOf(ifMatchOf(request)))
   const title = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
   const checked = body.posts === undefined ? null : sealed ? lockedPosts(body.posts) : validPosts(body.posts)
   if (checked && !sealed) await checkPostsLong(session, body, checked, () => storedTexts(session, params.id))
@@ -462,13 +468,23 @@ async function updateDraft({ request, params }) {
       )
       if (!found[0]) throw notFound()
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
-      if (stored.locked && !sealed && sealsForCaller(session)) return sealedTitleWrite(session, stored.id, body, tag)
       refuseFormat(stored, sealed)
       const draft = await openDraft(session, stored)
       if (sameTitle && samePosts) return json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
       return last ? staleResponse(session, draft) : undefined
     }
   )
+}
+
+/**
+ * The draft row when `session` is a caller whose plain text the server seals (an app or a token) and the draft is locked;
+ * else null. The query holds no text: a sealed write must run no query that carries the plain text (#394 PR B). A user with
+ * no key has no locked draft: no query at all (the query budget of update_post stays 2).
+ */
+async function lockedRowFor(session, id) {
+  if (!mayHaveLocked(session) || !isUuid(id)) return null
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
+  return rows[0]?.locked ? rows[0] : null
 }
 
 /**
@@ -479,7 +495,7 @@ async function sealedTitleWrite(session, id, body, tag) {
   if (body.posts !== undefined) {
     throw new HttpError(400, 'This draft is locked: change its posts with update_post, add_post, move_post and remove_post (or the post routes). Nothing was changed.')
   }
-  const title = await sealTitle(await publicKeyOf(session.uid), id, body.title)
+  const title = await sealTitle(await publicKeyOf(session.uid), id, validTitle(body.title))
   const actor = actorOf(session)
   const { rows } = await query(
     `update drafts set title = $3, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
@@ -578,6 +594,8 @@ async function patchPostText({ request, params }) {
   }
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
+  const lockedRow = await lockedRowFor(session, params.id)
+  if (lockedRow) return sealedPostWrite(session, lockedRow, params, body, tag)
   if (keys.includes('text') && !allowed && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
   const actor = actorOf(session)
   // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
@@ -616,7 +634,6 @@ async function patchPostText({ request, params }) {
       // No write: not the owner, published, no such post, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
       if (!found[0]) throw notFound()
-      if (found[0].locked && sealsForCaller(session)) return sealedPostWrite(session, found[0], params, body, tag)
       refuseFormat(found[0], false)
       const draft = await openDraft(session, found[0])
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')

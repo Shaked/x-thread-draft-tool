@@ -45,7 +45,7 @@ const ALLOW_LONG = {
   description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them; X shows Show more and it needs Premium. Default false: such a post is refused.'
 }
 // #394 PR B: what a write to a locked draft gives, and what it does not (plan 3.2 C): said plainly, never more.
-const SEALED_NOTE = ' On a locked draft your text is sealed to the user\'s key at once, no plain copy kept; you cannot read it back. Whoever runs our database could swap that key.'
+const SEALED_NOTE = ' On a locked draft your text is sealed to the user\'s key at once, no plain copy kept; you cannot read it back, and the result has no post text. Whoever runs our database could swap that key.'
 const LOCKED = {
   type: 'boolean',
   description: 'true only when the user asks for a locked (private) draft; they turn on private drafts in the browser first. Write-only for you.' + SEALED_NOTE + ' Images: add_image_from_url with url.'
@@ -229,7 +229,7 @@ const TOOLS = [
         data: { type: 'string', description: 'The image bytes as base64, at most 700,000 bytes (933,336 characters), instead of url. For our view and for scripts: a chat model cannot send the bytes, and an agent with file access (Claude Code) uses REST POST /images with the API token (curl --data-binary). Needs mime.' },
         mime: { type: 'string', enum: IMAGE_MIMES, description: 'With data: image/png, image/jpeg, image/webp or image/gif. Refused when the bytes are another type.' },
         upload_link: { type: 'boolean', description: 'With postId and no url: make a one-time link (30 minutes) where the user adds up to the free image slots of that post from any device. Use it for a picture that exists only in the chat. Give the link to the user; when they say it is done, call get_draft_outline.' },
-        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post).' },
+        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post). On a locked draft use postId: update_draft takes only a title there.' },
         position: { type: 'integer', minimum: 1, description: 'With postId: 1-based place in the post. Default: last.' },
         replace: { type: 'string', description: 'The url of an image of this draft. The new image takes its place in every post that uses it; the old file is deleted when no draft of yours uses it.' },
         version: { ...VERSION, description: 'With replace: the draft version from get_draft. The change is refused if the draft changed since.' }
@@ -346,7 +346,7 @@ const TOOLS = [
           minLength: 1,
           maxLength: 100,
           pattern: '^[A-Za-z0-9_-]+$',
-          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict.'
+          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict (on a locked draft: 409 for any existing id).'
         }
       },
       required: ['id', 'text']

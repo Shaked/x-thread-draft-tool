@@ -74,9 +74,16 @@ Write-only (plan 3.2 C, way 2). An AI app (OAuth, MCP or REST), a personal API t
 seals it at once to the user's stored public key with the same sealed box and keeps no copy. The plain text exists only in
 that request's memory: no log line, error, metric or answer holds it (the leak scan checks every table, answer, log line and
 stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only.
+- No query carries the plain text either: a database's parameter or slow-query log would keep it. For an app or a token the
+  route first reads the draft (a query with no text) and, when it is locked, goes straight to the seal. Only a user with a
+  key record can have a locked draft (it is created only with a key; keys are never deleted; `locked` never changes), so
+  the token and OAuth lookups load `hasKey` in the statement they already run, and for a user with no key the route skips
+  that read (no extra query). CI callers have no flag and always get the read. The leak scan keeps every query parameter
+  of these calls and checks them too.
+- A stored public key that is not a valid key is a 409 with nothing stored (text and images).
 - `POST /drafts { locked: true, title?, posts? }` (MCP `create_draft` with `locked: true`): the server picks the draft id,
-  seals the title (`''` for no title) and each post, and stores `xlen`. Images, an `id` or a sealed value from the app are
-  400; no key record is 409.
+  seals the title (`''` for no title) and each post, and stores `xlen`. At most 200 posts (each costs one key agreement;
+  add more with `add_post`). Images, an `id` or a sealed value from the app are 400; no key record is 409.
 - `PATCH /drafts/:id/posts/:postId { text, embeddedTweet? }` (`update_post`): the server cannot read the post, so the text
   replaces it whole: an omitted `embeddedTweet` is cleared, `embeddedTweet` alone is 400; images stay.
 - `POST /drafts/:id/posts` (`add_post`): a sealed new post. A `post_id` that exists is 409: the sealed text cannot be
@@ -88,7 +95,8 @@ stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only
   (type, metadata removed), sealed with `sealBytes`, and only the sealed file is stored. The image URL in the post stays
   plain. The source URL is stored nowhere and the answer for a locked draft leaves it out; the browser (H18) can seal it
   inside the post, the server cannot (it cannot open the post to add it). For a locked draft the route always fetches the
-  URL; it never attaches a file the caller already has, which may be plain.
+  URL; it never attaches a file the caller already has, which may be plain. A browser session gets a sealed file from
+  `POST /images/from-url` too; `POST /drafts/:id/images` is 409 for it on a locked draft, as it writes its posts sealed.
 - A sealed write makes a new revision even when the text is the same (a new seal is a new ciphertext).
 
 ## What this does not promise

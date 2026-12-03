@@ -80,6 +80,10 @@ let carolKey
 let lockedDraft
 let carolMcp
 const sealedDrafts = [] // #394 PR B: the locked drafts an API token and an AI app made with plain text, sealed by the server
+// #394 PR B (security review of PR 722): every query parameter sent while apps and tokens write locked drafts. The plain text
+// must reach no query: a database's parameter or slow-query log would keep it. null when not capturing.
+let lockedParams = null
+let lockedParamsDone = []
 
 /** Every byte field as text, so a marker stored as bytes is found too. */
 const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
@@ -188,7 +192,8 @@ async function lockedCalls(viewAsCookie) {
   await rest('locked carol browser plain patch (400)', { method: 'PATCH', path, cookie: carolCookie, body: { title: `${LOCK_MARK} plain`, posts: [{ id: 'l1', text: `${LOCK_HE} plain` }] } })
   await rest('locked carol browser plain post (400)', { method: 'PATCH', path: `${path}/posts/l1`, cookie: carolCookie, body: { text: `${LOCK_MARK} plain` } })
   await rest('locked carol browser revision', { path: `${path}/revisions/1`, cookie: carolCookie })
-  // Her API token and her AI app: structure only.
+  // Her API token and her AI app: structure only. From here on every query parameter is kept and scanned (lockedParams).
+  lockedParams = []
   for (const [where, req] of [
     ['get', { path }], ['list', { path: '/drafts?published=false' }], ['summary', { path: '/drafts?published=false&view=summary' }], ['outline', { path: `${path}/outline` }],
     ['export (409)', { path: `${path}/export?format=text` }], ['duplicate (409)', { method: 'POST', path: `${path}/duplicate` }],
@@ -206,6 +211,8 @@ async function lockedCalls(viewAsCookie) {
     await mcpCall(`locked carol MCP ${name}`, carolMcp, 'tools/call', { name, arguments: args })
   }
   await sealedWriteCalls(token)
+  lockedParamsDone = lockedParams
+  lockedParams = null
   // Everyone else: user B, the admin's own cookie and bearer, view-as.
   await rest('locked bob get', { path, cookie: bobCookie })
   await rest('locked admin own cookie get', { path, cookie: adminCookie, headers: ADMIN_WEB })
@@ -251,6 +258,7 @@ async function sealedWriteCalls(token) {
     ['add_post', { id: appId, text: `${LOCK_MARK} app add` }],
     ['update_draft', { id: appId, title: `${LOCK_MARK} app title 2` }],
     ['add_image_from_url', { draftId: appId, postId: first, url: `https://example.com/${LOCK_HE}.png` }],
+    ['add_image_from_url (upload only)', { draftId: appId, url: `https://example.com/${LOCK_MARK}/c.png` }],
     ['update_post (long, refused)', { id: appId, post_id: first, text: `${LOCK_HE} ${'x'.repeat(300)}` }]
   ]) await mcpCall(`locked carol MCP sealed ${name}`, carolMcp, 'tools/call', { name: name.split(' ')[0], arguments: args })
 }
@@ -354,6 +362,7 @@ beforeAll(async () => {
       failure.detail = `${EN} ${HE} failing row`
       throw failure
     }
+    if (lockedParams) lockedParams.push(JSON.stringify(params, asText))
     const result = await db.pg.query(text, params)
     return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
   })
@@ -724,7 +733,7 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
     expect(status('locked carol token sealed long post (400)')).toBe(400)
     expect(status('locked carol token sealed stale post (412)')).toBe(412)
     expect(status('locked carol token sealed posts on update (400)')).toBe(400)
-    for (const name of ['create_draft', 'update_post', 'add_post', 'update_draft', 'add_image_from_url']) {
+    for (const name of ['create_draft', 'update_post', 'add_post', 'update_draft', 'add_image_from_url', 'add_image_from_url (upload only)']) {
       expect(seen.find(([w]) => w === `locked carol MCP sealed ${name}`)[1], name).not.toContain('"isError":true')
     }
     expect(seen.find(([w]) => w === 'locked carol MCP sealed update_post (long, refused)')[1]).toContain('"isError":true')
@@ -733,6 +742,12 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
   it('no answer holds a piece of the locked marker: not the owner\'s browser, not an AI app, not anyone else', () => {
     expect(locked().length).toBeGreaterThan(30)
     expect(lockLeaksIn(seen)).toEqual([])
+  })
+
+  it('no query parameter holds a piece of the locked marker while apps and tokens write locked drafts (#394 PR B)', () => {
+    // create, update_post, update_draft (title), add_post, images from a URL, and the refused calls, over REST and MCP.
+    expect(lockedParamsDone.length).toBeGreaterThan(50)
+    expect(lockLeaksIn(lockedParamsDone.map((params, i) => [`query parameters ${i}`, params]))).toEqual([])
   })
 
   it('no log line holds a piece of the locked marker', () => {
@@ -776,7 +791,7 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
 
   it('every image file stored for a locked draft is sealed: no stored file holds a piece of the marker, and each opens (#394 PR B)', async () => {
     const files = putBlob.mock.calls.filter(([pathname]) => sealedDrafts.some((id) => pathname.includes(id)))
-    expect(files).toHaveLength(3)
+    expect(files).toHaveLength(4)
     expect(lockLeaksIn(files.map(([pathname, bytes]) => [`stored file ${pathname}`, `${pathname}\n${Buffer.from(bytes).toString('latin1')}`]))).toEqual([])
     for (const [pathname, bytes, options] of files) {
       expect(options.contentType).toBe('application/octet-stream')
