@@ -1,0 +1,438 @@
+{
+  "deny": [
+    {
+      "name": "push --delete",
+      "command": "git push origin --delete claude/old",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "push -d after options",
+      "command": "git -C . push -d origin claude/old",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "push :branch refspec",
+      "command": "git push origin :claude/old",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "delete inside a chain",
+      "command": "npm test && git push origin --delete x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "delete inside quotes of bash -c",
+      "command": "bash -c 'git push --delete origin x'",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "delete inside command substitution",
+      "command": "echo $(git push origin --delete x)",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "delete behind env and quoted flag",
+      "command": "FOO=1 env git push 'origin' \"--delete\" x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "gh api DELETE on a ref",
+      "command": "gh api -X DELETE repos/Shaked/x-thread-draft-tool/git/refs/heads/claude/old",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "gh api --method=DELETE on a branch",
+      "command": "gh api --method=delete /repos/Shaked/x-thread-draft-tool/branches/old/protection",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "echo a secret variable",
+      "command": "echo \"$GITHUB_TOKEN\"",
+      "rule": "never-secret"
+    },
+    {
+      "name": "printf a secret variable",
+      "command": "printf '%s' ${XT_SMOKE_TOKEN_PRODUCTION}",
+      "rule": "never-secret"
+    },
+    {
+      "name": "printenv a secret",
+      "command": "printenv ANTHROPIC_API_KEY",
+      "rule": "never-secret"
+    },
+    {
+      "name": "whole environment",
+      "command": "env | sort",
+      "rule": "never-secret"
+    },
+    {
+      "name": "gh auth token",
+      "command": "gh auth token",
+      "rule": "never-secret"
+    },
+    {
+      "name": "cat < .env",
+      "command": "cat < .env",
+      "rule": "never-secret"
+    },
+    {
+      "name": "here-string of a secret variable",
+      "command": "cat <<< \"$GITHUB_TOKEN\"",
+      "rule": "never-secret"
+    },
+    {
+      "name": "cat .env",
+      "command": "cat .env",
+      "rule": "never-secret"
+    },
+    {
+      "name": "cat a private key",
+      "command": "cat ~/.ssh/id_ed25519",
+      "rule": "never-secret"
+    },
+    {
+      "name": "write a token literal",
+      "command": "echo {{GH_TOKEN}} > notes.txt",
+      "rule": "never-secret"
+    },
+    {
+      "name": "token literal in a heredoc",
+      "command": "cat > f <<'EOF'\n{{GH_TOKEN}}\nEOF",
+      "rule": "never-secret"
+    },
+    {
+      "name": "private key literal",
+      "command": "echo '{{PRIVATE_KEY}}' > k",
+      "rule": "never-secret"
+    },
+    {
+      "name": "janitor workflow by gh workflow run",
+      "command": "gh workflow run janitor-weekly.yml --ref main",
+      "rule": "never-janitor-run"
+    },
+    {
+      "name": "janitor dispatch, method inferred from -f",
+      "command": "gh api repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/dispatches -f ref=main",
+      "rule": "never-janitor-run"
+    },
+    {
+      "name": "janitor workflow dispatch",
+      "command": "gh api -X POST repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/dispatches -f ref=main",
+      "rule": "never-janitor-run"
+    },
+    {
+      "name": "gh api POST to another repo",
+      "command": "gh api -X POST repos/other/thing/pulls -f title=x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh api inferred POST to another repo",
+      "command": "gh api https://api.github.com/repos/other/thing/issues -f title=x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh api PATCH another repo",
+      "command": "gh api --method PATCH repos/other/thing/issues/1 -f state=closed",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh pr create in another repo",
+      "command": "gh pr create --repo other/thing --title x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh with GH_REPO another repo",
+      "command": "GH_REPO=other/thing gh issue create --title x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "create a repository",
+      "command": "gh api -X POST user/repos -f name=x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "create an org repository",
+      "command": "gh api -X POST orgs/other/repos -f name=x",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "ANSI-C quoted --delete",
+      "command": "git push origin $'--delete' x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "ANSI-C hex escapes",
+      "command": "git push origin $'\\x2d\\x2ddelete' x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "bash -c -- form",
+      "command": "bash -c -- 'git push --delete origin x'",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "env -u wrapper",
+      "command": "env -u FOO git push --delete origin x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "timeout wrapper",
+      "command": "timeout 30 git push origin --delete x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "stdbuf wrapper",
+      "command": "stdbuf -oL git push origin --delete x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "bundled short flags",
+      "command": "git push origin -fd x",
+      "rule": "never-delete-branch"
+    },
+    {
+      "name": "gh hosts file",
+      "command": "cat ~/.config/gh/hosts.yml",
+      "rule": "never-secret"
+    },
+    {
+      "name": "proc environ",
+      "command": "cat /proc/self/environ",
+      "rule": "never-secret"
+    },
+    {
+      "name": "declare -p",
+      "command": "declare -p",
+      "rule": "never-secret"
+    },
+    {
+      "name": "janitor workflow by name",
+      "command": "gh workflow run 'Janitor weekly'",
+      "rule": "never-janitor-run"
+    },
+    {
+      "name": "echo SECRET_KEY",
+      "command": "echo $SECRET_KEY",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo OPENAI_KEY",
+      "command": "echo \"$OPENAI_KEY\"",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo DEPLOY_KEY",
+      "command": "printf %s ${DEPLOY_KEY}",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo BACKUP_PASSPHRASE",
+      "command": "echo $BACKUP_PASSPHRASE",
+      "rule": "never-secret"
+    },
+    {
+      "name": "gh repo create",
+      "command": "gh repo create other-thing --private",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh repo fork another repo",
+      "command": "gh repo fork other/thing --clone=false",
+      "rule": "never-other-repo"
+    }
+  ],
+  "silent": [
+    {
+      "name": "read a file",
+      "command": "cat package.json"
+    },
+    {
+      "name": "list files",
+      "command": "ls -la scripts"
+    },
+    {
+      "name": "npm test",
+      "command": "npm test"
+    },
+    {
+      "name": "npm run precommit",
+      "command": "npm run precommit:checks 2>&1 | tail -20"
+    },
+    {
+      "name": "push own branch",
+      "command": "git push -u origin HEAD:claude/696-permission-hook"
+    },
+    {
+      "name": "push own branch plain",
+      "command": "git push -u origin claude/696-permission-hook"
+    },
+    {
+      "name": "gh api GET on this repo",
+      "command": "gh api repos/Shaked/x-thread-draft-tool/issues/696 --jq .body"
+    },
+    {
+      "name": "gh api GET on this repo, other case",
+      "command": "gh api /repos/shaked/X-Thread-Draft-Tool/pulls?per_page=100"
+    },
+    {
+      "name": "gh api POST a comment here",
+      "command": "gh api -X POST repos/Shaked/x-thread-draft-tool/issues/696/comments -F body=@c.md"
+    },
+    {
+      "name": "gh api with a placeholder repo",
+      "command": "gh api repos/{owner}/{repo}/issues"
+    },
+    {
+      "name": "gh api search",
+      "command": "gh api -X GET search/code -f q='repo:Shaked/x-thread-draft-tool hook'"
+    },
+    {
+      "name": "gh api DELETE of a comment",
+      "command": "gh api -X DELETE repos/Shaked/x-thread-draft-tool/issues/comments/1"
+    },
+    {
+      "name": "the words delete and token in text",
+      "command": "git commit -m 'explain git push --delete and gh auth token rules'"
+    },
+    {
+      "name": "heredoc commit message about deleting",
+      "command": "git commit -m \"$(cat <<'EOF'\nNever run git push origin --delete x\nEOF\n)\""
+    },
+    {
+      "name": "single quoted variable is not expanded",
+      "command": "echo '$GITHUB_TOKEN'"
+    },
+    {
+      "name": "is the token set, without printing it",
+      "command": "test -n \"${GITHUB_TOKEN:+x}\" && echo set"
+    },
+    {
+      "name": "use of a token variable by a tool",
+      "command": "curl -sH \"Authorization: Bearer $GITHUB_TOKEN\" https://example.com"
+    },
+    {
+      "name": "env as a wrapper",
+      "command": "env NODE_ENV=test npm test"
+    },
+    {
+      "name": "env example file",
+      "command": "cat .env.example"
+    },
+    {
+      "name": "local branch delete",
+      "command": "git branch -D scratch"
+    },
+    {
+      "name": "read an input file",
+      "command": "wc -l < package.json"
+    },
+    {
+      "name": "other workflow run",
+      "command": "gh workflow run ci.yml"
+    },
+    {
+      "name": "janitor workflow runs listed",
+      "command": "gh api repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/runs"
+    },
+    {
+      "name": "unbalanced quote does not parse",
+      "command": "echo 'oops"
+    },
+    {
+      "name": "empty command",
+      "command": "   "
+    },
+    {
+      "name": "echo KEY_COUNT",
+      "command": "echo \"$KEY_COUNT\""
+    },
+    {
+      "name": "echo default form",
+      "command": "echo \"${KEY:-default}\""
+    },
+    {
+      "name": "echo NODE_AUTH",
+      "command": "echo $NODE_AUTH"
+    },
+    {
+      "name": "echo SECRET_COUNT_OK",
+      "command": "echo $SECRET_COUNT_OK"
+    },
+    {
+      "name": "echo PATH",
+      "command": "echo $PATH"
+    },
+    {
+      "name": "echo HOME",
+      "command": "echo \"$HOME\""
+    },
+    {
+      "name": "gh api GET of another repo",
+      "command": "gh api repos/other/thing/issues/1 --jq .title"
+    },
+    {
+      "name": "gh issue view in another repo",
+      "command": "gh issue view 1 --repo other/thing"
+    },
+    {
+      "name": "gh repo clone of another repo",
+      "command": "gh repo clone other/thing"
+    },
+    {
+      "name": "janitor live fetch (the owner's /janitor command)",
+      "command": "node plugins/task-janitor/scripts/janitor.mjs fetch > snapshot.json"
+    },
+    {
+      "name": "janitor report on a saved file",
+      "command": "node scripts/janitor.mjs report snapshot.json"
+    },
+    {
+      "name": "gh run list of the janitor workflow",
+      "command": "gh api repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/runs"
+    },
+    {
+      "name": "odd space: vertical tab",
+      "command": "echo a\u000bb"
+    },
+    {
+      "name": "odd space: form feed",
+      "command": "echo a\fb"
+    },
+    {
+      "name": "odd space: no-break space",
+      "command": "echo a\u00a0b"
+    },
+    {
+      "name": "odd space: line separator",
+      "command": "echo a\u2028b"
+    },
+    {
+      "name": "odd space: ideographic space",
+      "command": "echo a\u3000b"
+    },
+    {
+      "name": "odd space: byte order mark",
+      "command": "echo a\ufeffb"
+    },
+    {
+      "name": "echo KEY alone",
+      "command": "echo $KEY"
+    },
+    {
+      "name": "echo TOKEN_COUNT",
+      "command": "echo $TOKEN_COUNT"
+    },
+    {
+      "name": "echo AUTHOR",
+      "command": "echo $AUTHOR"
+    },
+    {
+      "name": "gh repo fork with no repo (this repo)",
+      "command": "gh repo fork"
+    },
+    {
+      "name": "gh repo create of this repo name",
+      "command": "gh repo create Shaked/x-thread-draft-tool"
+    }
+  ]
+}
