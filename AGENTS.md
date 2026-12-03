@@ -35,18 +35,18 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - `npm ci` once; the pre-commit hook runs build and unit tests.
 - Test files under `tests/api/` start with `// @vitest-environment node`.
 - GitHub work through the GitHub MCP tools; `gh` for search only. Every comment ends with the Claude Code footer.
-- A speed gate or budget check that is over its limit is not a stop. Opus diagnoses it first: which stage, the slowest runs, the cause, and one fix with the expected saving. Opus posts that on the gate's issue (the weekly speed issue, or a new issue labelled `task` if there is none). Then Haiku opens the fix PR (Sonnet if Haiku fails the same step twice); Opus validates it; the same check runs again after merge. Up to 2 fix PRs per gate. If the gate is still over after 2 fix PRs, label the issue `owner` with the diagnosis and the measured before and after, and keep working. Never raise a limit, skip or quarantine a test, or change the measurement to pass the gate. A limit change, or a product behaviour change, is for Shaked (label `owner`).
+- A speed gate or budget check that is over its limit is not a stop. Opus diagnoses it first: which stage, the slowest runs, the cause, and one fix with the expected saving. Opus posts that on the gate's issue (the weekly speed issue, or a new issue labelled `task` if there is none). Then Haiku opens the fix PR (Sonnet if Haiku fails the same step twice); Opus validates it; the same check runs again after merge. Up to 2 fix PRs per gate. If the gate is still over after 2 fix PRs, post the diagnosis and the measured before and after on the gate's issue, and keep working. Never raise a limit, skip or quarantine a test, or change the measurement to pass the gate. A limit change, or a product behaviour change, is for Shaked: say so in the Handoff.
 - Codex review is optional (decided by Shaked 2026-11-19, #154). After a push you may comment `@codex review`. If Codex says its usage limit is reached, or the `Codex review` check is red only for that reason, do not wait and do not ask Shaked: merge when CI is green and Opus has validated and judged the PR on the final head (if a commit comes after Opus read it, Opus re-reads it first). Say "Codex not available (limit); Opus validated" in the Handoff. If Codex does review, read its comments and resolve its threads once the fix is on the head. This does not weaken any test, the Opus review or the production smoke check.
 
 ### Models
 - Haiku executes every task. The task names its validator: Opus for SQL, auth, security, data deletion and design; Sonnet for other code. Opus judges every PR before merge.
 - Design doubts go to Opus, never to Shaked. If Haiku fails the same step twice, Sonnet does that step.
-- Owner-only: money, secrets, deleting data, product behaviour the task does not decide. Label `owner`, note it, keep working.
+- Owner-only: money, secrets, deleting data, product behaviour the task does not decide. Note it in the Handoff, keep working.
 - Every Handoff says which model did what.
 
 ### Talking to Shaked
 - Reply format: see "Replies to Shaked" at the top of this file.
-- When you ask Shaked to try something on preview, add the label `try-preview` to the PR (he gets a Telegram message with the link if the label comes from his account; see the guide). When something only he can do exists, add the label `owner`. Details: `docs/operations/telegram.md`.
+- When you ask Shaked to try something on preview, add the label `try-preview` to the PR (he gets a Telegram message with the link if the label comes from his account; see the guide). When something only he can do exists, say so in the Handoff. Details: `docs/operations/telegram.md`.
 
 ## Never (task sessions)
 Full policy with the allow and ask-first lists: [`docs/operations/permission-policy.md`](docs/operations/permission-policy.md). Standing owner rules, dated 2026-12-02:
