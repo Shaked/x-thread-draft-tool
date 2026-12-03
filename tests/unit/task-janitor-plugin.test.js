@@ -87,3 +87,17 @@ describe('readConfig', () => {
     }
   })
 })
+
+describe('the skill text', () => {
+  const skill = readFileSync(join(PLUGIN, 'skills/task-janitor/SKILL.md'), 'utf8')
+
+  it('names no retired GitHub MCP tool (the reads are gh api)', () => {
+    expect(skill).not.toContain('mcp__github__')
+    expect(skill).toContain('repos/<repo>/issues/<n>/comments')
+  })
+
+  it('never tells a session to add the owner label; it posts Blocked on you', () => {
+    expect(skill).not.toMatch(/with the label `owner`/)
+    expect(skill).toContain('`## Blocked on you`')
+  })
+})
