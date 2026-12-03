@@ -1,3 +1,4 @@
+import { useCurrentUser } from '../utils/currentUser'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Section from '../ui/Section'
@@ -12,9 +13,11 @@ const SECTIONS = [
 ]
 
 export default function PrivacyPage() {
+  // Public: a signed-out visitor sees no app menu and no bar (PageHeader bar={false}).
+  const user = useCurrentUser()
   return (
     <Page width="narrow">
-      <PageHeader title="Privacy" />
+      <PageHeader title="Privacy" menu={!!user} bar={!!user} />
       <Stack gap={8}>
         {SECTIONS.map(({ lang, title }) => (
           <div key={lang} lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'}>
