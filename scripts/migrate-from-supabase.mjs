@@ -22,6 +22,12 @@ import { put } from '@vercel/blob'
 const APPLY = process.argv.includes('--apply')
 const URL_MAP_PATH = 'url-map.json'
 const SUPABASE_IMAGE_MARKER = '/storage/v1/object/public/draft-images/'
+// The draft write of the import (#376): the history names it 'Import' (system). The actor columns are set on insert and on
+// the update branch; the where clause means only a row that still holds Supabase image links is updated and named.
+export const IMPORT_DRAFT_SQL = `insert into drafts (id, user_id, title, posts, is_published, published_at, created_at, updated_at, last_actor_kind, last_actor_name)
+         values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, 'system', 'Import')
+         on conflict (id) do update set posts = excluded.posts, last_actor_kind = 'system', last_actor_name = 'Import'
+           where drafts.posts::text like '%/storage/v1/object/public/draft-images/%'`
 
 function requireEnv(name) {
   const value = process.env[name]
@@ -102,26 +108,7 @@ async function loadUrlMap() {
   return new Map(Object.entries(JSON.parse(await readFile(URL_MAP_PATH, 'utf8'))))
 }
 
-async function main() {
-  const source = new pg.Client(sourceConfig(requireEnv('SUPABASE_DB_URL')))
-  const target = APPLY ? new pg.Client({ connectionString: requireEnv('DATABASE_URL_UNPOOLED') }) : null
-  if (APPLY) requireEnv('BLOB_READ_WRITE_TOKEN')
-
-  await source.connect()
-  if (target) await target.connect()
-
-  const stats = {
-    users: { migrated: 0, skippedNoGithub: 0 },
-    drafts: { migrated: 0, alreadyPresent: 0, skippedOrphan: 0, skippedNoUser: [] },
-    images: { moved: 0, reused: 0, failed: [] },
-    tokens: { migrated: 0, skipped: 0 }
-  }
-  const failures = []
-  const urlMap = await loadUrlMap()
-  const userIdMap = new Map() // Supabase user id -> target user id
-
-  try {
-    // 1. Users
+async function migrateUsers({ source, target, userIdMap, stats }) {
     const { rows: authUsers } = await source.query('select id, raw_user_meta_data from auth.users')
     for (const user of authUsers) {
       const profile = githubProfile(user)
@@ -144,6 +131,29 @@ async function main() {
       userIdMap.set(user.id, rows[0].id)
       stats.users.migrated += 1
     }
+}
+
+async function main() {
+  const source = new pg.Client(sourceConfig(requireEnv('SUPABASE_DB_URL')))
+  const target = APPLY ? new pg.Client({ connectionString: requireEnv('DATABASE_URL_UNPOOLED') }) : null
+  if (APPLY) requireEnv('BLOB_READ_WRITE_TOKEN')
+
+  await source.connect()
+  if (target) await target.connect()
+
+  const stats = {
+    users: { migrated: 0, skippedNoGithub: 0 },
+    drafts: { migrated: 0, alreadyPresent: 0, skippedOrphan: 0, skippedNoUser: [] },
+    images: { moved: 0, reused: 0, failed: [] },
+    tokens: { migrated: 0, skipped: 0 }
+  }
+  const failures = []
+  const urlMap = await loadUrlMap()
+  const userIdMap = new Map() // Supabase user id -> target user id
+
+  try {
+    // 1. Users
+    await migrateUsers({ source, target, userIdMap, stats })
 
     // 2. Drafts (images are rewritten before the row is written)
     const { rows: drafts } = await source.query(
@@ -186,10 +196,7 @@ async function main() {
         continue
       }
       const inserted = await target.query(
-        `insert into drafts (id, user_id, title, posts, is_published, published_at, created_at, updated_at)
-         values ($1, $2, $3, $4::jsonb, $5, $6, $7, $8)
-         on conflict (id) do update set posts = excluded.posts
-           where drafts.posts::text like '%/storage/v1/object/public/draft-images/%'`,
+        IMPORT_DRAFT_SQL,
         [
           draft.id,
           targetUserId,

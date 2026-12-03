@@ -1,0 +1,150 @@
+[
+  {
+    "file": "docs/changelogs/20261121-201353-changelog-admin-only.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/381",
+    "area": "Admin",
+    "title": "Changelog is now admin only",
+    "lines": [
+      "The changelog is now for the admin only: the /changelog page, GET /api/changelog and the change notes from app_version.",
+      "Anyone else, signed out included, gets the same 404 from GET /api/changelog as an unknown address.",
+      "In the app, /changelog is treated as an unknown address and goes to the home page, and app_version leaves the change notes out.",
+      "The About page and the menu show no changelog link to anyone but the admin.",
+      "app_version still gives every user the live commit, its deploy time, the environment and the schema version."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-201520-client-matrix.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/399",
+    "area": "Docs",
+    "title": "New rule and checks for AI app changes",
+    "lines": [
+      "A change that AI apps see must now cover every supported client and both English and Hebrew.",
+      "Each gap in the table of clients and languages is marked not built (with a reason) or not checked.",
+      "An automatic test fails when a tool or prompt description has English trigger text without Hebrew, or the reverse.",
+      "A second check fails on a code fence in server text, except two allowed ones, and fails if Hebrew does not come back exactly as written.",
+      "Not checked: how each AI app actually uses the instructions, prompts and tool titles."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261124-193405-mcp-image-parity.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/409",
+    "area": "AI apps",
+    "title": "AI apps can place, move and swap images",
+    "lines": [
+      "An AI app can list which images each post has, in order, with the draft outline tool.",
+      "It can add an image at a chosen place, swap one image for another, move one within a post or to another post, and remove one image or all images of a post.",
+      "These are new options of the existing image and move tools; the tool descriptions do not mention them yet.",
+      "A full post gives an error that names the post and says what to do next.",
+      "Image changes on a published draft are refused."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261124-193419-editor-posts-design.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/408",
+    "area": "Editor",
+    "title": "Editor posts use the shared design",
+    "lines": [
+      "The posts in the editor now use the app's shared buttons, colors and spacing.",
+      "The post toolbar (emoji, image, link) uses line icons instead of emoji characters.",
+      "Insert post here, Add post, Copy, Remove, the 280 counter and Hebrew text direction keep working in tests. Reordering was tested with the keyboard only.",
+      "Mouse and touch drag, Safari and iOS were not checked."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261124-193644-edit-result-new-state.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/410",
+    "area": "AI apps",
+    "title": "Edit results carry the saved draft",
+    "lines": [
+      "When an AI app edits a draft, the result carries the thread view of the draft as saved after the change.",
+      "The text adds one line with the new version, the post count and the editor link.",
+      "Before, the only thread view in the chat was the one drawn before the edit.",
+      "A refused edit (the draft changed since it was read) still shows its error and no draft view.",
+      "Not yet checked in real AI apps."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-003554-chat-image-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/421",
+    "area": "Docs",
+    "title": "Plan for chat images in drafts",
+    "lines": [
+      "A written plan for getting a picture you attached in an AI chat into a draft. It changes no product code.",
+      "Today an AI app has no public address for such a picture, so it cannot add it.",
+      "The plan starts with a pointer to the editor, then safety checks on every upload route and redirect handling for image links, then a one-time upload link.",
+      "The routes are REST upload, from-URL, a one-time upload link and a bytes input.",
+      "Later steps add a bytes input for scripts and the view, and an upload button in the view where the app allows it. Two owner questions are open."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-004119-edit-result-changes-view.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/422",
+    "area": "AI apps",
+    "title": "Edit results show only the changed posts",
+    "lines": [
+      "After an AI app edits a draft, its card shows the changed posts: edited posts with their text before the edit, and removed posts with their old text.",
+      "A button, Show all posts, shows the whole thread.",
+      "Drafts under 4 posts, edits that change most posts, edits after another write, and drafts with a repeated post id still show the whole thread.",
+      "Not yet checked in real AI apps."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-061942-edit-first-then-show.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/423",
+    "area": "AI apps",
+    "title": "AI apps told to edit first, then summarize",
+    "lines": [
+      "The server instructions now tell AI apps to make your change first, without asking, then say in one line what changed.",
+      "They also say not to repeat text a view shows. The skill adds two rules: do not print the draft before the change, and quote only the changed posts.",
+      "The skill gives these rules in English and Hebrew. A stale edit now says nothing was saved and what to call next.",
+      "A new check fails when an edit result repeats posts that did not change. Not checked: what each AI app does with this text."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-143821-thread-view-action-row.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/424",
+    "area": "Design",
+    "title": "Thread view has one action row",
+    "lines": [
+      "In the AI app thread view, Open in editor, Full screen and Create share link, where the app offers them, are now one wrapping row.",
+      "The view's buttons and focus ring use the purple accent from the design tokens. A test fails if the copied values drift.",
+      "Spacing changed for the heading, the action row and the share card only.",
+      "Checked only in a test host, not in ChatGPT, Grok or Claude. The action row is not in the screenshots."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-164024-telegram-and-changelog-templates.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/426",
+    "area": "Docs",
+    "title": "New Telegram text and changelog how-to",
+    "lines": [
+      "The Telegram messages have new template text: five kinds of notice, seven forms, each with a Needs you line or Nothing needed.",
+      "One kind, the metrics alert, is not sent by anything yet.",
+      "A new page, docs/operations/changelog.md, says how to write a changelog entry.",
+      "The notices you get have not changed yet: the script still sends the old text."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-165422-e2e-two-workers-ci.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/427",
+    "area": "Speed",
+    "title": "Browser tests run on two workers in CI",
+    "lines": [
+      "In CI the end-to-end browser tests now run with 2 Playwright workers instead of 1. Local runs keep their own setting.",
+      "Retries and the parallel-files setting stay as they were.",
+      "The saving was not measured in the pull request. The measured run before it took 92 s for the test step."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261125-170000-draft-version-304.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/428",
+    "area": "Drafts",
+    "title": "Cheap check whether a draft changed",
+    "lines": [
+      "A client can ask for a draft with the version it holds in If-None-Match, such as \"3\". If that is the current version, the answer is 304 with no body.",
+      "Any other value, such as a weak tag, a list or an old version, gets the full draft.",
+      "Only the draft's owner gets a 304 or the draft. Another user gets not found even with the matching version, never a 304, and a signed-out caller must sign in.",
+      "No client sends this check yet, and the AI app tool get_draft does not use it."
+    ]
+  }
+]

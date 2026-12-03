@@ -1,6 +1,24 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { draftsApi } from '../utils/api'
+import { useToast } from '../ui/Toast'
+import { useViewAs, useViewAsReason } from '../utils/viewAs'
+import ViewAsLock from './ViewAsLock'
+import Banner from '../ui/Banner'
+import Button from '../ui/Button'
+import Card from '../ui/Card'
+import DeleteButton from '../ui/DeleteButton'
+import EmptyState from '../ui/EmptyState'
+import { List, ListItem } from '../ui/List'
+import Page from '../ui/Page'
+import PageHeader from '../ui/PageHeader'
+import Skeleton from '../ui/Skeleton'
+import Stack from '../ui/Stack'
+import Tabs from '../ui/Tabs'
+
+const DELETE_CONFIRM = { title: 'Delete this draft?', body: 'Are you sure you want to delete this draft?', confirmLabel: 'Delete draft' }
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export default function DraftList({ user }) {
   const [activeTab, setActiveTab] = useState('drafts') // 'drafts' or 'published'
@@ -9,10 +27,9 @@ export default function DraftList({ user }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const navigate = useNavigate()
-
-  useEffect(() => {
-    loadDrafts()
-  }, [user])
+  const toast = useToast()
+  const reason = useViewAsReason()
+  const viewing = Boolean(useViewAs())
 
   const loadDrafts = async () => {
     if (!user) return
@@ -36,6 +53,11 @@ export default function DraftList({ user }) {
     }
   }
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the spinner resets when the signed-in user changes
+    loadDrafts()
+  }, [user])
+
   const createNewDraft = async () => {
     try {
       const draft = await draftsApi.create({
@@ -46,7 +68,7 @@ export default function DraftList({ user }) {
       navigate(`/draft/${draft.id}`)
     } catch (err) {
       console.error('Error creating draft:', err)
-      alert('Failed to create draft: ' + err.message)
+      toast({ message: 'Failed to create draft: ' + err.message, tone: 'danger' })
     }
   }
 
@@ -68,124 +90,95 @@ export default function DraftList({ user }) {
       navigate(`/draft/${copy.id}`)
     } catch (err) {
       console.error('Error duplicating draft:', err)
-      alert('Failed to duplicate draft: ' + err.message)
+      toast({ message: 'Failed to duplicate draft: ' + err.message, tone: 'danger' })
     }
   }
 
+  // Runs after the user said yes (DeleteButton asks first). True when the draft was deleted.
   const deleteDraft = async (id) => {
-    if (!confirm('Are you sure you want to delete this draft?')) return
-
     try {
       await draftsApi.remove(id)
 
       // Refresh lists
       loadDrafts()
+      return true
     } catch (err) {
       console.error('Error deleting draft:', err)
-      alert('Failed to delete draft: ' + err.message)
+      toast({ message: 'Failed to delete draft: ' + err.message, tone: 'danger' })
+      return false
     }
   }
 
-  const formatDate = (dateString) => {
-    const date = new Date(dateString)
-    return date.toLocaleString()
-  }
+  const formatDate = (dateString) => dateFormat.format(new Date(dateString))
 
   const getPostCount = (draft) => {
     return Array.isArray(draft.posts) ? draft.posts.length : 0
   }
 
   const currentList = activeTab === 'drafts' ? drafts : published
+  const loaded = !loading && !error
+  const showNewDraft = !(activeTab === 'drafts' && loaded && drafts.length === 0)
 
   return (
-    <div className="draft-list-page">
-      <div className="draft-list-header">
-        <h1>Your Threads</h1>
-        <button className="new-draft-btn" onClick={createNewDraft}>
-          + New Draft
-        </button>
-        <button className="tab" onClick={() => navigate('/settings/tokens')}>
-          API tokens
-        </button>
-      </div>
+    <Page width="default">
+      <PageHeader
+        title="Your Threads"
+        actions={showNewDraft ? <Button variant="primary" onClick={createNewDraft} disabledReason={reason}>New draft</Button> : null}
+      />
+      <Stack gap={4}>
+        {viewing && <ViewAsLock />}
+        <Tabs
+          label="Threads"
+          tabs={[
+            { id: 'drafts', label: 'Drafts', count: drafts.length },
+            { id: 'published', label: 'Published', count: published.length }
+          ]}
+          value={activeTab}
+          onChange={setActiveTab}
+        />
 
-      <div className="draft-tabs">
-        <button
-          className={`tab ${activeTab === 'drafts' ? 'active' : ''}`}
-          onClick={() => setActiveTab('drafts')}
-        >
-          Drafts ({drafts.length})
-        </button>
-        <button
-          className={`tab ${activeTab === 'published' ? 'active' : ''}`}
-          onClick={() => setActiveTab('published')}
-        >
-          Published ({published.length})
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="loading">Loading...</div>
-      ) : error ? (
-        <div className="error">Error: {error}</div>
-      ) : currentList.length === 0 ? (
-        <div className="empty-state">
-          {activeTab === 'drafts' ? (
-            <>
-              <p>No drafts yet. Start by creating your first thread!</p>
-              <button className="new-draft-btn" onClick={createNewDraft}>
-                Create First Draft
-              </button>
-            </>
+        {loading ? (
+          <Skeleton variant="row" lines={3} />
+        ) : error ? (
+          <Banner tone="danger" role="alert">Could not load your threads: {error}</Banner>
+        ) : currentList.length === 0 ? (
+          activeTab === 'drafts' ? (
+            <EmptyState
+              title="No drafts yet."
+              description="Create your first thread to get started."
+              action={<Button variant="primary" onClick={createNewDraft} disabledReason={reason}>Create your first draft</Button>}
+            />
           ) : (
-            <p>No published threads yet.</p>
-          )}
-        </div>
-      ) : (
-        <div className="draft-list">
-          {currentList.map((draft) => (
-            <div key={draft.id} className="draft-item">
-              <div
-                className="draft-info"
-                onClick={() => navigate(`/draft/${draft.id}`)}
-              >
-                <h3>{draft.title}</h3>
-                <div className="draft-meta">
-                  <span>{getPostCount(draft)} posts</span>
-                  <span>•</span>
-                  <span>
-                    {activeTab === 'published'
+            <EmptyState title="No published threads yet." />
+          )
+        ) : (
+          <Card padding="none">
+            <List>
+              {currentList.map((draft) => (
+                <ListItem
+                  key={draft.id}
+                  title={draft.title}
+                  to={`/draft/${draft.id}`}
+                  meta={[
+                    `${getPostCount(draft)} ${getPostCount(draft) === 1 ? 'post' : 'posts'}`,
+                    activeTab === 'published'
                       ? `Published ${formatDate(draft.published_at)}`
-                      : `Updated ${formatDate(draft.updated_at)}`}
-                  </span>
-                </div>
-              </div>
-              <div className="draft-actions">
-                <button
-                  className="duplicate-btn"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    duplicateDraft(draft)
-                  }}
-                  title="Duplicate"
-                >
-                  📋
-                </button>
-                <button
-                  className="delete-btn"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    deleteDraft(draft.id)
-                  }}
-                  title="Delete"
-                >
-                  🗑️
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+                      : `Updated ${formatDate(draft.updated_at)}`
+                  ]}
+                  actions={
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => duplicateDraft(draft)} disabledReason={reason}>
+                        Duplicate
+                      </Button>
+                      <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft.id)} />
+                    </>
+                  }
+                />
+              ))}
+            </List>
+          </Card>
+        )}
+      </Stack>
+    </Page>
   )
 }

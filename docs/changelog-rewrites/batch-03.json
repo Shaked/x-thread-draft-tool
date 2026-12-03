@@ -1,0 +1,431 @@
+[
+  {
+    "file": "docs/changelogs/20261113-154323-remove-real-clients-ci.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/94",
+    "area": "Docs",
+    "title": "Tests no longer run real AI clients",
+    "lines": [
+      "Checks on a pull request no longer install or run the real Claude Code and Codex programs.",
+      "Client behavior stays covered by tests that use mocks and need no tokens."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261113-154752-e2e-contract-skill.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/97",
+    "area": "Docs",
+    "title": "Guide for end-to-end contract tests",
+    "lines": [
+      "A new written guide says how to design end-to-end tests that need no person, no real client program and no AI model.",
+      "It lists the rules, including atomic and repeatable writes, and nine design steps."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261113-155332-plan-no-manual.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/99",
+    "area": "Docs",
+    "title": "Client checks are automatic contract tests",
+    "lines": [
+      "The plan now treats checks of real AI clients as contract tests that need no real client, no person and no AI model.",
+      "The five manual checks for the owner are removed from the plan."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261113-224619-cap-handmade-tokens.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/54",
+    "area": "Security",
+    "title": "Hand-made API tokens last at most 7 days",
+    "lines": [
+      "Every active hand-made API token now expires at most 7 days after it was created.",
+      "Tokens older than 7 days are refused with a clear 401 answer, even before the database change runs.",
+      "Old expiry dates are saved in a backup table first, and the build fails if an active token is still over the limit."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261114-114500-plan-private-drafts-share-links.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/112",
+    "area": "Docs",
+    "title": "Plan for private drafts and timed share links",
+    "lines": [
+      "A new plan covers private drafts, timed share links, a copy link on the consent page and summaries for AI apps.",
+      "The rules file for agents is shorter. It gives standing permission to open, merge and ship each task, and it lists the model roles."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-003631-p5-token-one-query.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/153",
+    "area": "Speed",
+    "title": "Hand-made token check uses one query",
+    "lines": [
+      "Checking a hand-made API token now takes one database statement, which also updates the last-used time at most every 5 minutes.",
+      "Listing drafts with such a token takes 2 queries instead of 3.",
+      "Answers and refusals stay the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-005300-q1-short-agents-md.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/166",
+    "area": "Docs",
+    "title": "Shorter rules file for agents",
+    "lines": [
+      "The rules file for agents is replaced by a 41-line version for the issue-based pipeline.",
+      "The pull request skill now sends planning to GitHub issues, and its merge rule follows the standing permission."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-043428-q2-remove-reminder.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/167",
+    "area": "Docs",
+    "title": "Stale reminder script and hooks removed",
+    "lines": [
+      "The runbook reminder script is deleted, together with the two session hooks that ran it."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-045220-q3-net-lines-issue-ref.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/168",
+    "area": "Docs",
+    "title": "Net-lines check accepts issue references",
+    "lines": [
+      "The net-lines check now also accepts a pull request body that says it implements a task of an issue.",
+      "Plan references still work, and unit tests cover the new form and bad forms."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-051446-q4-plans-to-issues.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/209",
+    "area": "Docs",
+    "title": "Plan text moved to GitHub issues",
+    "lines": [
+      "The plan text moved from the repository to GitHub issues. The plan files are now one-line stubs that point to the issues.",
+      "40 issues now hold the plan tasks, and each plan file points to its issues.",
+      "No runtime code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-052844-f1-reject-bad-posts.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/211",
+    "area": "Drafts",
+    "title": "Draft saves reject malformed posts",
+    "lines": [
+      "Creating or updating a draft now fails with a 400 error when a post is not an object with a string id. This covers the API and the AI app tools.",
+      "Nothing is written for a bad post. Valid drafts and reads work as before."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-063508-f2-expired-token-test.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/213",
+    "area": "Docs",
+    "title": "Expired-token test also checks rate rows",
+    "lines": [
+      "The test for an expired token now also checks that no rate-limit row is written for that user.",
+      "Only a test changed. No product code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-064507-f3-oauth-nosniff.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/214",
+    "area": "Security",
+    "title": "OAuth pages send the nosniff header",
+    "lines": [
+      "The OAuth pages (consent, sign-in, errors) and the OAuth JSON answers now send the header x-content-type-options with the value nosniff.",
+      "The smoke check for the approval page also checks the header."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-070401-f4-signed-out-editor.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/215",
+    "area": "Editor",
+    "title": "Editor says when you are signed out",
+    "lines": [
+      "When a save is refused because you are signed out, here or in another tab, the editor now says so and shows \"Not saved\" instead of \"Saving…\" forever.",
+      "The message is \"You are signed out. Your text is still here: copy it, then sign in again.\"",
+      "Your text stays in the editor and is not written to the browser cache. Other save errors behave as before."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-072246-f6-missing-post-ids.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/216",
+    "area": "Drafts",
+    "title": "Drafts with id-less posts can be saved",
+    "lines": [
+      "A draft saved before post ids were required can have a post with no id. Opening it in the editor now gives that post an id first, so the save is accepted.",
+      "The remove, move and add post tools of the AI apps do the same. Posts that are not objects are still refused with a 400 error."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-093715-mcp-ui-view-plumbing.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/217",
+    "area": "AI apps",
+    "title": "AI app server can offer a thread view",
+    "lines": [
+      "The AI app server now lists and reads one view, the thread view, next to its skill.",
+      "No tool sends the view to a host yet, so no tool result and no visible behavior changes."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-095718-mcp-ui-manifest.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/218",
+    "area": "AI apps",
+    "title": "Public manifest of the AI app views",
+    "lines": [
+      "A new public address, which is never cached, lists the AI app views and a SHA-256 checksum of each view's HTML. It holds no HTML and no user data.",
+      "The production smoke run checks the deployed manifest against its commit."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-101433-thread-view-x-look.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/219",
+    "area": "AI apps",
+    "title": "Thread view looks like X",
+    "lines": [
+      "The thread view draws each post as an X-style card with an avatar, a post number and a character counter.",
+      "The counter turns red with \"over by n\" when the post is too long.",
+      "It also shows links as buttons, images only from our own image store, an embedded-tweet card and light and dark themes.",
+      "Each post gets Hebrew or English text direction.",
+      "No tool uses the view yet. The share page looks the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-103900-mcp-views-live.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/220",
+    "area": "AI apps",
+    "title": "Draft tools now show the thread view",
+    "lines": [
+      "The tools that get a draft, create a draft, split text and create a thread from text now point at the thread view.",
+      "Hosts that support MCP Apps can show the view. Text and data stay the same for every client.",
+      "The view was not checked in Claude or ChatGPT."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-105813-mcp-drafts-list-view.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/221",
+    "area": "AI apps",
+    "title": "Drafts list view in AI apps",
+    "lines": [
+      "Listing drafts now shows a drafts list in hosts that support MCP Apps. It has one row per draft, with \"Open in editor\" and \"View thread\".",
+      "\"View thread\" fetches the draft and then shows the thread view.",
+      "The text and data results stay the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-112030-mcp-share-card.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/222",
+    "area": "AI apps",
+    "title": "Share link card in AI apps",
+    "lines": [
+      "Creating a share link now shows a card with the preview and markdown links as read-only fields, an Open button and a Copy button when the page can copy.",
+      "The card says whether each link works once or until it expires, and counts down to the expiry.",
+      "After the expiry the card says \"Expired\" and its buttons stop. The token appears only inside the two links."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-114616-mcp-views-docs.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/223",
+    "area": "Docs",
+    "title": "Docs describe the AI app views",
+    "lines": [
+      "The agent docs, the feature docs and the public LLM guide now describe the three live views: thread, drafts list and share card.",
+      "They say that the real render in Claude and ChatGPT is not checked."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-142820-admin-schema.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/224",
+    "area": "Admin",
+    "title": "Database tables for admin and suspension",
+    "lines": [
+      "A database migration adds suspension fields to users, admin fields to OAuth grants and an admin audit table.",
+      "The audit table has no foreign keys, so a row stays when the user it names is deleted.",
+      "The change only adds things, can run twice and deletes nothing."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-144641-admin-guard.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/225",
+    "area": "Admin",
+    "title": "One admin check, hidden from everyone else",
+    "lines": [
+      "One check now guards every admin route. Only an elevated MCP connection running an admin tool, with the admin GitHub account, passes.",
+      "Everyone else gets the same 404 answer as for an unknown path. A REST token never gets admin.",
+      "The only admin route so far is a status route."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-150916-admin-tools.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/226",
+    "area": "Admin",
+    "title": "Admin tools visible only to the admin",
+    "lines": [
+      "The first admin tool, a status tool, is listed and runs only for the elevated admin MCP connection.",
+      "For everyone else its name gives the same unknown-tool error as a made-up name.",
+      "Admin tool calls count in the same per-minute row as normal calls, at 120 a minute. The normal budget stays the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-153028-admin-consent-box.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/227",
+    "area": "Admin",
+    "title": "Owner consent box and pairing code",
+    "lines": [
+      "The consent page shows a tick box only to the owner.",
+      "It shows it only for a real Claude or ChatGPT return address on the MCP resource, after a sign-in under 10 minutes old.",
+      "Ticking it gives a one-time pairing code on a new page. The code is not sent anywhere else.",
+      "Nothing becomes admin yet."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-155307-admin-activate.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/228",
+    "area": "Admin",
+    "title": "Admin activation with a pairing code",
+    "lines": [
+      "A new tool takes the pairing code from the approval page and turns admin on for that connection for 24 hours.",
+      "Three wrong codes cancel the code. A connection that is still pending sees only this admin tool, next to the normal tools.",
+      "The Connected apps list shows \"Admin tools until\" or \"waiting for the pairing code\"."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-161614-admin-suspension.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/230",
+    "area": "Security",
+    "title": "Suspended accounts are refused on every sign-in path",
+    "lines": [
+      "A suspended account is refused on every sign-in path with \"This account is suspended.\" Most answers are 403.",
+      "The paths are browser sessions, API tokens, MCP, the OAuth token endpoint, device sign-in and the GitHub callback.",
+      "The sign-in page shows the notice, and share links of its drafts answer 410.",
+      "The check adds no database round trip. No tool suspends anyone yet."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-164121-admin-read.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/231",
+    "area": "Admin",
+    "title": "Admin tools to read users and logs",
+    "lines": [
+      "The owner's MCP connection can now list users, read one user, see statistics and read the admin audit log.",
+      "Only the owner sees these tools. They show no draft text, token values or secrets.",
+      "The MCP call-count rows are now kept 8 days instead of 1, so the 7-day statistics are right."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-170444-admin-suspend.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/232",
+    "area": "Admin",
+    "title": "Admin can suspend and restore users",
+    "lines": [
+      "The owner's MCP connection can now suspend a user and restore them.",
+      "A suspended user's sign-ins, tokens, connected apps and share links stop working at once. Nothing is deleted.",
+      "The owner must type the user's exact login. The admin account and the CI identity can never be suspended.",
+      "At most 30 suspend or restore actions are allowed per hour."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-192807-f7-test-budget.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/234",
+    "area": "Speed",
+    "title": "Faster test run",
+    "lines": [
+      "16 unit test files that never touch the DOM now run in the node environment, with no jsdom start-up.",
+      "The two DraftEditor test files run the 1-second autosave delay on a fake clock, and the API database snapshot is stored uncompressed.",
+      "No test was removed, skipped or weakened. The time limit stays the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-200100-admin-delete.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/235",
+    "area": "Admin",
+    "title": "Admin can delete a user and their content",
+    "lines": [
+      "The owner's MCP connection can now delete a user and all their content. A dry run with counts comes first, then the owner types the login again.",
+      "The user must have been suspended for at least 10 minutes. Image files are deleted first, then one database transaction runs.",
+      "The admin account and the CI identity can never be deleted. At most 5 delete attempts can start per hour."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-202500-admin-guide.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/236",
+    "area": "Docs",
+    "title": "Admin guide for the owner",
+    "lines": [
+      "A new guide for the owner covers who is admin, how to get admin tools, the nine tools, what a suspended user sees, the delete steps and the audit log.",
+      "The app does not serve it and the public docs do not link to it.",
+      "Test checks ran on the admin code, with the evidence recorded in the epic issue."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-222316-mcp-views-chatgpt-look.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/239",
+    "area": "AI apps",
+    "title": "Thread view gets ChatGPT settings",
+    "lines": [
+      "The views now send ChatGPT's widget content policy, naming the same image host and no new ones. This is not checked in ChatGPT.",
+      "The thread view shows \"Start of thread\" and \"End of thread\", and follows the host's theme when ChatGPT provides one."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-223500-admin-identity.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/240",
+    "area": "Admin",
+    "title": "Admin depends on identity, not return address",
+    "lines": [
+      "The admin box and the pairing code now depend only on the owner's GitHub identity, a fresh sign-in and the MCP resource.",
+      "The list of AI app return addresses is removed, so ChatGPT and any other app can get the box. The pairing code stays the gate."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-224242-mcp-views-native-look.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/245",
+    "area": "AI apps",
+    "title": "Thread view uses ChatGPT's own features",
+    "lines": [
+      "In ChatGPT the thread view offers \"Full screen\" when ChatGPT offers it, and opens links with the openExternal function of ChatGPT when it is present.",
+      "The view uses the host's theme and safe-area insets as CSS values. Insets from 0 to 96 px are rounded to whole numbers; others are ignored."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-224812-telegram-production-notify.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/246",
+    "area": "Admin",
+    "title": "Telegram message after each production smoke run",
+    "lines": [
+      "The deployed smoke workflow now sends a Telegram message for production only.",
+      "It says \"live and tested\" on success, and \"PRODUCTION SMOKE FAILED\" with the run link on failure.",
+      "Without the two secrets it prints a skip note and does nothing else."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-230000-admin-identity-only.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/247",
+    "area": "Admin",
+    "title": "Admin follows owner identity only",
+    "lines": [
+      "Approving an MCP connection as the owner, with a sign-in under 10 minutes old, now gives admin tools for 24 hours at once.",
+      "The tick box, the pairing code and the activation tool are removed.",
+      "The owner's guide is updated to match."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-230005-mcp-views-baked-origin.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/248",
+    "area": "AI apps",
+    "title": "Thread and drafts views carry the image origin",
+    "lines": [
+      "The thread and drafts views now carry the Blob image origin in their HTML, so images can show even if a host drops the tool's metadata.",
+      "Only a valid Blob origin is used, otherwise none.",
+      "The manifest publishes the origin, and the production smoke check rebuilds the views from it, so a changed view still fails the check."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-231054-telegram-label-notices.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/249",
+    "area": "Admin",
+    "title": "Telegram notices for two labels",
+    "lines": [
+      "Adding the try-preview label to a pull request, or the owner label to an issue or pull request, now sends a Telegram message.",
+      "It sends only when the repository owner adds the label.",
+      "Other labels and other senders send nothing.",
+      "The workflow checks out the default branch and runs its script from there, never code from a pull request branch.",
+      "Without the two secrets it skips and stays green."
+    ]
+  }
+]

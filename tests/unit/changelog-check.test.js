@@ -1,0 +1,170 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+import { changedBatches, checkBatches, checkChanges, checkScreenshots } from '../../scripts/changelog-check.mjs'
+import { rewriteText } from '../../scripts/changelog-rewrite.mjs'
+
+const good = '# Faster saves\n- A draft opens sooner.\n\nArea: Speed\nLink: https://x.test/pull/9\n'
+const bad = '# Faster saves\n- Fixed in #359.\n'
+const texts = { 'docs/changelogs/20261125-100000-good.md': good, 'docs/changelogs/20261125-100001-bad.md': bad }
+const readText = (path) => texts[path]
+
+describe('checkChanges', () => {
+  it('passes an added entry that has the new shape', () => {
+    expect(checkChanges('A\tdocs/changelogs/20261125-100000-good.md\n', readText)).toEqual([])
+  })
+
+  it('fails an added entry that breaks the changelog lint', () => {
+    const findings = checkChanges('A\tdocs/changelogs/20261125-100001-bad.md\n', readText)
+    expect(findings).toContain('docs/changelogs/20261125-100001-bad.md line 2: internal-label: plain words only: no issue numbers, task ids or code')
+    expect(findings).toContain('docs/changelogs/20261125-100001-bad.md line 1: shape: write one "Area:" line')
+  })
+
+  it('fails a change to or deletion of an existing entry, but not the README', () => {
+    const findings = checkChanges('M\tdocs/changelogs/20260504-074500-old.md\nD\tdocs/changelogs/20260504-074501-gone.md\nM\tdocs/changelogs/README.md\n', readText)
+    expect(findings).toEqual([
+      'docs/changelogs/20260504-074500-old.md: an existing entry may not change or be deleted (git status M)',
+      'docs/changelogs/20260504-074501-gone.md: an existing entry may not change or be deleted (git status D)'
+    ])
+  })
+
+  it('ignores files outside docs/changelogs', () => {
+    expect(checkChanges('M\tscripts/build-info.mjs\nA\tdocs/plans/x.md\n', readText)).toEqual([])
+  })
+})
+
+describe('checkChanges with a passing batch', () => {
+  it('allows a change to an existing entry that a passing batch rewrites, and still refuses a deletion', () => {
+    const covered = new Set(['docs/changelogs/20260504-074500-old.md'])
+    const findings = checkChanges(
+      'M\tdocs/changelogs/20260504-074500-old.md\nD\tdocs/changelogs/20260504-074501-gone.md\n',
+      readText,
+      { covered }
+    )
+    expect(findings).toEqual(['docs/changelogs/20260504-074501-gone.md: an existing entry may not change or be deleted (git status D)'])
+  })
+})
+
+describe('changedBatches', () => {
+  it('lists the batch files a pull request adds or changes, not deleted ones', () => {
+    expect(
+      changedBatches('A\tdocs/changelog-rewrites/batch-01.json\nM\tdocs/changelog-rewrites/batch-02.json\nD\tdocs/changelog-rewrites/batch-03.json\nA\tdocs/changelogs/x.md\n')
+    ).toEqual(['docs/changelog-rewrites/batch-01.json', 'docs/changelog-rewrites/batch-02.json'])
+  })
+})
+
+describe('checkBatches', () => {
+  const old = 'docs/changelogs/20260504-074500-old.md'
+  const fresh = 'docs/changelogs/20261112-120000-fresh.md'
+  const original = '# Faster saves\n- A draft opens sooner.\n'
+  const batchOf = (file, title) => JSON.stringify([{ file, pr: 'https://github.com/Shaked/x-thread-draft-tool/pull/9', area: 'Speed', title, lines: ['A draft opens sooner.'] }])
+  const readOriginal = () => original
+
+  it('covers the entries of a passing batch only, and reports the findings of a failing one', () => {
+    const good = batchOf(fresh, 'Drafts open sooner')
+    const readText = (path) => (path === fresh ? rewriteText(original, JSON.parse(good)[0]) : null)
+    const passing = checkBatches(['docs/changelog-rewrites/batch-01.json'], () => good, readText, readOriginal)
+    expect(passing.findings).toEqual([])
+    expect([...passing.covered]).toEqual([fresh])
+
+    const bad = batchOf(fresh, 'Fixed in #359')
+    const failing = checkBatches(['docs/changelog-rewrites/batch-02.json'], () => bad, readText, readOriginal)
+    expect(failing.covered.size).toBe(0)
+    expect(failing.findings.length).toBeGreaterThan(0)
+    expect(failing.findings.every((f) => f.startsWith('docs/changelog-rewrites/batch-02.json: '))).toBe(true)
+  })
+
+  it('reports a batch that is not valid JSON and covers nothing', () => {
+    const result = checkBatches(['docs/changelog-rewrites/batch-03.json'], () => '[oops', () => null, readOriginal)
+    expect(result.covered.size).toBe(0)
+    expect(result.findings[0]).toMatch(/^docs\/changelog-rewrites\/batch-03\.json: not valid JSON/)
+  })
+
+  it('still fails a change to an entry that no passing batch covers', () => {
+    const findings = checkChanges(`M\t${old}\n`, () => '', { covered: new Set([fresh]) })
+    expect(findings).toEqual([`${old}: an existing entry may not change or be deleted (git status M)`])
+  })
+})
+
+describe('checkScreenshots (#603)', () => {
+  const entry = 'docs/changelogs/20261127-100000-good.md'
+  const link = 'img/20261127-100000-good.png'
+  const png = 'docs/changelogs/img/20261127-100000-good.png'
+  const withShot = (line) => `# Faster saves\n- A draft opens sooner.\n\n## Technical details\n\nScreenshot: ${line}\n`
+  const shotText = (line) => ({ [entry]: withShot(line) })
+  const readFor = (line) => (path) => shotText(line)[path] ?? null
+  const added = `A\t${entry}\n`
+  const visible = `A\tsrc/App.tsx\n${added}`
+
+  it('asks for a screenshot when a visible change adds an entry without one', () => {
+    const findings = checkScreenshots(visible, () => '# Faster saves\n- A draft opens sooner.\n', () => 1000)
+    expect(findings).toEqual([`${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`])
+  })
+
+  it('passes a visible change whose entry links img/<name>.png, plain or as a markdown image', () => {
+    expect(checkScreenshots(`M\tserver/mcp/ui/thread.js\n${added}`, readFor(link), (p) => (p === png ? 150 * 1024 : null))).toEqual([])
+    expect(checkScreenshots(visible, readFor(`![shot](${link})`), () => 1000)).toEqual([])
+  })
+
+  it('rejects any other link: the full repo path, a URL, a ../ path, a wrong name, or a stray parenthesis', () => {
+    for (const bad of [png, `https://x.test/${link}`, `../../x/${png}`, 'img/20261127-100000-goo.png', `${link})`]) {
+      expect(checkScreenshots(visible, readFor(bad), () => 1000)).toEqual([`${entry}: the Screenshot line must link ${link}`])
+    }
+  })
+
+  it('fails a linked PNG that is missing; passes exactly 200 KB and fails one byte more', () => {
+    expect(checkScreenshots(visible, readFor(link), () => null)).toEqual([`${png}: the screenshot is missing`])
+    expect(checkScreenshots(visible, readFor(link), () => 200 * 1024)).toEqual([])
+    expect(checkScreenshots(visible, readFor(link), () => 200 * 1024 + 1)).toEqual([`${png}: the screenshot is ${200 * 1024 + 1} bytes, over 200 KB`])
+  })
+
+  it('asks for the line when only MCP tool text changes (#622)', () => {
+    const mcp = `M\tserver/mcp/tools.js\n${added}`
+    expect(checkScreenshots(mcp, () => '# Faster saves\n- A draft opens sooner.\n', () => 1000)).toEqual([
+      `${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`
+    ])
+  })
+
+  it('passes MCP tool text with a not-needed line, and ignores nested non-tool files', () => {
+    expect(checkScreenshots(`M\tserver/mcp/tools.js\n${added}`, readFor('not needed, tool text only'), () => 1000)).toEqual([])
+    expect(checkScreenshots(`M\tserver/mcp/data/x.json\n${added}`, () => '# x\n', () => 1000)).toEqual([])
+  })
+
+  it('skips the one older entry that lacks the line (#621)', () => {
+    const old = 'docs/changelogs/20261127-200000-image-tool-wording.md'
+    expect(checkScreenshots(`M\tserver/mcp/tools.js\nA\t${old}\n`, () => '# Image tool wording\n- Clearer text.\n', () => 1000)).toEqual([])
+  })
+
+  it('passes a visible change whose entry says the screenshot is not needed, with a reason', () => {
+    expect(checkScreenshots(visible, readFor('not needed, no visible change'), () => null)).toEqual([])
+  })
+
+  it('fails "not needed" with no reason, with a pinned message', () => {
+    expect(checkScreenshots(visible, readFor('not needed'), () => null)).toEqual([`${entry}: "Screenshot: not needed" needs a reason after the comma`])
+  })
+
+  it('passes a backend-only change without a screenshot', () => {
+    expect(checkScreenshots(`M\tserver/api/x.js\n${added}`, () => '# Faster saves\n', () => null)).toEqual([])
+  })
+
+  it('gives no screenshot check to an existing entry that changes (M)', () => {
+    expect(checkScreenshots(`${visible.replace(added, '')}M\t${entry}\n`, () => '# Faster saves\n', () => null)).toEqual([])
+  })
+
+  it('skips the README', () => {
+    expect(checkScreenshots(`${visible}A\tdocs/changelogs/README.md\n`, readFor(link), () => 1000)).toEqual([])
+    expect(checkScreenshots('A\tsrc/App.tsx\nA\tdocs/changelogs/README.md\n', () => '', () => null)).toEqual([])
+  })
+
+  it('counts a rename into src/ as a visible change', () => {
+    expect(checkScreenshots(`R100\told/app.js\tsrc/app.js\n${added}`, () => '# Faster saves\n', () => null)).toEqual([
+      `${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`
+    ])
+  })
+})
+
+describe('changedBatches and checkChanges with a moved entry', () => {
+  it('reports an entry moved out of docs/changelogs as a deletion, because the diff has no renames', () => {
+    const findings = checkChanges('D\tdocs/changelogs/20260504-074500-moved.md\nA\tother/20260504-074500-moved.md\n', () => '')
+    expect(findings).toEqual(['docs/changelogs/20260504-074500-moved.md: an existing entry may not change or be deleted (git status D)'])
+  })
+})

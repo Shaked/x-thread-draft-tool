@@ -84,20 +84,40 @@ describe('POST /api/drafts', () => {
     )
     expect(badPosts.status).toBe(400)
   })
+
+  it('rejects a post that is not an object with a string id, and writes nothing', async () => {
+    for (const post of [null, 'text', 7, ['p1'], { text: 'no id' }, { id: 7, text: 'number id' }]) {
+      const res = await route(
+        apiRequest('/api/drafts', { method: 'POST', cookie: aliceCookie, body: { title: 'bad', posts: [{ id: 'p0' }, post] } })
+      )
+      expect(res.status).toBe(400)
+      expect((await json(res)).error).toBe('each post must be an object with a string id')
+    }
+    const { rows } = await db.pg.query('select count(*)::int as n from drafts where user_id = $1', [alice.id])
+    expect(rows[0].n).toBe(0)
+  })
 })
 
 describe('GET /api/drafts/:id', () => {
-  it('is public: anyone with the id can read the draft', async () => {
-    const draft = await db.insertDraft(alice.id, { title: 'shared' })
-    const res = await route(apiRequest(`/api/drafts/${draft.id}`))
+  it('is private: the owner reads the draft', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'mine' })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie }))
     expect(res.status).toBe(200)
-    expect((await json(res)).draft).toMatchObject({ id: draft.id, title: 'shared', user_id: alice.id })
+    expect((await json(res)).draft).toMatchObject({ id: draft.id, title: 'mine', user_id: alice.id })
+  })
+
+  it('another signed-in user gets 404, and a signed-out visitor gets 401', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'mine' })
+    const other = await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: bobCookie }))
+    expect(other.status).toBe(404)
+    expect(await json(other)).toEqual({ error: 'Draft not found' })
+    expect((await route(apiRequest(`/api/drafts/${draft.id}`))).status).toBe(401)
   })
 
   it('returns 404 for an invalid UUID and for a missing draft', async () => {
-    expect((await route(apiRequest('/api/drafts/not-a-uuid'))).status).toBe(404)
+    expect((await route(apiRequest('/api/drafts/not-a-uuid', { cookie: aliceCookie }))).status).toBe(404)
     const missing = '00000000-0000-4000-8000-000000000000'
-    expect((await route(apiRequest(`/api/drafts/${missing}`))).status).toBe(404)
+    expect((await route(apiRequest(`/api/drafts/${missing}`, { cookie: aliceCookie }))).status).toBe(404)
   })
 })
 
@@ -124,7 +144,25 @@ describe('owner-only writes', () => {
     expect(res.status).toBe(200)
     const { draft: updated } = await json(res)
     expect(updated.title).toBe('b')
-    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [] }])
+    expect(updated.posts).toEqual([{ id: 'z', text: 'updated', images: [], embeddedTweet: null }]) // #660: a new post gets the empty embed default
+  })
+
+  it('PATCH rejects a post that is not an object with a string id, and keeps the draft', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'kept', posts: [{ id: 'a', text: 'first', images: [] }] })
+    const res = await route(
+      apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie: aliceCookie, body: { posts: [null] } })
+    )
+    expect(res.status).toBe(400)
+    const { rows } = await db.pg.query('select posts, version from drafts where id = $1', [draft.id])
+    expect(rows[0].posts).toEqual([{ id: 'a', text: 'first', images: [] }])
+    expect(rows[0].version).toBe(draft.version)
+  })
+
+  it('a draft that already holds a post without an id still reads', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: [{ text: 'legacy' }] })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}`, { cookie: aliceCookie }))
+    expect(res.status).toBe(200)
+    expect((await json(res)).draft.posts).toEqual([{ text: 'legacy', embeddedTweet: null }])
   })
 
   it('PATCH with no fields is rejected', async () => {
@@ -202,6 +240,98 @@ describe('share tokens', () => {
 
     const ok = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens`, { method: 'POST', cookie: aliceCookie }))
     expect(ok.status).toBe(201)
-    expect(await json(ok)).toEqual({ token: expect.stringMatching(/^[0-9a-f-]{36}$/) })
+    // T2: the answer also carries the expiry and whether the link is one-time (the default).
+    expect(await json(ok)).toEqual({ token: expect.stringMatching(/^[0-9a-f-]{36}$/), expires_at: expect.any(String), one_time: true })
+  })
+})
+
+const fullPosts = (n = 25) => Array.from({ length: n }, (_, i) => ({ id: `p${i + 1}`, text: 'x'.repeat(280), images: [], embeddedTweet: null }))
+const bytes = (text) => new TextEncoder().encode(text).length
+
+describe('GET /api/drafts?view=summary', () => {
+  it('returns counts per draft and no post text', async () => {
+    const draft = await db.insertDraft(alice.id, {
+      title: 'Counted',
+      posts: [
+        { id: 'a', text: 'hello', images: [{ url: 'https://x.example/1.png' }], embeddedTweet: null },
+        { id: 'b', text: 'y'.repeat(281), images: [], embeddedTweet: null }
+      ]
+    })
+    const res = await route(apiRequest('/api/drafts?published=false&view=summary', { cookie: aliceCookie }))
+    expect(res.status).toBe(200)
+    const { drafts } = await json(res)
+    expect(drafts).toEqual([
+      {
+        id: draft.id,
+        title: 'Counted',
+        is_published: false,
+        updated_at: expect.any(String),
+        published_at: null,
+        version: 1,
+        post_count: 2,
+        total_chars: 5 + 281,
+        over_limit_count: 1,
+        image_count: 1
+      }
+    ])
+    expect(drafts[0].posts).toBeUndefined()
+  })
+
+  it('answers 400 for an unknown view, and keeps the full drafts without it', async () => {
+    expect((await route(apiRequest('/api/drafts?published=false&view=full', { cookie: aliceCookie }))).status).toBe(400)
+    const full = await json(await route(apiRequest('/api/drafts?published=false', { cookie: aliceCookie })))
+    expect(full.drafts).toEqual([])
+  })
+
+  it('counts emoji with the X rules: 141 emoji is 282, over the limit', async () => {
+    await db.insertDraft(alice.id, { title: 'Emoji', posts: [{ id: 'e1', text: '😀'.repeat(141), images: [], embeddedTweet: null }] })
+    const res = await route(apiRequest('/api/drafts?published=false&view=summary', { cookie: aliceCookie }))
+    const draft = (await res.json()).drafts.find((d) => d.title === 'Emoji')
+    expect(draft).toMatchObject({ total_chars: 282, over_limit_count: 1 })
+  })
+
+  it('answers under 600 bytes for a draft of 25 full posts', async () => {
+    await db.insertDraft(alice.id, { title: 'Big', posts: fullPosts() })
+    const res = await route(apiRequest('/api/drafts?published=false&view=summary', { cookie: aliceCookie }))
+    const text = await res.text()
+    expect(bytes(text)).toBeLessThan(600)
+    expect(JSON.parse(text).drafts[0]).toMatchObject({ post_count: 25, total_chars: 25 * 280, over_limit_count: 0 })
+  })
+})
+
+describe('GET /api/drafts/:id/outline', () => {
+  it('gives each post its index, length, room left, image urls in order and a 40-character preview', async () => {
+    const long = 'a'.repeat(300)
+    const draft = await db.insertDraft(alice.id, {
+      title: 'Outline',
+      posts: [
+        { id: 'first', text: 'Hello there, this is the first post of the thread.', images: [], embeddedTweet: null },
+        { id: 'second', text: long, images: [{ url: 'https://x.example/2.png' }], embeddedTweet: null }
+      ]
+    })
+    const res = await route(apiRequest(`/api/drafts/${draft.id}/outline`, { cookie: aliceCookie }))
+    expect(res.status).toBe(200)
+    const { draft: outline } = await json(res)
+    expect(outline).toMatchObject({ id: draft.id, title: 'Outline', post_count: 2, over_limit_count: 1, image_count: 1 })
+    expect(outline.posts).toEqual([
+      {
+        id: 'first',
+        index: 1,
+        chars: 50,
+        remaining: 230,
+        over_limit: false,
+        image_count: 0,
+        images: [],
+        embeddedTweet: null,
+        preview: 'Hello there, this is the first post of the thread'.slice(0, 40)
+      },
+      { id: 'second', index: 2, chars: 300, remaining: -20, over_limit: true, image_count: 1, images: ['https://x.example/2.png'], embeddedTweet: null, preview: 'a'.repeat(40) }
+    ])
+  })
+
+  it('is owner only: another user gets 404 and no session gets 401', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'Private' })
+    expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`, { cookie: bobCookie }))).status).toBe(404)
+    expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`))).status).toBe(401)
   })
 })

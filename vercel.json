@@ -1,15 +1,33 @@
 {
-  "buildCommand": "node scripts/migrate.mjs && VITE_DEPLOYED_AT=\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" VITE_DEPLOY_COMMIT_SHA=\"${VERCEL_GIT_COMMIT_SHA:-unknown}\" npm run build",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false,
+      "codex/**": false,
+      "claude/lucid-sagan-bbciuo": true
+    }
+  },
+  "buildCommand": "node scripts/migrate.mjs && npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "headers": [
+    {
+      "source": "/upload",
+      "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "Cache-Control", "value": "no-store" }]
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:path*",
       "destination": "/api/handler?__path=:path*"
     },
     {
+      "source": "/.well-known/:path*",
+      "destination": "/api/handler?__path=.well-known/:path*"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "ignoreCommand": "node scripts/vercel-ignore.mjs"
 }

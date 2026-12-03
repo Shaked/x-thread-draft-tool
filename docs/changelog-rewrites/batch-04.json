@@ -1,0 +1,471 @@
+[
+  {
+    "file": "docs/changelogs/20261119-233315-telegram-template.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/251",
+    "area": "Admin",
+    "title": "All Telegram messages share one layout",
+    "lines": [
+      "The four Telegram messages (production live, smoke failed, try-preview, owner) now share one layout.",
+      "Each has a headline, the title, and one main link that gives the link preview.",
+      "Titles are cut to 120 characters and escaped, and only https links are kept.",
+      "If Telegram rejects the formatting, the message is sent once more as plain text.",
+      "The production failed message is sent when the smoke check fails or cannot run; a cancelled run sends nothing."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-234557-preview-pr-number.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/254",
+    "area": "Admin",
+    "title": "Try-preview message shows the PR number",
+    "lines": [
+      "The try-preview Telegram message now labels its link with the pull request number instead of only PR.",
+      "If the number cannot be read from the link, the label stays PR."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261119-235419-telegram-guide.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/259",
+    "area": "Docs",
+    "title": "Telegram guide and agent rule updates",
+    "lines": [
+      "A new guide covers the Telegram messages: when each is sent, the secrets steps and how to turn them off.",
+      "It also says how to test, and what to check when no message arrives.",
+      "The rules file for agents now explains the try-preview and owner labels, and says the Codex review is optional.",
+      "Docs only: this change creates no deployment."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-000500-mcp-list-log.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/252",
+    "area": "Admin",
+    "title": "Log shows if a tool list was admin",
+    "lines": [
+      "The log line for an MCP tool list request now says list or admin-list, so the owner can see whether the connection counted as admin.",
+      "It holds no user data, token or id. It is a diagnostic to find why an AI app showed fewer tools than expected."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-001500-admin-no-fresh-rule.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/253",
+    "area": "Admin",
+    "title": "Admin no longer needs a recent sign-in",
+    "lines": [
+      "When the owner approves an MCP connection, admin tools are now given for 24 hours whatever the age of the sign-in.",
+      "The rule that needed a sign-in within 10 minutes is removed, with its sign in again hint.",
+      "Other checks stay: owner identity, MCP only, the off switch, and revoking ends admin. The admin guide is updated."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-001708-cleanup-review-daily.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/262",
+    "area": "Docs",
+    "title": "Daily check starts a cleanup review",
+    "lines": [
+      "A workflow was added that runs each day at 04:17 UTC.",
+      "It opens one Cleanup review issue when a commit changed files outside the changelog folder and no earlier cleanup issue is open.",
+      "Manual runs print only by default, and the marker tag moves after the issue exists.",
+      "A later change made the cleanup review on demand only."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-003000-admin-identity-pure.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/260",
+    "area": "Admin",
+    "title": "Admin tools depend only on who you are",
+    "lines": [
+      "Every MCP connection of the owner now gets the admin tools. Approving no longer grants admin separately.",
+      "The 24-hour limit and the consent notice are removed.",
+      "The off switch stays. REST and device tokens and other users still never get admin.",
+      "Any app the owner connects gets admin tools until it is revoked in Connected apps. The admin guide is updated."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-010000-admin-consent-line.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/261",
+    "area": "Admin",
+    "title": "Admin notice on the approval page",
+    "lines": [
+      "When the owner approves an MCP connection, the page now says the app will get the admin tools and asks to check the address is the owner's own AI app.",
+      "It is information only. Admin still comes from identity, and nobody else sees the notice."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-035218-cleanup-review-rules.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/263",
+    "area": "Docs",
+    "title": "Rules for the daily cleanup agent",
+    "lines": [
+      "New rules for the cleanup agent: what to look for, what never to touch, the proof each removal needs, and at most 3 pull requests per run.",
+      "The agent never merges. It labels the pull request and waits for the owner.",
+      "A body template for the daily cleanup issue and a rule in the agents file for picking up cleanup issues were added.",
+      "Docs only: this change creates no deployment."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-040935-cleanup-telegram.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/264",
+    "area": "Admin",
+    "title": "Telegram messages for cleanup reviews",
+    "lines": [
+      "When the owner labels a pull request cleanup-pr, Telegram now sends a Cleanup review message with the title and a link.",
+      "It adds the description's first line when it starts with Summary:.",
+      "The message sent when a cleanup issue is opened now uses the same layout.",
+      "The Telegram guide now lists five message kinds."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-043844-cleanup-unlinked-skill-docs.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/267",
+    "area": "Docs",
+    "title": "Two unused skill docs removed",
+    "lines": [
+      "Two old agent docs were deleted: an incomplete skill list and a generic list of tools.",
+      "No other file linked to them, and the generated skill map already covers every skill file."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-050651-mcp-view-write-actions.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/268",
+    "area": "AI apps",
+    "title": "Share links from inside AI app views",
+    "lines": [
+      "The share card in an AI app now has a button to end its link, after an Are you sure step.",
+      "The thread view now has a button to create a share link and show the card in place.",
+      "Both buttons appear only when the AI app lets the view call tools. Other apps see no change.",
+      "Creating a share link now also returns the draft id, so the card can end the link it made.",
+      "Not yet checked in real AI apps; only a test host was used."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-091433-cleanup-on-demand.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/270",
+    "area": "Docs",
+    "title": "Cleanup review runs only on demand",
+    "lines": [
+      "The daily cleanup review no longer runs on a schedule. It starts only when someone starts it by hand.",
+      "A hand-started run now does the real work by default. A dry run is still available.",
+      "The cleanup guide explains how to start it and how to turn the schedule back on.",
+      "A new test fails if a schedule comes back."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-111513-admin-list-reason.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/272",
+    "area": "Admin",
+    "title": "Log shows why admin tools were hidden",
+    "lines": [
+      "Each time an AI app asks for the tool list, the server now logs whether it got the admin list and, if not, the first reason by name.",
+      "The log line has no id, token, login or address. Who sees admin tools stays the same.",
+      "The server discover request now shows by name in the request timing log, not as other.",
+      "The admin guide explains how to read the line."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-144748-ui-api-mcp-rule.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/296",
+    "area": "Docs",
+    "title": "New rule and table for app, API, MCP",
+    "lines": [
+      "New rule: a capability ships to the API, MCP and the app in the same change, or the table says why a surface is skipped.",
+      "A new capability table lists every API route, MCP tool, prompt and page.",
+      "A new test fails when something is missing from the table.",
+      "No product code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-154500-share-preview-isolation.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/300",
+    "area": "Security",
+    "title": "Share preview is isolated from the app",
+    "lines": [
+      "The preview page now shows the share page inside a sandboxed frame.",
+      "Share pages now send a security rule that turns off scripts and other loads and allows only https or inline images.",
+      "Embedded X posts now show as a plain link.",
+      "Image, embed and avatar links are kept only if they use https.",
+      "The back link that ran a script was removed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-163918-admin-consent-app-site.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/302",
+    "area": "Security",
+    "title": "Admin consent shows the app's own site",
+    "lines": [
+      "On the owner's admin consent screen, the note now names the site the app belongs to.",
+      "If the return address is not on the app's site, a subdomain of it or this computer, the note says so in bold.",
+      "An app that did not say its site gets a note saying that.",
+      "Nothing changes for normal users or for what is approved."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-191351-admin-role.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/303",
+    "area": "Admin",
+    "title": "One place decides who is admin",
+    "lines": [
+      "A single module now decides the admin role. The admin guard, the MCP tool list and the consent note all use it.",
+      "A new test scans the server and app code. It fails if a file other than the identity and role files names the admin id or its check.",
+      "It also fails if an admin route has no guard, or if an unlisted module imports the role module.",
+      "Behavior stays the same.",
+      "The admin status text no longer says until when."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-193350-admin-route-binding.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/304",
+    "area": "Security",
+    "title": "Each admin tool reaches only its routes",
+    "lines": [
+      "Over MCP, an admin tool can now call only the admin routes listed for it. Any other admin route answers not found.",
+      "For example, the status tool can no longer reach a delete route.",
+      "New tests check this and check that every admin tool and every admin route is matched.",
+      "The planned web admin surface is not covered and must add its own check."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-204235-ui-design-system-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/307",
+    "area": "Design",
+    "title": "Plan for one purple design system",
+    "lines": [
+      "A new plan sets out one purple look for every page, with light and dark colors.",
+      "It includes an audit of today's pages, a component list, a page order and checks.",
+      "A proposed color file, a mock-up and screenshots are included.",
+      "Docs only: no product code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-204420-speed-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/318",
+    "area": "Docs",
+    "title": "Plan for faster feature to deployment",
+    "lines": [
+      "A new plan, docs only, covers how long a change takes from checks to a live deployment.",
+      "Of the last 50 merged pull requests, the 41 with product code took a median of 144 s and a p90 of 218 s of running time. The wait before merge is not counted.",
+      "It names the causes, a way to measure speed, and seven tasks."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261120-204549-mcp-discovery-eval.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/308",
+    "area": "AI apps",
+    "title": "Offline score for finding MCP tools",
+    "lines": [
+      "A new offline test scores which MCP tool a keyword match ranks first for 13 intents, in English and Hebrew.",
+      "It needs no model, no network and no money, and a test fails if a score drops below its recorded floor.",
+      "It also notes what each AI app shows; only Claude's interactive views are sourced, the rest is marked not checked.",
+      "No product code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-003630-split-tokens-apps.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/330",
+    "area": "AI apps",
+    "title": "Connected apps get their own page",
+    "lines": [
+      "Connected apps now have their own settings page, and the API tokens page shows only API tokens.",
+      "Both pages link to each other and the menu lists both. Old links to the tokens page still work.",
+      "Docs and the API description now point to the Connected apps page for revoking an app."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-005614-observability-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/339",
+    "area": "Docs",
+    "title": "Plan for metrics in the admin panel",
+    "lines": [
+      "A new plan, docs only, for showing metrics such as response times in the admin panel.",
+      "The app will keep its own hourly latency numbers, since Vercel and Neon give almost nothing for free on the current plans.",
+      "It plans admin routes, two admin tools, a metrics page and three Telegram alerts.",
+      "Seven build tasks are written and held until the owner has discussed the plan."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-010224-ui-tokens.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/340",
+    "area": "Design",
+    "title": "App colors become purple from one file",
+    "lines": [
+      "The app is now purple in light and dark mode, and the colors come from one design token file.",
+      "Only colors change; no sizes change.",
+      "The browser bar color now follows the page background, and links use the purple accent instead of browser blue.",
+      "Old color names still work as aliases until each page moves over. Old size names were renamed with the same values."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-013650-ui-components.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/341",
+    "area": "Design",
+    "title": "About and Changelog use shared components",
+    "lines": [
+      "The About and Changelog pages are rebuilt from the new shared design components; 12 now exist.",
+      "Their look changes a little, because they use the new shared components.",
+      "The menu button and the phone bar icon buttons are now 44 px wide instead of 40 px.",
+      "A new UI audit test checks scale, color, touch size, page scroll and accessibility on phone and desktop, in light, dark and right to left."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-055157-ui-tokens-apps-pages.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/342",
+    "area": "Design",
+    "title": "Token and app pages use shared components",
+    "lines": [
+      "The API tokens and Connected apps pages now use the shared design components: labelled fields, a code box with Copy, and list rows with status badges.",
+      "Tokens show Active, Expired or Revoked; apps show Active or Revoked. Revoke still uses the browser dialog.",
+      "API calls stay the same, with small text changes such as visible field labels.",
+      "Small controls are at least 44 px tall on screens under 768 px wide, across the app.",
+      "Pinch zoom is still off in this change."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-061704-ui-dialog-toast.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/343",
+    "area": "Design",
+    "title": "Dialogs and toasts replace browser popups",
+    "lines": [
+      "Deleting a draft, publishing, and revoking a token or connected app now ask in an in-app dialog with the same sentence as before.",
+      "Copy, publish and failure messages show as toasts; error toasts stay until closed.",
+      "Pinch zoom is now allowed on phones."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-065829-ui-draft-list.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/344",
+    "area": "Design",
+    "title": "Draft list gets the new design",
+    "lines": [
+      "The draft list now uses the new design system: one card of rows, Drafts and Published tabs, a centered empty state and a loading skeleton.",
+      "A whole row opens its draft with a click or Enter. Duplicate and Delete draft stay buttons. The tabs work with arrow keys.",
+      "Dates use the browser's locale."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-074331-ci-browser-install.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/345",
+    "area": "Speed",
+    "title": "Faster browser install in checks",
+    "lines": [
+      "The end-to-end checks now install Chromium without extra system font packages, which were slow to download.",
+      "In one measured run the browser install took under 1 s instead of 10 s, and the whole end-to-end job took 81 s instead of 115 s.",
+      "The test step also ran faster, so not all of that gain comes from this change.",
+      "The browser cache is now keyed by the Playwright version.",
+      "The end-to-end job also saves screenshots as a downloadable artifact."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-080500-fix-mcp-share-view-flaky.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/351",
+    "area": "Docs",
+    "title": "One flaky share view test made reliable",
+    "lines": [
+      "An automated test for the share view in AI chat sometimes failed by chance. It now waits for the host call before checking it.",
+      "The test still needs exactly one call. No product code changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-081758-ci-unit-shards.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/347",
+    "area": "Speed",
+    "title": "Unit tests run in two parallel parts",
+    "lines": [
+      "The unit and API tests now run as two parallel parts in CI. Every test file still runs once.",
+      "The Unit tests check waits for the static checks and both parts.",
+      "Each part has its own 45 second limit. The per-file limits and the 70 second whole-suite limit stay the same."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-091123-ui-app-shell.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/348",
+    "area": "Design",
+    "title": "Menu and phone bar use the design system",
+    "lines": [
+      "The menu is now a drawer from the design system. It closes on Escape, on a page change or on a tap outside, and keeps focus inside.",
+      "The theme choice in the menu is a segmented control. Menu wording, links and order are the same.",
+      "The phone bar is taller on a raised surface with a soft shadow, and sign-out is a round icon button.",
+      "At exactly 768 pixels wide the bar now sits in the header, not at the bottom."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-102253-ui-editor-header.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/355",
+    "area": "Design",
+    "title": "Editor header uses the design system",
+    "lines": [
+      "The editor header stays at the top and holds the title field and a live save badge. The status words are the same.",
+      "Share and Export open menus. Agent link and X Thread are buttons, and Publish is the one purple main button.",
+      "Copied and link error messages now appear as toasts with the same words. Notes about signed-out, hints and published are banners.",
+      "Share lifetimes, links, exports and Publish work as before. The editor body is still the old design."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-102646-reply-style-skill.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/362",
+    "area": "Docs",
+    "title": "Fixed templates for agent replies",
+    "lines": [
+      "Agents now reply to the owner with one of five fixed templates; two more cover changelog entries and Telegram messages.",
+      "A new reply check flags unclear replies, such as numbers with no words.",
+      "For now it only warns on pull request descriptions and never fails one.",
+      "Three writing skills were copied in under the MIT licence."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-102956-grok-thread-fallback.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/356",
+    "area": "AI apps",
+    "title": "Thread view readable in more AI apps",
+    "lines": [
+      "The thread tools now add the thread as plain text after the data: the posts, the editor link and the post text to copy.",
+      "The thread view shows the posts from that text when an app sends text only or drops the extra data.",
+      "It is meant to fix an empty box in Grok. Grok itself was not tested."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-103638-draft-stale-save-answer.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/359",
+    "area": "AI apps",
+    "title": "AI app writes can be refused when stale",
+    "lines": [
+      "In the REST API, a save refused because the draft changed now also returns the current draft, so a client needs no extra read.",
+      "MCP tools return only the current version.",
+      "The MCP update draft tool takes an optional version, like update post. Remove image and add image from URL now send the version they read.",
+      "A stale write that sends a version is refused with the current version, and nothing is written.",
+      "The editor itself does not send a version yet, so it can still overwrite an AI edit."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-151645-draft-contract-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/403",
+    "area": "Docs",
+    "title": "Plan for how AI apps edit drafts",
+    "lines": [
+      "A new plan says AI apps should edit a draft when asked, answer in one or two lines, and show options as numbered quotes instead of code blocks.",
+      "It lists the gaps seen so far, nine rules and the tasks to fix them.",
+      "This is docs only. Nothing in the app changed."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-151747-parallel-image-attach.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/370",
+    "area": "AI apps",
+    "title": "Up to four images added at once attach",
+    "lines": [
+      "An AI chat can now add several images to one post in parallel calls, and all of them attach, up to 4 per post.",
+      "Before, all but one failed with the draft changed since you read it.",
+      "Each call re-reads and retries a limited number of times when the draft changed. A post still holds at most 4 images.",
+      "If a call cannot attach its image, the uploaded file is deleted."
+    ]
+  },
+  {
+    "file": "docs/changelogs/20261121-152026-revisions-encryption-plan.md",
+    "pr": "https://github.com/Shaked/x-thread-draft-tool/pull/404",
+    "area": "Docs",
+    "title": "Plan for draft history and encryption",
+    "lines": [
+      "A new plan describes keeping a history of each draft, saved as a snapshot of each post, with restore to an earlier version.",
+      "It says plainly what each kind of encryption can promise.",
+      "Only a key kept in the browser can mean the owner cannot read a draft, and then AI apps cannot read it either.",
+      "This is docs only. Nothing in the app changed, and no task is built until the owner answers four questions."
+    ]
+  }
+]

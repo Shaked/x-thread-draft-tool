@@ -21,10 +21,10 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Published archive** - Mark drafts as published to archive them
 
 ### Sharing & Export
-- **Shareable links** - Anyone with the link can view drafts (read-only)
+- **Private drafts, share links** - A draft opens only for its owner. Other people see it through a share link that expires (1 hour by default, up to 7 days) or works once
 - **JSON export** - Download drafts for backup
 - **Markdown export** - Export threads with formatting
-- **Copy to clipboard** - With or without numbering
+- **Copy to clipboard** - The whole draft (every post with its text, link and images, as text and HTML), all text, with numbering, all links, or all image addresses
 
 ### User Experience
 - **PWA support** - Install as mobile app
@@ -82,11 +82,26 @@ Tests run without any external service: `npm run test:unit` (React and helper te
 
 Every feature of the app is also available as a JSON API under `/api`, with the same
 permissions as your GitHub account. Create a personal token at `/settings/tokens` (or get one
-with GitHub's device flow via `npm run agent:login`), then use `Authorization: Bearer xt_...`.
+with GitHub's device flow via `npm run agent:login`, which keeps a short-lived access token and refreshes it), then use `Authorization: Bearer xt_...` or the access token.
 
 - Discovery: [`/llms.txt`](./public/llms.txt) and [`/api/openapi.json`](./server/openapi.js)
 - Agent guide with curl examples: [docs/agents/api.md](./docs/agents/api.md)
 - Local API for development and tests: `npm run dev:api` (http://127.0.0.1:8787), then `npm run smoke`
+
+Connect an AI app over MCP (Claude, Claude Code, Codex, ChatGPT): [docs/agents/mcp.md](./docs/agents/mcp.md), Hebrew: [docs/agents/mcp.he.md](./docs/agents/mcp.he.md).
+
+## Plugin marketplace
+
+This repository is also a Claude Code plugin marketplace, `agent-kit`, with generic skills, hooks and scripts for agents:
+`reply-style`, `metrics`, `task-janitor`, `contract-tests` and `pr-workflow`. Any project can install them:
+
+```
+/plugin marketplace add Shaked/x-thread-draft-tool
+/plugin install reply-style@agent-kit
+```
+
+Install commands for a team, the settings file (`.claude/agent-kit.json`), upgrades and how to contribute:
+[docs/marketplace.md](./docs/marketplace.md). Do not install them in this repository: it uses the plugin folders in place.
 
 ## Project Structure
 
@@ -122,9 +137,9 @@ with GitHub's device flow via `npm run agent:login`), then use `Authorization: B
 │   │   ├── api.js         # Same-origin client for /api
 │   │   ├── images.js      # Image upload helpers
 │   │   └── ...
-│   ├── styles/
-│   │   └── App.css        # Styles
-│   └── App.jsx            # Router setup
+│   ├── styles/                # Design tokens (tokens.css)
+│   ├── App.css                # App shell styles (tokens only)
+│   └── App.jsx                # Router setup
 ├── vercel.json            # Vercel configuration
 └── vite.config.js         # Vite + PWA config
 ```
@@ -149,9 +164,11 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 - `updated_at` - Timestamp
 
 ### `share_tokens`
-- `token` - UUID (primary key); one-time share link
+- `token` - UUID (primary key); share link
 - `draft_id`, `created_by` - Draft and owner
-- `used`, `used_at` - Set atomically on first use
+- `expires_at` - When the link stops working (no value: one hour after `created_at`)
+- `one_time` - true: the link works once; false: it works until it expires or is revoked
+- `used`, `used_at` - Set atomically on first use (`used` only for one-time links)
 
 ### Post Object Structure
 ```json
@@ -167,12 +184,14 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 ### Shareable Links
 
-Each draft has a unique URL (`/draft/:id`) that can be shared. Anyone with the link can view the draft, but only the owner can edit it.
+Each draft has a unique URL (`/draft/:id`). It opens only for the owner. To show a draft to someone else, use the **Share** menu: a reusable link with a chosen lifetime, or one of its two one-time items, "One-time X preview link" and "One-time link for an agent" (one-time links that stop after 1 hour). An admin also sees a **Viewers** button next to Share: who opened the draft's share links (a signed-in viewer by GitHub name and picture, an anonymous one by country, device, time and IP prefix), with a Clear button.
+
+When the owner has the share-view log switched on (`share_views`, admin flags), the HTML share page tells the viewer, in English and Hebrew, that the author can see when the link was opened and how often, the viewer's country and part of their IP address, their browser and device, and their GitHub name and picture if signed in. The markdown answer has no such line. With the switch on, each successful open is also recorded (time, country, IP prefix, browser summary, GitHub account if signed in); they are kept for 30 days after the last visit, then deleted.
 
 
-### One-time X-thread preview links
+### X-thread preview links
 
-The **X Thread** button generates a one-time-use share token and copies a URL like:
+The **Share** menu item "One-time X preview link" generates a one-time share token that stops after 1 hour, and copies a URL like:
 
 `https://<your-app-domain>/x-thread-preview/<token>`
 
@@ -180,8 +199,9 @@ Why this shape: some edge gateway/CDN paths force `.html` URLs to `text/plain` r
 
 Behavior:
 - First successful open consumes the token and renders the styled HTML thread preview.
-- Any later open returns an expired/invalid response (`410 Gone`).
-- Agent links copy `/api/share/<token>.md` (markdown). The same link works once.
+- Any later open, or any open after the link expires, returns an expired/invalid response (`410 Gone`).
+- The "One-time link for an agent" item copies `/api/share/<token>.md` (markdown). The same rules apply.
+- The **Share** button copies a reusable `/x-thread-preview/<token>` link that stops after 15 minutes, 1 hour (default), 1 day or 7 days.
 
 ### Published Feature
 
@@ -247,8 +267,10 @@ When a task changes behavior, contributors should update:
 
 ## License
 
-MIT
+MIT (see [LICENSE](./LICENSE)), except the third-party files listed in THIRD_PARTY_LICENSES/, which keep their own licences.
 
 ## Credits
 
 Built with React, Vercel, Neon, and Vercel Blob.
+
+Some interface components come from [Rare UI](https://rareui.com) (MIT with Commons Clause and attribution; see THIRD_PARTY_LICENSES/rare-ui.md).

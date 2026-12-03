@@ -1,5 +1,14 @@
+import { exportAsNumberedText, exportAsPlainText } from '../utils/exportFormats.js'
+import { copyDraft, copyText, draftClipboardParts, draftImageAddresses, draftLinks } from '../utils/clipboard.js'
+import Menu from '../ui/Menu'
+import { useToast } from '../ui/Toast'
+import { useViewAsReason } from '../utils/viewAs'
+
+/** Export: a menu of copy and download actions for the whole thread. */
 export default function ExportOptions({ draft }) {
   const posts = draft?.posts || []
+  const toast = useToast()
+  const reason = useViewAsReason()
 
   const exportAsJSON = () => {
     const dataStr = JSON.stringify({
@@ -57,55 +66,46 @@ export default function ExportOptions({ draft }) {
     URL.revokeObjectURL(url)
   }
 
-  const copyToClipboard = async (includeNumbers = false) => {
-    const totalPosts = posts.length
-    let text = ''
-
-    posts.forEach((post, index) => {
-      if (includeNumbers) {
-        text += `${index + 1}/${totalPosts}\n`
-      }
-      text += post.text
-      if (index < posts.length - 1) {
-        text += '\n\n'
-      }
-    })
-
+  // Copy the text, show a toast. copy() runs at once with no await before it, so Safari accepts the write.
+  const copyWithToast = async (copy, message) => {
     try {
-      await navigator.clipboard.writeText(text)
-      alert(includeNumbers ? 'Thread copied with numbers!' : 'Thread copied!')
+      const result = await copy()
+      toast({ message: message(result), tone: 'success' })
     } catch (error) {
       console.error('Copy failed:', error)
-      alert('Failed to copy to clipboard')
+      toast({ message: 'Failed to copy to clipboard', tone: 'danger' })
     }
   }
 
-  if (!posts || posts.length === 0) {
-    return (
-      <div className="export-options">
-        <h2>Export Options</h2>
-        <p className="empty-message">No content to export</p>
-      </div>
-    )
+  const copyLines = (lines, { done, empty }) => {
+    if (lines.length === 0) return toast({ message: empty, tone: 'neutral' })
+    return copyWithToast(() => copyText(lines.join('\n')), () => done(lines.length))
   }
 
+  const copyAllPosts = () => {
+    if (draftClipboardParts(posts).count === 0) return toast({ message: 'No posts have text, links or images to copy', tone: 'neutral' })
+    return copyWithToast(() => copyDraft(posts), (count) => `Copied ${count} ${count === 1 ? 'post' : 'posts'}`)
+  }
+
+  const copyToClipboard = (includeNumbers = false) => {
+    const text = includeNumbers ? exportAsNumberedText(posts) : exportAsPlainText(posts)
+    return copyWithToast(() => copyText(text), () => (includeNumbers ? 'Thread copied with numbers!' : 'Thread copied!'))
+  }
+
+  const ACTIONS = [
+    ['Copy all posts', copyAllPosts],
+    ['Copy all text', () => copyToClipboard(false)],
+    ['Copy with numbers', () => copyToClipboard(true)],
+    ['Copy all links', () => copyLines(draftLinks(posts), { done: (n) => `Copied ${n} ${n === 1 ? 'link' : 'links'}`, empty: 'No links in this thread' })],
+    ['Copy all image addresses', () => copyLines(draftImageAddresses(posts), { done: (n) => `Copied ${n} image ${n === 1 ? 'address' : 'addresses'}`, empty: 'No images in this thread' })],
+    ['Download Markdown', exportAsMarkdown],
+    ['Download JSON', exportAsJSON]
+  ]
+
   return (
-    <div className="export-options">
-      <h2>Export</h2>
-      <div className="export-actions">
-        <button onClick={exportAsJSON} className="btn btn-secondary">
-          📄 JSON
-        </button>
-        <button onClick={exportAsMarkdown} className="btn btn-secondary">
-          📝 Markdown
-        </button>
-        <button onClick={() => copyToClipboard(false)} className="btn btn-primary">
-          📋 Copy
-        </button>
-        <button onClick={() => copyToClipboard(true)} className="btn btn-primary">
-          🔢 Copy (Numbered)
-        </button>
-      </div>
-    </div>
+    <Menu
+      trigger={{ label: 'Export', icon: 'export', variant: 'secondary', disabled: posts.length === 0, disabledReason: reason, title: 'Copy or download the whole thread' }}
+      items={ACTIONS.map(([label, run]) => ({ label, onSelect: run }))}
+    />
   )
 }

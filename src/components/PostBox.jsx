@@ -1,5 +1,17 @@
 import { useState, useRef, useEffect, lazy, Suspense } from 'react'
 import ImageUpload from './ImageUpload'
+import ImageCarousel from './ImageCarousel'
+import Banner from '../ui/Banner'
+import Button from '../ui/Button'
+import Count from '../ui/Count'
+import IconButton from '../ui/IconButton'
+import { useViewAs, viewAsReason } from '../utils/viewAs'
+import Input from '../ui/Input'
+import LoadBoundary from '../ui/LoadBoundary'
+import { xLength } from '../utils/xLength.js'
+import { usePostCopy } from '../utils/useCopied.js'
+import PostCopyMenu from './PostCopyMenu'
+import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
 const TweetEmbed = lazy(() => import('./TweetEmbed'))
@@ -8,11 +20,15 @@ const MAX_CHARS = 280
 const IMAGE_URL_REGEX = /https?:\/\/[^\s]+?\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?[^\s]*)?/gi
 
 export default function PostBox({ post, index, totalPosts, onChange, onRemove, readOnly = false, dragHandleProps }) {
+  const viewAs = useViewAs()
+  const reason = viewAsReason(viewAs)
+  const locked = isLocked(readOnly, viewAs)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showEmbedInput, setShowEmbedInput] = useState(false)
   const [detectingUrls, setDetectingUrls] = useState(false)
   const [currentImageIndex, setCurrentImageIndex] = useState(0)
   const [embedVisible, setEmbedVisible] = useState(false)
+  const embedShown = embedVisible || typeof IntersectionObserver === 'undefined'
   const textareaRef = useRef(null)
   const imageUploadRef = useRef(null)
   const urlDetectionTimeoutRef = useRef(null)
@@ -20,9 +36,13 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 
   const text = post?.text || ''
   const images = post?.images || []
+  // The stored index can point past the end after a removal; clamp it here rather than in an effect.
+  const imageIndex = images.length > 0 ? Math.min(currentImageIndex, images.length - 1) : currentImageIndex
   const embeddedTweet = post?.embeddedTweet || null
-  const charCount = text.length
+  const charCount = xLength(text)
   const isOverLimit = charCount > MAX_CHARS
+  const copy = usePostCopy(post, imageIndex)
+
 
   const detectRTL = (text) => {
     const rtlRegex = /[\u0591-\u07FF\u200F\u202B\u202E\uFB1D-\uFDFD\uFE70-\uFEFC]/
@@ -32,7 +52,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const isRTL = detectRTL(text)
 
   const handleTextChange = (e) => {
-    if (readOnly) return
+    if (readOnly || viewAs) return
     const newText = e.target.value
     onChange({ ...post, text: newText })
 
@@ -126,10 +146,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     const node = embedContainerRef.current
     if (!node) return
 
-    if (typeof IntersectionObserver === 'undefined') {
-      setEmbedVisible(true)
-      return
-    }
+    // Without IntersectionObserver the embed is shown during render (see embedShown), so nothing to observe.
+    if (typeof IntersectionObserver === 'undefined') return
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -178,44 +196,20 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   }
 
   const nextImage = () => {
-    setCurrentImageIndex((prev) => (prev + 1) % images.length)
+    setCurrentImageIndex((imageIndex + 1) % images.length)
   }
 
   const prevImage = () => {
-    setCurrentImageIndex((prev) => (prev - 1 + images.length) % images.length)
+    setCurrentImageIndex((imageIndex - 1 + images.length) % images.length)
   }
 
   const removeCurrentImage = () => {
-    const newImages = images.filter((_, i) => i !== currentImageIndex)
+    const newImages = images.filter((_, i) => i !== imageIndex)
     handleImagesChange(newImages)
-    if (currentImageIndex >= newImages.length && newImages.length > 0) {
+    if (imageIndex >= newImages.length && newImages.length > 0) {
       setCurrentImageIndex(newImages.length - 1)
     } else if (newImages.length === 0) {
       setCurrentImageIndex(0)
-    }
-  }
-
-  useEffect(() => {
-    if (currentImageIndex >= images.length && images.length > 0) {
-      setCurrentImageIndex(images.length - 1)
-    }
-  }, [images.length, currentImageIndex])
-
-  const handleCopyText = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      const button = document.activeElement
-      if (button && button.classList.contains('copy-post-btn')) {
-        const originalText = button.textContent
-        button.textContent = '\u2713 Copied'
-        button.classList.add('copied')
-        setTimeout(() => {
-          button.textContent = originalText
-          button.classList.remove('copied')
-        }, 2000)
-      }
-    } catch (err) {
-      console.error('Failed to copy text:', err)
     }
   }
 
@@ -223,33 +217,20 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     <div className="post-box">
       <div className="post-header">
         {dragHandleProps && (
-          <button
-            className="drag-handle"
-            title="Drag to reorder"
-            {...dragHandleProps}
-          >
-            ⠿
-          </button>
+          <div className="post-drag">
+            <IconButton icon="drag" label={`Drag to reorder post ${index + 1}`} handleProps={dragHandleProps} />
+          </div>
         )}
-        <span className="post-number">{index + 1}/{totalPosts}</span>
+        <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
-          <button
-            className="copy-post-btn"
-            onClick={handleCopyText}
-            title="Copy post text"
-            disabled={!text}
-          >
-            Copy
-          </button>
-          {!readOnly && onRemove && totalPosts > 1 && (
-            <button
-              className="remove-post-btn"
-              onClick={onRemove}
-              title="Remove post"
-            >
-              ×
-            </button>
-          )}
+          <PostCopyMenu post={post} index={index} />
+          <RemovePostButton
+            readOnly={readOnly}
+            reason={reason}
+            onRemove={onRemove}
+            totalPosts={totalPosts}
+            index={index}
+          />
         </div>
       </div>
 
@@ -259,94 +240,48 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           value={text}
           onChange={handleTextChange}
           onPaste={handlePaste}
+          aria-label={`Post ${index + 1} text`}
           placeholder={index === 0 ? "Start your thread..." : "Continue your thread..."}
           className={`post-textarea ${isOverLimit ? 'over-limit' : ''} ${isRTL ? 'rtl' : ''}`}
           dir={isRTL ? 'rtl' : 'ltr'}
           rows={6}
-          readOnly={readOnly}
-          style={{ overflow: 'hidden' }}
+          readOnly={locked}
         />
 
         <div className="post-toolbar">
-          {!readOnly && (
-            <div className="toolbar-actions">
-              <button
-                className="toolbar-btn"
-                onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                title="Add emoji"
-              >
-                😀
-              </button>
-              {showEmojiPicker && (
-                <Suspense fallback={<div className="emoji-picker-loading">Loading…</div>}>
-                  <EmojiPicker
-                    onSelect={handleEmojiSelect}
-                    onClose={() => setShowEmojiPicker(false)}
-                  />
-                </Suspense>
-              )}
+          <ToolbarActions
+            readOnly={readOnly}
+            reason={reason}
+            showEmojiPicker={showEmojiPicker}
+            setShowEmojiPicker={setShowEmojiPicker}
+            onEmojiSelect={handleEmojiSelect}
+            imageUploadRef={imageUploadRef}
+            imageCount={images.length}
+            showEmbedInput={showEmbedInput}
+            setShowEmbedInput={setShowEmbedInput}
+            embedActive={Boolean(showEmbedInput || embeddedTweet)}
+          />
 
-              <button
-                className="toolbar-btn"
-                onClick={() => imageUploadRef.current?.triggerFileSelect()}
-                title="Add image"
-                disabled={images.length >= 4}
-              >
-                📷
-              </button>
-
-              <button
-                className={`toolbar-btn ${showEmbedInput || embeddedTweet ? 'active' : ''}`}
-                onClick={() => setShowEmbedInput(!showEmbedInput)}
-                title="Embed tweet"
-              >
-                🔗
-              </button>
-            </div>
-          )}
-
-          <div className={`char-counter ${isOverLimit ? 'over-limit' : ''}`}>
-            {charCount}/{MAX_CHARS}
-          </div>
+          <CharCounter count={charCount} max={MAX_CHARS} over={isOverLimit} />
         </div>
 
-        {detectingUrls && (
-          <div className="url-detection-status">
-            Detecting and converting image URLs...
-          </div>
-        )}
+        <UrlDetectionStatus show={detectingUrls} />
 
-        {!readOnly && showEmbedInput && (
-          <div className="embed-input">
-            <input
-              type="text"
-              placeholder="Paste tweet URL to embed..."
-              value={embeddedTweet || ''}
-              onChange={(e) => handleEmbedTweetChange(e.target.value)}
-              className="embed-url-input"
-              autoFocus
-            />
-          </div>
-        )}
+        <EmbedInput
+          readOnly={readOnly}
+          show={showEmbedInput}
+          value={embeddedTweet || ''}
+          onChange={handleEmbedTweetChange}
+        />
 
         {embeddedTweet && (
-          <div className="embedded-tweet-container" ref={embedContainerRef}>
-            {embedVisible ? (
-              <Suspense fallback={<div className="tweet-embed-loading">Loading tweet…</div>}>
-                <TweetEmbed url={embeddedTweet} />
-              </Suspense>
-            ) : (
-              <div className="tweet-embed-loading">Tweet will load when visible…</div>
-            )}
-            {!readOnly && (
-              <button
-                className="remove-embed-btn"
-                onClick={handleRemoveEmbed}
-              >
-                Remove embed
-              </button>
-            )}
-          </div>
+          <EmbedArea
+            embeddedTweet={embeddedTweet}
+            embedShown={embedShown}
+            containerRef={embedContainerRef}
+            readOnly={locked}
+            onRemove={handleRemoveEmbed}
+          />
         )}
 
         {!readOnly && (
@@ -358,64 +293,142 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           />
         )}
 
-        {images.length > 0 && (() => {
-          const img = images[currentImageIndex]
-          const imageUrl = typeof img === 'string' ? img : img.url
-
-          return (
-            <div className="image-carousel">
-              <div className="image-carousel-container">
-                <img
-                  src={imageUrl}
-                  alt={`Preview ${currentImageIndex + 1}`}
-                  className="carousel-image"
-                  loading="lazy"
-                  decoding="async"
-                />
-
-                <div className="carousel-overlay">
-                  {!readOnly && (
-                    <button
-                      className="remove-image-btn"
-                      onClick={removeCurrentImage}
-                      title="Remove image"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-
-                {images.length > 1 && (
-                  <>
-                    <button className="carousel-nav carousel-prev" onClick={prevImage} title="Previous image">
-                      ‹
-                    </button>
-                    <button className="carousel-nav carousel-next" onClick={nextImage} title="Next image">
-                      ›
-                    </button>
-                  </>
-                )}
-              </div>
-
-              {images.length > 1 && (
-                <div className="carousel-indicators">
-                  {images.map((_, idx) => (
-                    <button
-                      key={idx}
-                      className={`carousel-indicator ${idx === currentImageIndex ? 'active' : ''}`}
-                      onClick={() => setCurrentImageIndex(idx)}
-                      title={`Image ${idx + 1}`}
-                    />
-                  ))}
-                  <span className="carousel-counter">
-                    {currentImageIndex + 1} / {images.length}
-                  </span>
-                </div>
-              )}
-            </div>
-          )
-        })()}
+        {images.length > 0 && (
+          <ImageCarousel
+            images={images}
+            imageIndex={imageIndex}
+            readOnly={locked}
+            copied={copy.image[0]}
+            onCopy={copy.image[1]}
+            onRemoveCurrent={removeCurrentImage}
+            onPrev={prevImage}
+            onNext={nextImage}
+            onSelect={setCurrentImageIndex}
+          />
+        )}
       </div>
     </div>
+  )
+}
+
+// A post is not editable when the page is read-only or the admin is viewing as a user (#291). Outside PostBox for the lint complexity limit.
+const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
+
+// The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
+function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
+  return (
+    <div className="embedded-tweet-container" ref={containerRef}>
+      {embedShown ? (
+        <LoadBoundary>
+          <Suspense fallback={<div className="embed-status">Loading tweet…</div>}>
+            <TweetEmbed url={embeddedTweet} />
+          </Suspense>
+        </LoadBoundary>
+      ) : (
+        <div className="embed-status">Tweet will load when visible…</div>
+      )}
+      <div className="embed-actions">
+        {!readOnly && (
+          <Button variant="danger-quiet" size="sm" onClick={onRemove}>
+            Remove embed
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// The post's toolbar buttons (emoji, image, embed). Not shown read-only. Split out of PostBox for the lint complexity limit.
+function ToolbarActions({
+  readOnly,
+  reason,
+  showEmojiPicker,
+  setShowEmojiPicker,
+  onEmojiSelect,
+  imageUploadRef,
+  imageCount,
+  showEmbedInput,
+  setShowEmbedInput,
+  embedActive
+}) {
+  if (readOnly) return null
+  return (
+    <div className="toolbar-actions">
+      <IconButton
+        icon="emoji"
+        label="Add emoji"
+        pressed={showEmojiPicker}
+        disabledReason={reason}
+        onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+      />
+      {showEmojiPicker && (
+        <LoadBoundary>
+          <Suspense fallback={<div className="emoji-picker-loading">Loading…</div>}>
+            <EmojiPicker
+              onSelect={onEmojiSelect}
+              onClose={() => setShowEmojiPicker(false)}
+            />
+          </Suspense>
+        </LoadBoundary>
+      )}
+
+      <IconButton
+        icon="image"
+        label="Add image"
+        disabled={imageCount >= 4}
+        disabledReason={reason}
+        onClick={() => imageUploadRef.current?.triggerFileSelect()}
+      />
+
+      <IconButton
+        icon="link"
+        label="Embed tweet"
+        pressed={embedActive}
+        disabledReason={reason}
+        onClick={() => setShowEmbedInput(!showEmbedInput)}
+      />
+    </div>
+  )
+}
+
+// The tweet URL input shown when the embed button is on. Split out of PostBox for the lint complexity limit.
+function EmbedInput({ readOnly, show, value, onChange }) {
+  if (readOnly || !show) return null
+  return (
+    <div className="embed-input">
+      <Input
+        value={value}
+        onChange={onChange}
+        placeholder="Paste tweet URL to embed..."
+        ariaLabel="Tweet URL"
+        autoFocus
+      />
+    </div>
+  )
+}
+
+// The Remove button on a post when the thread has more than one post. Split out of PostBox for the lint complexity limit.
+function RemovePostButton({ readOnly, reason, onRemove, totalPosts, index }) {
+  if (readOnly || !onRemove || totalPosts <= 1) return null
+  return <IconButton icon="trash" variant="danger" label={`Remove post ${index + 1}`} disabledReason={reason} onClick={onRemove} />
+}
+
+// The character count under the post text. Split out of PostBox for the lint complexity limit.
+function CharCounter({ count, max, over }) {
+  return (
+    <div className={`char-counter ${over ? 'over-limit' : ''}`}>
+      <Count value={count} max={max} />
+      {over && ` (${count - max} over)`}
+    </div>
+  )
+}
+
+// Shown while pasted or typed image URLs are being converted. Split out of PostBox for the lint complexity limit.
+function UrlDetectionStatus({ show }) {
+  if (!show) return null
+  return (
+    <Banner tone="info" role="status">
+      Detecting and converting image URLs...
+    </Banner>
   )
 }

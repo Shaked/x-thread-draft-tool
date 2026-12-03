@@ -1,15 +1,23 @@
-import { query } from '../db.js'
-import { HttpError, json, readJson } from '../http.js'
+import { query, transaction } from '../db.js'
+import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
+import { canonicalId, openDraft, readValues } from '../data-keys.js'
+import { looksSealed } from '../data-crypto.js'
+import { redactForViewAs } from '../view-as-redact.js'
+import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
+import { outline, readablePosts, summarize } from '../draft-stats.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
-import { exportAsFormattedText, exportAsJSON, exportAsPlainText } from '../../src/utils/exportFormats.js'
+import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
+import { xLength } from '../../src/utils/xLength.js'
+import { isTweetUrl } from '../tweet-url.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at'
+export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version'
+const POST_TEXT_MAX = 280
 const EMPTY_POST = () => ({ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null })
 
-function isUuid(value) {
+export function isUuid(value) {
   return typeof value === 'string' && UUID_RE.test(value)
 }
 
@@ -20,24 +28,115 @@ function requireObject(body) {
   return body
 }
 
+/** A new plain value that looks like a sealed one is refused (H13a2): a stored look-alike could be read as sealed. */
+export function notSealedLooking(value) {
+  if (looksSealed(value)) throw new HttpError(400, 'This text cannot be saved')
+  return value
+}
+
 function validTitle(title) {
   if (typeof title !== 'string' || title.length > 500) {
     throw new HttpError(400, 'title must be a string of at most 500 characters')
   }
-  return title
+  return notSealedLooking(title)
 }
+
+const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
+// Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
+// posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
+const LEGACY_POST_KEYS = new Set(['chars'])
 
 function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
+  const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
+  if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
+  for (const post of posts) {
+    for (const key of LEGACY_POST_KEYS) delete post[key]
+    // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
+    if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
+    if (post.text !== undefined && (typeof post.text !== 'string' || post.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
+    if (post.embeddedTweet !== undefined && post.embeddedTweet !== null && typeof post.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
+    notSealedLooking(post.text)
+    notSealedLooking(post.embeddedTweet)
+  }
   return posts
 }
 
-function notFound() {
+export function notFound() {
   return new HttpError(404, 'Draft not found')
 }
 
+function shareLinkNotFound() {
+  return new HttpError(404, 'Share link not found')
+}
+
+/**
+ * The If-Match precondition of a request (RFC 9110): null when absent, { any: true } for `*`,
+ * { version, weak } for one entity tag such as "3" or W/"3". Anything else is a 400.
+ */
+export function ifMatchOf(request) {
+  const header = request.headers.get('if-match')
+  if (header === null) return null
+  const value = header.trim()
+  if (value === '*') return { any: true }
+  const match = value.match(/^(W\/)?"(\d+)"$/)
+  if (!match) throw new HttpError(400, 'If-Match must be * or the draft version as an entity tag, for example "3"')
+  return { version: Number(match[2]), weak: Boolean(match[1]) }
+}
+
+/** Writes need the strong comparison: a weak tag never matches. */
+export const preconditionHolds = (expected, version) => expected === null || expected.any === true || (!expected.weak && expected.version === version)
+
+export const etagHeaders = (version) => ({ etag: `"${version}"` })
+
+/** A stale If-Match: nothing written. The current draft is in the answer, so the client needs no extra read. */
+export const staleResponse = (draft) =>
+  json({ error: 'The draft changed since you read it', version: draft.version, draft }, 412, etagHeaders(draft.version))
+
+/**
+ * The If-Match tag a write checks in its WHERE: null for no check (no header, or `*`), -1 for a tag
+ * that never matches a version (a weak tag, or a number beyond int range), else the version.
+ */
+export function tagOf(expected) {
+  if (expected === null || expected.any === true) return null
+  return expected.weak || !(Number.isSafeInteger(expected.version) && expected.version <= 2147483647) ? -1 : expected.version
+}
+
+/**
+ * The loop of the PATCH routes (plan P6, P7). `write()` runs the one UPDATE and resolves to its row,
+ * or undefined when it changed nothing. `answer(last)` reads the draft after such a write: it returns
+ * the answer, throws, or returns undefined to ask for another try. `last` is true when no try is left:
+ * a tag was sent, or this was the third try. Without a tag the UPDATE is retried, never a 412.
+ * PGlite cannot reproduce the race behind the retry.
+ */
+/**
+ * #405: the MCP edit tools show what an edit changed. A one-post PATCH that wrote puts the post's text and the draft
+ * version from before it on its Response under this key; the JSON body is the same as without it.
+ */
+export const PREVIOUS_POST = Symbol('previous post')
+
+async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    const row = await write()
+    if (row) {
+      // A write may also return `previous` (#405). It stays off the JSON: only an in-process caller reads it.
+      const { previous, ...written } = row
+      const draft = await openDraft(session, written)
+      const response = json({ draft }, 200, etagHeaders(draft.version))
+      if (previous) {
+        const at = (field) => ({ userId: session.uid, draftId: draft.id, postId, field })
+        const [text, embeddedTweet] = await readValues(session, [[previous.text, at('text')], [previous.embeddedTweet, at('embeddedTweet')]])
+        response[PREVIOUS_POST] = { ...previous, text, ...(previous.embeddedTweet !== undefined ? { embeddedTweet } : {}) }
+      }
+      return response
+    }
+    const response = await answer(tag !== null || attempt >= 3)
+    if (response) return response
+  }
+}
+
 /** POST /api/drafts/:id/duplicate: same copy the editor's Duplicate button makes. */
-export async function duplicateDraft({ request, params }) {
+async function duplicateDraft({ request, params }) {
   const session = await requireUser(request)
   if (!isUuid(params.id)) throw notFound()
   const { rows: sourceRows } = await query(
@@ -45,22 +144,25 @@ export async function duplicateDraft({ request, params }) {
     [params.id, session.uid]
   )
   if (!sourceRows[0]) throw notFound()
-  const source = sourceRows[0]
+  const source = await openDraft(session, { id: canonicalId(params.id), ...sourceRows[0] })
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
+  const actor = actorOf(session)
   const { rows } = await query(
-    `insert into drafts (user_id, title, posts) values ($1, $2, $3::jsonb) returning ${COLUMNS}`,
-    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()])]
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) values ($1, $2, $3::jsonb, $4, $5, $6) returning ${COLUMNS}`,
+    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED]
   )
-  return json({ draft: rows[0] }, 201)
+  return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
 }
 
-/** GET /api/drafts/:id/export?format=json|text|formatted (public, like GET by id). */
-export async function exportDraft({ url, params }) {
+/** GET /api/drafts/:id/export?format=json|text|formatted (owner only, like GET by id). */
+async function exportDraft({ request, url, params }) {
+  const session = await requireUser(request)
+  redactForViewAs(session, 'open')
   if (!isUuid(params.id)) throw notFound()
   const format = url.searchParams.get('format') ?? 'json'
-  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1`, [params.id])
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
-  const draft = rows[0]
+  const draft = await openDraft(session, rows[0])
   const posts = Array.isArray(draft.posts) ? draft.posts : []
   if (format === 'json') {
     return new Response(exportAsJSON({ title: draft.title, posts }), {
@@ -68,7 +170,9 @@ export async function exportDraft({ url, params }) {
     })
   }
   if (format === 'text' || format === 'formatted') {
-    const body = format === 'text' ? exportAsPlainText(posts) : exportAsFormattedText(posts)
+    const numbered = url.searchParams.get('numbered') === 'true'
+    const body =
+      format === 'text' ? (numbered ? exportAsNumberedText(posts) : exportAsPlainText(posts)) : exportAsFormattedText(posts)
     return new Response(body, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
   }
   throw new HttpError(400, 'format must be json, text or formatted')
@@ -83,19 +187,48 @@ async function ownedPosts(id, uid) {
 }
 
 /**
+ * The URLs (of `urls`) that a draft of `uid` still uses, answered by the database: one statement,
+ * no draft's posts leave it. A URL that appears anywhere in a post's JSON counts as used (images
+ * or plain text), so a file is never deleted by mistake. The URL is compared in its JSON-escaped
+ * form (jsonb text escapes quotes, backslashes and control characters). A kept revision (#666) counts
+ * too: a URL in any saved version body of a draft of `uid` is used. `exceptDraftId` is left out (or null),
+ * posts and versions both.
+ */
+export async function usedImageUrls(run, uid, urls, exceptDraftId) {
+  if (urls.length === 0) return new Set()
+  const { rows } = await run(
+    `with wanted as (
+        select u.url, substr(to_jsonb(u.url)::text, 2, length(to_jsonb(u.url)::text) - 2) as needle
+          from unnest($2::text[]) as u(url)
+     )
+     select w.url from wanted w
+      where exists (select 1 from drafts d where d.user_id = $1
+                     and ($3::uuid is null or d.id <> $3::uuid)
+                     and strpos(d.posts::text, w.needle) > 0)
+         or exists (select 1 from draft_post_versions v join drafts d on d.id = v.draft_id
+                     where d.user_id = $1
+                       and ($3::uuid is null or d.id <> $3::uuid)
+                       and strpos(v.body::text, w.needle) > 0)`,
+    [uid, urls, exceptDraftId]
+  )
+  return new Set(rows.map((row) => row.url))
+}
+
+/**
  * Blob URLs that may be deleted with this draft: only the owner's own objects, and never an
  * object that another draft of the same owner still references (duplicates share URLs).
  */
-async function deletableImageUrls(uid, id, posts) {
+async function deletableImageUrls(run, uid, id, posts) {
   const owned = imageUrlsFrom(posts).filter((url) => isOwnedBlobUrl(url, uid))
-  if (owned.length === 0) return []
-  const { rows } = await query('select posts from drafts where user_id = $1 and id <> $2', [uid, id])
-  const stillUsed = new Set(rows.flatMap((row) => imageUrlsFrom(row.posts)))
-  return owned.filter((url) => !stillUsed.has(url))
+  const used = await usedImageUrls(run, uid, owned, id)
+  return owned.filter((url) => !used.has(url))
 }
 
-/** GET /api/drafts?published=true|false&limit=1..200 (default 100) */
-export async function listDrafts({ request, url }) {
+/**
+ * GET /api/drafts?published=true|false&limit=1..200 (default 100). view=summary returns counts per
+ * draft instead of the posts (server/draft-stats.js); without view the answer is the full drafts.
+ */
+async function listDrafts({ request, url }) {
   const session = await requireUser(request)
   const flag = url.searchParams.get('published')
   if (flag !== 'true' && flag !== 'false') throw new HttpError(400, 'published must be true or false')
@@ -103,37 +236,113 @@ export async function listDrafts({ request, url }) {
   const limitParam = url.searchParams.get('limit') ?? '100'
   const limit = Number(limitParam)
   if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HttpError(400, 'limit must be from 1 to 200')
+  const view = url.searchParams.get('view')
+  if (view !== null && view !== 'summary') throw new HttpError(400, 'view must be summary')
   const order = published ? 'published_at desc' : 'updated_at desc'
   const { rows } = await query(
     `select ${COLUMNS} from drafts where user_id = $1 and is_published = $2 order by ${order} limit $3`,
     [session.uid, published, limit]
   )
-  return json({ drafts: rows })
+  const shown = redactForViewAs(session, 'list', rows)
+  if (shown !== rows) return json({ drafts: shown })
+  const drafts = await Promise.all(rows.map((row) => openDraft(session, row)))
+  if (view === 'summary') return json({ drafts: drafts.map(summarize) })
+  return json({ drafts: drafts.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
 }
 
 /** POST /api/drafts */
-export async function createDraft({ request }) {
+async function createDraft({ request }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
   const title = body.title === undefined ? '' : validTitle(body.title)
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
+  const actor = actorOf(session)
   const { rows } = await query(
-    `insert into drafts (user_id, title, posts) values ($1, $2, $3::jsonb) returning ${COLUMNS}`,
-    [session.uid, title, JSON.stringify(posts)]
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name) values ($1, $2, $3::jsonb, $4, $5) returning ${COLUMNS}`,
+    [session.uid, title, JSON.stringify(posts), actor.kind, actor.name]
   )
-  return json({ draft: rows[0] }, 201)
+  return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
 }
 
-/** GET /api/drafts/:id is the only public draft read (share-by-link). */
-export async function getDraft({ params }) {
+/**
+ * #360: the version the client already holds, from If-None-Match. Only one strong entity tag such as "3"
+ * counts. No header, `*`, a weak tag, a list or a malformed value give null: the draft is sent.
+ */
+function ifNoneMatchVersion(request) {
+  const match = (request.headers.get('if-none-match') ?? '').trim().match(/^"(0|[1-9]\d*)"$/)
+  const version = match ? Number(match[1]) : NaN
+  return Number.isSafeInteger(version) && version <= 2147483647 ? version : null
+}
+
+/** Every column but version, each null when the draft is unchanged: one statement, no posts back when unchanged. */
+const UNLESS_UNCHANGED = ['id', 'user_id', 'title', 'posts', 'is_published', 'published_at', 'created_at', 'updated_at']
+  .map((column) => `case when version = $3::int then null else ${column} end as ${column}`)
+  .join(', ')
+
+/**
+ * GET /api/drafts/:id: owner only. Another user, or nobody (401), never reads a draft by id.
+ * With If-None-Match of the current version it answers 304 with no body (#360, the editor's cheap check).
+ */
+async function getDraft({ request, params }) {
+  const session = await requireUser(request)
+  redactForViewAs(session, 'open')
   if (!isUuid(params.id)) throw notFound()
-  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1`, [params.id])
+  const known = ifNoneMatchVersion(request)
+  const { rows } = await query(
+    `select version, (version = $3::int) as unchanged, ${UNLESS_UNCHANGED} from drafts where id = $1 and user_id = $2`,
+    [params.id, session.uid, known]
+  )
   if (!rows[0]) throw notFound()
-  return json({ draft: rows[0] })
+  const { unchanged, ...found } = rows[0]
+  if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
+  const draft = await openDraft(session, found)
+  const posts = readablePosts(draft.posts)
+  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
 
-/** PATCH /api/drafts/:id: owner only; a non-owner gets 404 and the row is untouched. */
-export async function updateDraft({ request, params }) {
+/** GET /api/drafts/:id/outline: owner only. Counts and a preview per post, not the full text; counts only while viewing as. */
+async function getDraftOutline({ request, params }) {
+  const session = await requireUser(request)
+  if (!isUuid(params.id)) throw notFound()
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
+  if (!rows[0]) throw notFound()
+  if (session.viewAs) return json({ draft: redactForViewAs(session, 'outline', rows[0]) })
+  return json({ draft: outline(await openDraft(session, rows[0]), { withImages: true }) })
+}
+
+/**
+ * The posts as a read gives them, as SQL (#657): a blank or missing embed is null, so comparing with this
+ * form makes a read-back save with no edit a no-op. Same rule as readablePosts in server/draft-stats.js.
+ */
+const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
+    case when jsonb_typeof(p.value) = 'object' then p.value || jsonb_build_object('embeddedTweet', case
+      when jsonb_typeof(p.value->'embeddedTweet') = 'string' and p.value->>'embeddedTweet' ~ '^\\s*$' then 'null'::jsonb
+      when p.value->'embeddedTweet' is null or jsonb_typeof(p.value->'embeddedTweet') = 'null' then 'null'::jsonb
+      else p.value->'embeddedTweet' end)
+    else p.value end order by p.ordinality)
+  from jsonb_array_elements(case when jsonb_typeof(${expr}) = 'array' then ${expr} else '[]'::jsonb end) with ordinality as p(value, ordinality)), '[]'::jsonb)`
+
+/**
+ * The sent posts ($4) merged into the stored ones, as SQL (#660): a sent post whose id a stored post has
+ * (the first, as findIndex picks) is `stored || sent`, so a key the sent post leaves out keeps its stored
+ * value and an explicit value (null, [], "") wins. A post with a new id gets the empty defaults first.
+ * The result has the order of the sent array; stored posts that were not sent are gone. It reads
+ * drafts.posts, so the UPDATE and the replay check stay one statement on the newest row.
+ */
+const MERGED_POSTS = `coalesce((select jsonb_agg(
+    coalesce((select o.p from jsonb_array_elements(case when jsonb_typeof(drafts.posts) = 'array' then drafts.posts else '[]'::jsonb end) with ordinality as o(p, ord)
+               where o.p->'id' = n.p->'id' order by o.ord limit 1),
+             '{"text":"","images":[],"embeddedTweet":null}'::jsonb) || n.p
+    order by n.ord)
+  from jsonb_array_elements($4::jsonb) with ordinality as n(p, ord)), '[]'::jsonb)`
+
+/**
+ * PATCH /api/drafts/:id: owner only; a non-owner gets 404 and the row is untouched. One UPDATE
+ * that re-checks its WHERE on the newest row. Each sent post is merged into the stored post with its id (MERGED_POSTS).
+ * Sending what the draft already holds is a 200 with no write (a replay); a
+ * stale If-Match is a 412 with no write.
+ */
+async function updateDraft({ request, params }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
   if (body.title === undefined && body.posts === undefined) {
@@ -141,74 +350,272 @@ export async function updateDraft({ request, params }) {
   }
   const title = body.title === undefined ? null : validTitle(body.title)
   const posts = body.posts === undefined ? null : JSON.stringify(validPosts(body.posts))
+  const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()
+  const tag = tagOf(ifMatchOf(request))
 
-  const { rows } = await query(
-    `update drafts
-        set title = coalesce($3, title),
-            posts = coalesce($4::jsonb, posts),
-            updated_at = now()
-      where id = $1 and user_id = $2
-      returning ${COLUMNS}`,
-    [params.id, session.uid, title, posts]
+  // Without a tag the UPDATE can skip the row because the body looked like a replay, then another
+  // write lands before the SELECT and the SELECT sees a real change (see writeOrAnswer).
+  return writeOrAnswer(
+    session,
+    tag,
+    async () =>
+      (
+        await query(
+          `update drafts
+            set title = coalesce($3, title),
+                posts = case when $4::jsonb is null then posts else ${MERGED_POSTS} end,
+                version = version + 1,
+                updated_at = now(),
+                last_actor_kind = $6, last_actor_name = $7
+          where id = $1 and user_id = $2
+            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
+            and ($5::int is null or version = $5::int)
+          returning ${COLUMNS}`,
+          [params.id, session.uid, title, posts, tag, actor.kind, actor.name]
+        )
+      ).rows[0],
+    async (last) => {
+      // No write: not the owner, a replay, or a stale tag. This statement never writes.
+      const { rows: found } = await query(
+        `select ${COLUMNS},
+                ($3::text is null or title = $3::text) as same_title,
+                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
+           from drafts where id = $1 and user_id = $2`,
+        [params.id, session.uid, title, posts]
+      )
+      if (!found[0]) throw notFound()
+      const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
+      const draft = await openDraft(session, stored)
+      if (sameTitle && samePosts) return json({ draft }, 200, etagHeaders(draft.version))
+      return last ? staleResponse(draft) : undefined
+    }
   )
-  if (!rows[0]) throw notFound()
-  return json({ draft: rows[0] })
 }
 
-/** POST /api/drafts/:id/publish: deletes the draft's Blob images and clears them from posts. */
-export async function publishDraft({ request, params }) {
-  const session = await requireUser(request)
-  const posts = await ownedPosts(params.id, session.uid)
-  await deleteBlobUrls(await deletableImageUrls(session.uid, params.id, posts))
-  const cleaned = posts.map((post) => ({ ...post, images: [] }))
+/**
+ * #661: text over 280 as X counts it is accepted only when the stored post is already over 280 and the new text is
+ * not longer than it. One extra select, run only for such text (a normal edit does no extra query). A missing draft,
+ * post, a published draft or a stale tag fall through to the normal flow, so 404, 409 and 412 stay as they are.
+ * The read and the write are not one statement: a concurrent edit between them can let one growth past 280 through
+ * once, which the editor already allows.
+ */
+async function checkLongText(session, params, text, tag) {
+  const sent = xLength(text)
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
+  if (!rows[0] || rows[0].is_published || (tag !== null && rows[0].version !== tag)) return
+  const draft = await openDraft(session, rows[0])
+  const stored = Array.isArray(draft.posts) ? draft.posts.find((post) => post.id === params.postId) : undefined
+  if (!stored) return
+  const current = xLength(typeof stored.text === 'string' ? stored.text : '')
+  if (current <= POST_TEXT_MAX) throw new HttpError(400, `text must be at most ${POST_TEXT_MAX} characters as X counts them (you sent ${sent}).`)
+  if (sent > current) {
+    throw new HttpError(400, `This post is already ${current} characters as X counts them. An edit can not make it longer (you sent ${sent}).`)
+  }
+}
 
-  const { rows } = await query(
-    `update drafts
-        set posts = $3::jsonb,
-            is_published = true,
-            published_at = now(),
-            updated_at = now()
-      where id = $1 and user_id = $2
-      returning ${COLUMNS}`,
-    [params.id, session.uid, JSON.stringify(cleaned)]
+/**
+ * PATCH /api/drafts/:id/posts/:postId: changes the text, the embedded tweet or both of one post, and returns the draft.
+ * One UPDATE that re-checks its WHERE on the newest row (owner, not published, the post exists, a sent value
+ * differs, the If-Match). Only the sent keys are written: the post is merged with a JSON patch, so its images and
+ * every other post stay as they are. Sending what the post already has is a 200 with no write (a replay). A stale
+ * If-Match is a 412 with no write.
+ */
+async function patchPostText({ request, params }) {
+  const session = await requireUser(request)
+  const body = requireObject(await readJson(request))
+  const keys = Object.keys(body)
+  if (keys.some((key) => key !== 'text' && key !== 'embeddedTweet')) throw new HttpError(400, 'Only text and embeddedTweet can be changed here')
+  if (!keys.length) throw new HttpError(400, 'Give text, embeddedTweet or both')
+  if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000)) {
+    throw new HttpError(400, 'text must be a string of at most 4000 characters')
+  }
+  notSealedLooking(body.text)
+  if (keys.includes('embeddedTweet') && body.embeddedTweet !== null && !isTweetUrl(body.embeddedTweet)) {
+    throw new HttpError(400, 'embeddedTweet must be null or a tweet link like https://x.com/name/status/123')
+  }
+  if (!isUuid(params.id)) throw notFound()
+  const tag = tagOf(ifMatchOf(request))
+  if (keys.includes('text') && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
+  const actor = actorOf(session)
+  // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
+  // return NULL and erase the posts column).
+  const patch = JSON.stringify(Object.fromEntries(keys.map((key) => [key, body[key]])))
+
+  // The post is found by its id and compared as JSON. The first post with the id is the one changed, as findIndex
+  // does. Retries: see writeOrAnswer.
+  const POST = `(select e.p from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                  where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+  const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                   where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+  return writeOrAnswer(
+    session,
+    tag,
+    async () =>
+      (
+        await query(
+          `update drafts
+            set posts = jsonb_set(posts, array[${INDEX}], ${POST} || $4::jsonb),
+                version = version + 1,
+                updated_at = now(),
+                last_actor_kind = $6, last_actor_name = $7
+          where id = $1 and user_id = $2 and not is_published
+            and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
+            and ${POST} is distinct from (${POST} || $4::jsonb)
+            and ($5::int is null or version = $5::int)
+          returning ${COLUMNS},
+            -- #405: a sub-select here reads the row as this statement's snapshot saw it, before the write. When a newer
+            -- row was written in between (no If-Match), previous.version + 1 is not the new version.
+            (select json_build_object('version', d.version,
+                      'text', (select e.p->>'text' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
+                                where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1),
+                      'embeddedTweet', (select e.p->'embeddedTweet' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
+                                where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
+               from drafts d where d.id = $1 and d.user_id = $2) as previous`,
+          [params.id, session.uid, params.postId, patch, tag, actor.kind, actor.name]
+        )
+      ).rows[0],
+    async (last) => {
+      // No write: not the owner, published, no such post, a replay, or a stale tag. This statement never writes.
+      const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
+      if (!found[0]) throw notFound()
+      const draft = await openDraft(session, found[0])
+      if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
+      const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
+      if (index < 0) throw new HttpError(404, 'Post not found in this draft')
+      if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
+      return last ? staleResponse(draft) : undefined
+    },
+    { postId: params.postId }
   )
-  if (!rows[0]) throw notFound()
-  return json({ draft: rows[0] })
+}
+
+/**
+ * POST /api/drafts/:id/publish: clears the draft's images from its posts and deletes their Blob
+ * files. One transaction with the row locked. Publishing a published draft is a 200 with no write
+ * (a replay); a stale If-Match is a 412 with no write. The files are deleted only after the commit,
+ * so a rolled-back publish never loses an image.
+ */
+async function publishDraft({ request, params }) {
+  const session = await requireUser(request)
+  if (!isUuid(params.id)) throw notFound()
+  const expected = ifMatchOf(request)
+  const actor = actorOf(session)
+
+  const { response, doomed } = await transaction(async (q) => {
+    const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
+    if (!found[0]) throw notFound()
+    const draft = await openDraft(session, found[0], q)
+    if (draft.is_published) return { response: json({ draft }, 200, etagHeaders(draft.version)), doomed: [] }
+    if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(draft), doomed: [] }
+    const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
+    const cleaned = draft.posts.map((post) => ({ ...post, images: [] }))
+    const { rows } = await q(
+      `update drafts
+          set posts = $3::jsonb,
+              is_published = true,
+              published_at = now(),
+              version = version + 1,
+              updated_at = now(),
+              last_actor_kind = $4, last_actor_name = $5, last_label = $6
+        where id = $1 and user_id = $2
+        returning ${COLUMNS}`,
+      [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
+    )
+    return { response: json({ draft: await openDraft(session, rows[0], q) }, 200, etagHeaders(rows[0].version)), doomed }
+  })
+  if (doomed.length) await deleteBlobUrls(doomed)
+  return response
 }
 
 /** DELETE /api/drafts/:id */
-export async function deleteDraft({ request, params }) {
+async function deleteDraft({ request, params }) {
   const session = await requireUser(request)
   const posts = await ownedPosts(params.id, session.uid)
-  await deleteBlobUrls(await deletableImageUrls(session.uid, params.id, posts))
+  await deleteBlobUrls(await deletableImageUrls(query, session.uid, params.id, posts))
   await query('delete from drafts where id = $1 and user_id = $2', [params.id, session.uid])
   return json({ ok: true })
 }
 
-/** POST /api/drafts/:id/share-tokens: one-time token for the X-thread or agent link. */
-export async function createShareToken({ request, params }) {
+const SHARE_TTL_MIN = 60
+const SHARE_TTL_MAX = 604800
+const SHARE_TTL_DEFAULT = 3600
+
+/** The default lifetime of a new share link: SHARE_LINK_TTL_SECONDS when it is a valid number, else one hour. */
+function defaultShareTtl() {
+  const configured = Number(process.env.SHARE_LINK_TTL_SECONDS)
+  return Number.isInteger(configured) && configured >= SHARE_TTL_MIN && configured <= SHARE_TTL_MAX ? configured : SHARE_TTL_DEFAULT
+}
+
+/** The optional body of POST /drafts/:id/share-tokens. An empty body means the defaults. */
+async function shareLinkOptions(request) {
+  const body = await readOptionalJson(request)
+  if (body === undefined) return { expiresIn: defaultShareTtl(), oneTime: true }
+  requireObject(body)
+  const expiresIn = body.expires_in === undefined ? defaultShareTtl() : body.expires_in
+  if (!Number.isInteger(expiresIn) || expiresIn < SHARE_TTL_MIN || expiresIn > SHARE_TTL_MAX) {
+    throw new HttpError(400, `expires_in must be a whole number of seconds from ${SHARE_TTL_MIN} to ${SHARE_TTL_MAX}`)
+  }
+  if (body.one_time !== undefined && typeof body.one_time !== 'boolean') throw new HttpError(400, 'one_time must be true or false')
+  return { expiresIn, oneTime: body.one_time ?? true }
+}
+
+/**
+ * POST /api/drafts/:id/share-tokens: a share link for the X-thread or agent link, or a reusable one.
+ * Body (optional): { expires_in: 60..604800 seconds, one_time: true | false }.
+ */
+async function createShareToken({ request, params }) {
   const session = await requireUser(request)
   if (!isUuid(params.id)) throw notFound()
+  const { expiresIn, oneTime } = await shareLinkOptions(request)
   const { rows } = await query(
-    `insert into share_tokens (draft_id, created_by)
-     select $1::uuid, $2::uuid
+    `insert into share_tokens (draft_id, created_by, one_time, expires_at)
+     select $1::uuid, $2::uuid, $3::boolean, now() + ($4::integer * interval '1 second')
       where exists (select 1 from drafts where id = $1::uuid and user_id = $2::uuid)
-     returning token`,
-    [params.id, session.uid]
+     returning token, expires_at, one_time`,
+    [params.id, session.uid, oneTime, expiresIn]
   )
   if (!rows[0]) throw notFound()
-  return json({ token: rows[0].token }, 201)
+  return json({ token: rows[0].token, expires_at: rows[0].expires_at, one_time: rows[0].one_time }, 201)
+}
+
+/** DELETE /api/drafts/:id/share-tokens/:token: owner only. The link stops working at once. */
+async function revokeShareToken({ request, params }) {
+  const session = await requireUser(request)
+  if (!isUuid(params.id) || !isUuid(params.token)) throw shareLinkNotFound()
+  const { rows } = await query(
+    `delete from share_tokens s
+      using drafts d
+      where s.token = $1 and s.draft_id = $2 and d.id = s.draft_id and d.user_id = $3
+     returning s.token`,
+    [params.token, params.id, session.uid]
+  )
+  if (!rows[0]) throw shareLinkNotFound()
+  return new Response(null, { status: 204 })
+}
+
+/** DELETE /api/drafts/:id/share-tokens: owner only. Every share link of the draft stops working. */
+async function revokeAllShareTokens({ request, params }) {
+  const session = await requireUser(request)
+  if (!isUuid(params.id)) throw notFound()
+  const { rows } = await query('select 1 from drafts where id = $1 and user_id = $2', [params.id, session.uid])
+  if (!rows[0]) throw notFound()
+  await query('delete from share_tokens where draft_id = $1', [params.id])
+  return new Response(null, { status: 204 })
 }
 
 export const draftRoutes = [
   { method: 'GET', path: '/drafts', handler: listDrafts, ci: true },
   { method: 'POST', path: '/drafts', handler: createDraft, ci: true },
   { method: 'GET', path: '/drafts/:id', handler: getDraft, ci: true },
+  { method: 'GET', path: '/drafts/:id/outline', handler: getDraftOutline, ci: true },
   { method: 'PATCH', path: '/drafts/:id', handler: updateDraft, ci: true },
   { method: 'POST', path: '/drafts/:id/publish', handler: publishDraft, ci: true },
   { method: 'POST', path: '/drafts/:id/duplicate', handler: duplicateDraft, ci: true },
   { method: 'GET', path: '/drafts/:id/export', handler: exportDraft, ci: true },
   { method: 'DELETE', path: '/drafts/:id', handler: deleteDraft, ci: true },
-  { method: 'POST', path: '/drafts/:id/share-tokens', handler: createShareToken, ci: true }
+  { method: 'POST', path: '/drafts/:id/share-tokens', handler: createShareToken, ci: true },
+  { method: 'DELETE', path: '/drafts/:id/share-tokens', handler: revokeAllShareTokens, ci: true },
+  { method: 'DELETE', path: '/drafts/:id/share-tokens/:token', handler: revokeShareToken, ci: true },
+  { method: 'PATCH', path: '/drafts/:id/posts/:postId', handler: patchPostText, ci: true }
 ]

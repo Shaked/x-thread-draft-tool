@@ -3,12 +3,13 @@
  * Errors carry the server's message and the HTTP status (`err.status`).
  */
 
-async function request(path, { method = 'GET', body, headers = {} } = {}) {
+async function request(path, { method = 'GET', body, headers = {}, keepalive = false } = {}) {
   const isRaw = body instanceof Blob
   const init = {
     method,
     credentials: 'same-origin',
-    headers: { ...headers }
+    headers: { ...headers },
+    keepalive
   }
 
   if (isRaw) {
@@ -25,10 +26,108 @@ async function request(path, { method = 'GET', body, headers = {} } = {}) {
   if (!response.ok) {
     const error = new Error(data.error || `HTTP ${response.status}`)
     error.status = response.status
+    error.code = data.code
+    // A 412 carries the current `version` and `draft` (nothing was written), so the editor can show them.
+    error.version = data.version
+    error.draft = data.draft
     throw error
   }
 
   return data
+}
+
+// The admin routes (#283) answer only the admin's browser session that sends this header; the server decides.
+const PAGE_SIZE = 50
+
+// An admin write whose browser sign-in is older than the server window answers 403 `sign_in_again` (#552). The admin shell
+// registers `askSignIn` (the sign-in pop-up); the call is then repeated once. Reads are never refused for this.
+let askSignIn = null
+export function setAdminSignInHandler(handler) {
+  askSignIn = handler
+  return () => {
+    if (askSignIn === handler) askSignIn = null
+  }
+}
+
+async function adminWrite(path, body, method = 'POST') {
+  const send = () => request(path, { method, body, headers: { 'x-xt-admin': '1' } })
+  try {
+    return await send()
+  } catch (err) {
+    if (err.code !== 'sign_in_again' || askSignIn === null) throw err
+    const cancelled = () => Object.assign(new Error('You did not sign in, so nothing changed.'), { code: 'sign_in_cancelled' })
+    if (!(await askSignIn())) throw cancelled()
+    // The pop-up closed. If it was closed without signing in, the repeat is refused again: say so in plain words, never the server text.
+    return send().catch((again) => {
+      throw again.code === 'sign_in_again' ? cancelled() : again
+    })
+  }
+}
+
+export const adminApi = {
+  stats() {
+    return request('/admin/stats', { headers: { 'x-xt-admin': '1' } }).then((data) => data.stats)
+  },
+  users({ q, status, cursor } = {}) {
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    if (status && status !== 'all') params.set('status', status)
+    if (cursor) params.set('cursor', cursor)
+    const query = params.toString()
+    return request(`/admin/users${query ? `?${query}` : ''}`, { headers: { 'x-xt-admin': '1' } })
+  },
+  user(id) {
+    return request(`/admin/users/${encodeURIComponent(id)}`, { headers: { 'x-xt-admin': '1' } }).then((data) => data.user)
+  },
+  // Suspend, unsuspend and delete (#287). Each needs the typed login; delete is a dry run, then the real call with the token.
+  suspend(id, confirmLogin, reason) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/suspend`, { confirm_login: confirmLogin, ...(reason ? { reason } : {}) })
+  },
+  unsuspend(id, confirmLogin) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/unsuspend`, { confirm_login: confirmLogin })
+  },
+  deleteDryRun(id) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/delete`, { dry_run: true })
+  },
+  deleteUser(id, confirmToken, confirmLogin) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/delete`, { dry_run: false, confirm_token: confirmToken, confirm_login: confirmLogin })
+  },
+  audit(before) {
+    const query = before ? `&before=${encodeURIComponent(before)}` : ''
+    return request(`/admin/audit?limit=${PAGE_SIZE}${query}`, { headers: { 'x-xt-admin': '1' } }).then((data) => data.events)
+  },
+  startViewAs(userId, reason) {
+    return adminWrite('/admin/view-as', { user_id: userId, reason })
+  },
+  endViewAs() {
+    return adminWrite('/admin/view-as', undefined, 'DELETE')
+  },
+  flags() {
+    return request('/admin/flags', { headers: { 'x-xt-admin': '1' } }).then((data) => data.flags)
+  },
+  setFlag(name, value) {
+    return adminWrite('/admin/flags', { name, value }).then((data) => data.flags)
+  },
+
+  // The metrics views (#337): `by` is route, op or total; a series is requests, p95 or a product column.
+  metrics(window, by) {
+    return request(`/admin/metrics?window=${window}&by=${by}`, { headers: { 'x-xt-admin': '1' } })
+  },
+  metricsSeries(name, window) {
+    return request(`/admin/metrics/series?name=${name}&window=${window}`, { headers: { 'x-xt-admin': '1' } })
+  },
+  // The delivery section (#452): the summary lines and the newest delivery events (window is 24h or 7d).
+  metricsSummary(window) {
+    return request(`/admin/metrics/summary?window=${window}`, { headers: { 'x-xt-admin': '1' } })
+  },
+  // The delivery events only (ci, speed, deploy): one call each, so a burst of production errors cannot push them out.
+  metricsEvents(since) {
+    return Promise.all(
+      ['ci', 'speed', 'deploy'].map((source) =>
+        request(`/admin/metrics/events?source=${source}&limit=20&since=${encodeURIComponent(since)}`, { headers: { 'x-xt-admin': '1' } })
+      )
+    ).then((lists) => lists.flatMap((list) => list.events).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20))
+  }
 }
 
 export const authApi = {
@@ -61,8 +160,32 @@ export const draftsApi = {
     return data.draft
   },
 
-  async update(id, patch) {
-    const data = await request(`/drafts/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
+  /**
+   * The open editor's cheap "did it change?" check (#360). `version` is the one the editor holds: the server
+   * answers 304 with no body when it is current, so `{ changed: false }`. Otherwise `{ changed: true, draft }`.
+   */
+  async check(id, version) {
+    const response = await fetch(`/api/drafts/${encodeURIComponent(id)}`, {
+      credentials: 'same-origin',
+      headers: { 'if-none-match': `"${version}"` }
+    })
+    if (response.status === 304) return { changed: false }
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const error = new Error(data.error || `HTTP ${response.status}`)
+      error.status = response.status
+      throw error
+    }
+    return { changed: true, draft: data.draft }
+  },
+
+  /**
+   * `version` is the draft version the editor last read or saved. The server refuses a write made on an
+   * older version with 412 and writes nothing (`If-Match`). `keepalive` lets a save during page unload finish.
+   */
+  async update(id, patch, version, { keepalive = false } = {}) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    const data = await request(`/drafts/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch, headers, keepalive })
     return data.draft
   },
 
@@ -75,9 +198,38 @@ export const draftsApi = {
     return request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  async createShareToken(id) {
-    const data = await request(`/drafts/${encodeURIComponent(id)}/share-tokens`, { method: 'POST' })
+  /** The history (H9): `{ revisions, next_before }`, newest first. Pass `next_before` as `before` for older ones. */
+  revisions(id, { before } = {}) {
+    const query = before ? `?before=${encodeURIComponent(before)}` : ''
+    return request(`/drafts/${encodeURIComponent(id)}/revisions${query}`)
+  },
+
+  /** One revision: `{ revision, state, against, diff }`. `against` is 'current', a seq, or absent (the revision before). */
+  revision(id, seq, against) {
+    const query = against === undefined ? '' : `?against=${encodeURIComponent(against)}`
+    return request(`/drafts/${encodeURIComponent(id)}/revisions/${encodeURIComponent(seq)}${query}`)
+  },
+
+  /** Restore a revision. `version` goes as If-Match: a stale one is a 412 with the current draft. Answers `{ draft, restored_from, images_not_restored, written }`. */
+  restoreRevision(id, seq, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    return request(`/drafts/${encodeURIComponent(id)}/revisions/${encodeURIComponent(seq)}/restore`, { method: 'POST', headers })
+  },
+
+  /** Returns the token. No options: a one-time link that expires in an hour (the server default). */
+  async createShareToken(id, options) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/share-tokens`, { method: 'POST', body: options })
     return data.token
+  },
+
+  /** Who opened the share links of a draft (owner only): `{ total_views, unique_viewers, viewers }`, newest first. */
+  shareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`)
+  },
+
+  /** Clears the share-link views of a draft (owner only): `{ ok, cleared }`. */
+  clearShareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`, { method: 'DELETE' })
   }
 }
 
@@ -112,5 +264,25 @@ export const tokensApi = {
 
   revoke(id) {
     return request(`/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+}
+
+/** Connected apps: the signed-in user's OAuth grants (plan Task 7.8). */
+export const grantsApi = {
+  /** Returns `{ grants: [{ id, client_name, kind, redirect_host, resource, scope, created_at, last_used_at, revoked_at }] }`. */
+  list() {
+    return request('/grants')
+  },
+
+  revoke(id) {
+    return request(`/grants/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+}
+
+/** The changelog (settings-menu.md M14): `{ entries, next }`, newest first. Pass `next` as `before` for older entries. */
+export const changelogApi = {
+  list({ before } = {}) {
+    const query = before ? `?limit=20&before=${encodeURIComponent(before)}` : '?limit=20'
+    return request(`/changelog${query}`)
   }
 }

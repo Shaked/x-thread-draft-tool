@@ -1,10 +1,24 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import tailwindcss from '@tailwindcss/vite'
+import { readFileSync } from 'node:fs'
+
+// scripts/build-info.mjs writes this file first in `npm run build`; it is absent before the first build.
+function readBuildInfo() {
+  try {
+    const text = readFileSync(new URL('./server/generated/build-info.js', import.meta.url), 'utf8')
+    return JSON.parse(text.replace(/^export default /, ''))
+  } catch {
+    return null // slop-ok: no build yet (dev, tests): the client shows "unknown"
+  }
+}
 
 export default defineConfig({
+  define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
   plugins: [
     react(),
+    tailwindcss(),
     VitePWA({
       // Avoid automatic reloads when the tab regains focus and a new SW is available.
       // The new worker takes over at once (skipWaiting + clientsClaim below). Without that, a
@@ -16,7 +30,7 @@ export default defineConfig({
         name: 'X Thread Draft Tool',
         short_name: 'Thread Draft',
         description: 'Compose, manage, and export Twitter/X threads with ease',
-        theme_color: '#1da1f2',
+        theme_color: '#ffffff',
         background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
@@ -43,6 +57,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        // The admin chunk is the lazy import of pages/admin/AdminLayout (named AdminLayout-<hash>): never precached.
+        globIgnores: ['**/assets/AdminLayout-*'],
         skipWaiting: true,
         clientsClaim: true,
         // Serverless API responses (drafts, auth, one-time share links) are always live.

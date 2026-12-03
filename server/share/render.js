@@ -3,7 +3,9 @@
 //
 // Types are documented with JSDoc typedefs below.
 
-export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+import { X_CSS, X_VARS_DARK } from './x-css.js'
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * @typedef {"md" | "html"} Format
@@ -21,7 +23,7 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
  * @typedef {{ title: string, posts: Post[], author_name: string | null, author_handle: string | null, author_avatar: string | null, created_at: string | null }} Payload
  */
 
-export function response(body, contentType, status = 200) {
+function response(body, contentType, status = 200) {
   // Build headers via the Headers constructor (rather than a plain object) so
   // Content-Type is preserved verbatim by every edge-runtime/gateway combo.
   // Content-Disposition: inline is set explicitly so the browser never
@@ -41,8 +43,25 @@ export function textResponse(body, status = 200) {
   return response(body, 'text/markdown', status)
 }
 
+// Share HTML is user-controlled. The CSP sandbox gives it an opaque origin (no cookie, no same-origin
+// fetch), blocks scripts, and allows only https/data images and inline styles.
+export const SHARE_HTML_CSP =
+  "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; img-src https: data:; style-src 'unsafe-inline'"
+
 export function htmlResponse(body, status = 200) {
-  return response(body, 'text/html', status)
+  const res = response(body, 'text/html', status)
+  res.headers.set('Content-Security-Policy', SHARE_HTML_CSP)
+  return res
+}
+
+/** Returns the URL string only when it parses and its scheme is https:, else null. */
+export function httpsUrl(value) {
+  if (typeof value !== 'string') return null
+  try {
+    return new URL(value).protocol === 'https:' ? value : null
+  } catch {
+    return null
+  }
 }
 
 export function extractTokenAndFormat(url) {
@@ -130,7 +149,7 @@ export function renderText(text) {
   return linkify(htmlEscape(text)).replace(/\n/g, '<br>')
 }
 
-export function formatDate(d) {
+function formatDate(d) {
   const day = d.getDate().toString().padStart(2, '0')
   const month = (d.getMonth() + 1).toString().padStart(2, '0')
   const year = d.getFullYear()
@@ -143,7 +162,7 @@ export function tweetIdFrom(url) {
 }
 
 export function renderImages(images) {
-  const urls = images.map(imageUrl).filter((u) => !!u)
+  const urls = images.map(imageUrl).map(httpsUrl).filter((u) => !!u)
   if (urls.length === 0) return ''
 
   const layout = urls.length === 1 ? 'one' : urls.length === 2 ? 'two' : urls.length === 3 ? 'three' : 'four'
@@ -160,6 +179,7 @@ export function renderImages(images) {
 }
 
 export function renderEmbed(url) {
+  if (!httpsUrl(url)) return ''
   const safeUrl = htmlEscape(url)
   const id = tweetIdFrom(url)
   if (!id) {
@@ -168,13 +188,13 @@ export function renderEmbed(url) {
   return (
     `<div class="x-embed">` +
     `<blockquote class="twitter-tweet" data-theme="dark" data-conversation="none" data-dnt="true">` +
-    `<a href="${safeUrl}"></a>` +
+    `<a class="x-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>` +
     `</blockquote>` +
     `</div>`
   )
 }
 
-export function actionBar() {
+function actionBar() {
   return `
     <div class="x-actions" aria-hidden="true">
       <span class="x-action">
@@ -203,19 +223,29 @@ export function actionBar() {
   `
 }
 
-export function avatarHtml(name, avatar) {
-  if (avatar) {
+function avatarHtml(name, avatar) {
+  if (httpsUrl(avatar)) {
     return `<img class="x-avatar" src="${htmlEscape(avatar)}" alt="${htmlEscape(name)}" loading="lazy">`
   }
   const initial = (name || '?').trim().charAt(0).toUpperCase() || '?'
   return `<div class="x-avatar x-avatar-fallback">${htmlEscape(initial)}</div>`
 }
 
-export function verifiedBadge() {
+function verifiedBadge() {
   return `<svg class="x-verified" viewBox="0 0 22 22" width="18" height="18" aria-label="Verified"><path d="M20.396 11c-.018-.646-.215-1.275-.57-1.816-.354-.54-.852-.972-1.438-1.246.223-.607.27-1.264.14-1.897-.131-.634-.437-1.218-.882-1.687-.47-.445-1.053-.75-1.687-.882-.633-.13-1.29-.083-1.897.14-.273-.587-.704-1.086-1.245-1.44S11.647 1.62 11 1.604c-.646.017-1.273.213-1.813.568s-.969.854-1.24 1.44c-.608-.223-1.267-.272-1.902-.14-.635.13-1.22.436-1.69.882-.445.47-.749 1.055-.878 1.688-.13.633-.08 1.29.144 1.896-.587.274-1.087.705-1.443 1.245-.356.54-.555 1.17-.574 1.817.02.647.218 1.276.574 1.817.356.54.856.972 1.443 1.245-.224.606-.274 1.263-.144 1.896.13.634.433 1.218.877 1.688.47.443 1.054.747 1.687.878.633.132 1.29.084 1.897-.136.274.586.705 1.084 1.246 1.439.54.354 1.17.551 1.816.569.647-.016 1.276-.213 1.817-.567s.972-.854 1.245-1.44c.604.239 1.266.296 1.903.164.636-.132 1.22-.447 1.68-.907.46-.46.776-1.044.908-1.681s.075-1.299-.165-1.903c.586-.274 1.084-.705 1.439-1.246.354-.54.551-1.17.569-1.816zM9.662 14.85l-3.429-3.428 1.293-1.302 2.072 2.072 4.4-4.794 1.347 1.246z"/></svg>`
 }
 
-export function renderHtml(payload) {
+// The line viewers see when the owner has the share-view log on (E636 task S2, #670). One line per language; each has its own direction.
+export const VIEW_NOTICE_EN = 'The author can see when this link was opened and how often, your country and part of your IP address, your browser and device, and your GitHub name and picture if you are signed in.'
+export const VIEW_NOTICE_HE = 'המחבר/ת יכול/ה לראות מתי הקישור הזה נפתח וכמה פעמים, את המדינה וחלק מכתובת ה-IP שלך, את הדפדפן והמכשיר, ואת השם והתמונה שלך ב-GitHub אם התחברת.'
+const VIEW_NOTICE_CSS = '.x-view-notices{margin:0;padding:16px;color:#71767b;font-size:13px;line-height:1.4}.x-view-notice{margin:0 0 6px}'
+
+function viewNoticeHtml() {
+  const line = (lang, dir, text) => `<p class="x-view-notice" lang="${lang}" dir="${dir}">${text}</p>`
+  return `<footer class="x-view-notices">${line('en', 'ltr', VIEW_NOTICE_EN)}${line('he', 'rtl', VIEW_NOTICE_HE)}</footer>`
+}
+
+export function renderHtml(payload, { viewNotice = false } = {}) {
   const title = payload.title || 'Thread'
   const posts = payload.posts || []
   const authorName = payload.author_name || 'Author'
@@ -224,7 +254,7 @@ export function renderHtml(payload) {
   const dateStr = formatDate(created)
   const avatarMarkup = avatarHtml(authorName, payload.author_avatar)
 
-  const hasEmbed = posts.some((p) => !!p.embeddedTweet)
+  const hasEmbed = posts.some((p) => !!httpsUrl(p.embeddedTweet))
 
   const postsHtml = posts
     .map((post, i) => {
@@ -244,7 +274,7 @@ export function renderHtml(payload) {
             <header class="x-post-head">
               <span class="x-name">${htmlEscape(authorName)}</span>
               ${verifiedBadge()}
-              <span class="x-meta">@${htmlEscape(authorHandle)} · ${dateStr}</span>
+              <span class="x-meta" dir="ltr">@${htmlEscape(authorHandle)} · ${dateStr}</span>
             </header>
             <div class="x-text" dir="${dir}">${renderText(text)}</div>
             ${images}
@@ -256,6 +286,7 @@ export function renderHtml(payload) {
     })
     .join('')
 
+  // The CSP blocks this script; it stays so the markup is unchanged. The blockquote link still shows.
   const widgetScript = hasEmbed
     ? '<script async src="https://platform.twitter.com/widgets.js" charset="utf-8"></script>'
     : ''
@@ -267,75 +298,17 @@ export function renderHtml(payload) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>${htmlEscape(title)}</title>
-<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #000; color: #e7e9ea; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-  a { color: #1d9bf0; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-
-  .x-app { max-width: 600px; margin: 0 auto; border-left: 1px solid #2f3336; border-right: 1px solid #2f3336; min-height: 100vh; }
-  .x-header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: rgba(0,0,0,0.65); border-bottom: 1px solid #2f3336; padding: 14px 16px; display: flex; align-items: center; gap: 28px; }
-  .x-back { color: #e7e9ea; font-size: 20px; line-height: 1; padding: 6px 8px; border-radius: 999px; }
-  .x-back:hover { background: #181818; text-decoration: none; }
-  .x-header-title { font-size: 20px; font-weight: 800; }
-
-  .x-thread { display: flex; flex-direction: column; }
-
-  .x-post { display: grid; grid-template-columns: 56px 1fr; padding: 12px 16px 4px; border-bottom: 1px solid #2f3336; }
-  .x-post-last { border-bottom: 1px solid #2f3336; padding-bottom: 12px; }
-
-  .x-post-left { display: flex; flex-direction: column; align-items: center; }
-  .x-avatar { width: 40px; height: 40px; border-radius: 50%; background: #16181c; object-fit: cover; }
-  .x-avatar-fallback { display: flex; align-items: center; justify-content: center; color: #71767b; font-weight: 700; font-size: 18px; border: 1px solid #2f3336; }
-  .x-thread-line { flex: 1; width: 2px; background: #2f3336; margin-top: 6px; min-height: 12px; }
-
-  .x-post-body { min-width: 0; padding-bottom: 4px; }
-  .x-post-head { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; line-height: 1.2; padding: 2px 0 2px; }
-  .x-name { font-weight: 700; color: #e7e9ea; }
-  .x-verified { fill: #1d9bf0; flex-shrink: 0; }
-  .x-meta { color: #71767b; font-size: 15px; }
-
-  .x-text { font-size: 17px; line-height: 1.4; color: #e7e9ea; white-space: pre-wrap; word-wrap: break-word; padding: 4px 0 8px; }
-  .x-text[dir="rtl"] { text-align: right; }
-
-  .x-link { color: #1d9bf0; }
-
-  .x-media { display: grid; gap: 2px; margin: 4px 0 12px; border-radius: 16px; overflow: hidden; border: 1px solid #2f3336; }
-  .x-media-one { grid-template-columns: 1fr; }
-  .x-media-two { grid-template-columns: 1fr 1fr; }
-  .x-media-three { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  .x-media-three .x-media-item:first-child { grid-row: span 2; }
-  .x-media-four { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  .x-media-item { display: block; overflow: hidden; background: #16181c; aspect-ratio: 16/10; }
-  .x-media-one .x-media-item { aspect-ratio: auto; max-height: 510px; }
-  .x-media-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .x-media-one .x-media-item img { object-fit: contain; max-height: 510px; }
-
-  .x-embed { margin: 4px 0 12px; }
-  .x-embed-fallback { padding: 12px; border: 1px solid #2f3336; border-radius: 16px; word-break: break-all; }
-  .x-embed .twitter-tweet { margin: 0 !important; }
-
-  .x-actions { display: flex; align-items: center; gap: 0; margin-top: 8px; max-width: 425px; color: #71767b; }
-  .x-action { display: inline-flex; align-items: center; gap: 6px; flex: 1; font-size: 13px; cursor: default; padding: 4px 0; }
-  .x-action-end { flex: 0 0 auto; margin-left: auto; }
-  .x-action svg { fill: currentColor; }
-
-  @media (max-width: 640px) {
-    .x-app { border-left: none; border-right: none; }
-    .x-text { font-size: 16px; }
-  }
-</style>
+<style>:root { color-scheme: dark; ${X_VARS_DARK} }${X_CSS}${viewNotice ? VIEW_NOTICE_CSS : ''}</style>
 </head>
 <body>
   <div class="x-app">
     <header class="x-header">
-      <a class="x-back" href="javascript:history.back()" aria-label="Back">←</a>
       <h1 class="x-header-title">Post</h1>
     </header>
     <main class="x-thread">
       ${postsHtml}
     </main>
+    ${viewNotice ? viewNoticeHtml() : ''}
   </div>
   ${widgetScript}
 </body>

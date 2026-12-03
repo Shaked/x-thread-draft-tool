@@ -1,0 +1,148 @@
+/* Dialog: centred from 600 px, a bottom sheet below. The scrim and panel enter with the slow motion token. */
+html.dialog-open {
+  overflow: hidden;
+}
+
+.ui-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.ui-dialog__scrim {
+  position: absolute;
+  inset: 0;
+  background-color: var(--color-scrim);
+  animation: ui-dialog-fade var(--duration-slow) var(--ease-standard);
+}
+
+.ui-dialog__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-block-size: 100dvh;
+  overflow-y: auto;
+  padding: var(--space-6);
+  padding-block-end: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background-color: var(--color-surface-raised);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+  animation: ui-dialog-rise var(--duration-slow) var(--ease-standard);
+}
+
+.ui-dialog__title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.ui-dialog__description {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+/* Under 600 px the actions stack full width and the last one (the main action) sits on top. */
+.ui-dialog__actions {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-2);
+}
+
+.ui-dialog__action {
+  display: flex;
+  flex-direction: column;
+}
+
+.ui-dialog__action .ui-button {
+  align-self: stretch;
+  min-inline-size: var(--button-min-w);
+}
+
+@media (width >= 600px) {
+  .ui-dialog {
+    align-items: center;
+    padding: var(--space-4);
+  }
+
+  .ui-dialog__panel {
+    max-inline-size: var(--dialog-w);
+    max-block-size: 100%;
+    padding-block-end: var(--space-6);
+    border-radius: var(--radius-xl);
+    animation-name: ui-dialog-scale;
+  }
+
+  .ui-dialog__actions {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+
+  .ui-dialog__action .ui-button {
+    align-self: auto;
+  }
+}
+
+@keyframes ui-dialog-fade {
+  from { opacity: 0; }
+}
+
+@keyframes ui-dialog-rise {
+  from { transform: translateY(100%); }
+}
+
+@keyframes ui-dialog-scale {
+  from { opacity: 0; transform: scale(0.98); }
+}
+
+/* Drawer (placement sheet-start, the app menu): a full-height panel on the inline start edge, `--drawer-w` wide.
+   It slides in from its own edge, so it mirrors under dir=rtl. */
+.ui-dialog.ui-dialog--sheet-start {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: var(--space-0);
+}
+
+.ui-dialog--sheet-start .ui-dialog__panel {
+  inline-size: var(--drawer-w);
+  max-inline-size: 85%;
+  max-block-size: 100%;
+  padding: var(--space-4);
+  border-start-start-radius: var(--space-0);
+  border-end-start-radius: var(--space-0);
+  border-start-end-radius: var(--radius-xl);
+  border-end-end-radius: var(--radius-xl);
+  animation-name: ui-dialog-drawer;
+}
+
+[dir='rtl'] .ui-dialog--sheet-start .ui-dialog__panel {
+  animation-name: ui-dialog-drawer-rtl;
+}
+
+@keyframes ui-dialog-drawer {
+  from { transform: translateX(-100%); }
+}
+
+@keyframes ui-dialog-drawer-rtl {
+  from { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dialog--sheet-start .ui-dialog__panel {
+    animation: none;
+  }
+}
+
+/* The drawer's title keeps clear of a close button in either top corner (the menu's close button). */
+/* The title starts where the drawer's text starts (its direction follows the page, so it sits on the start edge in RTL too)
+   and keeps clear of the close button, which is always at the inline end. */
+.ui-dialog--sheet-start .ui-dialog__title {
+  direction: inherit;
+  padding-inline-end: var(--space-10);
+}

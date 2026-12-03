@@ -1,20 +1,46 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { tokensApi } from '../utils/api'
+import Badge from '../ui/Badge'
+import Banner from '../ui/Banner'
+import Button from '../ui/Button'
+import Card from '../ui/Card'
+import { useConfirm } from '../ui/Dialog'
+import CodeBlock from '../ui/CodeBlock'
+import Field from '../ui/Field'
+import Inline from '../ui/Inline'
+import Input from '../ui/Input'
+import { List, ListItem } from '../ui/List'
+import Page from '../ui/Page'
+import PageHeader from '../ui/PageHeader'
+import Section from '../ui/Section'
+import Select from '../ui/Select'
+import Skeleton from '../ui/Skeleton'
+import Stack from '../ui/Stack'
+import { useViewAsReason } from '../utils/viewAs'
 
-const EXPIRY_OPTIONS = [30, 90, 365]
+const EXPIRY_OPTIONS = [1, 3, 7]
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '—')
 
+// Revoked wins over expired; a token past its expires_at cannot be used, so it is not shown as Active.
+const statusOf = (token) => {
+  if (token.revoked_at) return { tone: 'neutral', label: 'Revoked' }
+  if (token.expires_at && new Date(token.expires_at) <= new Date()) return { tone: 'neutral', label: 'Expired' }
+  return { tone: 'success', label: 'Active' }
+}
+
 export default function TokensPage() {
+  const ask = useConfirm()
+  const reason = useViewAsReason()
   const [tokens, setTokens] = useState([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [name, setName] = useState('')
-  const [days, setDays] = useState(90)
+  const [days, setDays] = useState(7)
   const [created, setCreated] = useState(null)
-  const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
 
   const load = async () => {
     try {
@@ -29,18 +55,19 @@ export default function TokensPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial token list load on mount, runs once
     load()
   }, [])
 
   const handleCreate = async (event) => {
     event.preventDefault()
-    if (!name.trim() || busy) return
+    if (!name.trim() || busy || reason) return
     setBusy(true)
     setError(null)
-    setCopied(false)
     try {
       const result = await tokensApi.create({ name: name.trim(), expires_in_days: days })
       setCreated(result)
+      setCopyFailed(false)
       setName('')
       await load()
     } catch (err) {
@@ -50,17 +77,14 @@ export default function TokensPage() {
     }
   }
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(created.token)
-      setCopied(true)
-    } catch {
-      setError('Copy failed. Select the token and copy it manually.')
-    }
-  }
-
   const handleRevoke = async (id) => {
-    if (!confirm('Revoke this token? Agents using it will stop working.')) return
+    const confirmed = await ask({
+      title: 'Revoke this token?',
+      body: 'Revoke this token? Agents using it will stop working.',
+      confirmLabel: 'Revoke token',
+      tone: 'danger'
+    })
+    if (!confirmed) return
     try {
       await tokensApi.revoke(id)
       await load()
@@ -70,76 +94,98 @@ export default function TokensPage() {
   }
 
   return (
-    <div className="tokens-page">
-      <p><Link to="/">← Back to drafts</Link></p>
-      <h1>API tokens</h1>
-      <p>
-        Tokens let agents use the API as you. Each token has the same permissions as your account in
-        the app. See <code>/llms.txt</code> for how agents use them.
-      </p>
+    <Page width="narrow">
+      <PageHeader title="API tokens" back={{ to: '/', label: 'Back to drafts' }} />
+      <Stack gap={8}>
+        <p>
+          AI apps you connect are listed on <Link to="/settings/apps">Connected apps</Link>.
+        </p>
 
-      <form className="tokens-form" onSubmit={handleCreate}>
-        <input
-          type="text"
-          placeholder="Token name, e.g. Claude agent"
-          value={name}
-          maxLength={100}
-          onChange={(e) => setName(e.target.value)}
-          aria-label="Token name"
-        />
-        <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Expires after">
-          {EXPIRY_OPTIONS.map((option) => (
-            <option key={option} value={option}>{option} days</option>
-          ))}
-        </select>
-        <button type="submit" className="new-draft-btn" disabled={busy || !name.trim()}>
-          {busy ? 'Creating…' : 'Create token'}
-        </button>
-      </form>
+        <Section
+          title="Your API tokens"
+          description={
+            <>
+              Tokens let agents use the API as you. Each token has the same permissions as your account in the app. See{' '}
+              <code>/llms.txt</code> for how agents use them.
+            </>
+          }
+        >
+          <form onSubmit={handleCreate}>
+            <Inline align="end" gap={3}>
+              <Field label="Token name">
+                <Input
+                  value={name}
+                  maxLength={100}
+                  placeholder="Token name, e.g. Claude agent"
+                  onChange={setName}
+                />
+              </Field>
+              <Field label="Expires after">
+                <Select
+                  value={String(days)}
+                  options={EXPIRY_OPTIONS.map((option) => ({ value: String(option), label: `${option} days` }))}
+                  onChange={(value) => setDays(Number(value))}
+                />
+              </Field>
+              <Button type="submit" variant="primary" loading={busy} loadingLabel="Creating…" disabled={!name.trim()} disabledReason={reason}>
+                Create token
+              </Button>
+            </Inline>
+          </form>
 
-      {created && (
-        <div className="token-created" role="status">
-          <p className="token-warning">
-            <strong>Copy this token now.</strong> It won't be shown again.
-          </p>
-          <code className="token-secret">{created.token}</code>
-          <p>
-            <button type="button" onClick={handleCopy}>{copied ? 'Copied!' : 'Copy'}</button>
-          </p>
-        </div>
-      )}
+          {created && (
+            <Banner tone="warning" role="status" title="Copy this token now.">
+              <Stack gap={3}>
+                <p>It won&apos;t be shown again.</p>
+                <CodeBlock
+                  key={created.token}
+                  code={created.token}
+                  copyLabel="Copy"
+                  onCopyFail={() => setCopyFailed(true)}
+                />
+                {copyFailed && <p>Select the token above and copy it.</p>}
+              </Stack>
+            </Banner>
+          )}
 
-      {error && <div className="error" role="alert">{error}</div>}
+          {error && <Banner tone="danger" role="alert">{error}</Banner>}
 
-      <h2>Your tokens</h2>
-      {loading ? (
-        <div className="loading">Loading…</div>
-      ) : tokens.length === 0 ? (
-        <p>No tokens yet.</p>
-      ) : (
-        <ul className="token-list">
-          {tokens.map((token) => {
-            const revoked = !!token.revoked_at
-            return (
-              <li key={token.id} className="token-row">
-                <div>
-                  <strong>{token.name}</strong> <code>{token.prefix}…</code>
-                  <div>
-                    Created {formatDate(token.created_at)} via {token.created_via} ·
-                    last used {formatDate(token.last_used_at)} ·
-                    {revoked ? ' revoked' : ` expires ${formatDate(token.expires_at)}`}
-                  </div>
-                </div>
-                {!revoked && (
-                  <button type="button" className="delete-btn" onClick={() => handleRevoke(token.id)}>
-                    Revoke
-                  </button>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
+          {loading ? (
+            <Skeleton variant="row" lines={2} />
+          ) : tokens.length === 0 ? (
+            <p>No tokens yet. Create one above to let an agent use the API as you.</p>
+          ) : (
+            <Card padding="none">
+              <List>
+                {tokens.map((token) => {
+                  const revoked = !!token.revoked_at
+                  const status = statusOf(token)
+                  return (
+                    <ListItem
+                      key={token.id}
+                      title={token.name}
+                      badge={<Badge tone={status.tone}>{status.label}</Badge>}
+                      meta={[
+                        <code key="prefix">{token.prefix}…</code>,
+                        `Created ${formatDate(token.created_at)} via ${token.created_via}`,
+                        `last used ${formatDate(token.last_used_at)}`,
+                        ...(revoked ? [] : [`expires ${formatDate(token.expires_at)}`])
+                      ]}
+                      actions={
+                        !revoked && (
+                          <Button variant="danger-quiet" size="sm" onClick={() => handleRevoke(token.id)} disabledReason={reason}>
+                            Revoke
+                          </Button>
+                        )
+                      }
+                    />
+                  )
+                })}
+              </List>
+            </Card>
+          )}
+        </Section>
+      </Stack>
+    </Page>
   )
 }

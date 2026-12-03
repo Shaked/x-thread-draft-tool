@@ -40,3 +40,11 @@ url-map.json
 .dev-db/
 .dev-blob/
 .xt-token
+
+# Written by scripts/build-info.mjs at build time
+server/generated/
+
+# Test-only bundle of the official AppBridge (tests/e2e/global-setup.ts)
+tests/e2e/.generated/
+docs/screenshots/**/report.json
+docs/screenshots/**/trace-*.zip

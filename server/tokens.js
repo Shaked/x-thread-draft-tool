@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { query } from './db.js'
 import { HttpError } from './http.js'
+import { dataKeyColumns, dataKeysOf } from './data-keys.js'
 
 const TOKEN_SHAPE = /^xt_[A-Za-z0-9_-]{40,}$/
 const MAX_ACTIVE_PER_USER = 20
@@ -15,21 +16,23 @@ export function hashToken(token) {
 }
 
 /** A new random token: `xt_` + 32 random bytes (base64url). Only the hash is kept. */
-export function generateToken() {
+function generateToken() {
   const token = `xt_${randomBytes(32).toString('base64url')}`
   return { token, hash: hashToken(token), prefix: token.slice(0, 10) }
 }
 
-export function isTokenShape(value) {
+function isTokenShape(value) {
   return typeof value === 'string' && TOKEN_SHAPE.test(value)
 }
 
 /** Creates a token for `userId`. The plaintext is returned here and nowhere else. */
-export async function createApiToken(userId, { name, expiresInDays = 90, via = 'web' } = {}) {
+export const MAX_EXPIRY_DAYS = 7
+
+export async function createApiToken(userId, { name, expiresInDays = MAX_EXPIRY_DAYS, via = 'web' } = {}) {
   const label = typeof name === 'string' ? name.trim() : ''
   if (label.length < 1 || label.length > 100) throw new HttpError(400, 'name must be 1 to 100 characters')
-  if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > 365) {
-    throw new HttpError(400, 'expires_in_days must be an integer from 1 to 365')
+  if (!Number.isInteger(expiresInDays) || expiresInDays < 1 || expiresInDays > MAX_EXPIRY_DAYS) {
+    throw new HttpError(400, `expires_in_days must be an integer from 1 to ${MAX_EXPIRY_DAYS}`)
   }
 
   const active = await query(
@@ -54,24 +57,48 @@ export async function createApiToken(userId, { name, expiresInDays = 90, via = '
 
 /**
  * Resolves a plaintext token to its owner. Returns null when unknown, expired or revoked.
- * Updates last_used_at at most once every five minutes.
+ * A hand-made token is also refused once it is 7 days old from creation (plan D4), even if
+ * its stored expires_at is later (tokens created before the cap; see db/migrations/006_token_cap.sql).
+ * Updates last_used_at at most once every five minutes, never for a suspended user.
+ * The returned caller carries `suspended` (loaded by the same statement); `authenticate` refuses it.
  */
 export async function findUserByToken(token) {
   if (!isTokenShape(token)) return null
+  // One statement: the lookup, and the last_used_at update when it is more than 5 minutes old.
+  // The data-modifying CTE runs even though the final select does not read it.
   const { rows } = await query(
-    `select u.id, u.github_id, u.login, t.id as token_id
-       from api_tokens t join users u on u.id = t.user_id
-      where t.token_hash = $1 and ${activeSql('t')}`,
+    `with t as (
+       select u.id, u.github_id, u.login, u.suspended_at, tk.id as token_id, tk.last_used_at
+         from api_tokens tk join users u on u.id = tk.user_id
+        where tk.token_hash = $1 and ${activeSql('tk')}
+          and tk.created_at > now() - interval '${MAX_EXPIRY_DAYS} days'
+     ), touch as (
+       update api_tokens set last_used_at = now()
+         from t where api_tokens.id = t.token_id
+          and t.suspended_at is null
+          and (t.last_used_at is null or t.last_used_at < now() - interval '5 minutes')
+     )
+     select id, github_id, login, suspended_at, token_id, ${dataKeyColumns('t.id')} from t`,
     [hashToken(token)]
   )
   const row = rows[0]
   if (!row) return null
-  await query(
-    `update api_tokens set last_used_at = now()
-      where id = $1 and (last_used_at is null or last_used_at < now() - interval '5 minutes')`,
-    [row.token_id]
+  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token', suspended: row.suspended_at !== null, dataKeys: dataKeysOf(row) }
+}
+
+/**
+ * True when `token` is a known, not revoked hand-made token that has expired: its expires_at has
+ * passed, or it is older than the 7-day cap. Used only to word the 401; it grants nothing.
+ */
+export async function isExpiredApiToken(token) {
+  if (!isTokenShape(token)) return false
+  const { rows } = await query(
+    `select 1 from api_tokens
+      where token_hash = $1 and revoked_at is null
+        and (expires_at <= now() or created_at <= now() - interval '${MAX_EXPIRY_DAYS} days')`,
+    [hashToken(token)]
   )
-  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token' }
+  return rows.length > 0
 }
 
 /** Token rows for display. The hash is never selected. */
