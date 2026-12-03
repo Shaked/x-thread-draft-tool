@@ -453,28 +453,30 @@ describe('lock an existing draft (#400)', () => {
   })
 
   // #733: the ledger (image_files) names the draft's files; the folder listing (1000 files at most) is only a second check.
+  // A light draft (no history): the plain files sit in its folder, known to the ledger, used by no row.
+  const plainFolderDraft = async (title) => (await (await call('/drafts', { method: 'POST', body: { title, posts: [{ id: 'a', text: title }] } })).json()).draft.id
   const plainUpload = async (id) => (await (await call(`/images?draftId=${id}`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG })).json()).url
 
   it('a folder over 1000 files: the draft\'s own plain copies are cleared from the ledger, the swap says some may remain, other drafts are untouched', async () => {
-    const { id, url } = await plainDraftWithHistory()
-    const orphan = await plainUpload(id)
-    const other = (await (await call('/drafts', { method: 'POST', body: { title: 'other', posts: [{ id: 'z', text: 'other' }] } })).json()).draft.id
+    const id = await plainFolderDraft('mine')
+    const own = [await plainUpload(id), await plainUpload(id)]
+    const other = await plainFolderDraft('other')
     const otherFile = await plainUpload(other)
     // The listing is full of other files and cut off: the draft's own files are not in it.
     const filler = Array.from({ length: 1000 }, (_, i) => ({ url: `${PRIV}drafts/${carol.id}/${other}/filler-${i}.png`, size: 3 }))
     listOverride = async () => ({ files: filler, truncated: true })
     const shown = await swapDraft(id, true, key)
     expect(shown.cleanup_incomplete).toBe(true) // the browser helper passes the flag on to the editor
-    expect(store.has(url.slice(PRIV.length))).toBe(false)
-    expect(store.has(orphan.slice(PRIV.length))).toBe(false)
+    for (const url of own) expect(store.has(url.slice(PRIV.length))).toBe(false)
     expect(store.has(otherFile.slice(PRIV.length))).toBe(true)
     expect(deleted.every((one) => !one.includes(`/${other}/`))).toBe(true)
     expect(lockAnswer.cleanup_incomplete).toBe(true)
     expect(lockAnswer.notice).toMatch(/may remain/)
   })
 
-  it('a failing listing: the ledger still clears the draft\'s copies and the lock succeeds with the same notice', async () => {
-    const { id, url } = await plainDraftWithHistory()
+  it('a failing listing: the ledger still clears the draft\'s copies and the lock succeeds with the same flag', async () => {
+    const id = await plainFolderDraft('mine')
+    const url = await plainUpload(id)
     listOverride = async () => { throw new Error('listing down') }
     const draft = await swapDraft(id, true, key)
     expect(draft.locked).toBe(true)
@@ -483,11 +485,11 @@ describe('lock an existing draft (#400)', () => {
   })
 
   it('a complete listing adds no notice, and a file in the folder that the ledger lacks is still cleared', async () => {
-    const { id } = await plainDraftWithHistory()
-    const unledgered = `${PRIV}drafts/${carol.id}/${id}/unledgered.png`
-    store.set(`drafts/${carol.id}/${id}/unledgered.png`, { body: PNG, contentType: 'image/png' })
+    const id = await plainFolderDraft('mine')
+    const path = `drafts/${carol.id}/${id}/unledgered.png`
+    store.set(path, { body: PNG, contentType: 'image/png' })
     await swapDraft(id, true, key)
-    expect(store.has(unledgered.slice(PRIV.length))).toBe(false)
+    expect(store.has(path)).toBe(false)
     expect(lockAnswer.cleanup_incomplete).toBeUndefined()
   })
 

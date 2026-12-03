@@ -14,7 +14,7 @@ import { logError } from '../log-error.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
-const INCOMPLETE = 'Locked. Some readable image copies of this draft may remain; lock or unlock again to clear them.'
+const INCOMPLETE = 'Done. Some readable image copies of this draft may remain; lock or unlock again to clear them.'
 const MISMATCH = 'The upload does not match this draft and its history. Nothing was changed.'
 const NOT_CLEARED = 'A readable copy of this draft could not be cleared, so it was not locked. Nothing was changed.'
 

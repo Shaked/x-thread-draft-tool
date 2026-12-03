@@ -69,6 +69,15 @@ describe('LockDraftButton', () => {
     expect(await screen.findByText(/ייתכן שנשארו עותקים קריאים/)).toBeInTheDocument()
   })
 
+  it('an incomplete cleanup after an unlock says the draft is unlocked, not locked', async () => {
+    swapDraft.mockResolvedValue({ id: 'd1', locked: false, cleanup_incomplete: true })
+    renderButton({ locked: true })
+    await user.click(screen.getByRole('button', { name: 'Unlock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Unlock' }))
+    expect(await screen.findByText(/Draft unlocked\. Some sealed image copies may remain/)).toBeInTheDocument()
+    expect(screen.queryByText(/Draft locked/)).toBeNull()
+  })
+
   it('tells the editor it is busy from the confirm until the reload is done', async () => {
     const onBusy = vi.fn()
     const order = []

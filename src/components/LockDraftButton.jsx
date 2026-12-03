@@ -21,7 +21,8 @@ export const LOCK_SWAP_TEXT = {
     unlockConfirm: 'Unlock',
     locked: 'Draft locked.',
     unlocked: 'Draft unlocked.',
-    leftover: 'Draft locked. Some readable image copies may remain. Lock or unlock again to clear them.',
+    leftoverLock: 'Draft locked. Some readable image copies may remain. Lock or unlock again to clear them.',
+    leftoverUnlock: 'Draft unlocked. Some sealed image copies may remain. Lock or unlock again to clear them.',
     noKey: 'Turn on or unlock private drafts in Settings first. Nothing was changed.',
     notSaved: 'Your latest edits are not saved yet. Nothing was changed. Try again.',
     conflict: 'This draft changed in another app. Choose Keep mine or Show their changes first. Nothing was changed.',
@@ -41,7 +42,8 @@ export const LOCK_SWAP_TEXT = {
     unlockConfirm: 'ביטול נעילה',
     locked: 'הטיוטה ננעלה.',
     unlocked: 'נעילת הטיוטה בוטלה.',
-    leftover: 'הטיוטה ננעלה. ייתכן שנשארו עותקים קריאים של תמונות. נעלו או בטלו נעילה שוב כדי לנקות אותם.',
+    leftoverLock: 'הטיוטה ננעלה. ייתכן שנשארו עותקים קריאים של תמונות. נעלו או בטלו נעילה שוב כדי לנקות אותם.',
+    leftoverUnlock: 'נעילת הטיוטה בוטלה. ייתכן שנשארו עותקים מוצפנים של תמונות. נעלו או בטלו נעילה שוב כדי לנקות אותם.',
     noKey: 'קודם הפעילו או פתחו את הטיוטות הפרטיות בדף ההגדרות. דבר לא השתנה.',
     notSaved: 'השינויים האחרונים שלכם עוד לא נשמרו. דבר לא השתנה. נסו שוב.',
     conflict: 'הטיוטה השתנתה באפליקציה אחרת. קודם בחרו "Keep mine" או "Show their changes". דבר לא השתנה.',
@@ -90,7 +92,7 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
       const flushed = await flush()
       if (flushed !== true) return toast({ message: flushed === 'conflict' ? text.conflict : text.notSaved, tone: 'danger' })
       const done = await swapDraft(draftId, lock, key)
-      if (done?.cleanup_incomplete) toast({ message: text.leftover, tone: 'danger' })
+      if (done?.cleanup_incomplete) toast({ message: lock ? text.leftoverLock : text.leftoverUnlock, tone: 'danger' })
       else toast({ message: lock ? text.locked : text.unlocked, tone: 'success' })
       await onSwapped()
     } catch (err) {
