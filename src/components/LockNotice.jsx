@@ -7,7 +7,7 @@ import './LockNotice.css'
 // #398: the sentences of plan docs/plans/revisions-and-encryption.md section 3.4 for a locked draft, word for word, in the
 // page's language (English or Hebrew). The "30 days" sentence of the details is left out: the plan allows it only once
 // the Neon preview-branch question is checked, and it is not checked yet.
-const LOCK_TEXT = {
+export const LOCK_TEXT = {
   en: {
     short: 'Locked: your browser encrypts this draft before it is saved. Only you, and people you send a share link to, can open it. We, including the app\'s owner and admin, cannot read what you write in it while the app runs its public code. Text and images an AI app adds pass through our server.',
     details: 'Your browser locks this draft with a key that only your passphrase or recovery code can open. Our server keeps the locked copy, and your key only in locked form. AI apps you connected can add text, but they cannot read this draft; what they add, and any image added from a link, passes through our server and is not covered by this promise. If you lose both your passphrase and your recovery code, nobody can open it, not even us. This holds as long as the app runs the public code on GitHub.',

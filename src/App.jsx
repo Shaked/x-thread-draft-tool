@@ -12,6 +12,7 @@ import XThreadPreviewPage from './pages/XThreadPreviewPage'
 import TokensPage from './pages/TokensPage'
 import AppsPage from './pages/AppsPage'
 import PrivacySettingsPage from './pages/PrivacySettingsPage'
+import PrivacyPage from './pages/PrivacyPage'
 import AboutPage from './pages/AboutPage'
 import { applyTheme, getTheme } from './utils/theme'
 import { allowFlags, forgetFlags, setKit, setSkin } from './utils/skin'
@@ -131,6 +132,7 @@ function App() {
           )}
           {/* A one-time upload link (#418): no sign-in; the token is in the fragment. */}
           <Route path="/upload" element={<UploadPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route
             path="/x-thread-preview/:token"
             element={<XThreadPreviewPage />}

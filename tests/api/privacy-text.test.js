@@ -111,6 +111,8 @@ describe('"cannot read" is said only on locked-draft screens', () => {
   // Where "cannot read" may be said: a whole locked-draft module, or only the named line of a shared file.
   const ALLOWED = new Map([
     ['src/components/LockNotice.jsx', null],
+    // The public privacy page (#401) shows the lock notice's sentences; it does not retype them.
+    ['src/pages/PrivacyPage.jsx', null],
     ['server/mcp/locked-text.js', null],
     ['server/mcp/state-line.js', null],
     ['server/mcp/tools.js', (line) => /^const SEALED_NOTE = /.test(line)],
@@ -152,5 +154,12 @@ describe('"cannot read" is said only on locked-draft screens', () => {
 
   it('the settings page never says "cannot read" in English or Hebrew (it says nothing is locked yet)', () => {
     expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
+  })
+})
+
+describe('the privacy page (#401)', () => {
+  it('shows the lock notice sentences from LOCK_TEXT, one copy, and is routed at /privacy', () => {
+    expect(read('src/pages/PrivacyPage.jsx')).toMatch(/import \{ LOCK_TEXT \} from '\.\.\/components\/LockNotice'/)
+    expect(read('src/App.jsx')).toMatch(/<Route path="\/privacy" element=\{<PrivacyPage \/>\} \/>/)
   })
 })
