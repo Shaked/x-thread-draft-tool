@@ -55,6 +55,29 @@ describe('LockDraftButton', () => {
     expect(await screen.findByText('Draft locked.')).toBeInTheDocument()
   })
 
+  it('says some readable image copies may remain when the server reports an incomplete cleanup (English and Hebrew)', async () => {
+    swapDraft.mockResolvedValue({ id: 'd1', locked: true, cleanup_incomplete: true })
+    renderButton()
+    await user.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Lock' }))
+    expect(await screen.findByText(/Some readable image copies may remain/)).toBeInTheDocument()
+    expect(screen.queryByText('Draft locked.')).toBeNull()
+    cleanup()
+    renderButton({ lang: 'he' })
+    await user.click(screen.getByRole('button', { name: 'נעילת הטיוטה' }))
+    await user.click(await screen.findByRole('button', { name: 'נעילה' }))
+    expect(await screen.findByText(/ייתכן שנשארו עותקים קריאים/)).toBeInTheDocument()
+  })
+
+  it('an incomplete cleanup after an unlock says the draft is unlocked, not locked', async () => {
+    swapDraft.mockResolvedValue({ id: 'd1', locked: false, cleanup_incomplete: true })
+    renderButton({ locked: true })
+    await user.click(screen.getByRole('button', { name: 'Unlock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Unlock' }))
+    expect(await screen.findByText(/Draft unlocked\. Some sealed image copies may remain/)).toBeInTheDocument()
+    expect(screen.queryByText(/Draft locked/)).toBeNull()
+  })
+
   it('tells the editor it is busy from the confirm until the reload is done', async () => {
     const onBusy = vi.fn()
     const order = []
