@@ -208,10 +208,10 @@ curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 #### Locked drafts (write-only for a token, #394)
 A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
 X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.
-AI apps cannot read a locked draft's text: they can add a post or replace a post's text, and what they write passes through this server.
-אפליקציות AI לא יכולות לקרוא את הטקסט של טיוטה נעולה: הן יכולות להוסיף פוסט או להחליף את הטקסט של פוסט, ומה שהן כותבות עובר דרך השרת הזה.
 The user must have turned on private drafts in the browser first (else 409). This text is not covered by "cannot read":
 it passes through the server once, and anyone with database access can replace the stored public key.
+AI apps cannot read a locked draft's text. They can create a locked draft, add or replace a post's text, change the title and add images from a link. All of that passes through this server and is not covered by the promise of a locked draft. This holds as long as the app runs the public code on GitHub.
+אפליקציות AI לא יכולות לקרוא את הטקסט של טיוטה נעולה. הן יכולות ליצור טיוטה נעולה, להוסיף פוסט או להחליף את הטקסט של פוסט, לשנות את הכותרת ולהוסיף תמונות מקישור. כל זה עובר דרך השרת הזה ואינו מכוסה בהבטחה של טיוטה נעולה. זה נכון כל עוד האפליקציה מריצה את הקוד הציבורי שב-GitHub.
 ```bash
 # Create: the server picks the draft id; no images here (add them from a URL below)
 curl -s -X POST $BASE/api/drafts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

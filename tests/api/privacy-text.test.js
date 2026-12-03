@@ -71,7 +71,15 @@ describe('locked-draft privacy sentences (plan section 3.4, issue #401)', () => 
 })
 
 describe('banned words in client-facing text (plan 3.4)', () => {
-  const BANNED = [/zero knowledge/i, /military grade/i, /nobody can ever/i, /100 %/]
+  // Spellings and Hebrew forms too. "100 %" is a claim, not a bare number: CSS strings say "width: 100%" everywhere.
+  const BANNED = [
+    /zero[\s-]?knowledge/i, /אפס ידע/,
+    /military[\s-]?grade/i, /ברמה צבאית/,
+    /nobody can ever/i, /אף אחד לא יוכל אף פעם/,
+    /100\s?%\s*(secure|safe|private|encrypt)/i, /100\s?%\s*(מאובטח|בטוח|פרטי|מוצפן)/
+  ]
+  // "end-to-end" and its Hebrew form: allowed only in the lock notice, which keeps the locked-draft details.
+  const END_TO_END = [/end[\s-]to[\s-]end/i, /מקצה לקצה/]
 
   it('no file under src/ or server/mcp/ says a banned phrase', () => {
     const hits = []
@@ -82,35 +90,38 @@ describe('banned words in client-facing text (plan 3.4)', () => {
     expect(hits).toEqual([])
   })
 
-  it('"end-to-end" appears only in the locked-draft lock text', () => {
-    const hits = clientFiles().filter((file) => /end-to-end/i.test(read(file)) && file !== 'src/components/LockNotice.jsx')
+  it('"end-to-end" (and the Hebrew form) appears only in the locked-draft lock text', () => {
+    const hits = clientFiles().filter((file) => END_TO_END.some((word) => word.test(read(file))) && file !== 'src/components/LockNotice.jsx')
     expect(hits).toEqual([])
   })
 })
 
 describe('"cannot read" is said only on locked-draft screens', () => {
-  // The files that may say "cannot read": the lock notice in the editor and the MCP texts for a locked draft.
-  const LOCKED_FILES = new Set([
-    'src/components/LockNotice.jsx',
-    'server/mcp/locked-text.js',
-    'server/mcp/state-line.js',
-    'server/mcp/tools.js',
-    'server/mcp/prompts.js'
-  ])
-  const SAYS = /cannot read|can't read/i
+  const SAYS = /cannot read|can't read|לא יכול(?:ים|ות|ה)? לקרוא/i
   const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line)
+  // Where "cannot read" may be said: a whole locked-draft module, or only the named line of a shared file.
+  const ALLOWED = new Map([
+    ['src/components/LockNotice.jsx', null],
+    ['server/mcp/locked-text.js', null],
+    ['server/mcp/state-line.js', null],
+    ['server/mcp/tools.js', /^const SEALED_NOTE = /],
+    ['server/mcp/prompts.js', /^\s*'If it says the draft is locked, /]
+  ])
 
-  it('only locked-draft files say "cannot read" in a text, and the lock notice does say it', () => {
+  it('only locked-draft texts say "cannot read" (English or Hebrew), and the lock notice does say it', () => {
     const hits = []
     for (const file of clientFiles()) {
-      const says = read(file).split('\n').some((line) => SAYS.test(line) && !isComment(line))
-      if (says && !LOCKED_FILES.has(file)) hits.push(file)
+      const lines = read(file).split('\n').filter((line) => SAYS.test(line) && !isComment(line))
+      if (lines.length === 0) continue
+      if (!ALLOWED.has(file)) { hits.push(file); continue }
+      const only = ALLOWED.get(file)
+      if (only) for (const line of lines) if (!only.test(line)) hits.push(`${file}: ${line.trim().slice(0, 60)}`)
     }
     expect(hits).toEqual([])
     expect(lockNotice).toMatch(SAYS)
   })
 
-  it('the settings page never says "cannot read" (it says nothing is locked yet)', () => {
+  it('the settings page never says "cannot read" in English or Hebrew (it says nothing is locked yet)', () => {
     expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
   })
 })
