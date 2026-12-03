@@ -14,13 +14,13 @@
     {
       "name": "metrics",
       "source": "./plugins/metrics",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Two skills for a central metrics service: join it with a repository, and read its summary and act on it."
     },
     {
       "name": "task-janitor",
       "source": "./plugins/task-janitor",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Task janitor for an issue tracker and Claude Code sessions: a read-only report, a session matcher, a status board, and their commands."
     },
     {

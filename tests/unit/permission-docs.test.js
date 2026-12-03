@@ -82,4 +82,72 @@ describe('task-facing docs', () => {
     expect(prompt).toContain('BLOCKED <reason>')
     expect(prompt).toContain('Never add the label owner')
   })
+
+  // Owner rules of 2026-12-03 (issue #731). A list item with its indented lines, found by its bold title.
+  const read = (name) => readFileSync(join(ROOT, name), 'utf8').replace(/\s+/g, ' ')
+  const rule = (title) => {
+    const text = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8')
+    const match = text.match(new RegExp(`^- \\*\\*${title}\\*\\*.*\\n(?:(?: {2,}.*)?\\n)*`, 'm'))
+    return match ? match[0].replace(/\s+/g, ' ') : ''
+  }
+  const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|skip|if he is|when he is|optional|usually|ask where it fits|ask if needed|ask at a good time)\b/i
+  const EXCLUDED = 'an issue labelled `owner`, `held` or `parked`'
+  const NO_GATE = 'never raises a limit and never skips a test'
+
+  it('keep the rule that whatever waits for the owner is asked as a question in chat', () => {
+    const ask = rule('Whatever waits for Shaked is asked as a question in chat')
+    expect(ask).toContain('"If something waits for me, it should pop up an ask tool question, otherwise I don\'t know about it."')
+    expect(ask).toContain('`AskUserQuestion`')
+    expect(ask).toContain('in the turn the item starts to wait, one question per call')
+    expect(ask).toContain('If the tool is missing, the question opens the chat reply.')
+    expect(ask).toContain('his answer is needed and what happens if he does not answer')
+    expect(ask).toContain('posts `## Blocked on you` on its task issue and ends with `BLOCKED <reason>`')
+    expect(ask).toContain('in its next turn, not on its next poll')
+    expect(ask).toContain('is a record, not the ask. There is no exception.')
+    expect(ask).toContain('This rule adds no questions: what a session may decide alone, it still decides alone.')
+    const handoff = 'The dispatcher also asks, in its next turn, about any item a Handoff says only Shaked can do.'
+    expect(ask).toContain(handoff)
+    expect(read('docs/operations/dispatcher-child-prompt.md')).toContain(handoff)
+    expect(read('AGENTS.md')).toContain('Note it in the Handoff, keep working; the dispatcher then asks Shaked')
+    expect(read('AGENTS.md')).toContain('say so in the Handoff; the dispatcher then asks him')
+    expect('Skip it if he is away.').toMatch(LOOPHOLE)
+    for (const soft of ['ask where it fits', 'ask if needed', 'ask at a good time', 'unless he is busy']) {
+      expect(`We ${soft}.`).toMatch(LOOPHOLE)
+    }
+    expect(ask.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+      expect(read(name)).toContain('with the question tool (`AskUserQuestion`) in its next turn, not on its next poll')
+    }
+  })
+
+  it('pin the two child-prompt sentences that the owner rules depend on', () => {
+    const prompt = read('docs/operations/dispatcher-child-prompt.md')
+    expect(prompt).toContain('A slot stays empty only when none of that work exists, and the board health line says why.')
+    expect(prompt).toContain('the first line says his answer is needed and what happens if he does not answer')
+  })
+
+  it('keep the rule that every free slot gets work', () => {
+    const slots = rule('Use the whole queue')
+    expect(slots).toContain('"If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."')
+    expect(slots).toContain('keeps `MAX_SESSIONS` sessions busy')
+    const order = ['a due item;',
+      'a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);',
+      'any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;',
+      'a spec session (at most 2 at once);',
+      'a new task it files itself from a known follow-up: small, no never-list item, no owner decision.']
+    const places = order.map((step, index) => slots.indexOf(`${index + 1}. ${step}`))
+    expect(places.every((place) => place > 0)).toBe(true)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(slots).toContain('A slot stays empty only when none of the five exists, and then the board health line says why.')
+    expect(slots).toContain('An item that waits for Shaked takes no slot and is never a reason to leave one empty.')
+    expect(slots).toContain(`Never fill a slot with #391, with #165 before 2026-12-17, with ${EXCLUDED}, or with anything on the never-list.`)
+    expect(slots).toContain(`Filling a slot ${NO_GATE}.`)
+    const policy = read('docs/operations/permission-policy.md')
+    expect(policy).toContain(`never fills a slot with \`#391\`, with \`#165\` before 2026-12-17, with ${EXCLUDED}, or with anything in section 3`)
+    expect(policy).toContain(NO_GATE)
+    expect(slots.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+      expect(read(name)).toContain('keeps `MAX_SESSIONS` sessions busy')
+    }
+  })
 })

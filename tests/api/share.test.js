@@ -47,8 +47,13 @@ describe('GET /api/share/:token', () => {
     expect(body).toContain('# Launch thread')
     expect(body).toContain('First post')
 
+    // The second fetch is refused for the reason the link is used up, and its body carries no thread text.
     const second = await route(apiRequest(`/api/share/${token}.md`))
     expect(second.status).toBe(410)
+    const secondBody = await second.text()
+    expect(secondBody).toContain('already used')
+    expect(secondBody).not.toContain('Launch thread')
+    expect(secondBody).not.toContain('First post')
   })
 
   it('serves HTML with the author when asked for html, via extension or query', async () => {
@@ -68,11 +73,19 @@ describe('GET /api/share/:token', () => {
 
   it('lets exactly one of two concurrent requests consume the token', async () => {
     const token = await createToken()
-    const [a, b] = await Promise.all([
+    const responses = await Promise.all([
       route(apiRequest(`/api/share/${token}.md`)),
       route(apiRequest(`/api/share/${token}.md`))
     ])
-    expect([a.status, b.status].sort()).toEqual([200, 410])
+    const bodies = await Promise.all(responses.map((res) => res.text()))
+    const served = responses.map((res, i) => ({ status: res.status, body: bodies[i] })).filter((r) => r.status === 200)
+    const refused = responses.map((res, i) => ({ status: res.status, body: bodies[i] })).filter((r) => r.status === 410)
+    expect(served).toHaveLength(1)
+    expect(refused).toHaveLength(1)
+    expect(served[0].body).toContain('# Launch thread')
+    expect(refused[0].body).toContain('already used')
+    expect(refused[0].body).not.toContain('Launch thread')
+    expect(refused[0].body).not.toContain('First post')
   })
 
   it('returns 400 for a token that is not a UUID and 410 for an unknown UUID', async () => {

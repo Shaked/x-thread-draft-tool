@@ -205,11 +205,15 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOK
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
+Lock and unlock (`POST /api/drafts/:id/lock`, `/unlock`, browser session only): readable image copies are cleared by the image ledger first, then a folder listing. If the listing fails or is cut off at 1000 files, the swap still succeeds and the answer has `cleanup_incomplete: true` and a `notice` that says "Some old image copies of this draft may remain"; the next lock or unlock clears them (#733).
+
 #### Locked drafts (write-only for a token, #394)
 A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
 X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.
 The user must have turned on private drafts in the browser first (else 409). This text is not covered by "cannot read":
 it passes through the server once, and anyone with database access can replace the stored public key.
+AI apps cannot read a locked draft's text while the app runs the public code on GitHub. They can create a locked draft, add or replace a post (its text and embedded tweet), change the title and add images from a link. All of that passes through this server and is not covered by the promise of a locked draft.
+אפליקציות AI לא יכולות לקרוא את הטקסט של טיוטה נעולה, כל עוד האפליקציה מריצה את הקוד הציבורי שב-GitHub. הן יכולות ליצור טיוטה נעולה, להוסיף פוסט או להחליף פוסט (הטקסט והציוץ המוטמע שלו), לשנות את הכותרת ולהוסיף תמונות מקישור. כל זה עובר דרך השרת הזה ואינו מכוסה בהבטחה של טיוטה נעולה.
 ```bash
 # Create: the server picks the draft id; no images here (add them from a URL below)
 curl -s -X POST $BASE/api/drafts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

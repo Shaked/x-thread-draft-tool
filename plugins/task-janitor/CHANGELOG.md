@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- The skill reads comments and PR review threads with `gh api` REST (no retired GitHub MCP tool), and a session never adds the label `owner`: it posts `## Blocked on you`.
+
 ## 0.1.2
 
 - A title word is cut at 24 code points, not 24 UTF-16 units, so an astral letter is never split.
