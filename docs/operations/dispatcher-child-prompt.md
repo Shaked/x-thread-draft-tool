@@ -29,8 +29,9 @@ Do-list:
 - Add one new changelog file docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md. Update the docs that CLAUDE.md names.
 - Merge origin/main into your branch. Never rebase.
 - Push with git push -u origin claude/<n>-<slug>. Retry network errors; never force-push.
-- Open the pull request with the GitHub MCP tool for pull requests (AGENTS.md). Use gh api -X POST
-  repos/Shaked/x-thread-draft-tool/pulls only if that tool is not connected. Use the headings of
+- Open the pull request with gh api -X POST repos/Shaked/x-thread-draft-tool/pulls. Use gh api REST for every
+  GitHub call: the built-in GitHub MCP tools are retired for this organization, and if a session still has them they
+  are fine too. Use the headings of
   .github/pull_request_template.md. Include a "Not checked" list and a "Rollback" line. Use "Part of #<n>" and the
   Implements line from the issue. Do not write "Closes": the dispatcher closes the issue.
 - Read the checks once after the push. If they still run, end the turn. Later CI and review events wake the session
@@ -38,7 +39,8 @@ Do-list:
 - Answer each review thread that your fix resolves. Do not resolve threads you did not fix.
 
 Stop rule:
-- Never merge a pull request.
+- Never merge a pull request. This template is for sessions the dispatcher starts: the dispatcher merges after Opus
+  validates the final head. AGENTS.md "Shipping" governs sessions nobody dispatched.
 - Never add the label owner. Never start or change an issue labelled owner.
 - Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up.
 - Never print, write or commit a secret. Never create, rotate or read one.
