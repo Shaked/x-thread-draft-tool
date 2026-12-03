@@ -72,7 +72,7 @@ export const OPENAPI = {
         additionalProperties: false,
         properties: {
           id: { type: 'string' },
-          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
+          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). PATCH /drafts/{id}/posts/{postId} also accepts a post that is already over 280 when the new text is not longer than the current one.' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
           embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' },
           chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
@@ -577,7 +577,7 @@ export const OPENAPI = {
           POST_ID,
           IF_MATCH
         ],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' }, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). A post that is already over 280 may be edited if the new text is not longer than the current one.' }, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
         responses: {
           ...json({ type: 'object', properties: { draft: draftRef } }),
           400: BAD_REQUEST,
