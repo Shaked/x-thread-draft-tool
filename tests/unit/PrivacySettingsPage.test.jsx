@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -18,6 +18,10 @@ vi.mock('../../src/utils/draftCache', () => ({ clearCachedDrafts: vi.fn().mockRe
 
 const USER = '00000000-0000-4000-8000-000000000001'
 const PASS = 'a perfectly unremarkable phrase'
+// Real PBKDF2 at 600,000 iterations runs where the page makes or re-wraps a key. Under load (the whole unit suite at once) it
+// can take seconds, so waits that cover it get an explicit time. Records the tests build beforehand use 1,000 iterations.
+const CRYPTO_WAIT = { timeout: 20000 }
+const IT = 1000
 const CODE_SHAPE = /^([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}$/
 
 function renderPage({ viewAs = null } = {}) {
@@ -37,8 +41,11 @@ const webStorageKeys = () => ({
   session: Object.keys(sessionStorage)
 })
 
-describe('PrivacySettingsPage', () => {
+describe('PrivacySettingsPage', { timeout: 40000 }, () => {
   let user
+  // The module's test-only floor (not exported) lets the records built here use 1,000 iterations.
+  beforeAll(() => { globalThis.__XT_TEST_MIN_ITERATIONS__ = IT })
+  afterAll(() => { delete globalThis.__XT_TEST_MIN_ITERATIONS__ })
   beforeEach(() => {
     vi.clearAllMocks()
     lock()
@@ -64,7 +71,7 @@ describe('PrivacySettingsPage', () => {
     expect(screen.getByText(/If you lose both your passphrase and your recovery code, nobody can open your private drafts, not even us\./)).toBeInTheDocument()
 
     await user.click(turnOn)
-    const codeElement = await screen.findByText(CODE_SHAPE)
+    const codeElement = await screen.findByText(CODE_SHAPE, undefined, CRYPTO_WAIT)
     const code = codeElement.textContent
     const cont = screen.getByRole('button', { name: 'Continue' })
     expect(cont).toHaveAttribute('aria-disabled', 'true')
@@ -78,7 +85,7 @@ describe('PrivacySettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
-    await screen.findByText('Unlocked')
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
     expect(keysApi.put).toHaveBeenCalledTimes(1)
     const sent = JSON.stringify(keysApi.put.mock.calls[0][0])
     expect(sent).not.toContain(code)
@@ -92,43 +99,43 @@ describe('PrivacySettingsPage', () => {
   })
 
   it('"Lock now" forgets the key', async () => {
-    const { record } = await makeKeys({ passphrase: PASS, userId: USER })
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
     keysApi.get.mockResolvedValue(record)
     renderPage()
     await user.type(await screen.findByLabelText('Passphrase'), PASS)
     await user.click(screen.getByRole('button', { name: 'Unlock' }))
-    await screen.findByText('Unlocked')
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
     expect(getUnlocked()).not.toBeNull()
     await user.click(screen.getByRole('button', { name: 'Lock now' }))
-    await screen.findByText('Locked')
+    await screen.findByText('Locked', undefined, CRYPTO_WAIT)
     expect(getUnlocked()).toBeNull()
     expect(webStorageKeys()).toEqual({ local: [], session: [] })
   })
 
   it('a wrong passphrase gets a fixed message and nothing unlocks', async () => {
-    const { record } = await makeKeys({ passphrase: PASS, userId: USER })
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
     keysApi.get.mockResolvedValue(record)
     renderPage()
     await user.type(await screen.findByLabelText('Passphrase'), 'not the right passphrase at all')
     await user.click(screen.getByRole('button', { name: 'Unlock' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('That passphrase did not open your key.')
+    expect(await screen.findByRole('alert', undefined, CRYPTO_WAIT)).toHaveTextContent('That passphrase did not open your key.')
     expect(getUnlocked()).toBeNull()
   })
 
   it('a record whose public key was swapped on the server says so and unlocks nothing', async () => {
-    const { record } = await makeKeys({ passphrase: PASS, userId: USER })
-    const other = await makeKeys({ passphrase: PASS, userId: USER })
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
+    const other = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
     keysApi.get.mockResolvedValue({ ...record, public_key: other.record.public_key })
     renderPage()
     await user.type(await screen.findByLabelText('Passphrase'), PASS)
     await user.click(screen.getByRole('button', { name: 'Unlock' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Your key on our server was changed')
+    expect(await screen.findByRole('alert', undefined, CRYPTO_WAIT)).toHaveTextContent('Your key on our server was changed')
     expect(getUnlocked()).toBeNull()
     expect(keysApi.put).not.toHaveBeenCalled()
   })
 
   it('recovers with the code and a new passphrase', async () => {
-    const { record, recoveryCode } = await makeKeys({ passphrase: PASS, userId: USER })
+    const { record, recoveryCode } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
     keysApi.get.mockResolvedValue(record)
     renderPage()
     await user.click(await screen.findByRole('button', { name: 'I forgot my passphrase' }))
@@ -136,7 +143,7 @@ describe('PrivacySettingsPage', () => {
     await user.type(screen.getByLabelText('New passphrase'), 'my brand new long passphrase')
     await user.type(screen.getByLabelText('Repeat new passphrase'), 'my brand new long passphrase')
     await user.click(screen.getByRole('button', { name: 'Recover' }))
-    await screen.findByText('Unlocked')
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
     expect(keysApi.put).toHaveBeenCalledTimes(1)
     expect(keysApi.put.mock.calls[0][0].public_key).toEqual(record.public_key)
     expect(JSON.stringify(keysApi.put.mock.calls[0][0])).not.toContain('my brand new')
@@ -148,7 +155,7 @@ describe('PrivacySettingsPage', () => {
     await user.type(screen.getByLabelText('Passphrase'), 'short')
     await user.type(screen.getByLabelText('Repeat passphrase'), 'short')
     await user.click(screen.getByRole('button', { name: 'Turn on private drafts' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Use at least 16 characters.')
+    expect(await screen.findByRole('alert', undefined, CRYPTO_WAIT)).toHaveTextContent('Use at least 16 characters.')
     expect(keysApi.put).not.toHaveBeenCalled()
   })
 
