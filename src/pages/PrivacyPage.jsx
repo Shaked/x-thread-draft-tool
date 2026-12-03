@@ -1,4 +1,5 @@
 import { useCurrentUser } from '../utils/currentUser'
+import Button from '../ui/Button'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Section from '../ui/Section'
@@ -29,6 +30,8 @@ export default function PrivacyPage() {
             </Section>
           </div>
         ))}
+        {/* Navigation only (not a privacy sentence): a signed-out visitor goes to sign-in. The audit needs a control on phones. */}
+        <Button variant="secondary" to="/">Back to the app</Button>
       </Stack>
     </Page>
   )

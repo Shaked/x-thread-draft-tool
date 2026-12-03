@@ -30,6 +30,7 @@ describe('the privacy page (#401)', () => {
 
   it('a signed-out visitor sees no app menu and no sign out', () => {
     renderPage()
+    expect(screen.getByRole('link', { name: 'Back to the app' })).toHaveAttribute('href', '/')
     expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
     expect(screen.queryByText('Sign out')).not.toBeInTheDocument()
   })
