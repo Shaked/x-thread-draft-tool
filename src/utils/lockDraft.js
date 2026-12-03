@@ -105,9 +105,10 @@ export async function swapDraft(id, lock, key) {
   try {
     const body = lock ? await sealRows(rows, key.publicJwk, io) : await openRows(rows, key.privateKey, io)
     asked = true
-    const draft = (await call(`${path}/${lock ? 'lock' : 'unlock'}`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).draft
+    const answer = await call(`${path}/${lock ? 'lock' : 'unlock'}`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })
     if (lock) await forgetCachedCopy(id)
-    return draft
+    // The server could not clear every old file (#733): the draft carries the flag so the editor can say so.
+    return answer.cleanup_incomplete === true ? { ...answer.draft, cleanup_incomplete: true } : answer.draft
   } catch (err) {
     // No answer or a 5xx: the swap may still commit with these files, so none is deleted (the next swap removes unused ones).
     if (asked && !(err.status >= 400 && err.status < 500)) {
