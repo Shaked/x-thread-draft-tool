@@ -98,8 +98,7 @@ function checkedUpload(body, lock) {
  * H13b: an unlock stores the plain text the browser opened, so it is sealed with the server key first: the draft, every
  * revision title and every post row. Each value is bound to this draft and its post id, as a read opens it.
  */
-async function sealUnlocked(session, draftId, upload, q) {
-  const keys = await sealerFor(session, q)
+async function sealUnlocked(session, draftId, upload, keys) {
   if (!keys) return
   const now = await sealDraft(keys, session.uid, draftId, { title: upload.title, posts: upload.posts })
   upload.title = now.title
@@ -144,6 +143,9 @@ function swap(lock) {
     const sent = await readJson(request, MAX_BODY)
     // The folder as it was before the swap: a file another tab uploads after the commit is not this swap's to remove.
     const { files: present, complete } = await folderFiles(session.uid, canonicalId(params.id))
+    // H13b: the sealing gate and the user key are read before the transaction. The pool has one connection: a gate
+    // worked out by another request on the pool could not finish while this transaction held it.
+    const sealer = lock ? null : await sealerFor(session)
 
     const { response, doomed } = await transaction(async (q) => {
       const { rows } = await q(`select ${COLUMNS}, (select to_jsonb(h) from (${READ_ROWS}) h) as history,
@@ -159,7 +161,7 @@ function swap(lock) {
       if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: null }
       if (!sameKeys(history, stored, upload)) throw new HttpError(409, MISMATCH)
 
-      if (!lock) await sealUnlocked(session, canonicalId(params.id), upload, q)
+      if (!lock) await sealUnlocked(session, canonicalId(params.id), upload, sealer)
       // The history trigger writes nothing in this mode: a swap is no edit, and no plain revision 0 (plan 3.7).
       await q("set local app.revision_mode = 'rewrite'")
       const { rows: written } = await q(
