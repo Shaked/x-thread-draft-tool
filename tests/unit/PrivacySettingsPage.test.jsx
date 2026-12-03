@@ -58,10 +58,12 @@ describe('PrivacySettingsPage', () => {
     const before = webStorageKeys()
     const setItem = vi.spyOn(Storage.prototype, 'setItem')
     renderPage()
-    await screen.findByText(/Turning this on locks nothing yet/)
+    // The description shows while the key is still loading: wait for the form itself.
+    const turnOn = await screen.findByRole('button', { name: 'Turn on private drafts' })
+    expect(screen.getByText(/Turning this on locks nothing yet/)).toBeInTheDocument()
     expect(screen.getByText(/If you lose both your passphrase and your recovery code, nobody can open your private drafts, not even us\./)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Turn on private drafts' }))
+    await user.click(turnOn)
     const codeElement = await screen.findByText(CODE_SHAPE)
     const code = codeElement.textContent
     const cont = screen.getByRole('button', { name: 'Continue' })
@@ -159,7 +161,7 @@ describe('PrivacySettingsPage', () => {
 
   it('says plainly that nothing is locked yet and never says drafts "cannot be read"', async () => {
     renderPage()
-    await screen.findByText(/Turning this on locks nothing yet/)
+    await screen.findByRole('button', { name: 'Turn on private drafts' })
     expect(document.body.textContent).not.toMatch(/cannot read/i)
     expect(document.body.textContent).toMatch(/does not change your key/)
     expect(document.body.textContent).toMatch(/recovery code stays valid after you use it/)
