@@ -131,6 +131,15 @@ describe('writing a locked draft', () => {
     expect(await stored(draft.id)).toEqual(before)
   })
 
+  it('the browser clears a locked title with null, without sending posts (Codex finding on PR 721)', async () => {
+    const draft = await makeLocked()
+    const res = await call(`/drafts/${draft.id}`, { method: 'PATCH', body: { title: null } })
+    expect(res.status).toBe(200)
+    expect((await res.json()).draft.title).toBeNull()
+    expect((await stored(draft.id)).title).toBe('')
+    expect((await asToken(`/drafts/${draft.id}`, { method: 'PATCH', body: { title: null } })).status).toBe(403)
+  })
+
   it('a ciphertext on a normal draft is 400, and a sealed write from an API token is 403', async () => {
     const normal = await db.insertDraft(carol.id, { title: 'Normal', posts: [{ id: 'p1', text: 'plain', images: [], embeddedTweet: null }] })
     const post = await sealedPost(normal.id, 'p1', 'x')
@@ -196,6 +205,13 @@ describe('reading a locked draft', () => {
       expect(text, name).not.toContain(JSON.parse(row.title).c.slice(0, 20))
     }
     expect(JSON.stringify(await tool('get_draft', { id: draft.id }))).toContain(LOCKED_MESSAGE)
+    // get_revision has no diff for a locked draft (Codex finding on PR 721): its text says the draft is locked.
+    for (const against of [undefined, 'current']) {
+      const result = await tool('get_revision', { id: draft.id, revision: 1, ...(against ? { against } : {}) })
+      expect(result.isError, against).toBeFalsy()
+      expect(result.content.map((part) => part.text).join('\n')).toContain(LOCKED_MESSAGE)
+      expect(JSON.stringify(result)).not.toContain(row.posts[0].sealed.c.slice(0, 20))
+    }
   })
 
   it('duplicate (REST and MCP), export and share links answer 409', async () => {

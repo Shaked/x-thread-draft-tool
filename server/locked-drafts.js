@@ -16,9 +16,10 @@ const POST_KEYS = new Set(['id', 'sealed', 'xlen', 'images'])
 /** The browser: a signed-in session of the user itself. AI apps, API tokens, CI and view-as are not. */
 export const isBrowser = (session) => session?.via === 'session' && !session.viewAs
 
-/** True when a write body carries sealed content (a sealed title, or a post with `sealed`). Such a body is for a locked draft only. */
+/** True when a write body is for a locked draft: a sealed or null title, or a post with `sealed`. */
 export function bodyIsSealed(body) {
-  return (body.title !== null && typeof body.title === 'object') || (Array.isArray(body.posts) && body.posts.some((post) => post !== null && typeof post === 'object' && 'sealed' in post))
+  // A null title clears a locked title (a normal title is a string, never null).
+  return body.title === null || typeof body.title === 'object' || (Array.isArray(body.posts) && body.posts.some((post) => post !== null && typeof post === 'object' && 'sealed' in post))
 }
 
 /** Only the browser writes sealed content; it is refused before anything is read. */
