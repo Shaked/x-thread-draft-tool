@@ -261,8 +261,12 @@ describe('reading a locked draft', () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
     const upload = await route(apiRequest(`/api/images?draftId=${draft.id}`, { method: 'POST', cookie: carolCookie, headers: { 'content-type': 'image/png' }, body: Buffer.from(png, 'base64') }))
     expect(upload.status).toBe(409)
-    expect((await tool('add_image_from_url', { id: draft.id, data: png, mime: 'image/png' })).isError).toBe(true)
-    expect((await tool('add_image_from_url', { id: draft.id, postId: 'p1', data: png, mime: 'image/png' })).isError).toBe(true)
+    // The tool takes draftId (not id). Both calls must reach the locked check, not stop at a missing argument.
+    for (const args of [{ draftId: draft.id, data: png, mime: 'image/png' }, { draftId: draft.id, postId: 'p1', data: png, mime: 'image/png' }]) {
+      const result = await tool('add_image_from_url', args)
+      expect(result.isError, JSON.stringify(args).slice(0, 60)).toBe(true)
+      expect(result.content.map((part) => part.text).join('\n')).toContain('This draft is locked')
+    }
     expect((await call(`/drafts/${draft.id}/images`, { method: 'POST', body: { url: 'https://example.com/a.png', post_id: 'p1' } })).status).toBe(409)
     expect((await call(`/drafts/${draft.id}/posts/p1/upload-links`, { method: 'POST' })).status).toBe(409)
     expect(putBlob).not.toHaveBeenCalled()
