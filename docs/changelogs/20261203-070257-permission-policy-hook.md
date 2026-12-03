@@ -1,7 +1,7 @@
 # Task sessions are stopped from risky commands
 
 - Before a task session runs a command, a fixed check reads it and stops the ones the owner's never-list forbids.
-- It stops deleting a branch, touching another repository, printing a secret and starting a real janitor run.
+- It stops deleting a branch, writing to another repository, printing a secret and starting a real janitor run.
 - It uses no model and no network, and if its own rules cannot be read it stays silent instead of stopping work.
 
 Area: Security

@@ -32,6 +32,24 @@ export function parsePolicy(text) {
 
 class ParseError extends Error {}
 
+/** Index of the closing quote of a $'...' string that starts at `i`. */
+function ansiCEnd(src, i) {
+  let e = i
+  while (e < src.length && src[e] !== "'") e += src[e] === '\\' ? 2 : 1
+  if (e >= src.length) throw new ParseError('unterminated $\'')
+  return e
+}
+
+function decodeAnsiC(raw) {
+  const named = { n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', f: '\f', v: '\v', e: '\x1b' }
+  return raw.replace(/\\(x[0-9a-fA-F]{1,2}|[0-7]{1,3}|u[0-9a-fA-F]{1,4}|.)/g, (_m, g) => {
+    if (/^x/.test(g)) return String.fromCharCode(parseInt(g.slice(1), 16))
+    if (/^u/.test(g)) return String.fromCharCode(parseInt(g.slice(1), 16))
+    if (/^[0-7]+$/.test(g)) return String.fromCharCode(parseInt(g, 8))
+    return named[g] ?? g
+  })
+}
+
 function readWord(src, pos, cmds, depth) {
   let text = ''
   const vars = []
@@ -44,7 +62,11 @@ function readWord(src, pos, cmds, depth) {
   }
   const dollar = (inQuotes) => {
     const n = src[pos.i + 1]
-    if (n === '(') {
+    if (n === "'" && !inQuotes) {
+      const e = ansiCEnd(src, pos.i + 2)
+      text += decodeAnsiC(src.slice(pos.i + 2, e))
+      pos.i = e + 1
+    } else if (n === '(') {
       pos.i += 2
       parseList(src, pos, ')', cmds, depth + 1)
       text += SUBST
@@ -138,6 +160,14 @@ function readRedirect(src, pos, cmds, depth) {
   return op === '<' || op === '<<<' || op === '<>' ? { input: target } : {}
 }
 
+/** A word of a command, or null for a file descriptor like the 2 of `2>&1`. Throws when the parser makes no progress. */
+function readPlainWord(src, pos, cmds, depth) {
+  const before = pos.i
+  const w = readWord(src, pos, cmds, depth)
+  if (pos.i === before) throw new ParseError('no progress') // never loop on a character the parser does not handle
+  return /^\d+$/.test(w.text) && (src[pos.i] === '<' || src[pos.i] === '>') ? null : w
+}
+
 function parseList(src, pos, closer, cmds, depth) {
   if (depth > 6) throw new ParseError('nested too deep')
   let cur = []
@@ -146,7 +176,7 @@ function parseList(src, pos, closer, cmds, depth) {
   const end = () => { if (cur.length) cmds.push(cur); cur = [] }
   while (pos.i < src.length) {
     const c = src[pos.i]
-    if (' \t\r'.includes(c)) pos.i += 1
+    if (c !== '\n' && /\s/.test(c)) pos.i += 1 // every kind of space (\v, \f, U+00A0, U+2028, ...), as readWord stops on them too
     else if (c === '\n') { end(); pos.i += 1; skipHeredocs(src, pos, pending, cmds, depth) }
     else if (c === '#') { const e = src.indexOf('\n', pos.i); pos.i = e === -1 ? src.length : e }
     else if (';&|('.includes(c)) { end(); paren += c === '(' ? 1 : 0; pos.i += 1 }
@@ -160,9 +190,8 @@ function parseList(src, pos, closer, cmds, depth) {
       if (r.heredoc) pending.push(r.heredoc)
       if (r.input) cur.push(r.input) // `cat < .env` reads .env like `cat .env`
     } else {
-      const w = readWord(src, pos, cmds, depth)
-      const fd = /^\d+$/.test(w.text) && (src[pos.i] === '<' || src[pos.i] === '>') // 2>&1: the 2 is a file descriptor
-      if (!fd) cur.push(w)
+      const w = readPlainWord(src, pos, cmds, depth)
+      if (w) cur.push(w)
     }
   }
   end()
@@ -180,38 +209,44 @@ export function parseCommands(src, depth = 0) {
     out.push(c)
     const shell = ['bash', 'sh', 'zsh', 'dash'].includes(c.name)
     const k = c.args.findIndex((a) => /^-[a-z]*c$/.test(a))
-    const inner = shell && k !== -1 ? c.args[k + 1] : c.name === 'eval' ? c.args.join(' ') : null
+    const inner = shell && k !== -1 ? c.args[c.args[k + 1] === '--' ? k + 2 : k + 1] : c.name === 'eval' ? c.args.join(' ') : null
     if (inner && depth < 4) out.push(...parseCommands(inner, depth + 1))
   }
   return out
 }
 
 const LEADING = new Set(['if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', '!', '{', '}'])
-const WRAPPERS = new Set(['sudo', 'env', 'command', 'builtin', 'exec', 'nohup', 'time', 'nice', 'xargs'])
+const WRAPPERS = new Set(['sudo', 'env', 'command', 'builtin', 'exec', 'nohup', 'time', 'nice', 'xargs', 'timeout', 'stdbuf'])
 
 function normalize(words) {
   let i = 0
   let bare = false
+  const env = {}
   for (;;) {
     const w = words[i]?.text
     if (w === undefined) break
-    if (LEADING.has(w) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) { i += 1; continue }
+    const as = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(w)
+    if (as) env[as[1]] = as[2]
+    if (LEADING.has(w) || as) { i += 1; continue }
     if (!WRAPPERS.has(basename(w))) break
     const wrapper = basename(w)
     i += 1
     while (words[i] && (words[i].text.startsWith('-') || (wrapper === 'env' && /^[A-Za-z_]\w*=/.test(words[i].text)))) {
-      i += ['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-u', '-g'].includes(words[i].text) && ['xargs', 'sudo', 'nice'].includes(wrapper) ? 2 : 1
+      i += ['-I', '-n', '-P', '-L', '-d', '-E', '-s', '-u', '-g', '-C', '-k'].includes(words[i].text) && ['xargs', 'sudo', 'nice', 'env', 'timeout'].includes(wrapper) ? 2 : 1
     }
+    if (wrapper === 'timeout') i += 1 // the duration
     if (wrapper === 'env' && i >= words.length) bare = true // `env` alone prints every variable
   }
   const rest = words.slice(i)
   if (!rest.length && !bare) return null
-  return { name: rest.length ? basename(rest[0].text) : 'env', args: rest.slice(1).map((w) => w.text), words: rest.slice(1), bare }
+  return { name: rest.length ? basename(rest[0].text) : 'env', args: rest.slice(1).map((w) => w.text), words: rest.slice(1), bare, env }
 }
 
 // ---- the checks; a rule in the policy block names one with "check" ----
 
-const SECRET_NAME = /(^|_)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|KEY|PRIVATE|CREDENTIALS?|AUTH|PAT)(_|$)/i
+// A variable whose whole name says it holds a secret: GITHUB_TOKEN, NODE_AUTH_TOKEN, XT_SMOKE_TOKEN_PRODUCTION, ANTHROPIC_API_KEY.
+// KEY_COUNT, NODE_AUTH and SECRET_COUNT_OK are not matched.
+const SECRET_NAME = /^(?:[A-Z0-9]+_)*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIALS?|PAT)(?:_(?:PRODUCTION|PREVIEW|STAGING|LOCAL|DEV|TEST|VALUE))?$/i
 const SECRET_LITERAL = [
   /gh[pousr]_[A-Za-z0-9]{30,}/, /github_pat_[A-Za-z0-9_]{30,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-[A-Za-z0-9]{32,}/,
   /\bAKIA[0-9A-Z]{16}\b/, /xox[baprs]-[A-Za-z0-9-]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/,
@@ -222,6 +257,7 @@ const READERS = new Set(['cat', 'less', 'more', 'head', 'tail', 'bat', 'nl', 'ta
 function isSecretFile(path) {
   const b = path.split('/').pop()
   if (/^\.env(\.[\w.-]+)?$/.test(b)) return !/\.(example|sample|template|dist)$/.test(b)
+  if (b === 'environ' || /\/gh\/hosts\.yml$/.test(path)) return true // /proc/self/environ, the gh login file
   return /^id_(rsa|dsa|ecdsa|ed25519)$/.test(b) || /\.(pem|key|p12|pfx)$/.test(b) || /^(\.netrc|\.npmrc|\.git-credentials|credentials(\.json)?)$/.test(b)
 }
 
@@ -251,6 +287,7 @@ function ghApi(args) {
   return { method: (method || (body ? 'POST' : 'GET')).toUpperCase(), endpoint: endpoint || '' }
 }
 
+const GH_READS = new Set(['list', 'view', 'status', 'diff', 'checks', 'clone', 'download', 'watch', 'browse'])
 const unknown = (s) => /[$*{\uE000]/.test(s)
 
 export const CHECKS = {
@@ -258,7 +295,7 @@ export const CHECKS = {
     cmd(c) {
       if (c.name === 'git') {
         const g = gitSub(c.args)
-        return g?.sub === 'push' && g.rest.some((a) => a === '--delete' || a === '-d' || a === '--mirror' || a === '--prune' || /^\+?:[^:]/.test(a))
+        return g?.sub === 'push' && g.rest.some((a) => a === '--delete' || /^-[a-zA-Z]*d[a-zA-Z]*$/.test(a) || a === '--mirror' || a === '--prune' || /^\+?:[^:]/.test(a))
       }
       if (c.name === 'gh' && c.args[0] === 'api') {
         const { method, endpoint } = ghApi(c.args)
@@ -273,10 +310,16 @@ export const CHECKS = {
       const allowed = ctx.allowedRepo.toLowerCase()
       const other = (repo) => !unknown(repo) && repo.split('/').slice(-2).join('/').toLowerCase() !== allowed
       if (c.args[0] === 'api') {
-        const m = /^repos\/([^/]+)\/([^/]+)/.exec(ghApi(c.args).endpoint)
-        if (m && other(`${m[1]}/${m[2]}`)) return true
+        const { method, endpoint } = ghApi(c.args)
+        if (method === 'GET') return false
+        const m = /^repos\/([^/]+)\/([^/]+)/.exec(endpoint)
+        if (m) return other(`${m[1]}/${m[2]}`)
+        return /^(user\/repos|orgs\/[^/]+\/repos)$/.test(endpoint) // creating a repository
       }
-      return c.args.some((a, i) => (a === '-R' || a === '--repo') && c.args[i + 1] !== undefined && other(c.args[i + 1])) || c.args.some((a) => /^--repo=/.test(a) && other(a.slice(7)))
+      if (GH_READS.has(c.args[1])) return false // list, view, clone and the like only read
+      const i = c.args.findIndex((a) => a === '-R' || a === '--repo')
+      const target = i !== -1 ? c.args[i + 1] : c.args.find((a) => /^--repo=/.test(a))?.slice(7) ?? c.env.GH_REPO
+      return target !== undefined && other(target)
     },
   },
   secret: {
@@ -286,7 +329,7 @@ export const CHECKS = {
       const names = c.words.flatMap((w) => w.vars)
       if (c.name === 'gh' && c.args[0] === 'auth') return c.args[1] === 'token' || (c.args[1] === 'status' && c.args.some((a) => a === '-t' || a === '--show-token'))
       if (c.name === 'printenv') return c.args.length === 0 || c.args.some((a) => SECRET_NAME.test(a))
-      if (c.name === 'export') return c.args.includes('-p')
+      if (c.name === 'export' || c.name === 'declare' || c.name === 'typeset') return c.args.some((a) => a === '-p' || a === '-x')
       if (c.name === 'set') return c.args.length === 0
       if (PRINTERS.has(c.name) && names.some((n) => SECRET_NAME.test(n))) return true
       return READERS.has(c.name) && c.args.some((a) => !a.startsWith('-') && isSecretFile(a))
@@ -294,13 +337,12 @@ export const CHECKS = {
   },
   'janitor-run': {
     cmd(c) {
-      if (c.name === 'gh' && c.args[0] === 'workflow') return c.args[1] === 'run' && c.args.slice(2).some((a) => /^janitor[^/]*$/.test(basename(a)))
+      if (c.name === 'gh' && c.args[0] === 'workflow') return c.args[1] === 'run' && c.args.slice(2).some((a) => /^janitor/i.test(basename(a)))
       if (c.name === 'gh' && c.args[0] === 'api') {
         const { method, endpoint } = ghApi(c.args)
         return method === 'POST' && /\/actions\/workflows\/janitor[^/]*\/dispatches$/.test(endpoint)
       }
-      const k = c.args.findIndex((a) => ['janitor.mjs', 'session-janitor.mjs'].includes(basename(a)))
-      return k !== -1 && c.args[k + 1] === 'fetch' // fetch reads the live issue list; report/need/findings read a saved file
+      return false // janitor.mjs fetch/report only read: the owner's own /janitor and /status commands run them
     },
   },
 }

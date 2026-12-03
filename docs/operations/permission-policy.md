@@ -72,7 +72,8 @@ not count.
 
 `scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json` beside the Stop hook
 (issue `#696`, task N5 of `#407`). It uses no model, no network and no secret. Before a Bash command runs, it reads the command
-as parsed (quotes, `$(...)`, backticks, `bash -c`, `eval` and heredocs are opened), so quoting does not hide an argument. A match
+as parsed (quotes, `$'...'`, `$(...)`, backticks, `bash -c`, `eval`, heredocs and the wrappers `env`, `sudo`, `timeout`, `xargs` are opened), so
+the usual quoting does not hide an argument. Forms it cannot see through are listed under `notEnforced`. A match
 with a rule below is denied with the reason written in the block. Everything else is silent and the normal permission flow
 decides. The hook never allows anything.
 
@@ -83,6 +84,7 @@ decides. The hook never allows anything.
 - A rule changes only here, by the owner, in a pull request. Removing a rule from the block turns it off; the hook cannot
   widen the policy by itself.
 - Turn the hook off: remove its entry from `.claude/settings.json`. Turn one rule off: remove it from the block.
+- The hook entry has a 5 second timeout. A hook that fails or times out is not a deny.
 - Not checked: whether hooks run inside cloud task sessions. A live check with one throwaway session is a separate step.
 
 The block below is the only part the hook reads. The `check` names a function in the script. `notEnforced` lists what the hook
@@ -104,7 +106,7 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
       "id": "never-other-repo",
       "policy": "3.4",
       "check": "other-repo",
-      "reason": "Policy 3.4: a task session works only in Shaked/x-thread-draft-tool. Post `## Blocked on you` on the task issue and end with BLOCKED <reason>."
+      "reason": "Policy 3.4: a task session writes only in Shaked/x-thread-draft-tool: no pull request, issue, comment or new repository elsewhere. Reading another repository is allowed. Post `## Blocked on you` on the task issue and end with BLOCKED <reason>."
     },
     {
       "id": "never-secret",
@@ -116,7 +118,7 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
       "id": "never-janitor-run",
       "policy": "3.2",
       "check": "janitor-run",
-      "reason": "Policy 3.2: no real janitor run from a task session (janitor.mjs fetch, or starting the janitor workflow). Running the report on a saved file is allowed."
+      "reason": "Policy 3.2: no real janitor run from a task session (starting a janitor workflow with gh workflow run or a workflow dispatch call). The read-only commands (janitor.mjs fetch and report, /janitor, /status) are allowed."
     }
   ],
   "notEnforced": [
@@ -125,7 +127,10 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
     { "policy": "3.1, 3.11", "what": "#391, #165 and dated holds", "why": "depends on issue text, not on a command" },
     { "policy": "3.7, 3.9", "what": "deleting retention data, backups, image copies; spending money", "why": "no command shape tells these apart" },
     { "policy": "3.12", "what": "adding or changing the owner label", "why": "needs the request body; stays a rule for the session" },
-    { "policy": "3.10", "what": "git branch -D on a local branch", "why": "a local delete is not the remote branch the rule protects" }
+    { "policy": "3.10", "what": "git branch -D on a local branch", "why": "a local delete is not the remote branch the rule protects" },
+    { "policy": "3.2", "what": "a janitor workflow started by its numeric id", "why": "the id does not say which workflow it is; the file name and the workflow name are checked" },
+    { "policy": "3.8", "what": "a command piped or fed into a shell (echo '...' | bash, bash <<< '...', a heredoc into bash), node -p process.env, cp or tee of a .env file", "why": "the text is not a command until run; checking it would deny normal work" },
+    { "policy": "3.10", "what": "curl -X DELETE on the GitHub API with a token", "why": "the token comes from a variable the hook cannot read" }
   ]
 }
 ```

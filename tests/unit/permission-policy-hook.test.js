@@ -29,6 +29,18 @@ function cli(stdin, args = []) {
 }
 
 describe('policy block', () => {
+  it('ties each rule to its numbered item in section 3 of the doc, and the reason cites it', () => {
+    const section3 = POLICY_TEXT.slice(POLICY_TEXT.indexOf('## 3. Never'), POLICY_TEXT.indexOf('## 4.'))
+    const subject = { 'never-delete-branch': /branch/i, 'never-other-repo': /repository/i, 'never-secret': /secret/i, 'never-janitor-run': /janitor/i }
+    for (const r of policy.never) {
+      const n = /^3\.(\d+)$/.exec(r.policy)?.[1]
+      expect(n, `${r.id} policy number`).toBeTruthy()
+      const item = new RegExp(`^${n}\\. (.*(?:\\n   .*)*)`, 'm').exec(section3)?.[1]
+      expect(item, `${r.id}: item ${n} of section 3`).toMatch(subject[r.id])
+      expect(r.reason).toMatch(new RegExp(`^Policy 3\\.${n}:`))
+    }
+  })
+
   it('is read from the policy doc', () => {
     expect(policy.allowedRepo).toBe('Shaked/x-thread-draft-tool')
     expect(policy.never.map((r) => r.id)).toEqual(['never-delete-branch', 'never-other-repo', 'never-secret', 'never-janitor-run'])
@@ -64,6 +76,15 @@ describe('the process', () => {
     expect(r.err).not.toContain('SECRETMARKER')
   })
 
+  it.each(['\u000b', '\u000c', '\u00a0', '\u2028', '\u3000', '\ufeff'])('does not hang on the space character U+%s', (ch) => {
+    const r = spawnSync('node', ['scripts/permission-policy-hook.mjs'], {
+      input: JSON.stringify(call(`echo a${ch}b`)), encoding: 'utf8', timeout: 3000, maxBuffer: 1 << 20,
+    })
+    expect(r.signal).toBeNull()
+    expect(r.status).toBe(0)
+    expect(r.stdout).toBe('')
+  }, 6000)
+
   it('stays silent on a normal command and logs it', () => {
     const r = cli(JSON.stringify(call('npm test')))
     expect(r).toMatchObject({ code: 0, out: '' })
@@ -72,8 +93,11 @@ describe('the process', () => {
 
   it('never logs a secret that is in the command', () => {
     const r = cli(JSON.stringify(call(fill('echo {{GH_TOKEN}}'))))
-    expect(r.err).not.toContain(FAKES['{{GH_TOKEN}}'])
-    expect(r.out).not.toContain(FAKES['{{GH_TOKEN}}'])
+    const token = FAKES['{{GH_TOKEN}}']
+    for (let i = 0; i + 30 <= token.length; i += 1) {
+      expect(r.err).not.toContain(token.slice(i, i + 30)) // not even a part
+      expect(r.out).not.toContain(token.slice(i, i + 30))
+    }
   })
 
   it('stays silent on empty stdin and on input that is not JSON', () => {
