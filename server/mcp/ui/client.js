@@ -134,12 +134,12 @@ export function safeUrl(url, allowedHosts) {
 
 /**
  * An image URL that may load (plan D4): https, and on exactly the one image origin the tool result names (the
- * production Blob store). imageOrigin must look like https://<store>.public.blob.vercel-storage.com or be null.
+ * production Blob store), or (#387) a signed link of this app: the origin of the result's editor base (`<origin>/draft/`)
+ * + /api/images/<uid>/<draft>/<file> + ?exp=<digits>&sig=<64 word chars>, nothing else. imageOrigin must look like https://<store>.public.blob.vercel-storage.com or be null.
  */
-export function safeImage(url, imageOrigin) {
-  if (typeof imageOrigin !== 'string' || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com$/.test(imageOrigin)) {
-    return null
-  }
+export function safeImage(url, imageOrigin, base) {
+  if (base && /^https:\/\/[^/]+\/api\/images(\/[\w-]+){3}\.\w+\?exp=\d+&sig=\w{64}$/.test(url) && !url.indexOf(base.slice(0, -6))) return url
+  if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com$/.test(imageOrigin)) return null
   const safe = safeUrl(url, null)
   return safe && new URL(safe).origin === imageOrigin ? safe : null
 }
@@ -330,7 +330,7 @@ export function postNode(thread, index, total, open) {
   ])
   const links = cut ? [] : linksIn(text)
   if (links.length > 0) body.appendChild(el('ul', {}, links.map((url) => el('li', {}, [linkButton(url, url, open)]))))
-  const pics = imagesNode(images, thread.imageOrigin, open)
+  const pics = imagesNode(images, thread.imageOrigin, open, thread.editorBase)
   if (pics) body.appendChild(pics)
   if (thread.addImage && post && post.id && images.length < 4) body.appendChild(thread.addImage(post.id))
   const card = tweetNode(post, open)

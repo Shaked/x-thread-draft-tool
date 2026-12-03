@@ -7,6 +7,7 @@ import { isProtectedGithubId, protectedGithubIds } from '../admin/identity.js'
 import { listBlobPrefix } from '../blob.js'
 import { storedBytes } from '../image-ledger.js'
 import { deleteUser } from '../admin/delete-user.js'
+import { dataKeysStatus } from '../admin/data-keys-status.js'
 import { query, transaction } from '../db.js'
 import { VIEW_AS_SECONDS, clearViewAsCookie, openViewAs, sealViewAs, viewAsCookie, viewAsCookieValue } from '../admin/view-as.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
@@ -15,7 +16,7 @@ import { eventsParams, eventsView, summaryParams, summaryView } from '../metrics
 import { cached, metricsParams, metricsView, seriesParams, seriesView } from '../metrics/view.js'
 
 // Admin routes (plan A2). Each one is built with adminRoute, which refuses everyone but the admin.
-const status = async ({ admin }) => json({ admin: true, login: admin.login, github_id: admin.gh })
+const status = async ({ admin }) => json({ admin: true, login: admin.login, github_id: admin.gh, data_keys: await dataKeysStatus() })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const LOGIN_PREFIX = /^[A-Za-z0-9-]{1,39}$/

@@ -7,11 +7,14 @@ import { deviceRoutes } from './routes/device.js'
 import { draftRoutes } from './routes/drafts.js'
 import { draftEditRoutes } from './routes/draft-edits.js'
 import { revisionRoutes } from './routes/revisions.js'
+import { lockRoutes } from './routes/lock.js'
+import { shareViewRoutes } from './routes/share-views.js'
 import { grantRoutes } from './routes/grants.js'
 import { imageRoutes } from './routes/images.js'
 import { shareRoutes } from './routes/share.js'
 import { uploadLinkRoutes } from './routes/upload-links.js'
 import { tokenRoutes } from './routes/tokens.js'
+import { keyRoutes } from './routes/keys.js'
 import { threadRoutes } from './routes/threads.js'
 import { openapiRoutes } from './routes/openapi.js'
 import { mcpUiRoutes } from './routes/mcp-ui.js'
@@ -39,11 +42,14 @@ export const ROUTES = [
   ...draftRoutes,
   ...draftEditRoutes,
   ...revisionRoutes,
+  ...lockRoutes,
+  ...shareViewRoutes,
   ...grantRoutes,
   ...imageRoutes,
   ...uploadLinkRoutes,
   ...shareRoutes,
   ...tokenRoutes,
+  ...keyRoutes,
   ...threadRoutes,
   ...oauthRoutes,
   ...opsRoutes,

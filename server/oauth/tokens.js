@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { query, transaction } from '../db.js'
 import { hashToken } from '../tokens.js'
 import { SUSPENDED_MESSAGE } from '../suspension.js'
+import { dataKeyColumns, dataKeysOf } from '../data-keys.js'
 
 // OAuth tokens (plan Task 7.4). Opaque random strings; only their SHA-256 hashes are stored.
 const ACCESS_PREFIX = 'xta_'
@@ -152,7 +153,8 @@ export async function resolveAccess(token, expectedResource) {
   if (typeof token !== 'string' || !ACCESS_SHAPE.test(token)) return null
   const { rows } = await query(
     `select g.id as grant_id, u.id as uid, u.github_id, u.login, u.suspended_at, g.resource,
-            (g.resource like '%/api/mcp') as admin, c.client_name
+            (g.resource like '%/api/mcp') as admin, c.client_name, ${dataKeyColumns('u.id')},
+            exists (select 1 from user_keys k where k.user_id = u.id) as has_key
        from oauth_tokens t
        join oauth_grants g on g.id = t.grant_id
        join users u on u.id = g.user_id
@@ -173,5 +175,7 @@ export async function resolveAccess(token, expectedResource) {
     resource: row.resource,
     suspended: row.suspended_at !== null,
     admin: row.admin === true,
+    hasKey: row.has_key === true, // #394 PR B: see server/sealed-writes.js
+    dataKeys: dataKeysOf(row)
   }
 }

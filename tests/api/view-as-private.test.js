@@ -108,8 +108,8 @@ describe('view as shows counts only (#385)', () => {
     expect(Object.keys(list[0]).sort()).toEqual(Object.keys(outline).filter((key) => key !== 'posts').sort())
   })
 
-  it('a draft, its export and its history answer 403 "Viewing as cannot open drafts."', async () => {
-    for (const path of [`/drafts/${draft.id}`, `/drafts/${draft.id}/export`, `/drafts/${draft.id}/revisions`, `/drafts/${draft.id}/revisions/1`]) {
+  it('a draft, its export, its history and its share views answer 403 "Viewing as cannot open drafts."', async () => {
+    for (const path of [`/drafts/${draft.id}`, `/drafts/${draft.id}/export`, `/drafts/${draft.id}/revisions`, `/drafts/${draft.id}/revisions/1`, `/drafts/${draft.id}/share-views`, `/drafts/${draft.id}/rows`]) {
       const res = await call('GET', path, viewing)
       expect({ path, status: res.status, error: (await res.json()).error }).toEqual({ path, status: 403, error: 'Viewing as cannot open drafts.' })
     }

@@ -53,7 +53,11 @@
         { "lang": "en", "text": "change the last tweet to say we launch on Monday", "expect": ["update_post"] },
         { "lang": "en", "text": "fix the spelling mistake in the third tweet", "expect": ["update_post"] },
         { "lang": "he", "text": "תשנה את הפוסט האחרון כך שיגיד שאנחנו משיקים ביום שני", "expect": ["update_post"] },
-        { "lang": "he", "text": "תתקן את שגיאת הכתיב בפוסט 3", "expect": ["update_post"] }
+        { "lang": "he", "text": "תתקן את שגיאת הכתיב בפוסט 3", "expect": ["update_post"] },
+        { "lang": "en", "text": "Set the embedded tweet of post 3 to a tweet I paste", "expect": ["update_post"] },
+        { "lang": "en", "text": "Clear the embedded tweet of the second post", "expect": ["update_post"] },
+        { "lang": "he", "text": "הטמע ציוץ מצוטט בפוסט 3", "expect": ["update_post"] },
+        { "lang": "he", "text": "נקה את הציוץ המוטמע של הפוסט השני", "expect": ["update_post"] }
       ]
     },
     {

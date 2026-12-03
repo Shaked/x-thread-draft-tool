@@ -92,7 +92,7 @@ Errors are JSON: `{ "error": "message" }`.
 
 ## Limits
 
-- Post text: the write endpoints reject text longer than 4000 characters, or over 280 as X counts them (use `POST /api/threads/split` for long text). Counts follow the X rules: a URL counts 23, an emoji counts 2, Hebrew and Latin letters count 1. `chars` in the answers uses the same count.
+- Post text: the write endpoints reject text longer than 4000 characters. A post over 280 as X counts them is saved only with `"allow_long": true` in the request body, and only after the user agreed (X shows Show more, and posting it needs Premium). Without it the answer is 400: `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` This holds for `POST /api/drafts`, `PATCH /api/drafts/:id`, `POST /api/drafts/:id/posts` and `PATCH /api/drafts/:id/posts/:postId` (and the MCP tools `create_draft`, `update_draft`, `add_post`, `update_post`); the browser editor needs no opt-in on the first two. One exception without the opt-in: `PATCH /api/drafts/:id/posts/:postId` accepts a post that is already over 280 when the new text is not longer (#661). Use `POST /api/threads/split` to split long text. Counts follow the X rules: a URL counts 23, an emoji counts 2, Hebrew and Latin letters count 1. `chars` in the answers uses the same count.
 - Posts: each post in `posts` must be an object with a string `id`. Any other post makes a create or update answer `400` and write nothing. Drafts saved before this rule still read as they are.
 - Images: 4 MB each, `image/*` only, up to 4 per post.
 - Request bodies: 1 MB for JSON (100 KB for `/api/threads/split`).
@@ -142,6 +142,10 @@ curl -s "$BASE/api/drafts/DRAFT_ID/revisions?limit=30" -H "Authorization: Bearer
 # One revision: the draft as it was then (state) and diff from the revision before. against=<seq> picks another one; against=current compares with the draft now.
 curl -s "$BASE/api/drafts/DRAFT_ID/revisions/7?against=current" -H "Authorization: Bearer $TOKEN"
 
+# Who opened your share links (owner only, 404 for anyone else): { total_views, unique_viewers, viewers }; a signed-in viewer by GitHub login, name and avatar (no IP), an anonymous one by ip_prefix and country, bots and AI apps as kind app (not counted). DELETE clears them.
+curl -s $BASE/api/drafts/DRAFT_ID/share-views -H "Authorization: Bearer $TOKEN"
+curl -s -X DELETE $BASE/api/drafts/DRAFT_ID/share-views -H "Authorization: Bearer $TOKEN"
+
 # Restore a revision (owner only): the state at seq becomes the current state, as a new version and the revision "Restored revision 7".
 # Send the version you read as If-Match (for example "21"); a stale one is 412 with the current draft and nothing is written.
 # Answer: { draft, restored_from, images_not_restored, written }; written is false when the revision already equals the draft (a 200 with nothing written, even with a stale If-Match). Images whose file is gone are dropped from their posts and counted.
@@ -160,11 +164,18 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/api/drafts/DRAFT_ID -H "Authoriza
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited"},{"id":"p2"}]}'
 
-# Change the text of one post (owner). Atomic: a replay of the same text is a 200 with no write.
+# Change the text, the embedded tweet or both of one post (owner). Only the keys you send are written; images and other posts stay as they are.
+# embeddedTweet is a link like https://x.com/name/status/123 (no query string) or null to clear it. A replay of the same values is a 200 with no write.
 # Send If-Match with the draft "version" you read; a stale one is 412 with the current version.
-# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters or any other field.
+# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters without `allow_long: true` (unless the post is already over 280 and the new text is not longer), an embeddedTweet that is not null or a tweet link, no key (`Give text, embeddedTweet or both`), or any other field (`Only text and embeddedTweet can be changed here`).
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -H 'If-Match: "3"' -d '{"text":"Edited"}'
+
+# Set or clear only the embedded tweet of that post:
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"embeddedTweet":"https://x.com/example/status/1111"}'
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"embeddedTweet":null}'
 
 # Add, move and remove posts and images (owner). Each is one route with the rules of the MCP tools (#412).
 # Same If-Match rules as above: a stale version is 412 with no write. 409 for a published draft, 422 for a broken rule.
@@ -192,6 +203,24 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOK
 
 # Delete (owner): deletes the draft and its images
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
+```
+
+#### Locked drafts (write-only for a token, #394)
+A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
+X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.
+The user must have turned on private drafts in the browser first (else 409). This text is not covered by "cannot read":
+it passes through the server once, and anyone with database access can replace the stored public key.
+```bash
+# Create: the server picks the draft id; no images here (add them from a URL below)
+curl -s -X POST $BASE/api/drafts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"locked":true,"title":"Plan","posts":[{"id":"p1","text":"First post"}]}'
+# Replace one post whole (text; an omitted embeddedTweet is cleared), add a post, change the title
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text":"New text"}'
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/posts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text":"Another"}'
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"title":"New title"}'
+# An image from a public URL: the file is sealed before it is stored
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/a.png","post_id":"p1"}'
 ```
 
 ### Split text into posts (no auth)

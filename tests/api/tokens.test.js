@@ -370,8 +370,13 @@ describe('token lookup and last_used_at (plan P5)', () => {
       login: 'alice',
       tokenId: id,
       via: 'token',
-      suspended: false
+      suspended: false,
+      hasKey: false, // #394 PR B: loaded by the same statement
+      dataKeys: { active: null, cutover: false }
     })
+    // With a private-drafts key record the same statement says so (no extra query).
+    await db.pg.query("insert into user_keys (user_id, public_key, wrapped_private, wrapped_private_recovery, salt, iterations) values ($1, '{}'::jsonb, $2, $2, $3, 600000)", [alice.id, 'W'.repeat(60), 'S'.repeat(22)])
+    expect((await findUserByToken(token)).hasKey).toBe(true)
   })
 
   it('refuses a token whose user was deleted (the cascade removes the token row)', async () => {

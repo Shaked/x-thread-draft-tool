@@ -10,7 +10,7 @@ const oneWord = (value) => typeof value === 'string' && /^\S+$/.test(value)
 const textOf = (post) => (typeof post === 'string' ? post : typeof post?.text === 'string' ? post.text : '')
 
 /** The markdown thread for posts (strings or { text, images, embeddedTweet }), a title, and the editor url when saved. */
-export function threadText({ title, posts: all, url, saved }) {
+export function threadText({ title, posts: all, url, saved, appOrigin = null }) {
   const total = all.length
   // #293: at most MARKDOWN_LIMIT characters. Show the most posts that fit; the rest become "... n more posts: <editor url>".
   let shown = total
@@ -29,7 +29,7 @@ export function threadText({ title, posts: all, url, saved }) {
       // A URL goes in only as one word, so it cannot add a line of its own.
       const images = (Array.isArray(post?.images) ? post.images : []).map((image) => (typeof image === 'string' ? image : image?.url))
       // A non-Blob image is not written as a url, so the view's parser would end the post at it: those lines come last.
-      const shown = images.filter(oneWord).map((image, n) => [n + 1, imageLink(image)])
+      const shown = images.filter(oneWord).map((image, n) => [n + 1, imageLink(image, undefined, appOrigin)])
       shown.filter(([, link]) => link !== 'image').forEach(([n, link]) => lines.push(`Image ${n}: ${link}`))
       if (tweetLink(post?.embeddedTweet)) lines.push(`Quoted post: ${post.embeddedTweet}`)
       shown.filter(([, link]) => link === 'image').forEach(([n]) => lines.push(`Image ${n} not shown`))

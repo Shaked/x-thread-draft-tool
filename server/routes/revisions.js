@@ -7,7 +7,9 @@
 import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { requireUser } from '../session.js'
+import { canonicalId, openDraft, openState } from '../data-keys.js'
 import { redactForViewAs } from '../view-as-redact.js'
+import { isBrowser, isLockedState, shownDraft, structureOf } from '../locked-drafts.js'
 import { listBlobPrefix } from '../blob.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { logError } from '../log-error.js'
@@ -23,9 +25,12 @@ const EMPTY = { title: '', posts: [] }
 // words. So the statement swaps each post text for its md5 before the body leaves the database: equal texts stay equal
 // and different ones stay different, and no long post is sent to Node or word-diffed. A body that is not an object with
 // a string text is sent as it is.
+// A locked post (#394) has no text: the md5 of its ciphertext stands for it, so an edit still shows, with no words.
 const lightBody = (column) =>
   `case when jsonb_typeof(${column}) = 'object' and jsonb_typeof(${column}->'text') = 'string'
-        then jsonb_set(${column}, '{text}', to_jsonb(md5(${column}->>'text'))) else ${column} end`
+        then jsonb_set(${column}, '{text}', to_jsonb(md5(${column}->>'text')))
+        when jsonb_typeof(${column}) = 'object' and jsonb_typeof(${column}->'sealed') = 'object'
+        then (${column} - 'sealed') || jsonb_build_object('text', md5(${column}->'sealed'->>'c')) else ${column} end`
 
 /** A whole number from a query parameter, or null when the parameter is absent. A bad value is a 400. */
 function intParam(url, name, { min, max }) {
@@ -122,6 +127,17 @@ async function listRevisions({ request, params, url }) {
   return json({ revisions: items, next_before: more ? items.at(-1).seq : null })
 }
 
+/** The states of one getRevision row by seq, with sealed titles and bodies opened first, so the state and the diff are plain text (H13a2). Opens `row.now` too. */
+async function openedStates(session, draftId, row) {
+  const opened = new Map()
+  for (const found of row.states) {
+    const { title, bodies } = await openState(session, draftId, found.title, found.bodies)
+    opened.set(found.seq, stateOf(title, found.post_order, bodies))
+  }
+  if (row.now) row.now = await openDraft(session, { ...row.now, id: draftId })
+  return opened
+}
+
 /**
  * GET /api/drafts/:id/revisions/:seq?against=<seq>|current: the draft as it was at `seq` ({ title, posts }) and `diff`
  * = diffDrafts(state at against, state at seq). `against` defaults to the revision before (the first revision is
@@ -144,7 +160,7 @@ async function getRevision({ request, params, url }) {
   }
 
   const { rows } = await query(
-    `with d as (select title, posts from drafts where id = $1 and user_id = $2),
+    `with d as (select title, posts, locked from drafts where id = $1 and user_id = $2),
           r as (select seq, version, created_at, actor_kind, actor_name, label
                   from draft_revisions where draft_id = $1 and seq = $3 and exists (select 1 from d)),
           want as (select case when $5::boolean then null
@@ -167,6 +183,7 @@ async function getRevision({ request, params, url }) {
             (select seq from a) as against_seq,
             (select seq from want) as want_seq,
             (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from states s) as states,
+            (select locked from d) as locked,
             case when $5::boolean then (select to_jsonb(d) from d) end as now`,
     [params.id, session.uid, seq, against, current]
   )
@@ -174,10 +191,10 @@ async function getRevision({ request, params, url }) {
   if (!row?.owned || !row.rev) throw notFound()
   if (row.want_seq !== null && row.against_seq === null) throw notFound()
 
-  const rebuilt = (s) => {
-    const found = row.states.find((state) => state.seq === s)
-    return stateOf(found.title, found.post_order, found.bodies)
-  }
+  // #394: a locked state is ciphertext. The browser gets it and computes the diff itself; any other caller gets the structure.
+  if (row.locked) return lockedRevision(session, row, seq)
+  const opened = await openedStates(session, canonicalId(params.id), row)
+  const rebuilt = (s) => opened.get(s)
   const state = rebuilt(seq)
   let from = EMPTY
   let label = null
@@ -191,8 +208,19 @@ async function getRevision({ request, params, url }) {
   return json({ revision: meta(row.rev), state, against: label, diff: diffDrafts(from, state) })
 }
 
+/**
+ * A revision of a locked draft: the sealed state for the browser (diff null: the browser makes it), else its structure.
+ * The browser also gets `against`, the seq the diff would start from (null for current or none), to read and open that state.
+ */
+function lockedRevision(session, row, seq) {
+  const found = row.states.find((s) => s.seq === seq)
+  const state = stateOf(found.title, found.post_order, found.bodies)
+  const shown = isBrowser(session) ? shownDraft(session, { ...state, locked: true }) : { title: null, posts: structureOf(state).posts }
+  return json({ revision: meta(row.rev), state: { title: shown.title ?? null, posts: shown.posts }, against: isBrowser(session) ? row.against_seq ?? null : null, diff: null })
+}
+
 // The state at a revision, in one statement, with the current draft (owned, published flag, version) in the same answer.
-const RESTORE_READ = `with d as (select id, title, posts, version, is_published from drafts where id = $1 and user_id = $2),
+const RESTORE_READ = `with d as (select id, title, posts, version, is_published, locked from drafts where id = $1 and user_id = $2),
       r as (select seq from draft_revisions where draft_id = $1 and seq = $3 and exists (select 1 from d))
  select exists (select 1 from d) as owned,
         exists (select 1 from r) as found,
@@ -219,6 +247,7 @@ const RESTORE_WRITE = `update drafts
   where id = $1 and user_id = $2 and not is_published
     and ($6::int is null or version = $6::int)
     and not ($3::text = title and $4::jsonb = posts)
+    and locked = $7::boolean
   returning ${COLUMNS}`
 
 /**
@@ -270,26 +299,32 @@ async function restoreRevision({ request, params }) {
   const row = rows[0]
   if (!row?.owned || !row.found) throw notFound()
   if (row.draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  const state = stateOf(row.title, row.post_order, row.bodies)
+  const { title: stateTitle, bodies } = await openState(session, canonicalId(params.id), row.title, row.bodies)
+  const state = stateOf(stateTitle, row.post_order, bodies)
+  // #394: a restore copies ciphertext and opens nothing. A locked draft takes only a state in the locked format.
+  if (row.draft.locked && !isLockedState(state.title, state.posts)) throw new HttpError(409, 'This revision is not locked, so it cannot be restored into a locked draft.')
   const { posts, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
   const label = `Restored revision ${seq}`
   const restored = { restored_from: seq, images_not_restored: dropped }
 
   // Like writeOrAnswer in drafts.js: the UPDATE first; when it writes nothing, the draft is read again to say why.
   for (let attempt = 1; ; attempt++) {
-    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag])
-    if (written[0]) return json({ draft: written[0], ...restored, written: true }, 200, etagHeaders(written[0].version))
+    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag, row.draft.locked])
+    if (written[0]) return json({ draft: shownDraft(session, await openDraft(session, written[0])), ...restored, written: true }, 200, etagHeaders(written[0].version))
     const { rows: found } = await query(
       `select ${COLUMNS}, ($3::text = title and $4::jsonb = posts) as same
          from drafts where id = $1 and user_id = $2`,
       [params.id, session.uid, state.title, JSON.stringify(posts)]
     )
     if (!found[0]) throw notFound()
-    const { same, ...draft } = found[0]
+    const { same, ...stored } = found[0]
+    const draft = await openDraft(session, stored)
     if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-    if (same) return json({ draft, ...restored, written: false }, 200, etagHeaders(draft.version))
+    // #400: locked or unlocked since the read; the state read is in the other format, so it is not written.
+    if (draft.locked !== row.draft.locked) throw new HttpError(409, 'This draft was locked or unlocked meanwhile. Nothing was restored. הטיוטה ננעלה או נפתחה בינתיים. דבר לא שוחזר.')
+    if (same) return json({ draft: shownDraft(session, draft), ...restored, written: false }, 200, etagHeaders(draft.version))
     // A tag was sent, or this was the third try: a stale answer. Without a tag, the UPDATE is retried.
-    if (tag !== null || attempt >= 3) return staleResponse(draft)
+    if (tag !== null || attempt >= 3) return staleResponse(session, draft)
   }
 }
 

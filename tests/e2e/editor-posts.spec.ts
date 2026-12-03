@@ -113,12 +113,13 @@ test('insert, add and remove change the number of posts; the last post cannot be
   }
 })
 
-test('Copy writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
+test('Copy text writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
   const { context, page } = await openEditor(browser)
   try {
     const post = page.locator('.post-box').first()
-    await post.getByRole('button', { name: 'Copy', exact: true }).click()
-    await expect(post.getByRole('button', { name: '✓ Copied' })).toBeVisible()
+    await post.getByRole('button', { name: 'Copy post 1' }).click()
+    await post.getByRole('menuitem', { name: 'Copy text' }).click()
+    await expect(page.getByText('Copied text')).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('First post')
   } finally {
     await context.close()
@@ -143,7 +144,7 @@ test('the counter shows the over-limit state, and Hebrew text is right to left',
 // Copy image, Copy link and Copy post (#662). The picture is a data URL so the test needs no upload.
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
 
-test('Copy image, Copy link and Copy post put the picture, the link, and text with image tags on the clipboard', async ({ browser }) => {
+test('Copy image, Copy link and Copy all put the picture, the link, and text with image tags on the clipboard', async ({ browser }) => {
   const created = await api.post('/api/drafts', {
     headers: { authorization: `Bearer ${token}` },
     data: { title: 'Copy buttons', posts: [{ id: 'c1', text: 'Hello copy', images: [PIXEL], embeddedTweet: 'https://x.com/jack/status/20' }] }
@@ -170,30 +171,70 @@ test('Copy image, Copy link and Copy post put the picture, the link, and text wi
       return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
     }).catch((e) => ({ plain: String(e), html: '' }))
 
+    // Click the item, then wait for its toast: the write is done by then, so the read below sees this copy.
+    const copyFromMenu = async (item: string, done: string) => {
+      await post.getByRole('button', { name: 'Copy post 1' }).click()
+      await post.getByRole('menuitem', { name: item }).click()
+      await expect(page.getByText(done, { exact: true })).toBeVisible()
+    }
+
     await expect(async () => {
-      const button = post.getByRole('button', { name: /Copy image|Copied/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy image 1', 'Copied image 1')
       expect(await readTypes()).toContain('image/png')
     }).toPass()
 
     await expect(async () => {
-      const button = post.getByRole('button', { name: /Copy link|Copied/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy link', 'Copied link')
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('https://x.com/jack/status/20')
     }).toPass()
 
     await expect(async () => {
-      const button = post.getByRole('button', { name: /^(Copy|✓ Copied)$/ })
-      await button.click()
-      await expect(button).toHaveText(/Copied/)
+      await copyFromMenu('Copy all', 'Copied post')
       const copied = await readPost()
       expect(copied.plain).toBe('Hello copy\n\nhttps://x.com/jack/status/20')
       expect(copied.html).toContain('Hello copy')
       expect(copied.html).toContain('https://x.com/jack/status/20')
       expect(copied.html).toContain(`<img src="${PIXEL}"`)
     }).toPass()
+  } finally {
+    await context.close()
+  }
+})
+
+// The carousel's Copy image and Remove image are icon buttons over the picture (#681 Task 4): both keep their names,
+// and together they are at most 96 px wide on a phone.
+test('carousel Copy image and Remove image are icon buttons, 96 px together or less at 390 px', async ({ browser }) => {
+  const created = await api.post('/api/drafts', {
+    headers: { authorization: `Bearer ${token}` },
+    data: { title: 'Carousel buttons', posts: [{ id: 'k1', text: 'Carousel', images: [PIXEL, PIXEL] }] }
+  })
+  expect(created.ok()).toBeTruthy()
+  const id = (await created.json()).draft.id as string
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 }, serviceWorkers: 'block' })
+  await context.route(`${ORIGIN}/**`, (route) => {
+    if (new URL(route.request().url()).pathname.startsWith('/api/')) {
+      return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })
+    }
+    return route.continue()
+  })
+  const page = await context.newPage()
+  try {
+    await page.goto(`${BASE}/draft/${id}`)
+    await page.getByLabel('Draft title').waitFor()
+    const copy = page.getByRole('button', { name: 'Copy image' })
+    const remove = page.getByRole('button', { name: 'Remove image' })
+    await expect(copy).toBeVisible()
+    await expect(remove).toBeVisible()
+    const [a, b] = await Promise.all([copy.boundingBox(), remove.boundingBox()])
+    expect(a && b).toBeTruthy()
+    const width = Math.max(a!.x + a!.width, b!.x + b!.width) - Math.min(a!.x, b!.x)
+    expect(width).toBeLessThanOrEqual(96)
+
+    // On hover the picture's buttons take the strong overlay, and the icon stays white (the accent-soft hover must not win).
+    const restBg = await copy.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await copy.hover()
+    await expect.poll(() => copy.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(restBg)
+    expect(await copy.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)')
   } finally {
     await context.close()
   }

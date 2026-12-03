@@ -38,7 +38,7 @@ export async function run(env = {}, { fetchImpl = fetch, log = console.log } = {
     log('notify skipped: this label event sends nothing')
     return 'skipped'
   }
-  return notify({ token: env.TELEGRAM_BOT_TOKEN || '', chatId: env.TELEGRAM_CHAT_ID || '', ...message, fetchImpl, log })
+  return notify({ token: env.TELEGRAM_BOT_TOKEN || '', chatId: env.TELEGRAM_CHAT_ID || '', dryRun: env.NOTIFY_DRY_RUN === '1', ...message, fetchImpl, log })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

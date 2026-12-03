@@ -4,10 +4,11 @@
 // a client may link it anyway.
 import { stripForbidden } from '../language.js'
 import { blobOrigin } from '../ui/origin.js'
+import { isTweetUrl } from '../../tweet-url.js'
+import { lockedRow } from '../locked-text.js'
 
 /** The most characters of one markdown block. */
 export const MARKDOWN_LIMIT = 8000
-const TWEET = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/status\/\d+$/
 // Also ':' and '.', so a bare https://... or www.... in a title is not an auto-link.
 const SPECIAL = /[\\`*_[\]()#+\-!<>|:.]/g
 
@@ -29,14 +30,19 @@ export function escapeCell(title) {
   return one.replace(SPECIAL, '\\$&')
 }
 
-/** A post image's link, only for our Blob origin; any other image is the plain word "image". */
-export function imageLink(url, origin = blobOrigin()) {
-  return typeof url === 'string' && origin && /^\S+$/.test(url) && url.startsWith(`${origin}/`) ? url : 'image'
+const SIGNED_PATH = /^\/api\/images\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+\?exp=\d{1,12}&sig=[0-9a-f]{64}$/
+
+/** A post image's link, only for our Blob origin or a signed link of this app (appOrigin, #387); any other image is the plain word "image". */
+export function imageLink(url, origin = blobOrigin(), appOrigin = null) {
+  if (typeof url !== 'string' || !/^\S+$/.test(url)) return 'image'
+  if (origin && url.startsWith(`${origin}/`)) return url
+  if (typeof appOrigin === 'string' && /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(appOrigin) && url.startsWith(appOrigin) && SIGNED_PATH.test(url.slice(appOrigin.length))) return url
+  return 'image'
 }
 
 /** A quoted tweet's link, only when it is a status url of x.com or twitter.com. */
 export function tweetLink(url) {
-  return typeof url === 'string' && TWEET.test(url) ? url : null
+  return isTweetUrl(url) ? url : null
 }
 
 /** The drafts as a table (summaries or full drafts), with the editor link of each. */
@@ -46,7 +52,9 @@ export function draftsTable(drafts, origin) {
     const posts = d.post_count ?? (Array.isArray(d.posts) ? d.posts.length : 0)
     const state = d.is_published ? 'published' : 'draft'
     const link = typeof d.id === 'string' && /^[0-9a-f-]+$/i.test(d.id) ? `${origin}/draft/${d.id}` : ''
-    return `| ${escapeCell(d.title)} | ${posts} | ${state} | ${String(d.updated_at ?? '').slice(0, 10)} | ${link} |`
+    // A locked draft has no title for the server to show (#397).
+    const title = d.locked === true ? lockedRow(posts) : escapeCell(d.title)
+    return `| ${title} | ${posts} | ${state} | ${String(d.updated_at ?? '').slice(0, 10)} | ${link} |`
   })
   return capBlock(['| Title | Posts | State | Updated | Editor |', '| --- | --- | --- | --- | --- |', ...rows], drafts.length, `${origin}/`)
 }

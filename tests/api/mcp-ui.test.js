@@ -2,6 +2,11 @@
 // Plan Task 1 (#170): the MCP views as ui:// resources. Lists and reads them on the MCP endpoint, checks the
 // results against the vendored official schemas, and checks the view HTML for the rules that the plan states
 // (no script or link from other hosts, one image host at most, small size, the same HTML for every user).
+// The view's CSP is built when the module loads: the app origin must be in the environment by then (#387).
+vi.hoisted(() => {
+  process.env.PUBLIC_APP_URL = 'https://app.test'
+})
+
 import { createHash } from 'node:crypto'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import Ajv2020 from 'ajv/dist/2020'
@@ -11,7 +16,7 @@ vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn
 
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
-import { blobOrigin } from '../../server/mcp/ui/origin.js'
+import { appOrigin, blobOrigin } from '../../server/mcp/ui/origin.js'
 import { listUiResources, readUiResource, uiResourceUri } from '../../server/mcp/ui/index.js'
 import { textThread } from '../../server/mcp/ui/client.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
@@ -155,15 +160,16 @@ describe('the image host', () => {
     expect(origin).not.toContain('TOPSECRETVALUE')
   })
 
-  it('with a token, the CSP allows exactly the store host and no other', async () => {
+  it('with a token, the CSP allows exactly the store host and the own origin of the app, no other', async () => {
     vi.stubEnv('BLOB_READ_WRITE_TOKEN', 'vercel_blob_rw_abc123_secretpart')
     try {
       vi.resetModules()
       const fresh = await import('../../server/mcp/ui/index.js')
       const [entry] = fresh.listUiResources()
-      expect(entry._meta.ui.csp.resourceDomains).toEqual(['https://abc123.public.blob.vercel-storage.com'])
+      const hosts = ['https://abc123.public.blob.vercel-storage.com', appOrigin(process.env)].filter(Boolean)
+      expect(entry._meta.ui.csp.resourceDomains).toEqual(hosts)
       const [content] = fresh.readUiResource(entry.uri)
-      expect(content._meta.ui.csp.resourceDomains).toEqual(['https://abc123.public.blob.vercel-storage.com'])
+      expect(content._meta.ui.csp.resourceDomains).toEqual(hosts)
     } finally {
       vi.unstubAllEnvs()
       vi.resetModules()
@@ -177,8 +183,8 @@ function readUiResourceForTest() {
 
 /** The image host this process was started with: one host from the token, or none. */
 function expectedImageHosts() {
-  const origin = blobOrigin(process.env)
-  return origin ? [origin] : []
+  // The store host (old and public images) and this app's own origin (signed links of private images, #387).
+  return [blobOrigin(process.env), appOrigin(process.env)].filter(Boolean)
 }
 
 describe('the view metadata against the official app schema', () => {
@@ -212,7 +218,7 @@ describe('GET /api/mcp/ui-manifest (plan T2): hashes only, public, no-store', ()
     expect(res.headers.get('cache-control')).toBe('no-store')
     const body = await res.json()
     expect(Object.keys(body).sort()).toEqual(['imageOrigin', 'views'])
-    expect(body.imageOrigin).toBe(expectedImageHosts()[0] ?? null)
+    expect(body.imageOrigin).toBe(blobOrigin(process.env))
     expect(body.views.length).toBe(listUiResources().length)
     for (const view of body.views) {
       expect(Object.keys(view).sort()).toEqual(['mimeType', 'sha256', 'size', 'uri'])

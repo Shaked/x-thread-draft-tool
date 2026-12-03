@@ -118,6 +118,39 @@ describe('the counter (chars/280)', () => {
   })
 })
 
+describe('signed image links of the app (#387)', () => {
+  const APP = 'https://app.example'
+  const U = '11111111-1111-4111-8111-111111111111'
+  const D = '22222222-2222-4222-8222-222222222222'
+  const EDIT = `${APP}/draft/`
+  const SIG = 'a'.repeat(64)
+  const signed = `${APP}/api/images/${U}/${D}/f.png?exp=1790000000&sig=${SIG}`
+
+  it('accepts exactly the app origin, the images path and the signed query', () => {
+    expect(safeImage(signed, null, EDIT)).toBe(signed)
+    expect(safeImage(signed, BLOB, EDIT)).toBe(signed)
+    for (const bad of [
+      `https://evil.example/api/images/${U}/${D}/f.png?exp=1&sig=${SIG}`,
+      `${APP}.evil.example/api/images/${U}/${D}/f.png?exp=1&sig=${SIG}`,
+      `${APP}/api/drafts/${U}?exp=1&sig=${SIG}`,
+      `${APP}/api/images/${U}/${D}/f.png`,
+      `${APP}/api/images/${U}/${D}/f.png?exp=1&sig=short`,
+      `${APP}/api/images/${U}/${D}/../x.png?exp=1&sig=${SIG}`,
+      `${APP}/api/images/${U}/${D}/f.png?exp=1&sig=${SIG}&x=1`
+    ]) expect(safeImage(bad, null, EDIT)).toBeNull()
+    expect(safeImage(signed, null, 'http://app.example/draft/')).toBeNull()
+    expect(safeImage(signed, null, null)).toBeNull()
+  })
+
+  it.each([
+    ['English', 'Hello'],
+    ['Hebrew', 'שלום עולם']
+  ])('shows the picture in the %s thread view', (_name, text) => {
+    const root = render({ title: 'T', saved: true, imageOrigin: null, editorBase: EDIT, posts: [{ text, images: [{ url: signed }] }] })
+    expect(root.querySelector('img').getAttribute('src')).toBe(signed)
+  })
+})
+
 describe('images (D4)', () => {
   it('loads an image only from the image origin the result names, with alt and lazy loading', () => {
     const root = render({

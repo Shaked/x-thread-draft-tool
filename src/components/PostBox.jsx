@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, useContext, lazy, Suspense } from 'react'
 import ImageUpload from './ImageUpload'
 import ImageCarousel from './ImageCarousel'
 import Banner from '../ui/Banner'
@@ -10,6 +10,9 @@ import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { usePostCopy } from '../utils/useCopied.js'
+import PostCopyMenu from './PostCopyMenu'
+import LongPostNotice from './LongPostNotice'
+import { LockedDraftContext } from '../utils/lockedDrafts.js'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -22,6 +25,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
   const locked = isLocked(readOnly, viewAs)
+  // A locked draft (#398): its draft id. Its images are sealed files, opened in this browser to be shown.
+  const sealedImages = useContext(LockedDraftContext)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showEmbedInput, setShowEmbedInput] = useState(false)
   const [detectingUrls, setDetectingUrls] = useState(false)
@@ -222,7 +227,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         )}
         <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
-          <CopyPostButton disabled={copy.empty} copied={copy.post[0]} onCopy={copy.post[1]} />
+          <PostCopyMenu post={post} index={index} />
           <RemovePostButton
             readOnly={readOnly}
             reason={reason}
@@ -264,6 +269,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           <CharCounter count={charCount} max={MAX_CHARS} over={isOverLimit} />
         </div>
 
+        <LongPostNotice postId={post.id} over={isOverLimit} locked={locked} onShorten={() => textareaRef.current?.focus()} />
+
         <UrlDetectionStatus show={detectingUrls} />
 
         <EmbedInput
@@ -280,35 +287,40 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             containerRef={embedContainerRef}
             readOnly={locked}
             onRemove={handleRemoveEmbed}
-            copied={copy.link[0]}
-            onCopy={copy.link[1]}
           />
         )}
 
-        {!readOnly && (
-          <ImageUpload
-            ref={imageUploadRef}
-            images={images}
-            onChange={handleImagesChange}
-            postId={post.id}
-          />
-        )}
-
-        {images.length > 0 && (
-          <ImageCarousel
-            images={images}
-            imageIndex={imageIndex}
-            readOnly={locked}
-            copied={copy.image[0]}
-            onCopy={copy.image[1]}
-            onRemoveCurrent={removeCurrentImage}
-            onPrev={prevImage}
-            onNext={nextImage}
-            onSelect={setCurrentImageIndex}
-          />
-        )}
+        <PostImages
+          sealed={sealedImages}
+          readOnly={readOnly}
+          uploadRef={imageUploadRef}
+          images={images}
+          onChange={handleImagesChange}
+          postId={post.id}
+          carousel={{
+            imageIndex,
+            readOnly: locked,
+            copied: copy.image[0],
+            onCopy: copy.image[1],
+            onRemoveCurrent: removeCurrentImage,
+            onPrev: prevImage,
+            onNext: nextImage,
+            onSelect: setCurrentImageIndex
+          }}
+        />
       </div>
     </div>
+  )
+}
+
+// The post's images: the upload area and the carousel. In a locked draft (#398) `sealed` is its id: the files are sealed in
+// this browser before upload and opened here to be shown. Split out of PostBox for the lint complexity limit.
+function PostImages({ sealed, readOnly, uploadRef, images, onChange, postId, carousel }) {
+  return (
+    <>
+      {!readOnly && <ImageUpload ref={uploadRef} images={images} onChange={onChange} postId={postId} />}
+      {images.length > 0 && <ImageCarousel images={images} sealed={sealed} postId={postId} {...carousel} />}
+    </>
   )
 }
 
@@ -316,7 +328,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
 
 // The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
-function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove, copied, onCopy }) {
+function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
   return (
     <div className="embedded-tweet-container" ref={containerRef}>
       {embedShown ? (
@@ -329,9 +341,6 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
         <div className="embed-status">Tweet will load when visible…</div>
       )}
       <div className="embed-actions">
-        <Button variant="secondary" size="sm" title="Copy link" onClick={onCopy}>
-          {copied ? '\u2713 Copied' : 'Copy link'}
-        </Button>
         {!readOnly && (
           <Button variant="danger-quiet" size="sm" onClick={onRemove}>
             Remove embed
@@ -411,30 +420,10 @@ function EmbedInput({ readOnly, show, value, onChange }) {
   )
 }
 
-// The Copy button in a post's header. It says "Copied" for two seconds after a copy. Split out of PostBox for the lint complexity limit.
-function CopyPostButton({ disabled, copied, onCopy }) {
-  return (
-    <Button variant="secondary" size="sm" title="Copy post text" disabled={disabled} onClick={onCopy}>
-      {copied ? '\u2713 Copied' : 'Copy'}
-    </Button>
-  )
-}
-
 // The Remove button on a post when the thread has more than one post. Split out of PostBox for the lint complexity limit.
 function RemovePostButton({ readOnly, reason, onRemove, totalPosts, index }) {
   if (readOnly || !onRemove || totalPosts <= 1) return null
-  return (
-    <Button
-      variant="danger-quiet"
-      size="sm"
-      title="Remove post"
-      ariaLabel={`Remove post ${index + 1}`}
-      disabledReason={reason}
-      onClick={onRemove}
-    >
-      Remove
-    </Button>
-  )
+  return <IconButton icon="trash" variant="danger" label={`Remove post ${index + 1}`} disabledReason={reason} onClick={onRemove} />
 }
 
 // The character count under the post text. Split out of PostBox for the lint complexity limit.

@@ -9,6 +9,7 @@ import { upsertGithubUser } from './github-user.js'
 import { currentCaller } from './caller-context.js'
 import { noteCaller } from './perf.js'
 import { SUSPENDED_MESSAGE, admit } from './suspension.js'
+import { dataKeyColumns, dataKeysOf } from './data-keys.js'
 import { roleOf } from './admin/role.js'
 import { isProtectedGithubId } from './admin/identity.js'
 import { openViewAs, viewAsCookieValue } from './admin/view-as.js'
@@ -35,7 +36,7 @@ export async function createSession(user) {
 }
 
 /** The payload of a valid session cookie, or null. Checks the signature, the audience and the jti; no database. */
-async function verifiedPayload(request) {
+export async function verifiedPayload(request) {
   const token = parseCookies(request)[SESSION_COOKIE]
   if (!token) return null
   let payload
@@ -65,13 +66,15 @@ async function stateOf(payload, targetUid = null, vid = null) {
       ? await query(
           `select exists(select 1 from revoked_sessions where jti = $1) as revoked,
                   (select suspended_at from users where id = $2) as suspended_at,
-                  exists(select 1 from users where id = $2) as found`,
+                  exists(select 1 from users where id = $2) as found,
+                  ${dataKeyColumns('$2')}`,
           [payload.jti, payload.uid]
         )
       : await query(
           `select exists(select 1 from revoked_sessions where jti = $1) as revoked,
                   (select suspended_at from users where id = $2) as suspended_at,
                   exists(select 1 from users where id = $2) as found,
+                  ${dataKeyColumns('$2')},
                   case when exists(select 1 from admin_audit where action = 'view_as_end' and outcome = 'done' and details->>'vid' = $4) then null
                        else (select to_jsonb(t) from (select id, github_id::text as github_id, login, suspended_at is not null as suspended
                                                       from users where id = $3) t) end as target`,
@@ -81,7 +84,9 @@ async function stateOf(payload, targetUid = null, vid = null) {
   if (row.revoked || !row.found) return null
   // The payload rides along only so that sign-out can revoke it; every other caller treats suspended as no session.
   if (row.suspended_at !== null) return { suspended: true, session: payload }
-  return targetUid === null ? { session: payload } : { session: payload, target: row.target }
+  // dataKeys: the caller's own wrapped active user key and the cutover flag (H13a2); a view-as target's text is never opened.
+  const dataKeys = dataKeysOf(row)
+  return targetUid === null ? { session: payload, dataKeys } : { session: payload, target: row.target, dataKeys }
 }
 
 async function sessionState(request) {
@@ -221,7 +226,7 @@ export async function authenticate(request) {
     }
     return assertWritable(request, admit(viewing))
   }
-  return admit({ ...payload, via: 'session', suspended: false })
+  return admit({ ...payload, via: 'session', suspended: false, dataKeys: state.dataKeys })
 }
 
 /** A hand-made token that has expired (7-day cap or its expiry) gets a message that says so. */
