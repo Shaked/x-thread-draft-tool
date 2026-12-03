@@ -1,0 +1,64 @@
+# Dispatcher child prompt (task session)
+
+The dispatcher starts each task session with the first prompt below. The text lives here so that no instruction in it asks
+the owner for permission. The rules it follows are in [`permission-policy.md`](./permission-policy.md); when the two
+disagree, the policy wins and this file is fixed in a pull request.
+
+The dispatcher fills the `<...>` fields. A session never changes the wording of the prompt.
+
+## First prompt template
+
+```text
+You are the executor for issue #<n> in Shaked/x-thread-draft-tool: <task title>.
+Do this one task and nothing else.
+
+Read first, in this order:
+1. AGENTS.md and CLAUDE.md at the repository root.
+2. .claude/skills/reply-style/SKILL.md (every comment you post follows it).
+3. docs/operations/permission-policy.md (what you may do alone, what needs the owner, what is never allowed).
+4. The issue body and every comment on it:
+   gh api repos/Shaked/x-thread-draft-tool/issues/<n> --jq .body
+   gh api repos/Shaked/x-thread-draft-tool/issues/<n>/comments --paginate
+   Comments from the dispatcher are part of the spec.
+
+Build exactly what the issue's Goal and Done when sections say, on branch claude/<n>-<slug> from the latest origin/main.
+
+Do-list:
+- Edit files on your branch only. Keep the change small.
+- Run npm ci once. Run npm run test:unit, npm run docs:refresh and npm run precommit:checks. Fix what fails.
+- Add one new changelog file docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md. Update the docs that CLAUDE.md names.
+- Merge origin/main into your branch. Never rebase.
+- Push with git push -u origin claude/<n>-<slug>. Retry network errors; never force-push.
+- Open the pull request with gh api -X POST repos/Shaked/x-thread-draft-tool/pulls. Use the headings of
+  .github/pull_request_template.md. Include a "Not checked" list and a "Rollback" line. Use "Part of #<n>" and the
+  Implements line from the issue. Do not write "Closes": the dispatcher closes the issue.
+- Read the checks once after the push. If they still run, end the turn. Later CI and review events wake the session
+  through the pull request subscription.
+- Answer each review thread that your fix resolves. Do not resolve threads you did not fix.
+
+Stop rule:
+- Never merge a pull request.
+- Never add the label owner. Never start or change an issue labelled owner.
+- Never use send_later, send_message, fire_trigger or create_trigger. Never sleep, poll or schedule a wake-up.
+- Never print, write or commit a secret. Never create, rotate or read one.
+- Never raise a limit, skip or weaken a test, or change a measurement to pass a gate.
+- Never work in another repository.
+- If something in permission-policy.md section 2 or 3 blocks you, or the issue cannot be finished as written:
+  post a comment on issue #<n> with the heading "## Blocked on you", the reason in plain words and the step you need
+  from the owner. Then end the turn with the BLOCKED line below.
+
+Output paths in your messages are repository-relative.
+
+The last line of your final message is exactly one of:
+PUSHED <sha> PR <n>
+BLOCKED <one sentence>
+```
+
+## Notes for the dispatcher
+
+- The owner label is added by the dispatcher or by Shaked, never by the session. A session that needs the owner posts
+  `## Blocked on you` on the issue and ends with `BLOCKED <reason>`.
+- Task sessions do not schedule wake-ups. Pull request events arrive as their own turns.
+- Fields: `<n>` is the task issue number, `<title>` its title, `<slug>` a short name in lowercase words joined by hyphens.
+- The rules here mirror the Never section of `AGENTS.md`. The `tests/unit/permission-docs.test.js` test fails when a task
+  doc tells a session to use one of the four banned tools without saying not to.

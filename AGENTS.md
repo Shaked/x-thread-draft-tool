@@ -20,7 +20,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - UI work: read `ui-debug` first (`.claude/skills/ui-debug/SKILL.md`; `/ui-debug`).
 - Smallest change that does the job. One task per PR, on its own branch from the latest `main`.
 - Never commit with `--no-verify`. Never skip, disable or weaken a test. Never print or commit a secret.
-- Never sleep-poll. Schedule one wake-up and end the turn.
+- Never sleep-poll; end the turn; task sessions do not schedule wake-ups. The first prompt for a task session is [`docs/operations/dispatcher-child-prompt.md`](docs/operations/dispatcher-child-prompt.md).
 - A test must run without a person.
 - Deployed checks only in GitHub Actions or with Vercel's fetch tool on https://x-thread-draft-tool-preview.vercel.app. Never fetch production with it.
 - UI, API and MCP stay aligned: a new or changed capability goes to all three surfaces in the same PR, or its row in `docs/architecture/capabilities.md` says `no: <reason>` for that surface. One server function per capability; MCP tools call the REST route in-process and the UI calls the same REST route.
