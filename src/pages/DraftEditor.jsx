@@ -643,7 +643,6 @@ function DraftEditorBody({ user }) {
             <ShareLinkButton draftId={id} locked={locked} draft={locked ? draft : null} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} />
             {!draft.is_published && (
               <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
                 Publish
@@ -672,6 +671,7 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
+            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} />
             <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (

@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import IconButton from '../ui/IconButton'
+import Button from '../ui/Button'
 import { useConfirm } from '../ui/Dialog'
 import { useToast } from '../ui/Toast'
 import { getUnlocked } from '../utils/privateKeySession'
 import { swapDraft } from '../utils/lockDraft'
+import './LockDraftButton.css'
 
 // #400: lock or unlock this draft with its whole history, in the page's language (English or Hebrew), like LockNotice.
 // The confirm texts are the issue's; the lock text also names the preview database copy that the lock cannot clear.
@@ -88,5 +89,10 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
   }
 
   if (off) return null
-  return <IconButton icon="lock" label={locked ? text.unlock : text.lock} haspopup="dialog" loading={busy} onClick={run} />
+  // A text button in the editor body, not the header: the phone bar holds at most 5 icons and Publish (ui-design skill).
+  return (
+    <div className="lock-draft" lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'}>
+      <Button size="sm" icon="lock" haspopup="dialog" loading={busy} onClick={run}>{locked ? text.unlock : text.lock}</Button>
+    </div>
+  )
 }
