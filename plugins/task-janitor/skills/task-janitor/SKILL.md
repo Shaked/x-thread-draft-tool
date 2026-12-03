@@ -11,7 +11,7 @@ You read the report and apply the fixes this skill allows.
 
 `JANITOR` below is the folder that holds `janitor.mjs`, `session-janitor.mjs` and `status-board.mjs`:
 `${CLAUDE_PLUGIN_ROOT}/scripts` for an installed plugin, or `plugins/task-janitor/scripts` in a checkout that uses it in place.
-Run every script from the project root with `node`. Needs Node 20 and GitHub search through the `gh` CLI (search only).
+Run every script from the project root with `node`. Needs Node 20 and GitHub search through the `gh` CLI (search only). The comment and thread reads below are `gh api` GET calls.
 
 The project settings are in `.claude/agent-kit.json`, section `task-janitor`:
 `manualTestsIssue` (the issue whose tests are optional), `reportIssue` (the standing issue for posted reports),
@@ -23,9 +23,11 @@ the report can lint HANDOFF comments). A key that is not set turns its feature o
    `node $JANITOR/janitor.mjs fetch > snapshot.json`
    It holds open and closed issues, merged and open pull requests, and two lists of open issues with a comment that contains
    `RELEASE` or `CLAIM`. It has no comment bodies.
-2. Comments: the first report names issues whose comments are not loaded. Read those with
-   `mcp__github__issue_read` (`get_comments`, `perPage` 100, and the next page while a page is full) and save them as
-   `comments.json`: an object from issue number to `[{ "user", "author_association", "created_at", "html_url", "body" }]`.
+2. Comments: the first report names issues whose comments are not loaded. Read those with REST, one page of 100 at a time,
+   and save them as `comments.json`: an object from issue number to `[{ "user", "author_association", "created_at", "html_url", "body" }]`.
+   For each issue `<n>` (`<repo>` is the `repo` setting, `owner/name`):
+   `gh api --paginate "repos/<repo>/issues/<n>/comments?per_page=100" --jq '.[] | {user: .user.login, author_association, created_at, html_url, body}' | jq -s .`
+   `--paginate` follows every page; `jq -s` joins them into one array. The `user` field is the login, a string.
    Load the held and owner issues too, if they have comments.
    When `replyLint` is set, the report also lints the newest 10 HANDOFF comments in that file with the reply-style rules;
    load recent task issues too to cover them. Without it the report says "Reply style: not checked".
@@ -68,7 +70,8 @@ Never:
   names; the dispatcher decides.
 
 Owner-only matters (money, secrets, deleting data, product behaviour no task decides) go to the owner as an owner
-question on the epic, with the label `owner`.
+question on the epic. A session never adds the label `owner`: it posts `## Blocked on you` on the issue, and the dispatcher
+or the owner adds the label. The janitor never adds it either.
 
 ## Post the report
 Pass 1 alone: post it as a comment on the task issue that asked for the run, in the `status-report` template of `reply-style`:
@@ -103,7 +106,10 @@ session tools, so you hand it the sessions as a file.
    `node $JANITOR/session-janitor.mjs need sessions.json snapshot.json --comments comments.json`
    names the issues whose comments are still missing, and the open PRs to read. For each PR, save
    `{ "<pr>": { "checks": "green|red|pending", "codex_threads": <open Codex threads> } }` in `pulls.json`
-   (the checks of the PR head, and `mcp__github__pull_request_read` with `get_review_comments`).
+   (the checks of the PR head: `gh api repos/<repo>/commits/<head sha>/check-runs?per_page=100`; the open
+   threads: `gh api repos/<repo>/pulls/<n>/ccr/review_threads`, one object per thread with `resolved`
+   and `comment_ids`. Count the unresolved threads whose first comment is by Codex: its author is
+   `gh api repos/<repo>/pulls/comments/<id> --jq .user.login`).
 3. `node $JANITOR/session-janitor.mjs findings sessions.json snapshot.json --comments comments.json --pulls pulls.json`
    prints one JSON object per finding: kind, sessions, issue, evidence, proposed action, and who acts.
 
