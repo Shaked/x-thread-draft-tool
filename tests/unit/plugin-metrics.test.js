@@ -114,6 +114,11 @@ describe('finding issue template, golden fixtures', () => {
     for (const tool of ['admin_metrics_summary', 'admin_metrics_events', 'admin_metrics_series', 'get_job_logs', 'actions_run_trigger', 'issue_write']) expect(skill).toContain(tool)
     expect(skill).toMatch(/Never change a limit/)
   })
+  it('the skill asks the owner in chat when a session the owner talks to meets an owner-only item', () => {
+    const skill = readFileSync(join(SKILLS, 'metrics-read-act', 'SKILL.md'), 'utf8').replace(/\s+/g, ' ')
+    expect(skill).toContain('## Blocked on you')
+    expect(skill).toContain('a session the owner talks to also asks the question in chat with the question tool')
+  })
 })
 
 describe('config', () => {

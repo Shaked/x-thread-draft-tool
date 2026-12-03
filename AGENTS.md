@@ -13,7 +13,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - Record every decision Shaked makes in the epic, with the date. "continue" is not an approval.
 - **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). It fills a free slot in the turn it sees it, with the first of these that exists:
   1. a due item;
-  2. a Ready task, by priority (Ready, as on the board: no `held`, `owner` or `parked` label, every "Depends on" issue closed);
+  2. a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);
   3. any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;
   4. a spec session (at most 2 at once);
   5. a new task it files itself from a known follow-up: small, no never-list item, no owner decision.
