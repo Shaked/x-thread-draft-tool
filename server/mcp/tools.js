@@ -292,14 +292,14 @@ const TOOLS = [
     description: 'Save a thread as a draft: split text into posts (at most 280 characters each, as X counts them) and create it. Use it when the user asks to write, draft or rewrite a thread, even without naming drafts; give the draft url, not only the posts as text. It publishes nothing; delete_draft undoes it.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
-      properties: { text: { type: 'string' }, title: TITLE, max_chars: { type: 'integer', minimum: 20, maximum: 1000 } },
+      properties: { text: { type: 'string' }, title: TITLE, max_chars: { type: 'integer', minimum: 20, maximum: 1000 }, allow_long: ALLOW_LONG },
       required: ['text']
     },
     run: async (args, { rest, origin }) => {
       const split = await rest('POST', '/threads/split', pick(args, ['text', 'max_chars']))
       if (split.status >= 400) return split
       const { posts } = await split.json()
-      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts: posts.map(({ text }) => ({ text })) }).posts })
+      const created = await rest('POST', '/drafts', { ...pick(args, ['title', 'allow_long']), posts: withPostIds({ posts: posts.map(({ text }) => ({ text })) }).posts })
       return outlineResult(created, origin)
     }
   },

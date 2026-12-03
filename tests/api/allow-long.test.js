@@ -145,4 +145,46 @@ describe('#719 MCP create_draft and update_draft', () => {
     }
     expect(tools.find((tool) => tool.name === 'create_draft').inputSchema.properties.posts.description).toContain('allow_long')
   })
+
+  it('create_thread_from_text with max_chars 500 is refused without allow_long and writes nothing; with it the thread is saved', async () => {
+    const text = 'word '.repeat(200)
+    const before = await count()
+    const refused = await mcp('create_thread_from_text', { text, max_chars: 500 })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toMatch(/over 280\. Ask the user; send allow_long: true/)
+    expect(await count()).toBe(before)
+    const saved = await mcp('create_thread_from_text', { text, max_chars: 500, allow_long: true })
+    expect(saved.isError).not.toBe(true)
+    expect(JSON.stringify(saved.structuredContent)).toContain('"over_limit":true')
+  })
+
+  it('split_text only splits: max_chars 500 needs no opt-in and saves nothing', async () => {
+    const before = await count()
+    const res = await mcp('split_text', { text: 'word '.repeat(200), max_chars: 500 })
+    expect(res.isError).not.toBe(true)
+    expect(await count()).toBe(before)
+  })
+})
+
+describe('#719 a stored long post sent back unchanged', () => {
+  const longDraft = async () =>
+    db.insertDraft(alice.id, { posts: [post('a'.repeat(300), 'long'), post('short', 'short')] })
+
+  it('PATCH /drafts/:id by token keeps a reorder and an edit of another post; a changed long text still needs the opt-in', async () => {
+    const d = await longDraft()
+    const url = `/api/drafts/${d.id}`
+    expect((await viaToken('PATCH', url, { posts: [post('short', 'short'), post('a'.repeat(300), 'long')] })).status).toBe(200)
+    expect((await viaToken('PATCH', url, { posts: [post('short edited', 'short'), post('a'.repeat(300), 'long')] })).status).toBe(200)
+    const grown = await viaToken('PATCH', url, { posts: [post('short edited', 'short'), post('a'.repeat(301), 'long')] })
+    expect(grown.status).toBe(400)
+    expect((await grown.json()).error).toBe(REFUSAL(301))
+    const moved = await viaToken('PATCH', url, { posts: [post('a'.repeat(300), 'other-id'), post('short', 'short')] })
+    expect(moved.status).toBe(400)
+  })
+
+  it('update_draft over MCP keeps a reorder of a stored long post', async () => {
+    const d = await longDraft()
+    const res = await mcp('update_draft', { id: d.id, posts: [{ id: 'short', text: 'short' }, { id: 'long', text: 'a'.repeat(300) }] })
+    expect(res.isError).not.toBe(true)
+  })
 })

@@ -64,6 +64,14 @@ function validPosts(posts) {
   return posts
 }
 
+/** The stored text of each post of one draft, by post id; empty for a missing or foreign draft (the write then answers 404). */
+async function storedTexts(session, id) {
+  if (!isUuid(id)) return new Map()
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
+  const draft = rows[0] ? await openDraft(session, rows[0]) : null
+  return new Map((Array.isArray(draft?.posts) ? draft.posts : []).map((post) => [post.id, post.text]))
+}
+
 export function notFound() {
   return new HttpError(404, 'Draft not found')
 }
@@ -259,7 +267,7 @@ async function createDraft({ request }) {
   const body = requireObject(await readJson(request))
   const title = body.title === undefined ? '' : validTitle(body.title)
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
-  checkPostsLong(session, body, posts)
+  await checkPostsLong(session, body, posts)
   const actor = actorOf(session)
   const { rows } = await query(
     `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name) values ($1, $2, $3::jsonb, $4, $5) returning ${COLUMNS}`,
@@ -354,7 +362,7 @@ async function updateDraft({ request, params }) {
   }
   const title = body.title === undefined ? null : validTitle(body.title)
   const checked = body.posts === undefined ? null : validPosts(body.posts)
-  if (checked) checkPostsLong(session, body, checked)
+  if (checked) await checkPostsLong(session, body, checked, () => storedTexts(session, params.id))
   const posts = checked === null ? null : JSON.stringify(checked)
   const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()

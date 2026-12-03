@@ -21,10 +21,15 @@ export function checkLong(text, allowed) {
 }
 
 /**
- * A posts list: the browser editor (via 'session') stays free; every other caller needs the opt-in for any post over 280.
+ * A posts list: the browser editor (via 'session') stays free; every other caller needs the opt-in for a post over 280.
+ * A post sent back with the text the draft already stores is not a new long post (a reorder, or an edit of another post):
+ * `stored()` answers the stored texts by post id, and is read only when a post is over 280.
  */
-export function checkPostsLong(caller, body, posts) {
+export async function checkPostsLong(caller, body, posts, stored = async () => new Map()) {
   const allowed = allowLongOf(body)
   if (caller?.via === 'session' || allowed) return
-  for (const post of posts) checkLong(post?.text, false)
+  const long = posts.filter((post) => typeof post?.text === 'string' && xLength(post.text) > POST_LIMIT)
+  if (!long.length) return
+  const before = await stored()
+  for (const post of long) if (before.get(post.id) !== post.text) checkLong(post.text, false)
 }
