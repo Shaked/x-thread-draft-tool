@@ -208,6 +208,7 @@ curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 #### Locked drafts (write-only for a token, #394)
 A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
 X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.
+AI apps cannot read a locked draft's text: they can add a post or replace a post's text, and what they write passes through this server.
 The user must have turned on private drafts in the browser first (else 409). This text is not covered by "cannot read":
 it passes through the server once, and anyone with database access can replace the stored public key.
 ```bash

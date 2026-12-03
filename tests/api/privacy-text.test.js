@@ -1,0 +1,116 @@
+// @vitest-environment node
+// Implements #273 Task H20 (issue #401): the locked-draft privacy sentences of docs/plans/revisions-and-encryption.md section 3.4
+// are in the app word for word (English and Hebrew); banned words appear nowhere in the app's and the MCP server's text; and
+// "cannot read" is said only on locked-draft screens. Reads source files only. No model, no network, no database.
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+
+/** Every .js and .jsx file under src/ and server/mcp/, as repo-relative paths. */
+function clientFiles(dir = ['src', 'server/mcp'], out = []) {
+  for (const rel of dir) {
+    const abs = path.join(ROOT, rel)
+    if (!fs.existsSync(abs)) continue
+    for (const name of fs.readdirSync(abs, { withFileTypes: true })) {
+      const child = path.join(rel, name.name)
+      if (name.isDirectory()) clientFiles([child], out)
+      else if (/\.(js|jsx)$/.test(name.name) && !/\.test\./.test(name.name)) out.push(child)
+    }
+  }
+  return out
+}
+
+// What the app shows for a locked draft, in LockNotice.jsx. The source keeps the apostrophes escaped (\'), so undo that first.
+const lockNotice = read('src/components/LockNotice.jsx').replace(/\\'/g, "'")
+
+// Plan section 3.4, locked draft (C): the sentences that are true today, word for word.
+const SHORT_EN = [
+  'Locked: your browser encrypts this draft before it is saved.',
+  'Only you, and people you send a share link to, can open it.',
+  "We, including the app's owner and admin, cannot read what you write in it while the app runs its public code.",
+  'Text and images an AI app adds pass through our server.'
+]
+const DETAILS_EN = [
+  'Your browser locks this draft with a key that only your passphrase or recovery code can open.',
+  'Our server keeps the locked copy, and your key only in locked form.',
+  'AI apps you connected can add text, but they cannot read this draft; what they add, and any image added from a link, passes through our server and is not covered by this promise.',
+  'If you lose both your passphrase and your recovery code, nobody can open it, not even us.',
+  "This holds as long as the app runs the public code on GitHub."
+]
+const SHORT_HE = [
+  'נעול: הדפדפן שלך מצפין את הטיוטה הזאת לפני שהיא נשמרת.',
+  'רק את/ה, ומי ששלחת לו קישור שיתוף, יכולים לפתוח אותה.',
+  'אנחנו, כולל הבעלים והמנהל של האפליקציה, לא יכולים לקרוא את מה שכתבת בה, כל עוד האפליקציה מריצה את הקוד הציבורי שלה.',
+  'טקסט ותמונות שאפליקציית AI מוסיפה עוברים דרך השרת שלנו.'
+]
+const DETAILS_HE = [
+  'הדפדפן שלך נועל את הטיוטה עם מפתח שרק הסיסמה שלך או קוד השחזור יכולים לפתוח.',
+  'השרת שלנו שומר את העותק הנעול, ואת המפתח שלך רק בצורה נעולה.',
+  'אפליקציות AI שחיברת יכולות להוסיף טקסט, אבל הן לא יכולות לקרוא את הטיוטה; מה שהן מוסיפות, וכל תמונה שנוספת מקישור, עובר דרך השרת שלנו ולא מכוסה בהבטחה הזאת.',
+  'אם תאבד/י גם את הסיסמה וגם את קוד השחזור, אף אחד לא יוכל לפתוח אותה, גם לא אנחנו.',
+  'זה נכון כל עוד האפליקציה מריצה את הקוד הציבורי שב-GitHub.'
+]
+
+describe('locked-draft privacy sentences (plan section 3.4, issue #401)', () => {
+  it('the short lines next to the lock are the plan sentences, English and Hebrew, word for word', () => {
+    for (const sentence of [...SHORT_EN, ...SHORT_HE]) expect(lockNotice).toContain(sentence)
+  })
+
+  it('the details are the plan sentences, English and Hebrew, word for word', () => {
+    for (const sentence of [...DETAILS_EN, ...DETAILS_HE]) expect(lockNotice).toContain(sentence)
+  })
+
+  it('the "30 days" sentence is not shown: plan 3.4 allows it only once preview-branch copies are named or cleared', () => {
+    expect(lockNotice).not.toContain("Older unlocked copies may stay in our database provider's backups for up to 30 days.")
+    expect(lockNotice).not.toContain('עותקים ישנים לא נעולים עשויים להישאר בגיבויים של ספק מסד הנתונים שלנו עד 30 יום.')
+  })
+})
+
+describe('banned words in client-facing text (plan 3.4)', () => {
+  const BANNED = [/zero knowledge/i, /military grade/i, /nobody can ever/i, /100 %/]
+
+  it('no file under src/ or server/mcp/ says a banned phrase', () => {
+    const hits = []
+    for (const file of clientFiles()) {
+      const text = read(file)
+      for (const word of BANNED) if (word.test(text)) hits.push(`${file}: ${word}`)
+    }
+    expect(hits).toEqual([])
+  })
+
+  it('"end-to-end" appears only in the locked-draft lock text', () => {
+    const hits = clientFiles().filter((file) => /end-to-end/i.test(read(file)) && file !== 'src/components/LockNotice.jsx')
+    expect(hits).toEqual([])
+  })
+})
+
+describe('"cannot read" is said only on locked-draft screens', () => {
+  // The files that may say "cannot read": the lock notice in the editor and the MCP texts for a locked draft.
+  const LOCKED_FILES = new Set([
+    'src/components/LockNotice.jsx',
+    'server/mcp/locked-text.js',
+    'server/mcp/state-line.js',
+    'server/mcp/tools.js',
+    'server/mcp/prompts.js'
+  ])
+  const SAYS = /cannot read|can't read/i
+  const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line)
+
+  it('only locked-draft files say "cannot read" in a text, and the lock notice does say it', () => {
+    const hits = []
+    for (const file of clientFiles()) {
+      const says = read(file).split('\n').some((line) => SAYS.test(line) && !isComment(line))
+      if (says && !LOCKED_FILES.has(file)) hits.push(file)
+    }
+    expect(hits).toEqual([])
+    expect(lockNotice).toMatch(SAYS)
+  })
+
+  it('the settings page never says "cannot read" (it says nothing is locked yet)', () => {
+    expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
+  })
+})
