@@ -59,3 +59,8 @@ export function signPosts(posts, origin, uid) {
 export function linkOrigin(request) {
   return (process.env.PUBLIC_APP_URL || new URL(request.url).origin).replace(/\/$/, '')
 }
+
+/** True when any post holds an image of the private store. */
+export function hasPrivateImage(posts) {
+  return Array.isArray(posts) && imageUrlsFrom(posts).some((url) => privateKeyOf(url) !== null)
+}

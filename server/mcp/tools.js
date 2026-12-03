@@ -9,7 +9,7 @@ import { runAs } from '../caller-context.js'
 import { randomUUID } from 'node:crypto'
 import { uiResourceUri } from './ui/index.js'
 import { blobOrigin } from './ui/origin.js'
-import { signPosts } from '../image-links.js'
+import { hasPrivateImage, signPosts } from '../image-links.js'
 import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
@@ -516,7 +516,7 @@ const VIEW_OF = {
 }
 for (const tool of TOOLS) {
   if (VIEW_OUTLINE[tool.name]) {
-    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : undefined)
+    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : hasPrivateImage(body.draft?.posts) ? body.draft.posts : undefined)
   }
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {

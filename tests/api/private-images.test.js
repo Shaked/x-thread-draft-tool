@@ -6,6 +6,7 @@ import { deleteBlobUrls, listBlobPrefix, putBlob, removeBlobPrefix, setBlobImpl 
 import { isOwnedBlobUrl } from '../../server/draft-images.js'
 import { LINK_SECONDS, signedImageUrl, verifyLink } from '../../server/image-links.js'
 import { sealViewAs } from '../../server/admin/view-as.js'
+import { callTool } from '../../server/mcp/tools.js'
 import { route } from '../../server/router.js'
 import { usedImageUrls } from '../../server/routes/drafts.js'
 import { query } from '../../server/db.js'
@@ -139,6 +140,16 @@ describe('attaching a private upload', () => {
     await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'a', images: [], embeddedTweet: null }])])
     expect((await attach(aliceCookie)).status).toBeLessThan(300)
     expect((await attach(bobCookie)).status).toBe(404)
+  })
+})
+
+describe('MCP get_draft', () => {
+  it('gives the thread view and the markdown a signed link for a private image', async () => {
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])
+    const result = await callTool('get_draft', { id: draft.id }, { caller: { uid: alice.id, via: 'oauth', clientName: 'Test client' }, origin: APP_URL })
+    const link = result._meta['x-thread/posts'][0].images[0].url
+    expect(link).toMatch(new RegExp(`^${APP_URL}/api/images/${alice.id}/${draft.id}/[^?]+\\?exp=\\d+&sig=[0-9a-f]{64}$`))
+    expect(result.content.map((part) => part.text).join('\n')).toContain(`Image 1: ${link}`)
   })
 })
 
