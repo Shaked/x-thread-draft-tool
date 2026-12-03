@@ -29,9 +29,14 @@ export function escapeCell(title) {
   return one.replace(SPECIAL, '\\$&')
 }
 
-/** A post image's link, only for our Blob origin; any other image is the plain word "image". */
-export function imageLink(url, origin = blobOrigin()) {
-  return typeof url === 'string' && origin && /^\S+$/.test(url) && url.startsWith(`${origin}/`) ? url : 'image'
+const SIGNED_PATH = /^\/api\/images\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[A-Za-z0-9._-]+\?exp=\d{1,12}&sig=[0-9a-f]{64}$/
+
+/** A post image's link, only for our Blob origin or a signed link of this app (appOrigin, #387); any other image is the plain word "image". */
+export function imageLink(url, origin = blobOrigin(), appOrigin = null) {
+  if (typeof url !== 'string' || !/^\S+$/.test(url)) return 'image'
+  if (origin && url.startsWith(`${origin}/`)) return url
+  if (typeof appOrigin === 'string' && /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(appOrigin) && url.startsWith(appOrigin) && SIGNED_PATH.test(url.slice(appOrigin.length))) return url
+  return 'image'
 }
 
 /** A quoted tweet's link, only when it is a status url of x.com or twitter.com. */

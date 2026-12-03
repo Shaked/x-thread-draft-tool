@@ -1,13 +1,15 @@
 import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
-import { deleteBlobUrls, putBlob } from '../blob.js'
+import { deleteBlobUrls, getPrivateBlob, putBlob } from '../blob.js'
 import { isOwnedBlobUrl } from '../draft-images.js'
 import { usedImageUrls } from './drafts.js'
 import { fetchRemoteImage } from '../remote-image.js'
 import { prepareImage } from '../image-safety.js'
 import { recordImage } from '../image-ledger.js'
 import { rememberFresh } from '../fresh-uploads.js'
+import { authenticate } from '../session.js'
+import { verifyLink } from '../image-links.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const MAX_BYTES = 4 * 1024 * 1024 // Vercel's request body limit is 4.5 MB
@@ -88,7 +90,46 @@ export async function storeRemoteImage(uid, draftId, sourceUrl) {
   return { url: await storeChecked(uid, draftId, bytes), sourceUrl }
 }
 
+const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'cache-control': 'private, no-store' } })
+const FILE_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
+
+/**
+ * GET /api/images/<uid>/<draft>/<file> (#387): a private image. Served to its owner (a session or an OAuth/API caller whose
+ * user id is the first part of the key), or to anyone holding a live signed link (`exp`, `sig`; 10 minutes, made for the share
+ * page and the MCP thread view). Every other case is a 404, also an admin viewing as the owner and a missing sign-in, so the
+ * route does not tell whether a file exists.
+ */
+async function getImage({ request, url, params }) {
+  const { uid, draft, file } = params
+  if (!UUID_RE.test(uid) || !UUID_RE.test(draft) || !FILE_RE.test(file)) return NOT_FOUND()
+  const key = `drafts/${uid}/${draft}/${file}`
+  const signed = url.searchParams.has('sig')
+  if (signed ? !verifyLink(key, url.searchParams.get('exp'), url.searchParams.get('sig')) : !(await isOwner(request, uid))) return NOT_FOUND()
+  const found = await getPrivateBlob(key)
+  if (!found) return NOT_FOUND()
+  return new Response(found.stream, {
+    status: 200,
+    headers: {
+      'content-type': /^image\/(png|jpeg|webp|gif)$/.test(found.contentType) ? found.contentType : 'application/octet-stream',
+      'cache-control': 'private, max-age=300',
+      'x-content-type-options': 'nosniff',
+      ...(found.size ? { 'content-length': String(found.size) } : {})
+    }
+  })
+}
+
+/** True when the request is the owner of the file: any sign-in works except viewing as someone (#289), which is refused. */
+async function isOwner(request, uid) {
+  try {
+    const caller = await authenticate(request)
+    return Boolean(caller) && !caller.viewAs && String(caller.uid) === uid
+  } catch {
+    return false
+  }
+}
+
 export const imageRoutes = [
+  { method: 'GET', path: '/images/:uid/:draft/:file', handler: getImage },
   { method: 'POST', path: '/images', handler: uploadImage, ci: true },
   { method: 'POST', path: '/images/from-url', handler: uploadImageFromUrl, ci: true },
   { method: 'DELETE', path: '/images', handler: deleteImage, ci: true }

@@ -18,6 +18,7 @@ const EXCLUDED = {
   '/grants/:id': 'S-5: a person disconnects apps on the Settings page',
   'DELETE /images': '#412: the image edit tools delete the files in the same route; a REST client deletes one file by URL',
   'POST /images': 'D-5: raw image bytes are not sent through MCP (use add_image_from_url)',
+  'GET /images/:uid/:draft/:file': '#387: the editor and the share page load a private image; a tool gets signed links in its thread view',
   'GET /upload-links': '#418: the upload page reads its link; a tool makes the link, not the page',
   'POST /upload-links/images': '#418: raw bytes with the one-time link token, sent by the upload page; a tool makes the link, not the upload',
   'GET /drafts/:id/revisions': '#378 (H5): the MCP tools list_revisions, get_revision and restore_revision come in H7, #380',

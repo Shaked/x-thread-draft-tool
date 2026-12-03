@@ -38,3 +38,9 @@ export function escapeForScript(json) {
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029')
 }
+
+/** This app's own image origin (#387): PUBLIC_APP_URL when it is `https://<host>[:port]` with no path, else null. Signed image links load from it. */
+export function appOrigin(env = process.env) {
+  const value = typeof env.PUBLIC_APP_URL === 'string' ? env.PUBLIC_APP_URL.replace(/\/$/, '') : ''
+  return /^https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?$/.test(value) ? value : null
+}

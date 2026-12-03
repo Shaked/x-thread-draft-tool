@@ -1,5 +1,7 @@
 // Clipboard writes for the editor's Copy buttons (#662, #679) and the Export menu (#682). Each one throws on failure; the caller shows a toast.
 
+import { displayImageUrl, inlinePrivateImages } from './image-src'
+
 export async function copyText(text) {
   if (!navigator.clipboard?.writeText) throw new Error('This browser cannot copy text')
   await navigator.clipboard.writeText(text)
@@ -11,7 +13,7 @@ const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace
 
 // The picture as a PNG blob. A PNG is written as it is; any other type is drawn on a canvas and converted.
 async function pngBlobOf(url) {
-  const res = await fetch(url)
+  const res = await fetch(displayImageUrl(url))
   if (!res.ok) throw new Error('Could not load the image')
   const blob = await res.blob()
   if (blob.type === 'image/png') return blob
@@ -90,29 +92,22 @@ export const draftImageAddresses = (posts, origin = window.location.origin) => (
 export const copyPostText = (post) => copyText(post?.text || '')
 
 export async function copyPost(post) {
-  const { plain, html } = postClipboardParts(post)
+  // Plain text keeps the stored addresses; only the HTML embeds private images as bytes (#387). The write starts at once, with promises, so Safari accepts it.
+  const { plain } = postClipboardParts(post)
   if (typeof ClipboardItem === 'undefined') return copyText(plain)
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/plain': new Blob([plain], { type: 'text/plain' }),
-      'text/html': new Blob([html], { type: 'text/html' })
-    })
-  ])
+  const html = inlinePrivateImages([post]).then(([inlined]) => new Blob([postClipboardParts(inlined).html], { type: 'text/html' }))
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': html })])
 }
 
 // Copy all posts: one clipboard item with the plain text and the HTML. Returns how many posts were copied.
 // Like copyPost, the write is called at once, with no await before it (Safari). X's composer takes plain text only.
 export async function copyDraft(posts) {
-  const { plain, html, count } = draftClipboardParts(posts)
+  const { plain, count } = draftClipboardParts(posts)
   if (typeof ClipboardItem === 'undefined') {
     await copyText(plain)
     return count
   }
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/plain': new Blob([plain], { type: 'text/plain' }),
-      'text/html': new Blob([html], { type: 'text/html' })
-    })
-  ])
+  const html = inlinePrivateImages(posts).then((inlined) => new Blob([draftClipboardParts(inlined).html], { type: 'text/html' }))
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': html })])
   return count
 }

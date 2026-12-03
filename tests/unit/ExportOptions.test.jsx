@@ -6,7 +6,7 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 import ExportOptions from '../../src/components/ExportOptions.jsx'
 import { exportAsNumberedText } from '../../src/utils/exportFormats.js'
 
-const blobText = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob) })
+const blobText = async (value) => { const blob = await value; return new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsText(blob) }) }
 
 const posts = [
   { id: 'p1', text: 'First post', images: [], embeddedTweet: null },
