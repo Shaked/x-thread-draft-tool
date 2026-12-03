@@ -4,6 +4,7 @@ import { useConfirm } from '../ui/Dialog'
 import { useToast } from '../ui/Toast'
 import { getUnlocked } from '../utils/privateKeySession'
 import { swapDraft } from '../utils/lockDraft'
+import { uploadsPending } from '../utils/pendingUploads'
 import './LockDraftButton.css'
 
 // #400: lock or unlock this draft with its whole history, in the page's language (English or Hebrew), like LockNotice.
@@ -22,6 +23,7 @@ export const LOCK_SWAP_TEXT = {
     unlocked: 'Draft unlocked.',
     noKey: 'Turn on or unlock private drafts in Settings first. Nothing was changed.',
     notSaved: 'Your latest edits are not saved yet. Nothing was changed. Try again.',
+    uploading: 'An image is still uploading. Wait for it to finish, then try again. Nothing was changed.',
     stale: 'This draft changed in another tab or app. Nothing was changed. Try again.',
     refused: 'Nothing was changed. Reload the page and try again.',
     uncertain: 'We could not tell whether this worked. Reload the page and check the draft.'
@@ -39,6 +41,7 @@ export const LOCK_SWAP_TEXT = {
     unlocked: 'נעילת הטיוטה בוטלה.',
     noKey: 'קודם הפעילו או פתחו את הטיוטות הפרטיות בהגדרות. דבר לא השתנה.',
     notSaved: 'השינויים האחרונים שלך עוד לא נשמרו. דבר לא השתנה. נסו שוב.',
+    uploading: 'תמונה עדיין עולה. חכו שההעלאה תסתיים ונסו שוב. דבר לא השתנה.',
     stale: 'הטיוטה השתנתה בלשונית או באפליקציה אחרת. דבר לא השתנה. נסו שוב.',
     refused: 'דבר לא השתנה. טענו את הדף מחדש ונסו שוב.',
     uncertain: 'לא הצלחנו לדעת אם זה הצליח. טענו את הדף מחדש ובדקו את הטיוטה.'
@@ -75,6 +78,8 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
       tone: lock ? 'primary' : 'danger'
     })
     if (!yes) return undefined
+    // An image upload still running would add its file after the rows are read, and the reload would drop it.
+    if (uploadsPending()) return toast({ message: text.uploading, tone: 'danger' })
     setBusy(true)
     onBusy(true)
     try {

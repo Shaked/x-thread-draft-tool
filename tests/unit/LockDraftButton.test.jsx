@@ -7,11 +7,13 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { swapDraft } from '../../src/utils/lockDraft'
 import { getUnlocked } from '../../src/utils/privateKeySession'
+import { uploadsPending } from '../../src/utils/pendingUploads'
 
 // #400: the editor's "Lock this draft" / "Unlock this draft" control: the confirm texts, the swap call, the reload and the
 // plain-words results in English and Hebrew. The swap itself is tested against the server in tests/api/lock-draft.test.js.
 vi.mock('../../src/utils/lockDraft', () => ({ swapDraft: vi.fn() }))
 vi.mock('../../src/utils/privateKeySession', () => ({ getUnlocked: vi.fn() }))
+vi.mock('../../src/utils/pendingUploads', () => ({ uploadsPending: vi.fn(() => false) }))
 
 const KEY = { publicJwk: { kty: 'EC' }, privateKey: {} }
 
@@ -109,6 +111,17 @@ describe('LockDraftButton', () => {
     }
     expect(screen.queryByText('server words')).toBeNull()
     expect(onSwapped).not.toHaveBeenCalled()
+  })
+
+  it('an image still uploading stops the swap before anything is saved or sent', async () => {
+    uploadsPending.mockReturnValue(true)
+    const { flush } = renderButton()
+    await user.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Lock' }))
+    expect(await screen.findByText(LOCK_SWAP_TEXT.en.uploading)).toBeInTheDocument()
+    expect(flush).not.toHaveBeenCalled()
+    expect(swapDraft).not.toHaveBeenCalled()
+    uploadsPending.mockReturnValue(false)
   })
 
   it('speaks Hebrew on a Hebrew page, every text', async () => {
