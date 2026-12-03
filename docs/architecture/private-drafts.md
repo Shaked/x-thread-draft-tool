@@ -135,7 +135,7 @@ What it does not promise: whoever holds the whole link (the key included) reads 
   (an AI app or a token stays 409, a browser upload without `fileId` stays 409, a `fileId` on a normal draft is 400) and
   checks the shape only: at least 94 bytes, starting with 0x04 (the raw ephemeral key). No image type starts with 0x04, so a
   plain image sent by mistake is refused and never stored. It stores the bytes as they came, as `<file id>.sealed`.
-- To show an image the editor fetches the sealed file, opens it with the unlocked key and draws it on a canvas (no address of the opened file is put in the page).
+- To show an image the editor fetches the sealed file, opens it with the unlocked key and draws it on a canvas of at most 2048 px on its longer side (no address of the opened file is put in the page; the canvas is emptied when the picture goes away).
   It tries the post's place first and then the draft's place (`xt-image|...`), because a file the server sealed (an image
   from a link, added by an AI app or by this editor) is bound to its draft only: the server is not told the post. A file the
   browser sealed and moved to another post or draft does not open either way. "Download image" saves the opened file
