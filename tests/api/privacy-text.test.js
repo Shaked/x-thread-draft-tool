@@ -113,21 +113,39 @@ describe('"cannot read" is said only on locked-draft screens', () => {
   const countSays = (line) => (line.match(SAYS_ALL) || []).length
   // A comment line of a .js or .jsx file: a `//` line, or any line inside a block comment (`/* ... */`, JSDoc too).
   // The block state is tracked, so a Markdown bullet ("* we cannot read ...") in a template string is not a comment.
+  // The template state is tracked too (#750): a line inside a template string is text, so a `/*` there opens no block,
+  // and an unclosed `/*` inside a template string cannot hide the lines after it.
   function commentFlags(lines) {
     let inBlock = false
+    let inTemplate = false
     return lines.map((line) => {
       const t = line.trim()
       if (inBlock) {
         if (t.includes('*/')) inBlock = false
         return true
       }
+      if (inTemplate) {
+        inTemplate = templateOpenAfter(line, true)
+        return false
+      }
       if (t.startsWith('//')) return true
       if (t.startsWith('/*')) {
         inBlock = !t.includes('*/')
         return true
       }
+      inTemplate = templateOpenAfter(line, false)
       return false
     })
+  }
+  /** Whether a template string is still open after this line. Escaped backticks (\`) do not count; a `//` outside a template ends the scan. */
+  function templateOpenAfter(line, open) {
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]
+      if (c === '\\') { i++; continue }
+      if (!open && c === '/' && line[i + 1] === '/') break
+      if (c === '`') open = !open
+    }
+    return open
   }
   const isJs = (file) => /\.(js|jsx)$/.test(file)
   const sayingLines = (file) => {

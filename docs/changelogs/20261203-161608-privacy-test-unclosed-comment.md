@@ -1,0 +1,1 @@
+Privacy wording test (#750): a `/*` inside a template string no longer hides the lines after it. Its template state is tracked, so an unclosed `/*` there opens no comment. Real `/* ... */` and one-line JSDoc comments are still skipped. Test-only change; no limit raised, no assertion weakened.
