@@ -84,19 +84,22 @@ Needs you: try the change on preview.
 ```
 
 ## 3. Needs you
-Sent when the owner's account adds the label `owner` to an issue or a PR.
+Sent when the owner's account adds the label `owner` to an issue or a PR and, 5 minutes later, the item is open with an
+unanswered ask (`docs/operations/telegram.md`, "When Needs you is sent"). The headline links the ask comment (the item for a
+PR-body ask). The last line is the ask's What-is-decided line or TL;DR, cut to 120 characters. Without an ask line the old
+line stays as the fallback.
 
 ```text
-🙋 **<app name>** · [A PR needs you](<PR url>)   [or "An issue needs you", from whether the label is on a PR]
+🙋 **<app name>** · [A PR needs you](<ask comment url>)   [or "An issue needs you", from whether the label is on a PR]
 <issue or PR title>
-Needs you: open it and answer or do what it asks.
+Needs you: <the ask's What-is-decided line or TL;DR>   [fallback: Needs you: open it and answer or do what it asks.]
 ```
 
 Example:
 ```text
-🙋 **Thread Draft** · [An issue needs you](https://github.com/Shaked/x-thread-draft-tool/issues/369)
+🙋 **Thread Draft** · [An issue needs you](https://github.com/Shaked/x-thread-draft-tool/issues/369#issuecomment-1)
 Changelog entries and Telegram messages follow the writing templates
-Needs you: open it and answer or do what it asks.
+Needs you: Which accent colour ships
 ```
 
 ## 4. Cleanup review

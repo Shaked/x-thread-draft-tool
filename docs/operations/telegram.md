@@ -22,7 +22,7 @@ The script sends the forms in `.claude/reply-style-templates/telegram-message.md
 | Production is live and tested | Production is live and tested (the production address) | A production deployment is live and the deployed smoke test passed. Step "Telegram: production is live and tested". | Pull request · Open production · Commit <id> · See the run |
 | Production smoke test failed | Production smoke test failed (the run) | The smoke test on a production deployment failed or was skipped. Not sent when the run was cancelled, for example when a newer deployment replaced it. Step "Telegram: production smoke failed". | Open production |
 | Try it on preview | Try it on preview (the preview address) | A pull request gets the label `try-preview`, added by the repository owner's account. The same label on an issue sends nothing. | PR #n on GitHub |
-| Needs you | An issue needs you, or A PR needs you (the item) | The label `owner` is added to an issue or a pull request, by the repository owner's account. | none |
+| Needs you | An issue needs you, or A PR needs you (the ask comment, or the item) | The label `owner` is added by the repository owner's account, and 5 minutes later the item is still open with `owner` on it (no `parked`), has an open ask, and the ask was not announced before. See "When Needs you is sent". Line: "Needs you: <the ask's What-is-decided line or TL;DR>", cut to 120 characters. | none |
 | Cleanup review ready | Cleanup review ready (the PR) | A pull request gets the label `cleanup-pr`, added by the repository owner's account. The same label on an issue sends nothing. | none |
 | Cleanup review started | Cleanup review started (the issue) | The daily workflow opens a cleanup review issue. | none |
 | Weekly review started | Weekly review started (the issue) | The weekly workflow (`weekly-review.yml`, task #295) opens a weekly review issue, because a signal changed and no `weekly` issue was opened within 6 days. | none |
@@ -54,7 +54,7 @@ Bold is the app name, and the headline after it is the link. English only: the o
 | Production passed | ✅ **Thread Draft** · Production is live and tested<br>`46070af` Thread view: one action row and purple accent<br>The thread view shows its three buttons in one row.<br>Also in this deploy: Fix the share link (PR 411)<br>Pull request · Open production · Commit 46070af · See the run |
 | Production failed | 🚨 **Thread Draft** · Production smoke test failed<br>`46070af` Thread view: one action row and purple accent<br>Production runs this commit, and its smoke test failed or did not run.<br>Needs you: open the run and read the first failed step.<br>Open production |
 | Try it on preview | 👀 **Thread Draft** · Try it on preview<br>Thread view: one action row and purple accent<br>What changed: the thread view shows its three buttons in one row.<br>Needs you: try the change on preview.<br>PR #424 on GitHub |
-| Needs you | 🙋 **Thread Draft** · An issue needs you, or A PR needs you<br>Changelog entries and Telegram messages follow the writing templates<br>Needs you: open it and answer or do what it asks. |
+| Needs you | 🙋 **Thread Draft** · An issue needs you, or A PR needs you (the headline links the ask comment)<br>Changelog entries and Telegram messages follow the writing templates<br>Needs you: Which accent colour ships (the ask's What-is-decided line or TL;DR, cut to 120 characters; without an ask line: open it and answer or do what it asks.) |
 | Cleanup review ready | 🧹 **Thread Draft** · Cleanup review ready<br>Remove duplicate tests<br>What it removes: two parser tests that check the same thing.<br>Needs you: review the PR, then merge or close it. Agents never merge a cleanup PR. |
 | Cleanup review started | 🧹 **Thread Draft** · Cleanup review started<br>Cleanup review 2026-11-25<br>An agent reviews the commits since the last review and opens up to three PRs. |
 | Weekly review started | 🗓 **Thread Draft** · Weekly review started<br>Weekly review 2026-11-30<br>An agent checks the signals and opens up to three PRs; owner items get the label owner. |
@@ -107,17 +107,28 @@ Delete either secret, `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID`. Nothing else c
 
 The text is sent as HTML with escaping. Only if Telegram answers HTTP 400 with a parse error does the script send the same text once more as plain text (log line `notify: HTML rejected, sending plain text`). Any other refusal is not retried.
 
+## When Needs you is sent
+
+Task N1 of epic #407. The label `owner` waits `NOTIFY_SETTLE_SECONDS` (default 300; tests use 0), then `scripts/needs-you.mjs` re-reads the item and its timeline with the read-only `GITHUB_TOKEN` (`issues: read`, `pull-requests: read`). It sends only when all of these hold:
+
+1. The item is open.
+2. `owner` is still on it and `parked` is not.
+3. There is an open ask: the latest agent comment (it ends with the Claude Code footer) that has a non-empty `## Blocked on you`, or a TL;DR starting "<N> question(s) for you", or a first line ending in "?". For a pull request also a body whose first line starts `Owner decision:` or that has a non-empty `## Blocked on you`.
+4. The ask was not announced before: no earlier `labeled owner` event since the ask that came at least the settle time before the newest one (a closer one was cancelled by the newer job and sent nothing).
+
+An ask clears when, after it, Shaked comments without the agent footer, an agent comment starts with Decision, Owner decision or "dispatcher applied the default", the item closes or merges, or the label is removed. A pull request body ask is dated from the pull request's creation (the REST data has no edit time for the body), so an owner comment made after creation but before the body was edited counts as an answer. Agents therefore post a `## Blocked on you` comment on a pull request too (the body line is optional). A closed item with an open ask sends nothing (the janitor reports it). The job log line says why: `notify skipped: no open ask`, `label removed`, `closed`, `already announced`. The workflow has `concurrency: notify-owner-<number>` with cancel-in-progress, so a second label event on the same item replaces the first.
+
 ## How to test
 
 Dry run (no secret, no network, no message sent). Set `NOTIFY_DRY_RUN=1` and the same variables the workflow passes. The script prints the plain message, then the line `notify dry run: not sent`, and exits 0. It never calls fetch, so a token value is not needed (a fake one is fine). Every kind works:
 
 - `NOTIFY_KIND=live|failed|preview|owner|cleanup|cleanup-started|weekly-started|speed|metrics` with `NOTIFY_TITLE`, `NOTIFY_URL`, `NOTIFY_SHA`, `NOTIFY_RUN_URL` or `NOTIFY_PREVIEW_URL` as the kind needs: `node scripts/notify-telegram.mjs`.
-- Label events: `LABEL_NAME`, `SENDER_LOGIN`, `OWNER_LOGIN`, `TARGET_IS_PR`, `TARGET_TITLE`, `TARGET_URL` with `NOTIFY_DRY_RUN=1`: `node scripts/notify-label.mjs`. A label that sends nothing still prints its skip line.
+- Label events (a dry run skips the owner check, which needs the network): `LABEL_NAME`, `SENDER_LOGIN`, `OWNER_LOGIN`, `TARGET_IS_PR`, `TARGET_TITLE`, `TARGET_URL` with `NOTIFY_DRY_RUN=1`: `node scripts/notify-label.mjs`. A label that sends nothing still prints its skip line.
 
 The tests in `tests/unit/notify-telegram.test.js` and `tests/unit/notify-label.test.js` use this path with a fake fetch.
 
 - Try-preview: add the label `try-preview` to a pull request. The pull request's code must contain `.github/workflows/notify-labels.yml`. A pull request event starts the workflow only if that file is there (not checked: whether GitHub uses the pull request's own commit or its test merge). Use a pull request opened after #249.
-- Needs you: add the label `owner` to an issue or a pull request.
+- Needs you: the dispatcher or the owner adds the label `owner` to an issue or a pull request that has an open ask. A task session does not add it.
 - Cleanup review: add the label `cleanup-pr` to a pull request. The label workflow must be in the default branch (it runs the script from there). A PR whose first body line starts with `Summary:` shows that line.
 - Production: merge a change that creates a production deployment. The message comes from the smoke test that runs after that deployment. A docs-only merge sends nothing.
 
@@ -135,6 +146,7 @@ Open the Actions run. The step log is the proof. A green check does not prove a 
 Read the last line of the step:
 
 - `notify skipped: no Telegram secrets`: one of the two secrets is missing, or its name is wrong. Check both names in the secrets page.
+- `notify skipped: no open ask`, `label removed`, `parked`, `closed`, `answered`, `already announced`: the owner label was added but nothing is needed from the owner now (see below). `notify skipped: could not read the item`: the REST read failed; nothing is sent.
 - `notify skipped: this label event sends nothing`: `try-preview` was added to an issue, or the account that added the label is not the repository owner. (Other labels do not start this job at all.)
 - `notify failed: HTTP 400`: Telegram refused the chat. The usual cause is that the bot was not started in the chat (press Start in the bot), or the chat id is wrong. This was the cause at the first setup on 2026-11-19.
 - `notify failed: <error name>`: the request did not reach Telegram. Run again later. Not checked further.
