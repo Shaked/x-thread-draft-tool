@@ -3,7 +3,7 @@
 - The check that guards privacy wording now catches more ways of saying "cannot read" and "100 percent", and a comment can no longer hide a stray line.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/749
 
 ## Technical details
 
