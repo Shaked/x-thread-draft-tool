@@ -89,4 +89,18 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     expect(frame.getAttribute('srcdoc')).toContain('second try words')
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  it('shows the view notice in the thread when the server says the owner records views, and not otherwise', async () => {
+    const { encryptSnapshot, newShareKey } = await import('../../src/utils/lockedShare.js')
+    const key = newShareKey()
+    const snapshot = await encryptSnapshot(key, { title: '', posts: [{ id: 'p1', text: 'notice words', embeddedTweet: null }] })
+    const answer = (viewNotice) => vi.fn(async () => new Response(JSON.stringify({ locked: true, snapshot, view_notice: viewNotice }), { status: 200 }))
+    vi.stubGlobal('fetch', answer(true))
+    const first = renderAt(`#k=${key}`)
+    expect((await screen.findByTitle('Thread preview')).getAttribute('srcdoc')).toContain('x-view-notices')
+    first.unmount()
+    vi.stubGlobal('fetch', answer(false))
+    renderAt(`#k=${key}`)
+    expect((await screen.findByTitle('Thread preview')).getAttribute('srcdoc')).not.toContain('x-view-notices')
+  })
 })

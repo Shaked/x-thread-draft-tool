@@ -151,10 +151,22 @@ describe('share links of a locked draft (#397)', () => {
     expect((await asToken(`/drafts/${draft.id}/share-tokens`, { method: 'POST', body: {} })).status).toBe(409)
     const normal = await (await call('/drafts', { method: 'POST', body: { title: 'N', posts: [{ id: 'a', text: 'n' }] } })).json()
     expect((await call(`/drafts/${normal.draft.id}/share-tokens`, { method: 'POST', body: { snapshot } })).status).toBe(400)
-    for (const bad of [{ v: 2, n: snapshot.n, c: snapshot.c }, { v: 1, n: 'x', c: snapshot.c }, { v: 1, n: snapshot.n, c: 'not base64!' }, { v: 1, n: snapshot.n }, 'text']) {
+    for (const bad of [{ v: 2, n: snapshot.n, c: snapshot.c }, { v: 1, n: 'x', c: snapshot.c }, { v: 1, n: snapshot.n, c: 'not base64!' }, { v: 1, n: snapshot.n }, { v: 1, n: snapshot.n, c: snapshot.c, title: 'plain title' }, 'text']) {
       expect((await call(`/drafts/${draft.id}/share-tokens`, { method: 'POST', body: { snapshot: bad } })).status).toBe(400)
     }
     // Another user's draft is a 404, whatever the body.
     expect((await call(`/drafts/${draft.id}/share-tokens`, { method: 'POST', body: { snapshot }, cookie: daveCookie })).status).toBe(404)
+  })
+
+  it('says view_notice true when the owner records views, and false when not', async () => {
+    const draft = await makeLocked()
+    const { token } = await (await browserShare(draft, { one_time: false })).res.json()
+    expect((await (await publicGet(`/share/${token}?format=sealed`)).json()).view_notice).toBe(false)
+    await db.pg.query("update users set ui_flags = coalesce(ui_flags, '{}'::jsonb) || '{\"share_views\":\"on\"}'::jsonb where id = $1", [carol.id])
+    try {
+      expect((await (await publicGet(`/share/${token}?format=sealed`)).json()).view_notice).toBe(true)
+    } finally {
+      await db.pg.query("update users set ui_flags = ui_flags - 'share_views' where id = $1", [carol.id])
+    }
   })
 })
