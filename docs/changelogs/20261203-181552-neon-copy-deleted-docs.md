@@ -4,4 +4,4 @@
 - Docs only. No code, test or lock text changed.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/753
