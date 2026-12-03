@@ -9,13 +9,13 @@ const PAD = 64
 const EPK_BYTES = 65
 const NONCE_BYTES = 12
 const TAG_BYTES = 16
-export const MAX_PLAIN_BYTES = 16384 // the padded JSON; a 4000-character post is at most 12000 bytes of UTF-8
+const MAX_PLAIN_BYTES = 16384 // the padded JSON; a 4000-character post is at most 12000 bytes of UTF-8
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 const subtle = () => globalThis.crypto.subtle
 const CURVE = { name: 'ECDH', namedCurve: 'P-256' }
 
-export class SealedBoxError extends Error {
+class SealedBoxError extends Error {
   constructor(code, message) {
     super(message)
     this.name = 'SealedBoxError'
@@ -30,7 +30,7 @@ export const titleInfo = (draftId) => `xt-title|${draftId}`
 /** The place of a key proof (server/routes/keys.js). */
 export const proofInfo = (userId) => `xt-keyproof|${userId}`
 
-export function toB64u(bytes) {
+function toB64u(bytes) {
   let s = ''
   for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i])
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
