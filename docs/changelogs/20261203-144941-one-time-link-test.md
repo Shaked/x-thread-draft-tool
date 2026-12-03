@@ -4,7 +4,7 @@
 - The concurrent-fetch test now checks that exactly one of two fetches gets the thread.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/745
 
 ## Technical details
 
