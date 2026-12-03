@@ -1,30 +1,33 @@
 import { displayImageUrl } from '../utils/image-src'
+import { useEffect, useRef } from 'react'
 import { downloadImage, useOpenedImage } from '../utils/lockedImages'
 import IconButton from '../ui/IconButton'
 import './ImageCarousel.css'
 
 // The image carousel for one post's images. Moved out of PostBox.jsx (plan Task 10); the behaviour is the same:
 // next and previous (wrapping), one dot per image, remove the shown image, and a counter. In a locked draft (#398) `sealed`
-// is its id: the file is opened in this browser and shown from a `blob:` address, and Download gives the plain file.
+// is its id: the file is opened in this browser and drawn on a canvas (no address of it is put in the page), and Download
+// gives the plain file.
 export default function ImageCarousel({ images, imageIndex, readOnly, copied, onCopy, onRemoveCurrent, onPrev, onNext, onSelect, sealed = false, postId }) {
   const img = images[imageIndex]
   const storedUrl = typeof img === 'string' ? img : img.url
   const opened = useOpenedImage(sealed, postId, sealed ? storedUrl : null)
-  const imageUrl = sealed ? opened.src : displayImageUrl(storedUrl)
   const many = images.length > 1
 
   return (
     <div className="image-carousel">
       <div className="image-carousel-frame">
-        {imageUrl ? (
+        {!sealed && (
           <img
-            src={imageUrl}
+            src={displayImageUrl(storedUrl)}
             alt={`Preview ${imageIndex + 1}`}
             className="image-carousel-image"
             loading="lazy"
             decoding="async"
           />
-        ) : (
+        )}
+        {sealed && opened.blob && <OpenedImage blob={opened.blob} label={`Preview ${imageIndex + 1}`} />}
+        {sealed && !opened.blob && (
           <p className="image-carousel-image" role="status">{opened.failed ? 'This image does not open with your key.' : 'Opening image…'}</p>
         )}
 
@@ -74,4 +77,24 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
       )}
     </div>
   )
+}
+
+// An opened image of a locked draft (#398), drawn from its Blob on a canvas.
+function OpenedImage({ blob, label }) {
+  const canvas = useRef(null)
+  useEffect(() => {
+    let live = true
+    if (typeof createImageBitmap !== 'function') return undefined
+    createImageBitmap(blob).then((bitmap) => {
+      const el = canvas.current
+      if (live && el) {
+        el.width = bitmap.width
+        el.height = bitmap.height
+        el.getContext('2d')?.drawImage(bitmap, 0, 0)
+      }
+      bitmap.close()
+    }, () => {})
+    return () => { live = false }
+  }, [blob])
+  return <canvas ref={canvas} role="img" aria-label={label} className="image-carousel-image" />
 }

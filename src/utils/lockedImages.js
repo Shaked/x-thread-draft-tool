@@ -1,7 +1,7 @@
 // Private drafts, step 4 part 2 (#398, plan docs/plans/revisions-and-encryption.md section 3.5): the image files of a
 // locked draft. The browser seals a file before upload (`sealBytes`: a fresh key for each file, AES-256-GCM), bound to
 // its draft, its post and its file id, so only ciphertext reaches the server. To show a file the browser fetches the
-// sealed bytes, opens them and shows a `blob:` address. Opened files live in this tab's memory only, never in storage.
+// sealed bytes, opens them and draws the picture on a canvas. Opened files live in this tab's memory only, never in storage.
 import { useEffect, useState } from 'react'
 import { imagesApi } from './api.js'
 import { displayImageUrl } from './image-src.js'
@@ -64,15 +64,8 @@ export async function uploadSealedImage(file, draftId, postId) {
   return imagesApi.uploadSealed(draftId, fileId, sealed)
 }
 
-// Opened files of this page: `<draft>|<post>|<url>` -> Promise<Blob>, and each Blob's `blob:` address. Cleared when the editor closes.
+// Opened files of this page: `<draft>|<post>|<url>` -> Promise<Blob>. Cleared when the editor closes.
 const opened = new Map()
-const addresses = new Map()
-
-// The `blob:` address of an opened image, made here from the Blob itself (never from a value that went through a promise).
-function addressOf(blob) {
-  if (!addresses.has(blob)) addresses.set(blob, URL.createObjectURL(blob))
-  return addresses.get(blob)
-}
 
 function openOnce(draftId, postId, url) {
   const key = `${draftId}|${postId}|${url}`
@@ -90,14 +83,12 @@ function openOnce(draftId, postId, url) {
   return opened.get(key)
 }
 
-/** Forgets every opened file and frees its `blob:` address. */
+/** Forgets every opened file. */
 export function forgetOpenedImages() {
-  for (const address of addresses.values()) URL.revokeObjectURL(address)
-  addresses.clear()
   opened.clear()
 }
 
-/** The opened image of a sealed file: `{ src, blob }` once open, `{ failed: true }` when it does not open, `{}` meanwhile. */
+/** The opened image of a sealed file: `{ blob }` once open, `{ failed: true }` when it does not open, `{}` meanwhile. */
 export function useOpenedImage(draftId, postId, url) {
   const [state, setState] = useState({ key: null })
   const key = `${draftId}|${postId}|${url}`
@@ -111,7 +102,7 @@ export function useOpenedImage(draftId, postId, url) {
     return () => { live = false }
   }, [draftId, postId, url, key])
   if (state.key !== key) return {}
-  return state.blob ? { blob: state.blob, src: addressOf(state.blob) } : { failed: Boolean(state.failed) }
+  return state.blob ? { blob: state.blob } : { failed: Boolean(state.failed) }
 }
 
 /** Saves an opened image as a plain file, for posting to X. */

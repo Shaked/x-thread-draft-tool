@@ -1,5 +1,5 @@
 // Locked drafts in the editor, part 2 (#398), against the local API with a test passphrase: lock a draft, attach an image
-// (sealed in the browser), see it, download the plain file, reload and unlock, see it again, edit, then History: the list,
+// (sealed in the browser), see it drawn from the opened file, download the plain file, reload and unlock, see it again, edit, then History: the list,
 // Compare (opened and diffed in the browser) and Restore. The run checks every request body the page sends: no plain image
 // and no marker text; the upload is ciphertext. No browser storage holds the plain text.
 
@@ -93,12 +93,12 @@ async function serverDraft(id: string) {
   return (await (await api.get(`/api/drafts/${id}`, { headers: { cookie: `xt_session=${cookie}` } })).json()).draft
 }
 
-// The image shows from a `blob:` address (opened in the browser) and decodes.
+// The image is opened in the browser and drawn on a canvas: no address of it is in the page.
 async function expectOpenedImage(page: Page) {
   const img = page.getByRole('img', { name: 'Preview 1' })
   await expect(img).toBeVisible({ timeout: 20_000 })
-  await expect(img).toHaveAttribute('src', /^blob:/)
-  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 20_000 }).toBe(true)
+  expect(await img.evaluate((el) => el.tagName)).toBe('CANVAS')
+  await expect.poll(() => img.evaluate((el: HTMLCanvasElement) => el.width > 0 && el.height > 0), { timeout: 20_000 }).toBe(true)
 }
 
 test('a locked draft: sealed image upload, show and download, then History list, compare and restore', async ({ browser }) => {
