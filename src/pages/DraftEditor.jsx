@@ -113,6 +113,8 @@ function DraftEditorBody({ user }) {
   // After "Show their changes": my text, for copying.
   const [copyText, setCopyText] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // #400: true while a lock or unlock runs: the editor takes no edit, since the reload after it replaces the draft.
+  const [swapping, setSwapping] = useState(false)
   // A locked draft (#398): the sealed draft as the server sent it, until the key opens it. `sealsRef` holds the ciphertext the
   // server has, with what it opens to, so a save seals only the posts that changed. The unlocked key, from this tab's memory.
   const [sealedDraft, setSealedDraft] = useState(null)
@@ -621,7 +623,7 @@ function DraftEditorBody({ user }) {
         back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
-            <Input value={draft.title} onChange={handleTitleChange} disabled={Boolean(viewAs)} ariaLabel="Draft title" placeholder="Untitled Draft" />
+            <Input value={draft.title} onChange={handleTitleChange} disabled={frozenOf(viewAs, swapping)} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
         status={
@@ -671,8 +673,8 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} />
-            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} highlightIds={highlighted} />
+            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwapping} />
+            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={swapping} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -756,6 +758,9 @@ function lockedViewOf(draft) {
   const locked = isLockedDraft(draft)
   return { locked, lockedId: locked ? draft.id : false }
 }
+
+// The title takes no edit while viewing as someone or while a lock or unlock runs (#400).
+const frozenOf = (viewAs, swapping) => Boolean(viewAs) || swapping
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
 const errorCodeOf = err => err?.status ?? err?.message

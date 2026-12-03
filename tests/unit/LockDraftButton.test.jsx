@@ -53,6 +53,17 @@ describe('LockDraftButton', () => {
     expect(await screen.findByText('Draft locked.')).toBeInTheDocument()
   })
 
+  it('tells the editor it is busy from the confirm until the reload is done', async () => {
+    const onBusy = vi.fn()
+    const order = []
+    const onSwapped = vi.fn(async () => { order.push('reload') })
+    onBusy.mockImplementation((value) => order.push(`busy ${value}`))
+    renderButton({ onBusy, onSwapped })
+    await user.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Lock' }))
+    await waitFor(() => expect(order).toEqual(['busy true', 'reload', 'busy false']))
+  })
+
   it('unlocks a locked draft after its own confirm', async () => {
     swapDraft.mockResolvedValue({ id: 'd1', locked: false })
     const { onSwapped } = renderButton({ locked: true })

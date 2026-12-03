@@ -167,6 +167,22 @@ describe('DraftEditor, locked draft', () => {
     expect(draftsApi.get).toHaveBeenCalledTimes(2)
   })
 
+  it('#400: while the swap runs the editor takes no edit (title disabled, posts read-only), so the reload drops nothing', async () => {
+    setUnlocked(key)
+    const plain = { id: ID, locked: false, version: 4, is_published: false, title: 'Plain title', posts: [{ id: 'p1', text: 'first secret', images: [] }] }
+    draftsApi.get.mockResolvedValue(plain)
+    let finish
+    swapDraft.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    renderEditor()
+    await screen.findByDisplayValue('first secret')
+    fireEvent.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }))
+    await waitFor(() => expect(swapDraft).toHaveBeenCalled())
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    await act(async () => finish({}))
+    await waitFor(() => expect(screen.getByLabelText('Draft title')).not.toBeDisabled())
+  })
+
   it('a draft that does not open with the key shows an error, not ciphertext', async () => {
     const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
     setUnlocked({ privateKey: other.privateKey, publicJwk: key.publicJwk })

@@ -55,9 +55,10 @@ function swapErrorText(err, text) {
 
 /**
  * The editor's lock control. `flush()` saves pending edits first (false: not saved, nothing is done); `onSwapped()` reloads
- * the editor in the new state. `off`: not shown (viewing as someone).
+ * the editor in the new state. `off`: not shown (viewing as someone). `onBusy(true)` from the confirm until the reload is done,
+ * so the editor takes no edit the reload would drop.
  */
-export default function LockDraftButton({ draftId, locked, off = false, flush, onSwapped, lang = langOf() }) {
+export default function LockDraftButton({ draftId, locked, off = false, flush, onSwapped, onBusy = () => {}, lang = langOf() }) {
   const ask = useConfirm()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -75,6 +76,7 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
     })
     if (!yes) return undefined
     setBusy(true)
+    onBusy(true)
     try {
       if (!(await flush())) return toast({ message: text.notSaved, tone: 'danger' })
       await swapDraft(draftId, lock, key)
@@ -84,6 +86,7 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
       toast({ message: swapErrorText(err, text), tone: 'danger' })
     } finally {
       setBusy(false)
+      onBusy(false)
     }
     return undefined
   }
