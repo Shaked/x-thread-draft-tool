@@ -92,7 +92,7 @@ Errors are JSON: `{ "error": "message" }`.
 
 ## Limits
 
-- Post text: the write endpoints reject text longer than 4000 characters, or over 280 as X counts them (use `POST /api/threads/split` for long text). One exception: `PATCH /api/drafts/:id/posts/:postId` and `update_post` accept text over 280 when the stored post is already over 280 and the new text is not longer than it (#661); growing a post past 280 stays refused, and `add_post` keeps 280. Counts follow the X rules: a URL counts 23, an emoji counts 2, Hebrew and Latin letters count 1. `chars` in the answers uses the same count.
+- Post text: the write endpoints reject text longer than 4000 characters. A post over 280 as X counts them is saved only with `"allow_long": true` in the request body, and only after the user agreed (X shows Show more, and posting it needs Premium). Without it the answer is 400: `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` This holds for `POST /api/drafts`, `PATCH /api/drafts/:id`, `POST /api/drafts/:id/posts` and `PATCH /api/drafts/:id/posts/:postId` (and the MCP tools `create_draft`, `update_draft`, `add_post`, `update_post`); the browser editor needs no opt-in on the first two. One exception without the opt-in: `PATCH /api/drafts/:id/posts/:postId` accepts a post that is already over 280 when the new text is not longer (#661). Use `POST /api/threads/split` to split long text. Counts follow the X rules: a URL counts 23, an emoji counts 2, Hebrew and Latin letters count 1. `chars` in the answers uses the same count.
 - Posts: each post in `posts` must be an object with a string `id`. Any other post makes a create or update answer `400` and write nothing. Drafts saved before this rule still read as they are.
 - Images: 4 MB each, `image/*` only, up to 4 per post.
 - Request bodies: 1 MB for JSON (100 KB for `/api/threads/split`).
@@ -167,7 +167,7 @@ curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
 # Change the text, the embedded tweet or both of one post (owner). Only the keys you send are written; images and other posts stay as they are.
 # embeddedTweet is a link like https://x.com/name/status/123 (no query string) or null to clear it. A replay of the same values is a 200 with no write.
 # Send If-Match with the draft "version" you read; a stale one is 412 with the current version.
-# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters (unless the post is already over 280 and the new text is not longer: `This post is already M characters as X counts them. An edit can not make it longer (you sent N).`), an embeddedTweet that is not null or a tweet link, no key (`Give text, embeddedTweet or both`), or any other field (`Only text and embeddedTweet can be changed here`).
+# Refused: 409 for a published draft, 404 for an unknown post, 400 for text over 280 characters without `allow_long: true` (unless the post is already over 280 and the new text is not longer), an embeddedTweet that is not null or a tweet link, no key (`Give text, embeddedTweet or both`), or any other field (`Only text and embeddedTweet can be changed here`).
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -H 'If-Match: "3"' -d '{"text":"Edited"}'
 

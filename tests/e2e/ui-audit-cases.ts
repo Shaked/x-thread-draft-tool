@@ -565,7 +565,7 @@ export function registerComponentAudit() {
   // left to right; scale and colours, axe, no horizontal scroll.
   for (const c of CASES) {
     test(`rare counter at ${c.name}`, async ({ browser, request }) => {
-      const { context, page } = await openPage(browser, request, '/draft/:first', c, { kit: 'rare', drafts: [{ title: 'מונה לדוגמה', posts: [{ id: 'k1', text: 'א'.repeat(290), images: [], embeddedTweet: null }] }] })
+      const { context, page } = await openPage(browser, request, '/draft/:first', c, { kit: 'rare', drafts: [{ title: 'מונה לדוגמה', allow_long: true, posts: [{ id: 'k1', text: 'א'.repeat(290), images: [], embeddedTweet: null }] }] })
       try {
         const counter = page.locator('.ui-rare-counter').first()
         await expect(counter).toBeVisible()

@@ -31,7 +31,7 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
 
 ## Rules for posts
 
-- A post is at most 280 characters, counted as the app counts them (see "Hebrew and RTL").
+- A post is at most 280 characters, counted as the app counts them (see "Hebrew and RTL"). More needs allow_long, only after the user agreed.
 - A post has at most 4 images. An image is at most 4 MB. The server fetches an image from a public
   URL with \`add_image_from_url\`; private addresses are refused.
 - A draft keeps at least one post.

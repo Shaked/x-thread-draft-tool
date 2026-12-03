@@ -10,7 +10,7 @@ import { actorOf } from '../revision-actor.js'
 import { deleteBlobUrls, privateBlobExists } from '../blob.js'
 import { blobKey, isOwnedBlobUrl, isPrivateBlobUrl } from '../draft-images.js'
 import { takeFresh } from '../fresh-uploads.js'
-import { xLength } from '../../src/utils/xLength.js'
+import { allowLongOf, checkLong } from '../long-posts.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notSealedLooking, preconditionHolds, staleResponse, usedImageUrls } from './drafts.js'
 import { storeRemoteImage } from './images.js'
 
@@ -49,8 +49,9 @@ function body400(condition, message) {
   if (!condition) throw new HttpError(400, message)
 }
 
-function validText(text) {
-  body400(typeof text === 'string' && text.length <= 4000 && xLength(text) <= 280, 'text must be a string of at most 280 characters as X counts them')
+function validText(text, allowed) {
+  body400(typeof text === 'string' && text.length <= 4000, 'text must be a string of at most 4000 characters')
+  checkLong(text, allowed)
   return notSealedLooking(text)
 }
 
@@ -130,7 +131,7 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
 async function addPost({ request, params }) {
   const body = await readJson(request)
   body400(isObject(body), 'Body must be a JSON object')
-  validText(body.text)
+  validText(body.text, allowLongOf(body))
   body400(body.post_id === undefined || (typeof body.post_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(body.post_id)), 'post_id must be 1 to 100 letters, digits, _ or -')
   body400(body.after_post_id === undefined || typeof body.after_post_id === 'string', 'after_post_id must be a string')
   return editPosts(request, params.id, (posts) => {
