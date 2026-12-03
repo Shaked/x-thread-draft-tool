@@ -16,7 +16,7 @@ Nothing.
 <Or "Nothing.">
 
 ## Blocked on you
-- <Owner-only items: a decision or action only the owner can do, with a link. Label the issue for the owner.>
+- <Owner-only items: a decision or action only the owner can do, with a link. Post it as ## Blocked on you on the task issue; the dispatcher or the owner adds the owner label.>
 
 <Or "Nothing.">
 

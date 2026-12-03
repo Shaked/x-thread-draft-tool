@@ -3,6 +3,8 @@
 // (Hebrew byte for byte, no direction marks). Only get_revision shows post text; the list and the restore never do (T5).
 // Words written here are the server's own: the revision numbers, the actor and the summary line from revisionDiff.js.
 
+import { LOCKED_MESSAGE } from '../locked-drafts.js'
+
 /** At most this many changed posts are written out; the call that follows names how to read the rest. */
 const TEXT_LIMIT = 10
 
@@ -97,10 +99,11 @@ export function revisionText(body, id, from, current, now) {
   const compared = toNow ? 'Compared with the draft now.' : typeof against === 'number' ? `Compared with revision ${against}.` : 'Nothing came before it.'
   const head = `${revisionHead(rev, now)}.${label} ${compared}`
   const names = toNow ? ['now', `in revision ${rev.seq}`] : ['before', 'after']
-  const blocks = changeBlocks(diff, from, body.state, names)
+  // A locked draft (#394) has no diff here: the text is sealed, only the browser can compare it.
+  const blocks = diff === null ? [] : changeBlocks(diff, from, body.state, names)
   const shown = blocks.slice(0, TEXT_LIMIT)
   if (blocks.length > TEXT_LIMIT) shown.push(`And ${blocks.length - TEXT_LIMIT} more changes: call get_revision again with against set to a nearer revision.`)
-  const parts = [head, shown.length ? shown.join('\n\n') : 'No post or title changed.']
+  const parts = [head, diff === null ? LOCKED_MESSAGE : shown.length ? shown.join('\n\n') : 'No post or title changed.']
   const restore = (seq) => `call restore_revision with id ${id}, revision ${seq} and version ${current}`
   if (typeof against === 'number') {
     parts.push(`To go back to before this change, ${restore(against)}. To restore this revision itself, use revision ${rev.seq} instead.`)

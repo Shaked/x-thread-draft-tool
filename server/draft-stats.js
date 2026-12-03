@@ -6,8 +6,10 @@ const LIMIT = 280
 const PREVIEW_CHARS = 40
 
 const postsOf = (draft) => (Array.isArray(draft.posts) ? draft.posts : [])
-const charsOf = (post) => xLength(typeof post?.text === 'string' ? post.text : '')
-const imagesOf = (post) => (Array.isArray(post?.images) ? post.images.length : 0)
+// A locked post (#394) has no text here: its X length is the plain number kept with it (`xlen` stored, `x_length` in its structure).
+const lockedLength = (post) => (Number.isInteger(post?.xlen) ? post.xlen : Number.isInteger(post?.x_length) ? post.x_length : null)
+const charsOf = (post) => lockedLength(post) ?? xLength(typeof post?.text === 'string' ? post.text : '')
+const imagesOf = (post) => (Array.isArray(post?.images) ? post.images.length : Number.isInteger(post?.image_count) ? post.image_count : 0)
 // Image entries are { url } objects or, in older drafts, plain url strings.
 const imageUrls = (post) => (Array.isArray(post?.images) ? post.images.map((image) => (typeof image === 'string' ? image : image?.url)) : [])
 // The embedded tweet url as stored when it is a non-blank string; anything else (missing, null, blank, not a string) is null (#659).
@@ -38,6 +40,7 @@ export function summarize(draft) {
     updated_at: draft.updated_at,
     published_at: draft.published_at,
     version: draft.version,
+    ...(draft.locked ? { locked: true } : {}),
     post_count: posts.length,
     total_chars: posts.reduce((sum, post) => sum + charsOf(post), 0),
     over_limit_count: posts.filter((post) => charsOf(post) > LIMIT).length,
@@ -62,7 +65,8 @@ export function outline(draft, { withImages = false } = {}) {
         remaining: LIMIT - chars,
         over_limit: chars > LIMIT,
         image_count: imagesOf(post),
-        ...(withImages ? { images: imageUrls(post), embeddedTweet: embedOf(post) } : {}),
+        // A locked draft (#397): its preview stays '' (no text) and it has no embeddedTweet or image list (the server cannot say what the post holds).
+        ...(withImages && !draft.locked ? { images: imageUrls(post), embeddedTweet: embedOf(post) } : {}),
         preview: Array.from(typeof post?.text === 'string' ? post.text : '').slice(0, PREVIEW_CHARS).join('')
       }
     })

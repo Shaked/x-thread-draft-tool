@@ -220,6 +220,16 @@ export const draftsApi = {
   async createShareToken(id, options) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/share-tokens`, { method: 'POST', body: options })
     return data.token
+  },
+
+  /** Who opened the share links of a draft (owner only): `{ total_views, unique_viewers, viewers }`, newest first. */
+  shareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`)
+  },
+
+  /** Clears the share-link views of a draft (owner only): `{ ok, cleared }`. */
+  clearShareViews(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/share-views`, { method: 'DELETE' })
   }
 }
 
@@ -232,6 +242,13 @@ export const imagesApi = {
     return data.url
   },
 
+  /** A locked draft's file (#398), sealed in the browser: only the sealed bytes are sent, under the file id they are bound to. */
+  async uploadSealed(draftId, fileId, sealed) {
+    const query = `draftId=${encodeURIComponent(draftId)}&fileId=${encodeURIComponent(fileId)}`
+    const data = await request(`/images?${query}`, { method: 'POST', body: new Blob([sealed], { type: 'application/octet-stream' }) })
+    return data.url
+  },
+
   remove(url) {
     return request('/images', { method: 'DELETE', body: { url } })
   },
@@ -239,6 +256,28 @@ export const imagesApi = {
   /** The server fetches the image, so the browser's CORS limits do not apply. */
   fromUrl(draftId, url) {
     return request('/images/from-url', { method: 'POST', body: { draftId, url } })
+  }
+}
+
+export const keysApi = {
+  /** The key record, or null when there is none yet (404). A view-as caller gets 403. */
+  async get() {
+    try {
+      return await request('/keys/me')
+    } catch (err) {
+      if (err.status === 404) return null
+      throw err
+    }
+  },
+
+  /** Creates the record once; later calls replace the wraps only (same public key), with `proof` from keyProof (#394). */
+  put(record, proof) {
+    return request('/keys/me', { method: 'PUT', body: proof === undefined ? record : { ...record, proof } })
+  },
+
+  /** A proof sealed to the stored public key, for keyProof. */
+  challenge() {
+    return request('/keys/me/challenge', { method: 'POST' })
   }
 }
 

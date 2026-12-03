@@ -45,6 +45,7 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   { name: 'admin-metrics', path: '/admin/metrics' },
   { name: 'tokens', path: '/settings/tokens' },
   { name: 'apps', path: '/settings/apps' },
+  { name: 'privacy', path: '/settings/privacy' },
   { name: 'drafts-empty', path: '/' },
   {
     name: 'drafts',
@@ -564,7 +565,7 @@ export function registerComponentAudit() {
   // left to right; scale and colours, axe, no horizontal scroll.
   for (const c of CASES) {
     test(`rare counter at ${c.name}`, async ({ browser, request }) => {
-      const { context, page } = await openPage(browser, request, '/draft/:first', c, { kit: 'rare', drafts: [{ title: 'מונה לדוגמה', posts: [{ id: 'k1', text: 'א'.repeat(290), images: [], embeddedTweet: null }] }] })
+      const { context, page } = await openPage(browser, request, '/draft/:first', c, { kit: 'rare', drafts: [{ title: 'מונה לדוגמה', allow_long: true, posts: [{ id: 'k1', text: 'א'.repeat(290), images: [], embeddedTweet: null }] }] })
       try {
         const counter = page.locator('.ui-rare-counter').first()
         await expect(counter).toBeVisible()
@@ -593,7 +594,7 @@ export function registerComponentAudit() {
       try {
         await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } }))
         await page.getByRole('button', { name: 'Export', exact: true }).click()
-        await page.getByRole('menuitem', { name: 'Copy thread' }).click()
+        await page.getByRole('menuitem', { name: 'Copy all text' }).click()
         const toast = page.locator('.ui-rare-toast')
         await expect(toast).toBeVisible()
         // toBeVisible() counts opacity 0 as visible: the stack's own item must be fully opaque, so the toast can be seen

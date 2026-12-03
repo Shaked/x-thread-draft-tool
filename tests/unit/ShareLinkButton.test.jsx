@@ -3,11 +3,12 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import userEvent from '@testing-library/user-event'
 
-const { createShareTokenMock } = vi.hoisted(() => ({ createShareTokenMock: vi.fn() }))
+const { createShareTokenMock, getDraftMock } = vi.hoisted(() => ({ createShareTokenMock: vi.fn(), getDraftMock: vi.fn() }))
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: {
-    createShareToken: (...args) => createShareTokenMock(...args)
+    createShareToken: (...args) => createShareTokenMock(...args),
+    get: (...args) => getDraftMock(...args)
   }
 }))
 
@@ -172,5 +173,84 @@ describe('ShareLinkButton', () => {
     expect(createShareTokenMock).toHaveBeenCalledTimes(1)
     resolveToken(TOKEN)
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+  })
+})
+
+// #397: a locked draft. The button opens the draft with the unlocked key, encrypts a snapshot with a new share key and uploads only
+// the ciphertext; the share key goes into the part of the link after #.
+describe('ShareLinkButton for a locked draft', () => {
+  const ID = '11111111-2222-4333-8444-555555555555'
+  afterEach(async () => {
+    const { lock } = await import('../../src/utils/privateKeySession.js')
+    lock()
+    cleanup()
+  })
+
+  async function lockedSetup() {
+    const { sealJson, postInfo, titleInfo } = await import('../../src/utils/sealedBox.js')
+    const { setUnlocked } = await import('../../src/utils/privateKeySession.js')
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const { x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey)
+    const pub = { kty: 'EC', crv: 'P-256', x, y }
+    getDraftMock.mockResolvedValue({
+      id: ID,
+      locked: true,
+      title: await sealJson(pub, titleInfo(ID), 'Secret title'),
+      posts: [{ id: 'p1', sealed: await sealJson(pub, postInfo(ID, 'p1'), { text: 'secret words', embeddedTweet: null }), xlen: 12, images: [] }]
+    })
+    return { pair, pub, setUnlocked }
+  }
+
+  it('uploads only ciphertext and copies a link with the key after #', async () => {
+    const { pair, pub, setUnlocked } = await lockedSetup()
+    setUnlocked({ privateKey: pair.privateKey, publicJwk: pub })
+    createShareTokenMock.mockReset().mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+    renderWithToast(<ShareLinkButton draftId={ID} locked />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    expect(screen.queryByRole('menuitem', { name: 'One-time link for an agent' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: '1 day' }))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    const link = writeText.mock.calls[0][0]
+    const [, key] = /^(.*)#k=([A-Za-z0-9_-]{43})$/.exec(link)
+    expect(link.startsWith(`${window.location.origin}/x-thread-preview/${TOKEN}#k=`)).toBe(true)
+    const [id, body] = createShareTokenMock.mock.calls[0]
+    expect(id).toBe(ID)
+    expect(body).toMatchObject({ expires_in: 24 * 60 * 60, one_time: false })
+    expect(JSON.stringify(body)).not.toMatch(/secret words|Secret title/)
+    expect(JSON.stringify(createShareTokenMock.mock.calls)).not.toContain(key)
+    const { decryptSnapshot } = await import('../../src/utils/lockedShare.js')
+    expect(await decryptSnapshot(link.slice(-43), body.snapshot)).toEqual({ title: 'Secret title', posts: [{ id: 'p1', text: 'secret words', embeddedTweet: null }] })
+  })
+
+  it('asks to unlock the key first when it is locked, and uploads nothing', async () => {
+    await lockedSetup()
+    createShareTokenMock.mockReset()
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+    renderWithToast(<ShareLinkButton draftId={ID} locked />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: '1 hour (default)' }))
+    expect(await screen.findByText(/unlock your private drafts key first/i)).toBeInTheDocument()
+    expect(createShareTokenMock).not.toHaveBeenCalled()
+    expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('uses the draft the editor shows now (unsaved edits included) and does not read the saved one', async () => {
+    getDraftMock.mockReset()
+    createShareTokenMock.mockReset().mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+    const open = { id: ID, title: 'Typed title', posts: [{ id: 'p1', text: 'typed a second ago', embeddedTweet: null, images: [] }] }
+    renderWithToast(<ShareLinkButton draftId={ID} locked draft={open} />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: '1 hour (default)' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(getDraftMock).not.toHaveBeenCalled()
+    const [, body] = createShareTokenMock.mock.calls[0]
+    const { decryptSnapshot } = await import('../../src/utils/lockedShare.js')
+    expect(await decryptSnapshot(writeText.mock.calls[0][0].slice(-43), body.snapshot)).toEqual({ title: 'Typed title', posts: [{ id: 'p1', text: 'typed a second ago', embeddedTweet: null }] })
   })
 })

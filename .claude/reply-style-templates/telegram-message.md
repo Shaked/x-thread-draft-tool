@@ -24,12 +24,15 @@ Rules:
 ## 1. Production
 Sent by the smoke test after a production deploy. Two forms.
 
-Passed:
+Passed (issue #692: it says what shipped; five lines at most):
 ```text
 ✅ **<app name>** · [Production is live and tested](<production url>)
-`<sha7>` <commit title>
-[Open production](<production url>) · [Commit <sha7>](<commit url>) · [See the run](<run url>)   [run link only when the workflow passes it]
+`<sha7>` <changelog entry title>
+<first bullet of the changelog entry, cut to 200 characters>
+Also in this deploy: <title> (PR <n>), <title> (PR <n>) and <n> more   [only when earlier merges shipped with it: at most 2 titles]
+[Pull request](<PR url>) · [Open production](<production url>) · [Commit <sha7>](<commit url>) · [See the run](<run url>)   [PR link only when known; run link only when the workflow passes it]
 ```
+The script reads the text from git (`deployedChanges`): the changelog entry the merge adds (title, first bullet, `Link:`), else the first line of the merge commit body, else the commit subject. The "Also in this deploy" line lists earlier merges in the same range that had no deployment of their own.
 
 A photo (issue #628): when the deployed commit added a changelog entry with a screenshot, the same text is the caption of the changelog image (cut to 1024 characters). Otherwise the message is text only.
 
@@ -37,13 +40,15 @@ Example:
 ```text
 ✅ **Thread Draft** · [Production is live and tested](https://x-thread-draft-tool.vercel.app)
 `46070af` Thread view: one action row and purple accent
-[Open production](https://x-thread-draft-tool.vercel.app) · [Commit 46070af](https://github.com/Shaked/x-thread-draft-tool/commit/46070af1234567890abcdef1234567890abcdef1) · [See the run](https://github.com/Shaked/x-thread-draft-tool/actions/runs/1)
+The thread view shows its three buttons in one row.
+Also in this deploy: Fix the share link (PR 411)
+[Pull request](https://github.com/Shaked/x-thread-draft-tool/pull/424) · [Open production](https://x-thread-draft-tool.vercel.app) · [Commit 46070af](https://github.com/Shaked/x-thread-draft-tool/commit/46070af1234567890abcdef1234567890abcdef1) · [See the run](https://github.com/Shaked/x-thread-draft-tool/actions/runs/1)
 ```
 
 Failed or skipped:
 ```text
 🚨 **<app name>** · [Production smoke test failed](<run url>)
-`<sha7>` <commit title>
+`<sha7>` <changelog entry title, else commit title>
 Production runs this commit, and its smoke test failed or did not run.
 Needs you: open the run and read the first failed step.
 [Open production](<production url>)

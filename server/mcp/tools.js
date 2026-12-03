@@ -9,6 +9,7 @@ import { runAs } from '../caller-context.js'
 import { randomUUID } from 'node:crypto'
 import { uiResourceUri } from './ui/index.js'
 import { blobOrigin } from './ui/origin.js'
+import { hasPrivateImage, signPosts } from '../image-links.js'
 import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
@@ -19,6 +20,7 @@ import { changeMeta, changesText } from './edit-result.js'
 import { stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
+import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
 
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE_DATA_CHARS = 933_336 // 700,000 bytes as base64: about 66 KB of the 1,000,000-byte MCP body stay for the envelope
@@ -28,16 +30,26 @@ const UUID = { type: 'string', format: 'uuid' }
 const TITLE = { type: 'string', maxLength: 500, description: 'Draft title, at most 500 characters.' }
 const POSTS = {
   type: 'array',
-  description: 'Posts in order. Each post text is at most 280 characters as X counts them.',
+  description: 'Posts in order. Each post text is at most 280 characters as X counts them, unless allow_long is true.',
   items: {
     type: 'object',
     properties: {
       id: { type: 'string' },
-      text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+      text: { type: 'string', maxLength: 4000 },
       images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
       embeddedTweet: { type: ['string', 'null'] }
     }
   }
+}
+const ALLOW_LONG = {
+  type: 'boolean',
+  description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them; X shows Show more and it needs Premium. Default false: such a post is refused.'
+}
+// #394 PR B: what a write to a locked draft gives, and what it does not (plan 3.2 C): said plainly, never more.
+const SEALED_NOTE = ' On a locked draft your text is sealed to the user\'s key at once, no plain copy kept; you cannot read it back, and the result has no post text. Whoever runs our database could swap that key.'
+const LOCKED = {
+  type: 'boolean',
+  description: 'true only when the user asks for a locked (private) draft; they turn on private drafts in the browser first. Write-only for you.' + SEALED_NOTE + ' Images: add_image_from_url with url.'
 }
 const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description: 'The draft version from get_draft. The change is refused if the draft changed since.' }
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
@@ -69,7 +81,7 @@ const TOOLS = [
       }
     },
     annotations: { readOnlyHint: true },
-    markdown: (body, { origin }) => draftsTable(body?.drafts, origin),
+    markdown: (body, { origin }, { args }) => draftsTable(body?.drafts, origin) + (args.detail === 'full' && body?.drafts?.some((d) => d.locked === true) ? `\n\n${LOCKED_READ}` : ''),
     run: (args, { rest }) =>
       rest('GET', `/drafts?published=${args.published === true}&limit=${args.limit ?? 100}${args.detail === 'full' ? '' : '&view=summary'}`)
   },
@@ -98,24 +110,29 @@ const TOOLS = [
       CONTENT_NOTE,
     inputSchema: ID_ONLY,
     annotations: { readOnlyHint: true },
+    markdown: (body) => (body?.draft?.locked === true ? lockedOutlineText(body.draft) : null),
     run: (args, { rest }) => rest('GET', `/drafts/${enc(args.id)}/outline`)
   },
   {
     name: 'create_draft',
     description: 'Create a draft from posts you already wrote (omit posts for one empty post). Use it to save a thread you write for the user, then give the draft url. It publishes nothing; delete_draft undoes it.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS } },
+    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS, allow_long: ALLOW_LONG, locked: LOCKED } },
     run: async (args, { rest, origin }) =>
-      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts'])), origin)
+      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts', 'allow_long', 'locked'])), origin)
   },
   {
     name: 'update_draft',
     description: 'Change the title and/or posts of one of your drafts. Omitted fields stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { id: UUID, title: TITLE, posts: POSTS, version: VERSION }, required: ['id'] },
+    inputSchema: {
+      type: 'object',
+      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION },
+      required: ['id']
+    },
     run: async (args, { rest, origin }) => {
       // The draft before the write, so the result can show what changed (#405). Not a check: the PATCH checks.
       const read = await rest('GET', `/drafts/${enc(args.id)}`)
       const before = read.status === 200 ? (await read.json()).draft : null
-      const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts']), ifMatch(args.version)))
+      const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts', 'allow_long']), ifMatch(args.version)))
       return outlineResult(withBefore(res, before), origin)
     }
   },
@@ -134,6 +151,7 @@ const TOOLS = [
     run: async (args, ctx) => {
       const owned = await fetchOwnedDraft(ctx, args.id)
       if (owned.failure) return owned.failure
+      if (owned.draft.locked === true) return json({ error: LOCKED_READ, locked: true }, 409)
       const numbered = args.numbered === true && (args.format ?? 'json') === 'text' ? '&numbered=true' : ''
       return ctx.rest('GET', `/drafts/${enc(args.id)}/export?format=${args.format ?? 'json'}${numbered}`)
     }
@@ -210,11 +228,11 @@ const TOOLS = [
       type: 'object',
       properties: {
         draftId: UUID,
-        url: { type: 'string', description: 'The public image address (http or https). Not needed with upload_link or data. An image attached in the chat cannot be sent here: with postId, call again with upload_link: true and no url; otherwise ask the user to open the editor link and add the image to the post.' },
+        url: { type: 'string', description: 'The public image address (http or https). On a locked draft only url works: the file is sealed to the user\'s key before it is stored. Not needed with upload_link or data. An image attached in the chat cannot be sent here: with postId, call again with upload_link: true and no url; otherwise ask the user to open the editor link and add the image to the post.' },
         data: { type: 'string', description: 'The image bytes as base64, at most 700,000 bytes (933,336 characters), instead of url. For our view and for scripts: a chat model cannot send the bytes, and an agent with file access (Claude Code) uses REST POST /images with the API token (curl --data-binary). Needs mime.' },
         mime: { type: 'string', enum: IMAGE_MIMES, description: 'With data: image/png, image/jpeg, image/webp or image/gif. Refused when the bytes are another type.' },
         upload_link: { type: 'boolean', description: 'With postId and no url: make a one-time link (30 minutes) where the user adds up to the free image slots of that post from any device. Use it for a picture that exists only in the chat. Give the link to the user; when they say it is done, call get_draft_outline.' },
-        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post).' },
+        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post). On a locked draft use postId: update_draft takes only a title there.' },
         position: { type: 'integer', minimum: 1, description: 'With postId: 1-based place in the post. Default: last.' },
         replace: { type: 'string', description: 'The url of an image of this draft. The new image takes its place in every post that uses it; the old file is deleted when no draft of yours uses it.' },
         version: { ...VERSION, description: 'With replace: the draft version from get_draft. The change is refused if the draft changed since.' }
@@ -287,14 +305,14 @@ const TOOLS = [
     description: 'Save a thread as a draft: split text into posts (at most 280 characters each, as X counts them) and create it. Use it when the user asks to write, draft or rewrite a thread, even without naming drafts; give the draft url, not only the posts as text. It publishes nothing; delete_draft undoes it.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
-      properties: { text: { type: 'string' }, title: TITLE, max_chars: { type: 'integer', minimum: 20, maximum: 1000 } },
+      properties: { text: { type: 'string' }, title: TITLE, max_chars: { type: 'integer', minimum: 20, maximum: 1000 }, allow_long: ALLOW_LONG },
       required: ['text']
     },
     run: async (args, { rest, origin }) => {
       const split = await rest('POST', '/threads/split', pick(args, ['text', 'max_chars']))
       if (split.status >= 400) return split
       const { posts } = await split.json()
-      const created = await rest('POST', '/drafts', { ...pick(args, ['title']), posts: withPostIds({ posts }).posts })
+      const created = await rest('POST', '/drafts', { ...pick(args, ['title', 'allow_long']), posts: withPostIds({ posts: posts.map(({ text }) => ({ text })) }).posts })
       return outlineResult(created, origin)
     }
   },
@@ -323,34 +341,47 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: UUID,
-        text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+        text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' + SEALED_NOTE },
+        allow_long: ALLOW_LONG,
         after_post_id: { type: 'string' },
         post_id: {
           type: 'string',
           minLength: 1,
           maxLength: 100,
           pattern: '^[A-Za-z0-9_-]+$',
-          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict.'
+          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict (on a locked draft: 409 for any existing id).'
         }
       },
       required: ['id', 'text']
     },
-    run: (args, ctx) => viaRoute(ctx, ctx.rest('POST', `/drafts/${enc(args.id)}/posts`, pick(args, ['text', 'after_post_id', 'post_id'])))
+    run: (args, ctx) => viaRoute(ctx, ctx.rest('POST', `/drafts/${enc(args.id)}/posts`, pick(args, ['text', 'after_post_id', 'post_id', 'allow_long'])))
   },
   {
     name: 'update_post',
-    description: 'Change the text of one post. Its images and embedded tweet stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
+    description: 'Change the text of one post, or set or clear its embedded tweet. Images stay.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
         id: UUID,
         post_id: { type: 'string' },
-        text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+        text: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'At most 280 characters as X counts them, unless allow_long is true. A post that is already over 280 may be edited without it if the new text is not longer than the current one. On a locked draft send the whole post (no embeddedTweet clears it).' + SEALED_NOTE
+        },
+        allow_long: ALLOW_LONG,
+        embeddedTweet: {
+          type: ['string', 'null'],
+          description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
+        },
         version: VERSION
       },
-      required: ['id', 'post_id', 'text']
+      required: ['id', 'post_id']
     },
-    run: (args, ctx) => updatePostText(ctx, args)
+    run: (args, ctx) => {
+      if (args.text === undefined && args.embeddedTweet === undefined) return json({ error: 'Give text, embeddedTweet or both.' }, 400)
+      return updatePostText(ctx, args)
+    }
   },
   {
     name: 'remove_post',
@@ -508,13 +539,13 @@ const VIEW_OF = {
 }
 for (const tool of TOOLS) {
   if (VIEW_OUTLINE[tool.name]) {
-    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : undefined)
+    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : hasPrivateImage(body.draft?.posts) ? body.draft.posts : undefined)
   }
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {
       const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
       const before = typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF]
-      return { ...threadMeta(ctx, body.draft, after.posts), 'x-thread/changes': changeMeta(before ?? null, after) }
+      return { ...threadMeta(ctx, body.draft, after.posts), ...(body.draft.locked === true ? {} : { 'x-thread/changes': changeMeta(before ?? null, after) }) }
     }
   }
   if (tool.name === 'list_drafts') tool.resultMeta = (body, ctx) => ({ 'x-thread/editorBase': `${ctx.origin}/draft/` })
@@ -709,9 +740,7 @@ export async function callTool(name, args, { caller, origin }) {
     if (name === 'get_draft' && args.view === 'compact' && result._meta) result._meta['x-thread/display'] = 'compact'
     // #352 (G1): the thread view's tools add the thread as markdown after the JSON, for apps that show no view.
     // An edit adds what it changed instead (#405), and the whole thread only when the routing rule says so.
-    if (VIEW_OUTLINE[name] && result._meta) {
-      for (const text of EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]) result.content.push({ type: 'text', text })
-    }
+    for (const text of threadTexts(name, result, origin)) result.content.push({ type: 'text', text })
     // #293: the drafts table, the export block and the share link, as one markdown text part after the JSON. Never on an error.
     if (tool.markdown && !result.isError) {
       const text = tool.markdown(result.structuredContent, ctx, { args, text: result.content[0].text })
@@ -724,6 +753,16 @@ export async function callTool(name, args, { caller, origin }) {
     logError(`[mcp] tool failed ${name}`, err)
     return toolError('The tool failed. Try again.')
   }
+}
+
+/**
+ * The thread tools' text parts after the JSON (#352, #405), for apps that show no view. A locked draft (#397) has no text to show:
+ * one sentence says what works (get_draft) or that it was saved (a write).
+ */
+function threadTexts(name, result, origin) {
+  if (!VIEW_OUTLINE[name] || !result._meta) return []
+  if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
+  return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */
@@ -854,8 +893,10 @@ function threadMeta(ctx, outlineValue, posts) {
   return {
     'x-thread/outline': outlineValue,
     'x-thread/editorBase': `${ctx.origin}/draft/`,
+    'x-thread/appOrigin': ctx.origin,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
-    ...(posts ? { 'x-thread/posts': posts } : {})
+    // A locked draft (#397): the server has no post text, so the view gets no posts and no change list.
+    ...(posts && outlineValue?.locked !== true ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
   }
 }
 
@@ -863,7 +904,7 @@ function threadMeta(ctx, outlineValue, posts) {
 function markdownOf({ structuredContent: body, _meta: meta }) {
   const source = body.draft || body
   const posts = meta['x-thread/posts'] || source.posts
-  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft) })
+  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft), appOrigin: meta['x-thread/appOrigin'] })
 }
 
 /**
@@ -974,14 +1015,14 @@ function withViewPosts(response, posts) {
  * (plan O1), and refuses a stale `version` with 412.
  */
 async function updatePostText(ctx, args) {
-  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, { text: args.text }, ifMatch(args.version))
+  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, pick(args, ['text', 'embeddedTweet', 'allow_long']), ifMatch(args.version))
   // The REST write also gives the post's text and the version from before it (#405): the draft before is the saved one
   // with that text back on the post the SQL changed (the first with the id). A 200 without it wrote nothing (a replay).
   const previous = res[PREVIOUS_POST]
   const before = (after) => {
     if (!previous) return after
     const at = after.posts.findIndex((post) => post.id === args.post_id)
-    return { ...after, version: previous.version, posts: after.posts.map((post, i) => (i === at ? { ...post, text: previous.text } : post)) }
+    return { ...after, version: previous.version, posts: after.posts.map((post, i) => (i === at ? { ...post, text: previous.text, embeddedTweet: previous.embeddedTweet ?? null } : post)) }
   }
   return outlineResult(withBefore(await staleOr(res), before), ctx.origin)
 }

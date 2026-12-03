@@ -14,7 +14,7 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `check` \| `trash` \| `more` \| `back` \| `sync` | required | Line icon from one set. |
+| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` | required | Line icon from one set. |
 | `size` | `md` \| `lg` | `md` | 20 px or 24 px (`--icon-size`, `--icon-size-lg`). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (arrows, chevrons). |
 
@@ -180,7 +180,7 @@ Some components have a second implementation behind the Components feature flag 
 | `title` | string | | Soft heading above the list (for example "Link valid for"); names the menu. Without it the menu is named by the trigger's label. |
 
 - States: from 768 px a popover 8 px under the trigger, aligned to its inline end, `--menu-w` wide. Below 768 px a sheet fixed above the phone bar. Opening moves focus to the first item. Arrow keys move (wrapping), Home and End jump to the ends, Tab moves on and closes it (focus leaving the menu closes it), and a press outside closes it, Escape closes and gives focus back to the trigger. The trigger has `aria-haspopup="menu"` and `aria-expanded`.
-- Example: `<Menu trigger={{ label: 'Export', icon: 'export', variant: 'secondary' }} items={[{ label: 'Copy thread', onSelect: copy }]} />`
+- Example: `<Menu trigger={{ label: 'Export', icon: 'export', variant: 'secondary' }} items={[{ label: 'Copy all text', onSelect: copy }]} />`
 
 ## Banner
 - File: `src/ui/Banner.jsx`
@@ -362,6 +362,21 @@ Some components have a second implementation behind the Components feature flag 
 
 - States: rendered in a portal on `document.body`; `#root` is `inert` and the page does not scroll while open; Tab stays inside; Escape and the scrim close it; focus returns to the opener. Centred from 600 px, a bottom sheet below. `useConfirm()` returns `confirm({ title, body, confirmLabel, tone })`, which resolves `true` for the confirm button and `false` for Cancel, Escape or the scrim; a `danger` tone focuses Cancel. `ConfirmProvider` sits above the routes in `App.jsx`.
 - Example: `<Dialog open={open} onClose={close} title="Delete?" actions={[…]} />`; to ask: `if (!(await ask({ title: 'Delete this draft?', body: 'Are you sure you want to delete this draft?', confirmLabel: 'Delete draft', tone: 'danger' }))) return`
+
+## Checkbox
+- File: `src/ui/Checkbox.jsx` (+ `Checkbox.css`)
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `checked` | boolean | required | |
+| `onChange` | function | required | Gets the new boolean, not the event. |
+| `disabled` | boolean | `false` | |
+| `children` | node | | The label text; the whole row (44 px high) is the click target. |
+
+- States: native box (keyboard and screen readers work), accent colour, focus ring, disabled.
+- Example: `<Checkbox checked={saved} onChange={setSaved}>I saved it</Checkbox>`
 
 ## SegmentedControl
 - File: `src/ui/SegmentedControl.jsx` (+ `SegmentedControl.css`)

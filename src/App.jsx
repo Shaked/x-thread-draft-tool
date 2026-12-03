@@ -11,6 +11,7 @@ import UploadPage from './pages/UploadPage'
 import XThreadPreviewPage from './pages/XThreadPreviewPage'
 import TokensPage from './pages/TokensPage'
 import AppsPage from './pages/AppsPage'
+import PrivacySettingsPage from './pages/PrivacySettingsPage'
 import AboutPage from './pages/AboutPage'
 import { applyTheme, getTheme } from './utils/theme'
 import { allowFlags, forgetFlags, setKit, setSkin } from './utils/skin'
@@ -102,6 +103,11 @@ function App() {
           <Route
             path="/settings/apps"
             element={user ? <AppsPage /> : <LoginPage suspended={suspended} />}
+          />
+          {/* Reachable by URL only, no menu entry, until #394 locks drafts (owner default, 2026-12-02). */}
+          <Route
+            path="/settings/privacy"
+            element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} />}
           />
           <Route
             path="/about"

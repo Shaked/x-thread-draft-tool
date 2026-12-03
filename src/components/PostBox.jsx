@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, useContext, lazy, Suspense } from 'react'
 import ImageUpload from './ImageUpload'
 import ImageCarousel from './ImageCarousel'
 import Banner from '../ui/Banner'
@@ -11,6 +11,8 @@ import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { usePostCopy } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
+import LongPostNotice from './LongPostNotice'
+import { LockedDraftContext } from '../utils/lockedDrafts.js'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -23,6 +25,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
   const locked = isLocked(readOnly, viewAs)
+  // A locked draft (#398): its draft id. Its images are sealed files, opened in this browser to be shown.
+  const sealedImages = useContext(LockedDraftContext)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showEmbedInput, setShowEmbedInput] = useState(false)
   const [detectingUrls, setDetectingUrls] = useState(false)
@@ -265,6 +269,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           <CharCounter count={charCount} max={MAX_CHARS} over={isOverLimit} />
         </div>
 
+        <LongPostNotice postId={post.id} over={isOverLimit} locked={locked} onShorten={() => textareaRef.current?.focus()} />
+
         <UrlDetectionStatus show={detectingUrls} />
 
         <EmbedInput
@@ -284,30 +290,37 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           />
         )}
 
-        {!readOnly && (
-          <ImageUpload
-            ref={imageUploadRef}
-            images={images}
-            onChange={handleImagesChange}
-            postId={post.id}
-          />
-        )}
-
-        {images.length > 0 && (
-          <ImageCarousel
-            images={images}
-            imageIndex={imageIndex}
-            readOnly={locked}
-            copied={copy.image[0]}
-            onCopy={copy.image[1]}
-            onRemoveCurrent={removeCurrentImage}
-            onPrev={prevImage}
-            onNext={nextImage}
-            onSelect={setCurrentImageIndex}
-          />
-        )}
+        <PostImages
+          sealed={sealedImages}
+          readOnly={readOnly}
+          uploadRef={imageUploadRef}
+          images={images}
+          onChange={handleImagesChange}
+          postId={post.id}
+          carousel={{
+            imageIndex,
+            readOnly: locked,
+            copied: copy.image[0],
+            onCopy: copy.image[1],
+            onRemoveCurrent: removeCurrentImage,
+            onPrev: prevImage,
+            onNext: nextImage,
+            onSelect: setCurrentImageIndex
+          }}
+        />
       </div>
     </div>
+  )
+}
+
+// The post's images: the upload area and the carousel. In a locked draft (#398) `sealed` is its id: the files are sealed in
+// this browser before upload and opened here to be shown. Split out of PostBox for the lint complexity limit.
+function PostImages({ sealed, readOnly, uploadRef, images, onChange, postId, carousel }) {
+  return (
+    <>
+      {!readOnly && <ImageUpload ref={uploadRef} images={images} onChange={onChange} postId={postId} />}
+      {images.length > 0 && <ImageCarousel images={images} sealed={sealed} postId={postId} {...carousel} />}
+    </>
   )
 }
 

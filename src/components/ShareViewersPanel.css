@@ -1,0 +1,96 @@
+/* Viewers panel (E636 task S5, #673): who opened a share link. Colours, sizes and radii from tokens; logical properties only, so it reads right to left. */
+.viewers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.viewers__totals {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.viewers__none,
+.viewers__note {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}
+
+.viewers__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-0);
+  padding: var(--space-0);
+}
+
+.viewer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+}
+
+.viewer__avatar {
+  flex: none;
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-2);
+  object-fit: cover;
+}
+
+.viewer__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.viewer__name {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.viewer__meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.viewers__apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.viewers__apps > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit-min);
+  cursor: pointer;
+  font-weight: var(--font-weight-semibold);
+  list-style: none;
+}
+
+.viewers__apps > summary::-webkit-details-marker {
+  display: none;
+}
+
+.viewers__apps > summary:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.viewers__foot {
+  display: flex;
+  justify-content: end;
+}

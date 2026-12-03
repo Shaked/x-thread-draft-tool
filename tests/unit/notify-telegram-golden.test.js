@@ -33,16 +33,28 @@ const ISSUE = `${P}/issues/34`
 
 return {
   live: {
-    data: { sha: SHA40, title: 'Thread view: one action row', runUrl: RUN },
+    data: {
+      sha: SHA40,
+      title: 'Thread view: one action row',
+      line: 'The thread view shows its three buttons in one row.',
+      prUrl: PR,
+      also: [{ title: 'Fix the share link', pr: '11' }],
+      more: 0,
+      runUrl: RUN,
+    },
     html: [
       `✅ <b>${NAME}</b> · <a href="${PROD_URL}">Production is live and tested</a>`,
       `<code>${SHA7}</code> Thread view: one action row`,
-      `<a href="${PROD_URL}">Open production</a> · <a href="${P}/commit/${SHA40}">Commit ${SHA7}</a> · <a href="${RUN}">See the run</a>`,
+      'The thread view shows its three buttons in one row.',
+      'Also in this deploy: Fix the share link (PR 11)',
+      `<a href="${PR}">Pull request</a> · <a href="${PROD_URL}">Open production</a> · <a href="${P}/commit/${SHA40}">Commit ${SHA7}</a> · <a href="${RUN}">See the run</a>`,
     ],
     plain: [
       `✅ ${app.name} · Production is live and tested: ${PROD_URL}`,
       `${SHA7} Thread view: one action row`,
-      `Open production: ${PROD_URL} · Commit ${SHA7}: ${P}/commit/${SHA40} · See the run: ${RUN}`,
+      'The thread view shows its three buttons in one row.',
+      'Also in this deploy: Fix the share link (PR 11)',
+      `Pull request: ${PR} · Open production: ${PROD_URL} · Commit ${SHA7}: ${P}/commit/${SHA40} · See the run: ${RUN}`,
     ],
   },
   failed: {

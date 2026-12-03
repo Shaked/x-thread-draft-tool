@@ -35,7 +35,10 @@ const CASES = {
   'GET /drafts/:id/revisions/:seq': {},
   'POST /drafts/:id/revisions/:seq/restore': {},
   'GET /drafts/:id/share-views': {},
-  'DELETE /drafts/:id/share-views': {}
+  'DELETE /drafts/:id/share-views': {},
+  'GET /drafts/:id/rows': {},
+  'POST /drafts/:id/lock': { body: { title: null, posts: [], titles: [], versions: [] } },
+  'POST /drafts/:id/unlock': { body: { title: 'hacked', posts: [], titles: [], versions: [] } }
 }
 
 const draftRoutes = ROUTES.filter((entry) => entry.path.startsWith('/drafts/:id'))

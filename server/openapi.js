@@ -30,6 +30,7 @@ const PRECONDITION_FAILED = {
   content: errorContent()
 }
 const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
+const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 
 function errorContent() {
@@ -69,12 +70,28 @@ export const OPENAPI = {
       Post: {
         type: 'object',
         required: ['id'],
+        additionalProperties: false,
         properties: {
           id: { type: 'string' },
-          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' },
+          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). Over 280 is kept only with allow_long: true on the request (PATCH /drafts/{id}/posts/{postId} also accepts a post that is already over 280 when the new text is not longer than the current one).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' }
+          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' },
+          chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
         }
+      },
+      Sealed: {
+        type: 'object',
+        description: 'A value sealed in the browser to your public key (#394): ECDH P-256, HKDF-SHA-256, AES-256-GCM, padded to 64 bytes. The server cannot open it.',
+        required: ['v', 'epk', 'n', 'c'],
+        additionalProperties: false,
+        properties: { v: { const: 1 }, epk: { type: 'string' }, n: { type: 'string' }, c: { type: 'string' } }
+      },
+      LockedPost: {
+        type: 'object',
+        description: 'A post of a locked draft (#394). Its text and embeddedTweet are inside sealed; xlen is its length as X counts it.',
+        required: ['id', 'sealed', 'xlen'],
+        additionalProperties: false,
+        properties: { id: { type: 'string' }, sealed: { $ref: '#/components/schemas/Sealed' }, xlen: { type: 'integer', minimum: 0 }, images: { type: 'array' } }
       },
       Draft: {
         type: 'object',
@@ -88,7 +105,21 @@ export const OPENAPI = {
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' },
           version: { type: 'integer', minimum: 1, description: 'Goes up by one on every write. Send it as the If-Match entity tag on a write.' },
-          post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' }
+          post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' },
+          locked: { type: 'boolean', description: 'A locked draft (#394): the browser gets a sealed title and LockedPost posts; any other caller gets only { id, locked, message, version, times, post_count, posts: [{ id, index, x_length, image_count }] }.' }
+        }
+      },
+      UserKeys: {
+        type: 'object',
+        description: 'Private-drafts key record (#393). Opaque to the server: the wraps open only in the browser with the passphrase or the recovery code. created_at on input is ignored.',
+        required: ['public_key', 'wrapped_private', 'wrapped_private_recovery', 'salt', 'iterations'],
+        properties: {
+          public_key: { type: 'object', description: 'ECDH P-256 public JWK', required: ['kty', 'crv', 'x', 'y'], properties: { kty: { const: 'EC' }, crv: { const: 'P-256' }, x: { type: 'string' }, y: { type: 'string' } } },
+          wrapped_private: { type: 'string', description: 'base64url, at most 2000 characters' },
+          wrapped_private_recovery: { type: 'string', description: 'base64url, at most 2000 characters' },
+          salt: { type: 'string', description: 'base64url of 16 bytes' },
+          iterations: { type: 'integer', minimum: 600000, maximum: 10000000 },
+          created_at: { type: 'string', format: 'date-time' }
         }
       },
       ApiToken: {
@@ -306,6 +337,44 @@ export const OPENAPI = {
         }
       }
     },
+    '/keys/me': {
+      get: {
+        summary: 'Your private-drafts key record: the public key and two wraps of the private key that only your browser can open (#393). Browser session or personal API token; OAuth grants and view-as get 403. 404 when you have none.',
+        security: BEARER,
+        responses: {
+          ...json({ $ref: '#/components/schemas/UserKeys' }),
+          401: UNAUTHORIZED,
+          403: FORBIDDEN,
+          404: NOT_FOUND
+        }
+      },
+      put: {
+        summary: 'Create your key record once (201). Later calls replace only the wraps, salt and iterations, only with the same public key (200; another public key is 409), and only with `proof`: the value sealed in POST /keys/me/challenge, opened with your private key (403 without it). Browser session only. The server cannot check that a wrap opens.',
+        security: [{ cookieAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/UserKeys' }, { type: 'object', properties: { proof: { type: 'string', description: 'The opened challenge (43 base64url characters); needed to replace, used once' } } }] } } } },
+        responses: {
+          ...json({ $ref: '#/components/schemas/UserKeys' }, '201'),
+          200: { description: 'Replaced (same public key)', content: { 'application/json': { schema: { $ref: '#/components/schemas/UserKeys' } } } },
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: { description: 'Not a browser session, or a replace without a valid proof', content: errorContent() },
+          409: { description: 'A different public key is already stored', content: errorContent() }
+        }
+      }
+    },
+    '/keys/me/challenge': {
+      post: {
+        summary: 'A random proof sealed to your stored public key (#394), valid 5 minutes. Only your private key opens it; send it as `proof` with PUT /keys/me to replace the wraps. Browser session only.',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          ...json({ type: 'object', properties: { challenge: { $ref: '#/components/schemas/Sealed' }, expires_in: { type: 'integer', example: 300 } } }),
+          401: UNAUTHORIZED,
+          403: { description: 'Not a browser session', content: errorContent() },
+          404: NOT_FOUND,
+          409: { description: 'The stored public key is not a valid key', content: errorContent() }
+        }
+      }
+    },
     '/tokens': {
       get: {
         summary: 'List your API tokens (never shows the secret)',
@@ -360,10 +429,10 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { drafts: { type: 'array', items: draftRef } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED }
       },
       post: {
-        summary: 'Create a draft',
+        summary: 'Create a draft. With locked: true (browser session only, after turning on private drafts) the browser picks the id and sends a sealed title and LockedPost posts (#394); an id that exists or no key is 409. An API token or AI app sends locked: true with a plain title and posts (no id, no images) and the server seals them (write-only). Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } } } } },
-        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM, locked: { type: 'boolean' }, id: { type: 'string', format: 'uuid', description: 'Only with locked: true' } } } } } },
+        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Viewing as a user (read-only). An app or token that sends sealed content gets 400 instead: it sends plain text and the server seals it', content: errorContent() }, 409: { description: 'Locked: the id exists, or private drafts are off', content: errorContent() } }
       }
     },
     '/drafts/{id}': {
@@ -374,10 +443,10 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
-        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
+        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). From an API token or AI app a locked draft takes a plain title only, sealed by the server to the user\'s public key (posts are 400: use the post routes); anyone with database access can replace that key, so this title is not covered by cannot read. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM } } } } },
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 412: PRECONDITION_FAILED }
       },
       delete: {
@@ -484,6 +553,25 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 412: PRECONDITION_FAILED }
       }
     },
+    '/drafts/{id}/rows': {
+      get: {
+        summary: 'The draft and every kept history row (titles by seq, post rows by history key and seq), for locking or unlocking it in the browser (#400). Browser session only.',
+        security: [{ cookieAuth: [] }],
+        parameters: [ID],
+        responses: { ...json({ type: 'object', properties: { draft: draftRef, titles: { type: 'array', items: { type: 'object' } }, versions: { type: 'array', items: { type: 'object' } } } }), 401: UNAUTHORIZED, 403: { description: 'Not a browser session', content: errorContent() }, 404: NOT_FOUND }
+      }
+    },
+    ...Object.fromEntries(['lock', 'unlock'].map((action) => [`/drafts/{id}/${action}`, {
+      post: {
+        summary: action === 'lock'
+          ? 'Lock a draft, history included (#400): the browser sends every row sealed (title, posts, titles, versions; the same keys as GET rows) with If-Match. One transaction; any mismatch or a readable copy that cannot be cleared is 409 with nothing changed. Browser session only.'
+          : 'Unlock a locked draft, history included (#400): the browser sends every row opened, with If-Match. One transaction; any mismatch is 409 with nothing changed. Browser session only.',
+        security: [{ cookieAuth: [] }],
+        parameters: [ID, IF_MATCH],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['posts', 'titles', 'versions'] } } } },
+        responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Not a browser session', content: errorContent() }, 404: NOT_FOUND, 409: { description: 'Mismatch, wrong state, or a copy that cannot be cleared; nothing changed', content: errorContent() }, 412: PRECONDITION_FAILED, 428: { description: 'No If-Match', content: errorContent() } }
+      }
+    }])),
     '/drafts/{id}/duplicate': {
       post: {
         summary: 'Copy a draft (new post ids, title "<title> (copy)"). Owner only.',
@@ -510,7 +598,7 @@ export const OPENAPI = {
         summary: 'Create a share link (owner only). Default: works once, expires after 1 hour. Use /share/{token} for the markdown or HTML page. An empty body means the defaults.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { expires_in: { type: 'integer', minimum: 60, maximum: 604800, default: 3600, description: 'Lifetime in seconds.' }, one_time: { type: 'boolean', default: true, description: 'false: the link can be read until it expires.' } } } } } },
+        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { expires_in: { type: 'integer', minimum: 60, maximum: 604800, default: 3600, description: 'Lifetime in seconds.' }, one_time: { type: 'boolean', default: true, description: 'false: the link can be read until it expires.' }, snapshot: { type: 'object', description: 'Locked draft only (#397), browser session only: { v: 1, n, c } (base64url), the draft encrypted in the browser with a share key that stays in the part of the link after #. Without it a locked draft is 409.' } } } } } },
         responses: { ...json({ type: 'object', properties: { token: { type: 'string', format: 'uuid' }, expires_at: { type: 'string', format: 'date-time' }, one_time: { type: 'boolean' } } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       delete: {
@@ -530,14 +618,14 @@ export const OPENAPI = {
     },
     '/drafts/{id}/posts/{postId}': {
       patch: {
-        summary: 'Change the text of one post only (owner only). One transaction: a replay of the same text is a 200 with no write; If-Match with a stale version is 412. Other posts, images and the embedded tweet are unchanged.',
+        summary: 'Change the text, the embedded tweet or both of one post (owner only). Only the keys you send are written; the post\'s images and every other post are unchanged. One UPDATE: a replay of the same values is a 200 with no write; If-Match with a stale version is 412. On a locked draft from a token: send text; it replaces the post whole (an omitted embeddedTweet is cleared) and each call makes a new version. Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
         parameters: [
           ID,
           POST_ID,
           IF_MATCH
         ],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2).' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). Over 280 needs allow_long: true; a post that is already over 280 may be edited without it if the new text is not longer than the current one.' }, allow_long: ALLOW_LONG_PARAM, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
         responses: {
           ...json({ type: 'object', properties: { draft: draftRef } }),
           400: BAD_REQUEST,
@@ -556,10 +644,10 @@ export const OPENAPI = {
     },
     '/drafts/{id}/posts': {
       post: {
-        summary: 'Add one post, last or right after after_post_id (owner only). One UPDATE that re-checks the version it read: the same post_id and text again is a 200 with no write, the same post_id with other text is 409; If-Match with a stale version is 412.',
+        summary: 'Add one post, last or right after after_post_id (owner only). One UPDATE that re-checks the version it read: the same post_id and text again is a 200 with no write, the same post_id with other text is 409; If-Match with a stale version is 412. On a locked draft (token or AI app only) the post is sealed, and a post_id that exists is 409. Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them.' }, after_post_id: { type: 'string' }, post_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,100}$', description: 'An id you choose for the new post.' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' }, allow_long: ALLOW_LONG_PARAM, after_post_id: { type: 'string' }, post_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,100}$', description: 'An id you choose for the new post.' } } } } } },
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 409: EDIT_CONFLICT, 412: PRECONDITION_FAILED, 422: EDIT_REFUSED }
       }
     },
@@ -574,7 +662,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/images': {
       post: {
-        summary: 'Fetch a public image URL (or take a file that POST /images just stored for you) and add it to post_id (at position, default last, at most 4 images), or with replace put it where the image replace was, in every post that uses it. The old file is deleted when no draft of yours uses it; on any failure the new file is deleted. Owner only; If-Match with a stale version is 412.',
+        summary: 'Fetch a public image URL (or take a file that POST /images just stored for you) and add it to post_id (at position, default last, at most 4 images), or with replace put it where the image replace was, in every post that uses it. The old file is deleted when no draft of yours uses it; on any failure the new file is deleted. Owner only; If-Match with a stale version is 412. On a locked draft the URL is always fetched and the file is sealed to the user\'s public key before it is stored (#394).',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', format: 'uri' }, post_id: { type: 'string', description: 'Add the image to this post. Give this or replace.' }, position: { type: 'integer', minimum: 1, description: 'With post_id: 1-based place in the post.' }, replace: { type: 'string', description: 'The url of an image of this draft to swap out.' } } } } } },
@@ -615,7 +703,11 @@ export const OPENAPI = {
       post: {
         summary: 'Upload an image for a draft: raw bytes, Content-Type image/*, max 4 MB (owner only)',
         security: BEARER,
-        parameters: [{ name: 'draftId', in: 'query', required: true, schema: { type: 'string', format: 'uuid' } }],
+        parameters: [
+          { name: 'draftId', in: 'query', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'fileId', in: 'query', required: false, description: 'Browser session only: a file the browser sealed (bytes start 0x04), bound to this file id (#398)', schema: { type: 'string', format: 'uuid' } },
+          { name: 'for', in: 'query', required: false, description: 'Browser session only (#400): lock (a sealed file with fileId, to a draft not locked yet) or unlock (a plain file, to a locked draft)', schema: { type: 'string', enum: ['lock', 'unlock'] } }
+        ],
         requestBody: { required: true, content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } },
         responses: { ...json({ type: 'object', properties: { url: { type: 'string' } } }, '201'), 401: UNAUTHORIZED, 404: NOT_FOUND, 413: BAD_REQUEST, 415: BAD_REQUEST }
       },
@@ -647,15 +739,29 @@ export const OPENAPI = {
     },
     '/images/from-url': {
       post: {
-        summary: 'Fetch a public image URL on the server and store it for a draft (owner only). Redirects and private addresses are refused.',
+        summary: 'Fetch a public image URL on the server and store it for a draft (owner only). Redirects and private addresses are refused. For a locked draft the file is sealed to the user\'s public key before it is stored and the answer is { url } only (#394); no key is 409.',
         security: BEARER,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['draftId', 'url'], properties: { draftId: { type: 'string', format: 'uuid' }, url: { type: 'string', format: 'uri' } } } } } },
         responses: { ...json({ type: 'object', properties: { url: { type: 'string' }, sourceUrl: { type: 'string' } } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 415: BAD_REQUEST, 502: { description: 'Image host failed', content: errorContent() } }
       }
     },
+    '/images/{uid}/{draft}/{file}': {
+      get: {
+        summary: 'Read a private image (#387). Only its owner (the user id in the path), or anyone with a signed link (exp and sig query, valid 10 minutes, made for the share page). Every other case is 404, also viewing as the owner.',
+        security: BEARER,
+        parameters: [
+          { name: 'uid', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'draft', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'file', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'exp', in: 'query', required: false, schema: { type: 'integer' } },
+          { name: 'sig', in: 'query', required: false, schema: { type: 'string' } }
+        ],
+        responses: { 200: { description: 'The image bytes (cache-control private, nosniff)', content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } }, 404: NOT_FOUND }
+      }
+    },
     '/share/{token}': {
       get: {
-        summary: 'Read a share link. A one-time link works once; a reusable link works until it expires or is stopped. Otherwise 410. Append .md, .html or ?format=html|md.',
+        summary: 'Read a share link. A one-time link works once; a reusable link works until it expires or is stopped. Otherwise 410. Append .md, .html or ?format=html|md. A link of a locked draft (#397): .md and html answer 410 "This draft is private. Open the link in a browser."; the browser page reads the encrypted snapshot with ?format=sealed and decrypts it with the key after # of the link.',
         parameters: [TOKEN_PARAM],
         responses: {
           200: { description: 'Markdown (default) or HTML', content: { 'text/markdown': { schema: { type: 'string' } }, 'text/html': { schema: { type: 'string' } } } },

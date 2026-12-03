@@ -13,7 +13,8 @@ export const RATE_LIMIT_MESSAGE = 'Rate limit reached: at most 120 tool calls pe
 // The client's kind, client_id and redirect URIs give its app family (O3, client-family.js); client_id is not returned.
 const TOKEN_OWNER = `
   select g.id as grant_id, u.id as uid, u.github_id, u.login, u.suspended_at, g.resource,
-         (g.resource like '%/api/mcp') as admin, c.kind as client_kind, c.client_id, c.redirect_uris, c.client_name
+         (g.resource like '%/api/mcp') as admin, c.kind as client_kind, c.client_id, c.redirect_uris, c.client_name,
+         exists (select 1 from user_keys k where k.user_id = u.id) as has_key
     from oauth_tokens t join oauth_grants g on g.id = t.grant_id join users u on u.id = g.user_id
     join oauth_clients c on c.client_id = g.client_id
    where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
@@ -65,6 +66,7 @@ export async function authorizeAndCount(token, resource, count) {
     resource: row.resource,
     suspended: row.suspended_at !== null,
     admin: row.admin === true,
+    hasKey: row.has_key === true, // #394 PR B: only a user with a key can have a locked draft (server/sealed-writes.js)
     withinRate: (row.calls ?? 0) <= TOOL_CALLS_PER_MINUTE
   }
 }

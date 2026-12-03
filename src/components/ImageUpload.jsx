@@ -1,4 +1,4 @@
-import { useState, useRef, forwardRef, useImperativeHandle } from 'react'
+import { useState, useRef, forwardRef, useImperativeHandle, useContext } from 'react'
 import { useParams } from 'react-router-dom'
 import { uploadImage, uploadImageFromUrl } from '../utils/images'
 import { beginUpload, endUpload } from '../utils/pendingUploads'
@@ -6,6 +6,8 @@ import { compressImage } from '../utils/compressImage'
 import Banner from '../ui/Banner'
 import Icon from '../ui/Icon'
 import { useViewAsReason } from '../utils/viewAs'
+import { LockedDraftContext } from '../utils/lockedDrafts'
+import { uploadSealedImage } from '../utils/lockedImages'
 import './ImageUpload.css'
 
 const MAX_IMAGES = 4
@@ -15,7 +17,7 @@ const NOT_LOGGED_IN = 'You must be logged in to upload images'
 // Map an upload error to the message shown to the user.
 const uploadErrorMessage = (err) => (err.status === 401 ? NOT_LOGGED_IN : err.message || 'Failed to upload images')
 
-const ImageUpload = forwardRef(({ images = [], onChange }, ref) => {
+const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
   const [uploading, setUploading] = useState(false)
   const [dragActive, setDragActive] = useState(false)
   const [error, setError] = useState(null)
@@ -23,6 +25,8 @@ const ImageUpload = forwardRef(({ images = [], onChange }, ref) => {
   const fileInputRef = useRef(null)
   const { id: draftId } = useParams()
   const reason = useViewAsReason()
+  // A locked draft (#398): the file is sealed in this browser and only the sealed bytes are uploaded. Holds the draft id.
+  const lockedDraftId = useContext(LockedDraftContext)
 
   const canAddMore = images.length < MAX_IMAGES
 
@@ -57,7 +61,9 @@ const ImageUpload = forwardRef(({ images = [], onChange }, ref) => {
       const uploadPromises = fileArray.map(async (file) => {
         // Compress image
         const compressedFile = await compressImage(file)
-        const url = await uploadImage(compressedFile, draftId || 'temp')
+        const url = lockedDraftId
+          ? await uploadSealedImage(compressedFile, lockedDraftId, postId)
+          : await uploadImage(compressedFile, draftId || 'temp')
         return {
           url,
           uploadMethod
