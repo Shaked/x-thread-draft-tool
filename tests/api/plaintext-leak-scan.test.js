@@ -43,9 +43,11 @@ const ADMIN_GITHUB_ID = 960015
 const FUTURE = new Date(Date.now() + 24 * 60 * 60 * 1000)
 const ADMIN_WEB = { 'x-xt-admin': '1' }
 
-const randomHex = () => randomBytes(4).toString('hex')
-const EN = `LEAKMARK-${randomHex()}`
-const HE = `סימון-${randomHex()}`
+// 8 random letters from g to v: never a hex digit, so no 6-character piece can match the SHA-256 hex keys that the
+// revision tables and other tables hold by chance (a hex-only piece did on CI, #394).
+const randomTag = () => Array.from(randomBytes(8), (byte) => String.fromCharCode(103 + (byte % 16))).join('')
+const EN = `LEAKMARK-${randomTag()}`
+const HE = `סימון-${randomTag()}`
 const PIECES = [EN, HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
 
 /** The (where, text) pairs that hold a piece of a marker, one line per hit. */
@@ -55,7 +57,7 @@ function leaksIn(entries) {
 
 // #393: the private-drafts key record. Its own marker, in each wrap and the salt (letters and digits only, so the server accepts it).
 // Only its owner's own answers may hold it: the owner's PUT and GET are the one allowed place. Nobody else's answer, no log line.
-const KEY_MARK = `KEYMARK${randomBytes(4).toString('hex')}`
+const KEY_MARK = `KEYMARK${randomTag()}`
 const KEY_PIECES = Array.from({ length: KEY_MARK.length - 5 }, (_, i) => KEY_MARK.slice(i, i + 6))
 const OWNER_KEY_ANSWERS = ['alice keys PUT', 'alice keys GET']
 // The 409 answer (alice keys PUT other key) is checked with the others: it must not echo the wraps.
@@ -64,8 +66,8 @@ const keyLeaksIn = (entries) => entries.flatMap(([where, text]) => KEY_PIECES.fi
 // #394: a locked draft. Its own marker, sealed in the test as the browser seals it; the server only ever holds ciphertext.
 // So the marker must be absent from every table (the draft tables too), every log line and every answer, the owner's
 // browser answers included. Answers to anyone but the browser must not hold the ciphertext either (structure only).
-const LOCK_MARK = `SEALEDTXT-${randomHex()}` // no 6-character piece in common with the other markers
-const LOCK_HE = `נעול-${randomHex()}`
+const LOCK_MARK = `SEALEDTXT-${randomTag()}` // no 6-character piece in common with the other markers
+const LOCK_HE = `נעול-${randomTag()}`
 const LOCK_PIECES = [LOCK_MARK, LOCK_HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
 const lockLeaksIn = (entries) => entries.flatMap(([where, text]) => LOCK_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
 let carol
