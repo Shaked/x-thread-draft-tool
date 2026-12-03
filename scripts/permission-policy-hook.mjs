@@ -128,13 +128,14 @@ function skipHeredocs(src, pos, pending, cmds, depth) {
   pending.length = 0
 }
 
-/** Reads `>file`, `<<EOF` and the like. Returns the heredoc to skip at the next newline, or null. */
+/** Reads `>file`, `<file`, `<<EOF` and the like. Returns { heredoc } to skip at the next newline and { input }, the word a `<` or `<<<` reads. */
 function readRedirect(src, pos, cmds, depth) {
   const op = /^(<<<|<<-?|>>|>\||>&|<&|<>|>|<)/.exec(src.slice(pos.i))[0]
   pos.i += op.length
   while (src[pos.i] === ' ' || src[pos.i] === '\t') pos.i += 1
   const target = readWord(src, pos, cmds, depth)
-  return op === '<<' || op === '<<-' ? { delim: target.text, quoted: target.quoted, strip: op === '<<-' } : null
+  if (op === '<<' || op === '<<-') return { heredoc: { delim: target.text, quoted: target.quoted, strip: op === '<<-' } }
+  return op === '<' || op === '<<<' || op === '<>' ? { input: target } : {}
 }
 
 function parseList(src, pos, closer, cmds, depth) {
@@ -155,8 +156,9 @@ function parseList(src, pos, closer, cmds, depth) {
       if (paren > 0) paren -= 1
       else if (closer === ')') return
     } else if (c === '<' || c === '>') {
-      const h = readRedirect(src, pos, cmds, depth)
-      if (h) pending.push(h)
+      const r = readRedirect(src, pos, cmds, depth)
+      if (r.heredoc) pending.push(r.heredoc)
+      if (r.input) cur.push(r.input) // `cat < .env` reads .env like `cat .env`
     } else {
       const w = readWord(src, pos, cmds, depth)
       const fd = /^\d+$/.test(w.text) && (src[pos.i] === '<' || src[pos.i] === '>') // 2>&1: the 2 is a file descriptor
@@ -235,16 +237,18 @@ function gitSub(args) {
 function ghApi(args) {
   const valued = new Set(['-H', '--header', '-f', '--raw-field', '-F', '--field', '-q', '--jq', '-t', '--template', '--input', '--hostname', '--cache', '-p', '--preview'])
   let method = ''
+  let body = false
   let endpoint = null
   for (let i = 1; i < args.length; i += 1) {
     const a = args[i]
     if (a === '-X' || a === '--method') method = args[++i] || ''
     else if (/^--method=/.test(a)) method = a.slice(9)
     else if (/^-X./.test(a)) method = a.slice(2)
-    else if (valued.has(a)) i += 1
+    else if (valued.has(a)) { body ||= ['-f', '--raw-field', '-F', '--field', '--input'].includes(a); i += 1 }
     else if (!a.startsWith('-') && endpoint === null) endpoint = a.replace(/^https?:\/\/[^/]+\//, '').replace(/^\//, '').replace(/\?.*$/, '')
   }
-  return { method: method.toUpperCase(), endpoint: endpoint || '' }
+  // gh sends POST when a field or body is given and no method is set
+  return { method: (method || (body ? 'POST' : 'GET')).toUpperCase(), endpoint: endpoint || '' }
 }
 
 const unknown = (s) => /[$*{\uE000]/.test(s)
@@ -290,6 +294,7 @@ export const CHECKS = {
   },
   'janitor-run': {
     cmd(c) {
+      if (c.name === 'gh' && c.args[0] === 'workflow') return c.args[1] === 'run' && c.args.slice(2).some((a) => /^janitor[^/]*$/.test(basename(a)))
       if (c.name === 'gh' && c.args[0] === 'api') {
         const { method, endpoint } = ghApi(c.args)
         return method === 'POST' && /\/actions\/workflows\/janitor[^/]*\/dispatches$/.test(endpoint)

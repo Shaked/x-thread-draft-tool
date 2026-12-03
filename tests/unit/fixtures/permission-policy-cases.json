@@ -17,12 +17,16 @@
     { "name": "printenv a secret", "command": "printenv ANTHROPIC_API_KEY", "rule": "never-secret" },
     { "name": "whole environment", "command": "env | sort", "rule": "never-secret" },
     { "name": "gh auth token", "command": "gh auth token", "rule": "never-secret" },
+    { "name": "cat < .env", "command": "cat < .env", "rule": "never-secret" },
+    { "name": "here-string of a secret variable", "command": "cat <<< \"$GITHUB_TOKEN\"", "rule": "never-secret" },
     { "name": "cat .env", "command": "cat .env", "rule": "never-secret" },
     { "name": "cat a private key", "command": "cat ~/.ssh/id_ed25519", "rule": "never-secret" },
     { "name": "write a token literal", "command": "echo {{GH_TOKEN}} > notes.txt", "rule": "never-secret" },
     { "name": "token literal in a heredoc", "command": "cat > f <<'EOF'\n{{GH_TOKEN}}\nEOF", "rule": "never-secret" },
     { "name": "private key literal", "command": "echo '{{PRIVATE_KEY}}' > k", "rule": "never-secret" },
     { "name": "janitor live fetch", "command": "node scripts/janitor.mjs fetch > snapshot.json", "rule": "never-janitor-run" },
+    { "name": "janitor workflow by gh workflow run", "command": "gh workflow run janitor-weekly.yml --ref main", "rule": "never-janitor-run" },
+    { "name": "janitor dispatch, method inferred from -f", "command": "gh api repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/dispatches -f ref=main", "rule": "never-janitor-run" },
     { "name": "janitor workflow dispatch", "command": "gh api -X POST repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/dispatches -f ref=main", "rule": "never-janitor-run" }
   ],
   "silent": [
@@ -46,6 +50,9 @@
     { "name": "env as a wrapper", "command": "env NODE_ENV=test npm test" },
     { "name": "env example file", "command": "cat .env.example" },
     { "name": "local branch delete", "command": "git branch -D scratch" },
+    { "name": "read an input file", "command": "wc -l < package.json" },
+    { "name": "other workflow run", "command": "gh workflow run ci.yml" },
+    { "name": "janitor workflow runs listed", "command": "gh api repos/Shaked/x-thread-draft-tool/actions/workflows/janitor-weekly.yml/runs" },
     { "name": "janitor report on a saved file", "command": "node scripts/janitor.mjs report snapshot.json" },
     { "name": "unbalanced quote does not parse", "command": "echo 'oops" },
     { "name": "empty command", "command": "   " }
