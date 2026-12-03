@@ -31,6 +31,8 @@ let carol
 let carolCookie
 let carolToken
 let key
+let listOverride = null // a test replaces the Blob listing
+let lockAnswer = null // the body of the last lock or unlock answer
 
 beforeAll(async () => {
   db = await setupTestDb()
@@ -46,7 +48,7 @@ beforeAll(async () => {
         store.delete(url.slice(PRIV.length))
       }
     },
-    list: async ({ prefix }) => ({ files: [...store.keys()].filter((k) => k.startsWith(prefix)).map((k) => ({ url: PRIV + k, size: 3 })), truncated: false }),
+    list: async ({ prefix }) => listOverride?.() ?? { files: [...store.keys()].filter((k) => k.startsWith(prefix)).map((k) => ({ url: PRIV + k, size: 3 })), truncated: false },
     get: async (pathname) => {
       const found = store.get(pathname)
       return found ? { stream: new Blob([found.body]).stream(), contentType: found.contentType, size: found.body.byteLength } : null
@@ -54,13 +56,19 @@ beforeAll(async () => {
     key: (url) => (url.startsWith(PRIV) ? url.slice(PRIV.length) : null)
   })
   // The browser's fetch: same origin, with the owner's cookie.
-  vi.stubGlobal('fetch', (url, init = {}) => route(new Request(`${APP_URL}${url}`, { ...init, headers: { ...init.headers, cookie: carolCookie } })))
+  vi.stubGlobal('fetch', async (url, init = {}) => {
+    const res = await route(new Request(`${APP_URL}${url}`, { ...init, headers: { ...init.headers, cookie: carolCookie } }))
+    if (/\/drafts\/[^/]+\/(un)?lock$/.test(String(url))) lockAnswer = await res.clone().json().catch(() => null)
+    return res
+  })
 })
 
 beforeEach(async () => {
   await db.reset()
   store.clear()
   deleted.length = 0
+  listOverride = null
+  lockAnswer = null
   idbDel.mockClear()
   carol = await db.insertUser({ github_id: 3, login: 'carol' })
   carolCookie = await db.cookieFor(carol)
@@ -442,6 +450,44 @@ describe('lock an existing draft (#400)', () => {
     const plainUrl = draft.posts.find((post) => post.id === 'a').images[0].url
     expect(store.has(plainUrl.slice(PRIV.length))).toBe(true)
     expect([...store.keys()].some((k) => k.endsWith('.sealed'))).toBe(false)
+  })
+
+  // #733: the ledger (image_files) names the draft's files; the folder listing (1000 files at most) is only a second check.
+  const plainUpload = async (id) => (await (await call(`/images?draftId=${id}`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG })).json()).url
+
+  it('a folder over 1000 files: the draft\'s own plain copies are cleared from the ledger, the swap says some may remain, other drafts are untouched', async () => {
+    const { id, url } = await plainDraftWithHistory()
+    const orphan = await plainUpload(id)
+    const other = (await (await call('/drafts', { method: 'POST', body: { title: 'other', posts: [{ id: 'z', text: 'other' }] } })).json()).draft.id
+    const otherFile = await plainUpload(other)
+    // The listing is full of other files and cut off: the draft's own files are not in it.
+    const filler = Array.from({ length: 1000 }, (_, i) => ({ url: `${PRIV}drafts/${carol.id}/${other}/filler-${i}.png`, size: 3 }))
+    listOverride = async () => ({ files: filler, truncated: true })
+    await swapDraft(id, true, key)
+    expect(store.has(url.slice(PRIV.length))).toBe(false)
+    expect(store.has(orphan.slice(PRIV.length))).toBe(false)
+    expect(store.has(otherFile.slice(PRIV.length))).toBe(true)
+    expect(deleted.every((one) => !one.includes(`/${other}/`))).toBe(true)
+    expect(lockAnswer.cleanup_incomplete).toBe(true)
+    expect(lockAnswer.notice).toMatch(/may remain/)
+  })
+
+  it('a failing listing: the ledger still clears the draft\'s copies and the lock succeeds with the same notice', async () => {
+    const { id, url } = await plainDraftWithHistory()
+    listOverride = async () => { throw new Error('listing down') }
+    const draft = await swapDraft(id, true, key)
+    expect(draft.locked).toBe(true)
+    expect(store.has(url.slice(PRIV.length))).toBe(false)
+    expect(lockAnswer.cleanup_incomplete).toBe(true)
+  })
+
+  it('a complete listing adds no notice, and a file in the folder that the ledger lacks is still cleared', async () => {
+    const { id } = await plainDraftWithHistory()
+    const unledgered = `${PRIV}drafts/${carol.id}/${id}/unledgered.png`
+    store.set(`drafts/${carol.id}/${id}/unledgered.png`, { body: PNG, contentType: 'image/png' })
+    await swapDraft(id, true, key)
+    expect(store.has(unledgered.slice(PRIV.length))).toBe(false)
+    expect(lockAnswer.cleanup_incomplete).toBeUndefined()
   })
 
   it('a duplicate that read the draft before a lock inserts no plain copy after it (409)', async () => {

@@ -205,6 +205,8 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOK
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
+Lock and unlock (`POST /api/drafts/:id/lock`, `/unlock`, browser session only): readable image copies are cleared by the image ledger first, then a folder listing. If the listing fails or is cut off at 1000 files, the swap still succeeds and the answer has `cleanup_incomplete: true` and a `notice` that some copies may remain; the next lock or unlock clears them (#733).
+
 #### Locked drafts (write-only for a token, #394)
 A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
 X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.

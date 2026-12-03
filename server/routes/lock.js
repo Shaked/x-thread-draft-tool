@@ -14,6 +14,7 @@ import { logError } from '../log-error.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
+const INCOMPLETE = 'Locked. Some readable image copies of this draft may remain; lock or unlock again to clear them.'
 const MISMATCH = 'The upload does not match this draft and its history. Nothing was changed.'
 const NOT_CLEARED = 'A readable copy of this draft could not be cleared, so it was not locked. Nothing was changed.'
 
@@ -128,7 +129,7 @@ function swap(lock) {
     const expected = ifMatchOf(request)
     const sent = await readJson(request, MAX_BODY)
     // The folder as it was before the swap: a file another tab uploads after the commit is not this swap's to remove.
-    const present = await folderFiles(session.uid, canonicalId(params.id))
+    const { files: present, complete } = await folderFiles(session.uid, canonicalId(params.id))
 
     const { response, doomed } = await transaction(async (q) => {
       const { rows } = await q(`select ${COLUMNS}, (select to_jsonb(h) from (${READ_ROWS}) h) as history,
@@ -163,7 +164,7 @@ function swap(lock) {
       const before = imageUrlsFrom([...(Array.isArray(stored.posts) ? stored.posts : []), ...history.versions.map((row) => row.body).filter(Boolean)])
       const after = new Set(imageUrlsFrom([...upload.posts, ...upload.versions.map((row) => row.body).filter(Boolean)]))
       return {
-        response: json({ draft: shownDraft(session, written[0]) }, 200, etagHeaders(written[0].version)),
+        response: json({ draft: shownDraft(session, written[0]), ...(complete ? {} : { cleanup_incomplete: true, notice: INCOMPLETE }) }, 200, etagHeaders(written[0].version)),
         doomed: [...new Set(before)].filter((url) => !after.has(url) && isOwnedBlobUrl(url, session.uid))
       }
     })
@@ -172,15 +173,31 @@ function swap(lock) {
   }
 }
 
-/** The draft folder's files (one listing of the user's folder, at most 1000 files); [] when the listing fails. */
+/**
+ * The draft folder's files: the ledger (image_files) first, then one listing of the user's folder (at most 1000 files) as a
+ * second check. Only files whose key is in this user's folder for this draft count. complete is false when the listing
+ * failed or was cut off, or the ledger could not be read: some copies may then remain.
+ */
 async function folderFiles(uid, draftId) {
+  const inFolder = (url) => blobKey(url)?.startsWith(`drafts/${uid}/${draftId}/`)
+  const urls = new Set()
+  let complete = true
+  try {
+    const { rows } = await query('select url from image_files where user_id = $1 and strpos(url, $2) > 0', [uid, `/drafts/${uid}/${draftId}/`])
+    for (const row of rows) if (inFolder(row.url)) urls.add(row.url)
+  } catch (err) {
+    complete = false
+    logError('[lock] reading the image ledger failed', err)
+  }
   try {
     const listing = await listBlobPrefix(`drafts/${uid}/`)
-    return listing.files.map((file) => file.url).filter((url) => blobKey(url)?.startsWith(`drafts/${uid}/${draftId}/`))
+    for (const file of listing.files) if (inFolder(file.url)) urls.add(file.url)
+    if (listing.truncated) complete = false
   } catch (err) {
+    complete = false
     logError('[lock] listing the draft files failed', err)
-    return []
   }
+  return { files: [...urls], complete }
 }
 
 /** After the commit: old row files and pre-swap folder files of the old format, when unused. Never undoes the swap. */
