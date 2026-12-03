@@ -234,6 +234,7 @@ describe('reading a locked draft', () => {
       expect(text, name).not.toContain(JSON.parse(row.title).c.slice(0, 20))
     }
     expect(JSON.stringify(await tool('get_draft', { id: draft.id }))).toContain(LOCKED_MESSAGE)
+    expect(LOCKED_MESSAGE).toContain('הטיוטה הזאת נעולה') // the Hebrew half (client matrix, Hebrew row)
     // get_revision has no diff for a locked draft (Codex finding on PR 721): its text says the draft is locked.
     for (const against of [undefined, 'current']) {
       const result = await tool('get_revision', { id: draft.id, revision: 1, ...(against ? { against } : {}) })

@@ -7,7 +7,8 @@
 import { HttpError } from './http.js'
 import { isSealed } from '../src/utils/sealedBox.js'
 
-export const LOCKED_MESSAGE = 'This draft is locked. Open it in the browser to read it.'
+// English, then Hebrew (#394 PR B): an AI app relays it in the user's language.
+export const LOCKED_MESSAGE = 'This draft is locked. Open it in the browser to read it. הטיוטה הזאת נעולה. פתחו אותה בדפדפן כדי לקרוא אותה.'
 export const LOCKED_IMAGE_ERROR = 'This draft is locked. Add an image to it from a public URL (add_image_from_url with url), or in the browser.'
 const MAX_XLEN = 10000 // a 4000-character post of weight-2 characters is 8000 as X counts it
 const POST_KEYS = new Set(['id', 'sealed', 'xlen', 'images'])

@@ -57,8 +57,7 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
   id because every seal is bound to it. It needs a key record (409 without one).
 - Reads: the browser gets the sealed title and posts. Every other caller (AI apps, API tokens, CI) gets only
   `{ id, locked: true, message, is_published, published_at, created_at, updated_at, version, post_count,
-  posts: [{ id, index, x_length, image_count }] }`, with the message "This draft is locked. Open it in the browser to read
-  it." (`structureOf`, an allowlist). Outlines and summaries use `x_length` and show no preview and no title.
+  posts: [{ id, index, x_length, image_count }] }`, with the message "This draft is locked. Open it in the browser to read it." followed by the same in Hebrew (`structureOf`, an allowlist). Outlines and summaries use `x_length` and show no preview and no title.
 - Work on ciphertext: move and remove a post, remove an image, publish, delete, and restore a revision. A restore into a
   locked draft takes only a state in the locked format (409 otherwise). Revisions store the ciphertext; `GET` of a
   revision gives the browser the sealed state with `diff: null` (the browser makes the diff), and other callers the
