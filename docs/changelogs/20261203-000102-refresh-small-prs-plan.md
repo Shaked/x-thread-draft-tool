@@ -9,6 +9,6 @@ Screenshot: not needed, no screen changed; this is a plan document
 
 ## Technical details
 
-Docs only: `docs/plans/small-prs.md` rewritten (186 lines, was 485), one link each in `docs/plans/index.md` and `docs/plans/current.md`. The
+Docs only: `docs/plans/small-prs.md` is new on main (about 190 lines), one link each in `docs/plans/index.md` and `docs/plans/current.md`. The
 plan checks the net-lines rule, the changelog folder, the `CLAUDE.md` index, Node 24 in CI, Playwright retries, the Codex gate and the Opus review process
 against `main`. No code, workflow, hook, script or setting changed.
