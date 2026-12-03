@@ -137,13 +137,26 @@ describe('"cannot read" is said only on locked-draft screens', () => {
       return false
     })
   }
-  /** Whether a template string is still open after this line. Escaped backticks (\`) do not count; a `//` outside a template ends the scan. */
+  /**
+   * Whether a template string is still open after this line. Escaped characters do not count. Outside a template, a backtick
+   * inside a single- or double-quoted string is text, and a `//` ends the scan (#750 review).
+   */
   function templateOpenAfter(line, open) {
+    let quote = null
     for (let i = 0; i < line.length; i++) {
       const c = line[i]
       if (c === '\\') { i++; continue }
-      if (!open && c === '/' && line[i + 1] === '/') break
-      if (c === '`') open = !open
+      if (open) {
+        if (c === '`') open = false
+        continue
+      }
+      if (quote) {
+        if (c === quote) quote = null
+        continue
+      }
+      if (c === '/' && line[i + 1] === '/') break
+      if (c === "'" || c === '"') quote = c
+      else if (c === '`') open = true
     }
     return open
   }
@@ -206,6 +219,15 @@ describe('"cannot read" is said only on locked-draft screens', () => {
 
   it('the settings page never says "cannot read" in English or Hebrew (it says nothing is locked yet)', () => {
     expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
+  })
+
+  it('commentFlags (#750): a /* or a backtick in a template or quoted string does not hide later lines, and real comments still count', () => {
+    // A backtick inside a single-quoted string is text, so the next // line is still a comment.
+    expect(commentFlags(["const delimiter = '`'", '// We cannot read this draft.'])).toEqual([false, true])
+    // An unclosed /* inside a template string opens no block: the line after it is code text, and the `//` after the template is a comment.
+    expect(commentFlags(['const s = `', '/* unclosed', 'We cannot read this.', '`', '// after'])).toEqual([false, false, false, false, true])
+    // A real multi-line block comment is skipped until its closing */.
+    expect(commentFlags(['/* a real', ' block: we cannot read */', 'const x = 1'])).toEqual([true, true, false])
   })
 })
 
