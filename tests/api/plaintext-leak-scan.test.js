@@ -51,6 +51,14 @@ function leaksIn(entries) {
   return entries.flatMap(([where, text]) => PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
 }
 
+// #393: the private-drafts key record. Its own marker, in each wrap and the salt (letters and digits only, so the server accepts it).
+// Only its owner's own answers may hold it: the owner's PUT and GET are the one allowed place. Nobody else's answer, no log line.
+const KEY_MARK = `KEYMARK${randomBytes(4).toString('hex')}`
+const KEY_PIECES = Array.from({ length: KEY_MARK.length - 5 }, (_, i) => KEY_MARK.slice(i, i + 6))
+const OWNER_KEY_ANSWERS = ['alice keys PUT', 'alice keys GET']
+// The 409 answer (alice keys PUT other key) is checked with the others: it must not echo the wraps.
+const keyLeaksIn = (entries) => entries.flatMap(([where, text]) => KEY_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+
 /** Every byte field as text, so a marker stored as bytes is found too. */
 const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
 
@@ -98,6 +106,27 @@ async function revisionToolCalls() {
   // A stale version: a 412 as a tool answer, with the version and no draft text.
   await mcpCall('error: stale revision tool (alice MCP)', aliceMcp, 'tools/call', { name: 'restore_revision', arguments: { id: draftEn.id, revision: 1, version: 1 } })
   await mcpCall('alice MCP restore_revision', aliceMcp, 'tools/call', { name: 'restore_revision', arguments: { id: draftHe.id, revision: 1, version: (await db.pg.query('select version from drafts where id = $1', [draftHe.id])).rows[0].version } })
+}
+
+/** The key routes (#393): alice stores a record with the marker in each wrap; everyone else gets no wrap. */
+async function keyCalls(viewAsCookie) {
+  const fill = (n) => (KEY_MARK + 'P'.repeat(n)).slice(0, n)
+  const record = {
+    public_key: { kty: 'EC', crv: 'P-256', x: 'A'.repeat(43), y: 'B'.repeat(43) },
+    wrapped_private: `${KEY_MARK}${fill(100)}`,
+    wrapped_private_recovery: `${KEY_MARK}${fill(100)}`,
+    salt: fill(22),
+    iterations: 600000
+  }
+  await rest('alice keys PUT', { method: 'PUT', path: '/keys/me', cookie: aliceCookie, body: record })
+  await rest('alice keys GET', { path: '/keys/me', cookie: aliceCookie })
+  await rest('bob keys GET', { path: '/keys/me', cookie: bobCookie })
+  await rest('admin own cookie: keys GET', { path: '/keys/me', cookie: adminCookie, headers: ADMIN_WEB })
+  await rest('admin view-as: keys GET', { path: '/keys/me', cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin view-as: keys PUT', { method: 'PUT', path: '/keys/me', cookie: viewAsCookie, headers: ADMIN_WEB, body: record })
+  await rest('admin bearer token: keys GET', { path: '/keys/me', headers: { authorization: `Bearer ${adminMcp}` } })
+  // A different public key with the marker in the wraps: the 409 answer must not echo them.
+  await rest('alice keys PUT other key (409)', { method: 'PUT', path: '/keys/me', cookie: aliceCookie, body: { ...record, public_key: { ...record.public_key, x: 'C'.repeat(43) } } })
 }
 
 let db
@@ -313,6 +342,7 @@ beforeAll(async () => {
   await rest('error: revision bad limit (alice REST, marker in the query)', { path: `/drafts/${draftEn.id}/revisions?limit=${encodeURIComponent(HE)}`, cookie: aliceCookie })
 
   await restoreCalls(viewAsCookie)
+  await keyCalls(viewAsCookie)
   await revisionToolCalls()
 
   // Every admin REST route the router has, called once through the website surface as the admin. GET of one user
@@ -503,5 +533,37 @@ describe('plaintext leak scan (issue #384)', () => {
     expect(leaksIn([['console line (fake)', line]])).not.toEqual([])
     captured.splice(captured.indexOf(line), 1)
     expect(leaksIn(captured.map((text, index) => [`console line ${index}`, text]))).toEqual([])
+  })
+
+  it('the key record (#393): only the owner\'s own PUT and GET hold a piece of the key marker; no other answer and no log line does', () => {
+    const owner = seen.filter(([where]) => OWNER_KEY_ANSWERS.includes(where))
+    expect(owner).toHaveLength(2)
+    expect(owner.map(([, text]) => statusOf(text))).toEqual([201, 200])
+    expect(keyLeaksIn(owner).length).toBeGreaterThan(0) // a control: the scan sees the marker where it belongs
+    const others = seen.filter(([where]) => !OWNER_KEY_ANSWERS.includes(where))
+    expect(others.length).toBeGreaterThan(40)
+    expect(keyLeaksIn(others)).toEqual([])
+    expect(keyLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
+  })
+
+  it('the key routes answer everyone but the owner with no record (#393)', () => {
+    const status = (prefix) => seen.filter(([where]) => where.startsWith(prefix)).map(([, text]) => statusOf(text))
+    expect(status('bob keys GET')).toEqual([404])
+    expect(status('admin own cookie: keys GET')).toEqual([404])
+    expect(status('admin view-as: keys')).toEqual([403, 403])
+    expect(status('admin bearer token: keys GET')).toEqual([401])
+    expect(status('alice keys PUT other key')).toEqual([409])
+  })
+
+  it('the key table holds the key marker (a control), and no other table does', async () => {
+    const { rows } = await db.pg.query('select * from user_keys')
+    expect(keyLeaksIn([['table user_keys', JSON.stringify(rows)]]).length).toBeGreaterThan(0)
+    const { rows: tables } = await db.pg.query("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+    const leaks = []
+    for (const { table_name: name } of tables.filter((t) => t.table_name !== 'user_keys')) {
+      const { rows: data } = await db.pg.query(`select * from "${name}"`)
+      leaks.push(...keyLeaksIn([[`table ${name}`, JSON.stringify(data, asText)]]))
+    }
+    expect(leaks).toEqual([])
   })
 })

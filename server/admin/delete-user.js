@@ -26,7 +26,8 @@ const COUNTS_SQL = `select
     (select count(*)::int from draft_revisions r join drafts d on d.id = r.draft_id where d.user_id = $1) as draft_revisions,
     (select count(*)::int from draft_post_versions v join drafts d on d.id = v.draft_id where d.user_id = $1) as revision_posts,
     (select count(*)::int from share_link_views where owner_id = $1 or viewer_user_id = $1) as share_views,
-    (select count(*)::int from user_data_keys where user_id = $1) as user_data_keys`
+    (select count(*)::int from user_data_keys where user_id = $1) as user_data_keys,
+    (select count(*)::int from user_keys where user_id = $1) as user_keys`
 
 // The SQL repeats the protection on purpose: a protected or unsuspended user never matches.
 export const DELETE_SQL = `delete from users where id = $1 and suspended_at is not null and github_id <> all($2::bigint[]) returning id`

@@ -252,6 +252,23 @@ export const imagesApi = {
   }
 }
 
+export const keysApi = {
+  /** The key record, or null when there is none yet (404). A view-as caller gets 403. */
+  async get() {
+    try {
+      return await request('/keys/me')
+    } catch (err) {
+      if (err.status === 404) return null
+      throw err
+    }
+  },
+
+  /** Creates the record once; later calls replace the wraps only (same public key). */
+  put(record) {
+    return request('/keys/me', { method: 'PUT', body: record })
+  }
+}
+
 export const tokensApi = {
   list() {
     return request('/tokens')

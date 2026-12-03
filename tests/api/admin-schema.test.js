@@ -79,7 +79,8 @@ describe('009_admin.sql', () => {
       'oauth_tokens',
       'share_link_views',
       'share_tokens',
-      'user_data_keys'
+      'user_data_keys',
+      'user_keys'
     ])
   })
 

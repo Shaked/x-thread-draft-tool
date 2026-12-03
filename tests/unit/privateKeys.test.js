@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Fake data only. Tests pass a small `iterations`; the default is pinned separately.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_ITERATIONS, PrivateKeyError, changePassphrase, checkPassphrase, generatePassphrase,
   generateRecoveryCode, makeKeys, parseRecoveryCode, recoverWithCode, unlock
@@ -18,6 +18,9 @@ const bytesToB64u = (b) => Buffer.from(b).toString('base64url')
 const code = (e) => e?.code
 const rejectsWith = async (p, c) => { await expect(p).rejects.toBeInstanceOf(PrivateKeyError); await p.catch((e) => expect(code(e)).toBe(c)) }
 
+// The module refuses fewer than 600,000 iterations; a test build reads this override (not exported) so the suite stays fast.
+beforeAll(() => { globalThis.__XT_TEST_MIN_ITERATIONS__ = IT })
+afterAll(() => { delete globalThis.__XT_TEST_MIN_ITERATIONS__ })
 afterEach(() => vi.restoreAllMocks())
 
 describe('wrap and unwrap', () => {
@@ -343,5 +346,83 @@ describe('word list, passphrases and recovery codes', () => {
     for (const bad of ['', 'ABCD', canon + 'A', 'U123-4567-89AB-CDEF-GHJK-MNPQ', '!123-4567-89AB-CDEF-GHJK-MNPQ', null]) {
       expect(() => parseRecoveryCode(bad)).toThrow(PrivateKeyError)
     }
+  })
+})
+
+describe('hardening (Opus review of PR 716)', () => {
+  const withRealFloor = async (fn) => {
+    delete globalThis.__XT_TEST_MIN_ITERATIONS__
+    try { await fn() } finally { globalThis.__XT_TEST_MIN_ITERATIONS__ = IT }
+  }
+
+  it('refuses fewer than 600,000 iterations on write and on read when the test override is off', async () => {
+    const { record } = await make()
+    await withRealFloor(async () => {
+      await rejectsWith(makeKeys({ passphrase: PASS, userId: USER, iterations: 599999 }), 'BAD_RECORD')
+      await rejectsWith(unlock({ record, passphrase: PASS, userId: USER }), 'BAD_RECORD') // record made with 1000
+      await rejectsWith(changePassphrase({ record, passphrase: PASS, newPassphrase: PASS2, userId: USER }), 'BAD_RECORD')
+    })
+  })
+
+  it('iterations must be a whole number, on write and on read', async () => {
+    const { record } = await make()
+    await rejectsWith(makeKeys({ passphrase: PASS, userId: USER, iterations: 1000.5 }), 'BAD_RECORD')
+    await rejectsWith(makeKeys({ passphrase: PASS, userId: USER, iterations: '1000' }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, iterations: 1000.5 }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, iterations: '1000' }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+    await rejectsWith(unlock({ record: { ...record, iterations: NaN }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+  })
+
+  it('an unknown version byte is BAD_RECORD, for both wraps', async () => {
+    const { record, recoveryCode } = await make()
+    for (const field of ['wrapped_private', 'wrapped_private_recovery']) {
+      const b = b64uToBytes(record[field])
+      b[0] = 2
+      const bad = { ...record, [field]: bytesToB64u(b) }
+      await rejectsWith(unlock({ record: bad, ...(field === 'wrapped_private' ? { passphrase: PASS } : { recoveryCode }), userId: USER }), 'BAD_RECORD')
+    }
+  })
+
+  it('the HKDF info label is "xt-private-keys recovery"', async () => {
+    const spy = vi.spyOn(crypto.subtle, 'deriveKey')
+    await make()
+    const call = spy.mock.calls.find((c) => c[0].name === 'HKDF')
+    expect(new TextDecoder().decode(call[0].info)).toBe('xt-private-keys recovery')
+  })
+
+  it('a passphrase salt that is not 16 bytes is BAD_RECORD', async () => {
+    const { record } = await make()
+    for (const salt of [bytesToB64u(new Uint8Array(15)), bytesToB64u(new Uint8Array(17)), '']) {
+      await rejectsWith(unlock({ record: { ...record, salt }, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+    }
+  })
+
+  it('a blob that authenticates but holds a bad key is BAD_RECORD, not a raw DOMException', async () => {
+    const { record } = await make()
+    const real = crypto.subtle.importKey.bind(crypto.subtle)
+    vi.spyOn(crypto.subtle, 'importKey').mockImplementation((format, ...rest) =>
+      format === 'jwk' ? Promise.reject(new DOMException('bad key', 'DataError')) : real(format, ...rest))
+    await rejectsWith(unlock({ record, passphrase: PASS, userId: USER }), 'BAD_RECORD')
+  })
+
+  it('change and recover rebuild the record from known fields: an extra member is dropped', async () => {
+    const { record, recoveryCode } = await make()
+    const dirty = { ...record, evil: 'x', public_key: { ...record.public_key, d: 'leaked', extra: 1 } }
+    const changed = await changePassphrase({ record: dirty, passphrase: PASS, newPassphrase: PASS2, userId: USER, iterations: IT })
+    expect(Object.keys(changed).sort()).toEqual(['created_at', 'iterations', 'public_key', 'salt', 'wrapped_private', 'wrapped_private_recovery'])
+    expect(changed.public_key).toEqual(record.public_key)
+    const recovered = await recoverWithCode({ record: dirty, recoveryCode, newPassphrase: PASS2, userId: USER, iterations: IT })
+    expect(Object.keys(recovered.record).sort()).toEqual(Object.keys(changed).sort())
+    expect(recovered.record.public_key).toEqual(record.public_key)
+  })
+
+  it('AES-GCM is asked for a 128-bit tag, and the plaintext buffer is zeroed after use', async () => {
+    const enc = vi.spyOn(crypto.subtle, 'encrypt')
+    const dec = vi.spyOn(crypto.subtle, 'decrypt')
+    const { record } = await make()
+    await unlock({ record, passphrase: PASS, userId: USER })
+    expect(enc.mock.calls.length).toBeGreaterThan(0)
+    for (const c of [...enc.mock.calls, ...dec.mock.calls]) expect(c[0].tagLength).toBe(128)
+    for (const c of enc.mock.calls) expect([...c[2]].every((byte) => byte === 0)).toBe(true) // c[2] is the plaintext view, filled with 0 after encrypt
   })
 })

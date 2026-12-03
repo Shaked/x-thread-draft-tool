@@ -93,6 +93,19 @@ export const OPENAPI = {
           post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' }
         }
       },
+      UserKeys: {
+        type: 'object',
+        description: 'Private-drafts key record (#393). Opaque to the server: the wraps open only in the browser with the passphrase or the recovery code. created_at on input is ignored.',
+        required: ['public_key', 'wrapped_private', 'wrapped_private_recovery', 'salt', 'iterations'],
+        properties: {
+          public_key: { type: 'object', description: 'ECDH P-256 public JWK', required: ['kty', 'crv', 'x', 'y'], properties: { kty: { const: 'EC' }, crv: { const: 'P-256' }, x: { type: 'string' }, y: { type: 'string' } } },
+          wrapped_private: { type: 'string', description: 'base64url, at most 2000 characters' },
+          wrapped_private_recovery: { type: 'string', description: 'base64url, at most 2000 characters' },
+          salt: { type: 'string', description: 'base64url of 16 bytes' },
+          iterations: { type: 'integer', minimum: 600000, maximum: 10000000 },
+          created_at: { type: 'string', format: 'date-time' }
+        }
+      },
       ApiToken: {
         type: 'object',
         properties: {
@@ -305,6 +318,31 @@ export const OPENAPI = {
           202: { description: 'Still waiting for approval', content: { 'application/json': { schema: { type: 'object', properties: { status: { const: 'pending' }, interval: { type: 'integer' } } } } } },
           ...json({ type: 'object', properties: { access_token: { type: 'string', example: 'xta_…' }, refresh_token: { type: 'string', example: 'xtr_…' }, token_type: { const: 'Bearer' }, expires_in: { type: 'integer', example: 3600 }, scope: { type: 'string', example: 'drafts' }, client_id: { type: 'string', example: 'device:Claude agent' }, token: { type: 'string', description: 'Deprecated alias of access_token, removed one release later' }, user: { type: 'object' } } }, '201'),
           400: { description: 'Denied, expired or invalid device code', content: errorContent() }
+        }
+      }
+    },
+    '/keys/me': {
+      get: {
+        summary: 'Your private-drafts key record: the public key and two wraps of the private key that only your browser can open (#393). Browser session or personal API token; OAuth grants and view-as get 403. 404 when you have none.',
+        security: BEARER,
+        responses: {
+          ...json({ $ref: '#/components/schemas/UserKeys' }),
+          401: UNAUTHORIZED,
+          403: FORBIDDEN,
+          404: NOT_FOUND
+        }
+      },
+      put: {
+        summary: 'Create your key record once (201). Later calls replace only the wraps, salt and iterations, and only with the same public key (200); another public key is 409. Browser session only. The server cannot check that a wrap opens.',
+        security: [{ cookieAuth: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/UserKeys' } } } },
+        responses: {
+          ...json({ $ref: '#/components/schemas/UserKeys' }, '201'),
+          200: { description: 'Replaced (same public key)', content: { 'application/json': { schema: { $ref: '#/components/schemas/UserKeys' } } } },
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: { description: 'Not a browser session', content: errorContent() },
+          409: { description: 'A different public key is already stored', content: errorContent() }
         }
       }
     },

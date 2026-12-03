@@ -1,0 +1,33 @@
+/* Checkbox: the native box (so keyboard and screen readers work), a 44 px row, the label on the inline end. */
+.ui-checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--hit-min);
+  cursor: pointer;
+}
+
+.ui-checkbox__input {
+  flex: none;
+  inline-size: var(--space-5);
+  block-size: var(--space-5);
+  margin: 0;
+  accent-color: var(--color-accent);
+  cursor: inherit;
+}
+
+.ui-checkbox__input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-accent);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.ui-checkbox__label {
+  min-inline-size: 0;
+  font-size: var(--font-size-md);
+}
+
+.ui-checkbox__input:disabled,
+.ui-checkbox__input:disabled + .ui-checkbox__label {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}

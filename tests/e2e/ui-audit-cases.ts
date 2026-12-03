@@ -45,6 +45,7 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   { name: 'admin-metrics', path: '/admin/metrics' },
   { name: 'tokens', path: '/settings/tokens' },
   { name: 'apps', path: '/settings/apps' },
+  { name: 'privacy', path: '/settings/privacy' },
   { name: 'drafts-empty', path: '/' },
   {
     name: 'drafts',
