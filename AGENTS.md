@@ -20,7 +20,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - UI work: read `ui-debug` first (`.claude/skills/ui-debug/SKILL.md`; `/ui-debug`).
 - Smallest change that does the job. One task per PR, on its own branch from the latest `main`.
 - Never commit with `--no-verify`. Never skip, disable or weaken a test. Never print or commit a secret.
-- Never sleep-poll. Schedule one wake-up and end the turn.
+- Never sleep-poll; end the turn; task sessions do not schedule wake-ups. The first prompt for a task session is [`docs/operations/dispatcher-child-prompt.md`](docs/operations/dispatcher-child-prompt.md).
 - A test must run without a person.
 - Deployed checks only in GitHub Actions or with Vercel's fetch tool on https://x-thread-draft-tool-preview.vercel.app. Never fetch production with it.
 - UI, API and MCP stay aligned: a new or changed capability goes to all three surfaces in the same PR, or its row in `docs/architecture/capabilities.md` says `no: <reason>` for that surface. One server function per capability; MCP tools call the REST route in-process and the UI calls the same REST route.
@@ -35,7 +35,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - Net lines: product code in `src/ server/ api/ scripts/` must not grow unless the PR body says `Implements docs/plans/<file>.md Task <n>` or `Implements #<issue> Task <n>` (`<n>` may start with one capital letter: `Task R0`).
 - `npm ci` once; the pre-commit hook runs build and unit tests.
 - Test files under `tests/api/` start with `// @vitest-environment node`.
-- GitHub work through the GitHub MCP tools; `gh` for search only. Every comment ends with the Claude Code footer.
+- GitHub work through `gh api` REST (the built-in GitHub MCP tools are retired for this organization; if a session still has them they are fine too). Never `gh pr` or `gh issue`. Search stays `gh api -X GET search/...`. Every comment ends with the Claude Code footer.
 - A speed gate or budget check that is over its limit is not a stop. Opus diagnoses it first: which stage, the slowest runs, the cause, and one fix with the expected saving. Opus posts that on the gate's issue (the weekly speed issue, or a new issue labelled `task` if there is none). Then Haiku opens the fix PR (Sonnet if Haiku fails the same step twice); Opus validates it; the same check runs again after merge. Up to 2 fix PRs per gate. If the gate is still over after 2 fix PRs, post the diagnosis and the measured before and after on the gate's issue, and keep working. Never raise a limit, skip or quarantine a test, or change the measurement to pass the gate. A limit change, or a product behaviour change, is for Shaked: say so in the Handoff.
 - Codex review is optional (decided by Shaked 2026-11-19, #154). After a push you may comment `@codex review`. If Codex says its usage limit is reached, or the `Codex review` check is red only for that reason, do not wait and do not ask Shaked: merge when CI is green and Opus has validated and judged the PR on the final head (if a commit comes after Opus read it, Opus re-reads it first). Say "Codex not available (limit); Opus validated" in the Handoff. If Codex does review, read its comments and resolve its threads once the fix is on the head. This does not weaken any test, the Opus review or the production smoke check.
 
