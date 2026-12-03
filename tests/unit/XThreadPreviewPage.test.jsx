@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom'
 import XThreadPreviewPage from '../../src/pages/XThreadPreviewPage.jsx'
 
 afterEach(() => vi.restoreAllMocks())
@@ -124,6 +124,32 @@ describe('XThreadPreviewPage with a locked draft link', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     })
     await screen.findByTitle('Thread preview')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('format=sealed'))).toHaveLength(1)
+  })
+
+  it('under a BrowserRouter, popstate then hashchange start exactly one sealed read', async () => {
+    const { encryptSnapshot, newShareKey } = await import('../../src/utils/lockedShare.js')
+    const key = newShareKey()
+    const snapshot = await encryptSnapshot(key, { title: '', posts: [{ id: 'p1', text: 'browser router words', embeddedTweet: null }] })
+    const fetchMock = vi.fn(async (url) =>
+      String(url).includes('format=sealed')
+        ? new Response(JSON.stringify({ locked: true, snapshot }), { status: 200 })
+        : new Response('<p>This draft is private.</p>', { status: 410 })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    window.history.replaceState(null, '', '/x-thread-preview/tok')
+    render(
+      <BrowserRouter>
+        <Routes><Route path="/x-thread-preview/:token" element={<XThreadPreviewPage />} /></Routes>
+      </BrowserRouter>
+    )
+    await screen.findByRole('alert')
+    await act(async () => {
+      window.history.pushState(null, '', `/x-thread-preview/tok#k=${key}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    expect((await screen.findByTitle('Thread preview')).getAttribute('srcdoc')).toContain('browser router words')
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('format=sealed'))).toHaveLength(1)
   })
 })
