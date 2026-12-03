@@ -4,7 +4,7 @@
 - A task session ends after its push, and pull request events wake it again.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/728
 
 ## Technical details
 
