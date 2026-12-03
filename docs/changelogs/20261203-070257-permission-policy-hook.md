@@ -5,7 +5,7 @@
 - It uses no model and no network, and if its own rules cannot be read it stays silent instead of blocking work.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/729
 
 ## Technical details
 
