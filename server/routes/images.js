@@ -91,7 +91,7 @@ export async function storeRemoteImage(uid, draftId, sourceUrl) {
 }
 
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'cache-control': 'private, no-store' } })
-const FILE_RE = /^[A-Za-z0-9._-]+$/
+const FILE_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
 
 /**
  * GET /api/images/<uid>/<draft>/<file> (#387): a private image. Served to its owner (a session or an OAuth/API caller whose

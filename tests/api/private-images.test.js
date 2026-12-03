@@ -99,6 +99,20 @@ describe('GET /api/images/:uid/:draft/:file', () => {
     expect((await get(`/images/${alice.id}/${draft.id}/nope.png`, aliceCookie)).status).toBe(404)
   })
 
+  it('answers 404 for "." and ".." as the file name, also for the owner', async () => {
+    expect((await get(`/images/${alice.id}/${draft.id}/.`, aliceCookie)).status).toBe(404)
+    expect((await get(`/images/${alice.id}/${draft.id}/..`, aliceCookie)).status).toBe(404)
+  })
+
+  it('serves a stored type that is not a raster image as application/octet-stream, with nosniff', async () => {
+    const stored = `drafts/${alice.id}/${draft.id}/x.svg`
+    store.private.set(stored, { body: new TextEncoder().encode('<svg onload="alert(1)"/>'), contentType: 'image/svg+xml' })
+    const res = await get(`/images/${alice.id}/${draft.id}/x.svg`, aliceCookie)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toBe('application/octet-stream')
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
   it('answers 404 to an admin viewing as the owner', async () => {
     const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
     const adminCookie = await db.cookieFor(admin)
