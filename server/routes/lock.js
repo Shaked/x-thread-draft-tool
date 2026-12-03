@@ -6,7 +6,7 @@ import { query, transaction } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireSessionUser, requireUser } from '../session.js'
 import { redactForViewAs } from '../view-as-redact.js'
-import { canonicalId, openDraft, readValues } from '../data-keys.js'
+import { canonicalId, openDraft, readValues, sealDraft, sealerFor } from '../data-keys.js'
 import { isBrowser, lockedPosts, lockedTitle, readTitle, shownDraft } from '../locked-drafts.js'
 import { blobKey, imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
@@ -94,6 +94,19 @@ function checkedUpload(body, lock) {
   return { title, posts, titles, versions }
 }
 
+/**
+ * H13b: an unlock stores the plain text the browser opened, so it is sealed with the server key first: the draft, every
+ * revision title and every post row. Each value is bound to this draft and its post id, as a read opens it.
+ */
+async function sealUnlocked(session, draftId, upload, keys) {
+  if (!keys) return
+  const now = await sealDraft(keys, session.uid, draftId, { title: upload.title, posts: upload.posts })
+  upload.title = now.title
+  upload.posts = now.posts
+  for (const row of upload.titles) row.title = (await sealDraft(keys, session.uid, draftId, { title: row.title })).title
+  for (const row of upload.versions) if (row.body !== null) row.body = (await sealDraft(keys, session.uid, draftId, { posts: [row.body] })).posts[0]
+}
+
 /** Image addresses fit the new format: after a lock only sealed files of this draft, after an unlock no sealed file. */
 function checkImages(uid, draftId, upload, lock) {
   const urls = imageUrlsFrom([...upload.posts, ...upload.versions.map((row) => row.body).filter(Boolean)])
@@ -130,6 +143,9 @@ function swap(lock) {
     const sent = await readJson(request, MAX_BODY)
     // The folder as it was before the swap: a file another tab uploads after the commit is not this swap's to remove.
     const { files: present, complete } = await folderFiles(session.uid, canonicalId(params.id))
+    // H13b: the sealing gate and the user key are read before the transaction. The pool has one connection: a gate
+    // worked out by another request on the pool could not finish while this transaction held it.
+    const sealer = lock ? null : await sealerFor(session)
 
     const { response, doomed } = await transaction(async (q) => {
       const { rows } = await q(`select ${COLUMNS}, (select to_jsonb(h) from (${READ_ROWS}) h) as history,
@@ -145,6 +161,7 @@ function swap(lock) {
       if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: null }
       if (!sameKeys(history, stored, upload)) throw new HttpError(409, MISMATCH)
 
+      if (!lock) await sealUnlocked(session, canonicalId(params.id), upload, sealer)
       // The history trigger writes nothing in this mode: a swap is no edit, and no plain revision 0 (plan 3.7).
       await q("set local app.revision_mode = 'rewrite'")
       const { rows: written } = await q(
@@ -164,7 +181,7 @@ function swap(lock) {
       const before = imageUrlsFrom([...(Array.isArray(stored.posts) ? stored.posts : []), ...history.versions.map((row) => row.body).filter(Boolean)])
       const after = new Set(imageUrlsFrom([...upload.posts, ...upload.versions.map((row) => row.body).filter(Boolean)]))
       return {
-        response: json({ draft: shownDraft(session, written[0]), ...(complete ? {} : { cleanup_incomplete: true, notice: INCOMPLETE }) }, 200, etagHeaders(written[0].version)),
+        response: json({ draft: shownDraft(session, lock ? written[0] : await openDraft(session, written[0], q)), ...(complete ? {} : { cleanup_incomplete: true, notice: INCOMPLETE }) }, 200, etagHeaders(written[0].version)),
         doomed: [...new Set(before)].filter((url) => !after.has(url) && isOwnedBlobUrl(url, session.uid))
       }
     })

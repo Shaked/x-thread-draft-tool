@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
-import { openDraft } from '../data-keys.js'
+import { canonicalId, openDraft, sealDraft, sealerFor } from '../data-keys.js'
 import { shownDraft } from '../locked-drafts.js'
 import { actorOf } from '../revision-actor.js'
 import { deleteBlobUrls, privateBlobExists } from '../blob.js'
@@ -117,11 +117,13 @@ export async function editPostsAs(session, id, plan, { expected = null, lockedTo
       return answer(draft, { ...planned.extra, ...(planned.countDeleted ? { deleted } : {}) })
     }
     if (!preconditionHolds(expected, draft.version)) return staleResponse(session, draft)
+    // H13b: plain text is sealed; a post field whose text did not change keeps its stored string byte for byte.
+    const { posts: toStore } = draft.locked ? planned : await sealDraft(await sealerFor(session), session.uid, canonicalId(id), { posts: planned.posts }, [rows[0]])
     const { rows: saved } = await query(
       `update drafts set posts = $3::jsonb, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
         where id = $1 and user_id = $2 and version = $4::int and not is_published
         returning ${COLUMNS}`,
-      [id, session.uid, JSON.stringify(planned.posts), draft.version, actor.kind, actor.name]
+      [id, session.uid, JSON.stringify(toStore), draft.version, actor.kind, actor.name]
     )
     if (!saved[0]) {
       // Another write landed between the read and this UPDATE. Read again; the loop ends in a 412 or the new plan.

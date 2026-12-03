@@ -89,6 +89,7 @@ Errors are JSON: `{ "error": "message" }`.
 | 410 | Share link expired, stopped, already used, or unknown |
 | 413 / 415 | Too large / wrong content type (images) |
 | 502 | GitHub or the image host failed |
+| 503 | Drafts are briefly unavailable: the server key of an environment that stores encrypted drafts is missing or wrong (#389). Nothing was written; try again later |
 
 ## Limits
 
@@ -121,6 +122,8 @@ curl -s -X DELETE $BASE/api/tokens/TOKEN_ID -H "Authorization: Bearer $TOKEN"  #
 ```
 
 ### Drafts
+
+Draft text is stored encrypted with a server key where the environment has one (#389): titles, post texts and embedded tweets. Every answer is plain text as before, so a client changes nothing; a value in the `xenc1:` form is never sent and a plain one that looks like it is refused (400).
 
 ```bash
 # List (published=true|false is required; limit optional)

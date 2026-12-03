@@ -1,7 +1,7 @@
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
-import { canonicalId, openDraft, readValues } from '../data-keys.js'
+import { canonicalId, openDraft, plainHash, plainHashes, postHashes, readValues, sealDraft, sealerFor } from '../data-keys.js'
 import { looksSealed } from '../data-crypto.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
@@ -162,14 +162,17 @@ async function duplicateDraft({ request, params }) {
   const source = await openDraft(session, { id: canonicalId(params.id), ...sourceRows[0] })
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
+  // H13b: the copy has new draft and post ids, so every value is sealed again for them; no sealed string is reused.
+  const id = crypto.randomUUID()
+  const copy = await sealDraft(await sealerFor(session), session.uid, id, { title: `${source.title || 'Untitled'} (copy)`, posts: posts.length ? posts : [EMPTY_POST()] })
   const { rows } = await query(
     // #400: the source is locked again, waiting for a lock in progress: a lock after the read leaves no plain copy.
-    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) select $1, $2, $3::jsonb, $4, $5, $6
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label, id) select $1, $2, $3::jsonb, $4, $5, $6, $8
       where exists (select 1 from drafts where id = $7 and user_id = $1 and not locked for share) returning ${COLUMNS}`,
-    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED, params.id]
+    [session.uid, copy.title, JSON.stringify(copy.posts), actor.kind, actor.name, LABEL_COPIED, params.id, id]
   )
   if (!rows[0]) throw new HttpError(409, 'This draft is locked. Duplicate it in the browser.')
-  return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
+  return json({ draft: await openDraft(session, rows[0]) }, 201, etagHeaders(rows[0].version))
 }
 
 /** GET /api/drafts/:id/export?format=json|text|formatted (owner only, like GET by id). */
@@ -331,11 +334,14 @@ async function createDraft({ request }) {
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
   await checkPostsLong(session, body, posts)
   const actor = actorOf(session)
+  // H13b: the id is chosen here, since every sealed value is bound to it.
+  const id = crypto.randomUUID()
+  const stored = await sealDraft(await sealerFor(session), session.uid, id, { title, posts })
   const { rows } = await query(
-    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name) values ($1, $2, $3::jsonb, $4, $5) returning ${COLUMNS}`,
-    [session.uid, title, JSON.stringify(posts), actor.kind, actor.name]
+    `insert into drafts (id, user_id, title, posts, last_actor_kind, last_actor_name) values ($1, $2, $3, $4::jsonb, $5, $6) returning ${COLUMNS}`,
+    [id, session.uid, stored.title, JSON.stringify(stored.posts), actor.kind, actor.name]
   )
-  return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
+  return json({ draft: await openDraft(session, rows[0]) }, 201, etagHeaders(rows[0].version))
 }
 
 /**
@@ -430,12 +436,20 @@ async function updateDraft({ request, params }) {
   // #394 PR B: an app's plain text for a locked draft goes to the seal before any query that would carry it.
   const lockedRow = sealed ? null : await lockedRowFor(session, params.id)
   if (lockedRow) return sealedTitleWrite(session, lockedRow.id, body, tagOf(ifMatchOf(request)))
-  const title = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
+  const sentTitle = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
   const checked = body.posts === undefined ? null : sealed ? lockedPosts(body.posts) : validPosts(body.posts)
   if (checked && !sealed) await checkPostsLong(session, body, checked, () => storedTexts(session, params.id))
-  const posts = checked === null ? null : JSON.stringify(checked)
   const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()
+  // H13b: plain text is sealed before the write. In SQL, a field whose MAC is unchanged keeps its stored string
+  // (draft_keep_value, draft_keep_posts), so a replay still writes nothing and the trigger sees no change.
+  // An old plain field is kept the same way, by a hash of the sent text (draft_keep_value, draft_keep_posts; migration 021).
+  const sealer = sealed ? null : await sealerFor(session)
+  const toStore = sealed ? { title: sentTitle, posts: checked } : await sealDraft(sealer, session.uid, canonicalId(params.id), { title: sentTitle, posts: checked })
+  const title = toStore.title
+  const posts = toStore.posts === null ? null : JSON.stringify(toStore.posts)
+  const titleHash = plainHash(sealer, sentTitle)
+  const hashes = JSON.stringify(postHashes(sealer, checked))
   const tag = tagOf(ifMatchOf(request))
 
   // Without a tag the UPDATE can skip the row because the body looked like a replay, then another
@@ -447,27 +461,27 @@ async function updateDraft({ request, params }) {
       (
         await query(
           `update drafts
-            set title = coalesce($3, title),
-                posts = case when $4::jsonb is null then posts else ${MERGED_POSTS} end,
+            set title = coalesce(draft_keep_value(title, $3, $9), title),
+                posts = case when $4::jsonb is null then posts else draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb) end,
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2
-            and not (($3::text is null or title = $3::text) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
+            and not (($3::text is null or title = draft_keep_value(title, $3::text, $9)) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb)`)}))
             and ($5::int is null or version = $5::int)
             and locked = $8::boolean
           returning ${COLUMNS}`,
-          [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed]
+          [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed, titleHash, hashes]
         )
       ).rows[0],
     async (last) => {
       // No write: not the owner, the other format, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(
         `select ${COLUMNS},
-                ($3::text is null or title = $3::text) as same_title,
-                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}) as same_posts
+                ($3::text is null or title = draft_keep_value(title, $3::text, $5)) as same_title,
+                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $6::jsonb)`)}) as same_posts
            from drafts where id = $1 and user_id = $2`,
-        [params.id, session.uid, title, posts]
+        [params.id, session.uid, title, posts, titleHash, hashes]
       )
       if (!found[0]) throw notFound()
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
@@ -603,7 +617,15 @@ async function patchPostText({ request, params }) {
   const actor = actorOf(session)
   // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
   // return NULL and erase the posts column).
-  const patch = JSON.stringify(Object.fromEntries(changed.map((key) => [key, body[key]])))
+  const plainPatch = Object.fromEntries(changed.map((key) => [key, body[key]]))
+  // H13b: the patch is sealed; draft_keep_patch (migration 021) keeps the stored string of a field whose text is the same,
+  // by its MAC (sealed) or by a hash of its text (an old plain post), so a replay is still no write.
+  const sealer = await sealerFor(session)
+  const sealedPost = (await sealDraft(sealer, session.uid, canonicalId(params.id), { posts: [{ id: params.postId, ...plainPatch }] })).posts[0]
+  const sealedPatch = { ...sealedPost }
+  delete sealedPatch.id
+  const patch = JSON.stringify(sealedPatch)
+  const hashes = JSON.stringify(plainHashes(sealer, plainPatch))
 
   // The post is found by its id and compared as JSON (POST, INDEX). Retries: see writeOrAnswer.
   return writeOrAnswer(
@@ -613,13 +635,13 @@ async function patchPostText({ request, params }) {
       (
         await query(
           `update drafts
-            set posts = jsonb_set(posts, array[${INDEX}], ${POST} || $4::jsonb),
+            set posts = jsonb_set(posts, array[${INDEX}], ${POST} || draft_keep_patch(${POST}, $4::jsonb, $8::jsonb)),
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2 and not is_published and not locked
             and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
-            and ${POST} is distinct from (${POST} || $4::jsonb)
+            and ${POST} is distinct from (${POST} || draft_keep_patch(${POST}, $4::jsonb, $8::jsonb))
             and ($5::int is null or version = $5::int)
           returning ${COLUMNS},
             -- #405: a sub-select here reads the row as this statement's snapshot saw it, before the write. When a newer
@@ -630,7 +652,7 @@ async function patchPostText({ request, params }) {
                       'embeddedTweet', (select e.p->'embeddedTweet' from jsonb_array_elements(case when jsonb_typeof(d.posts) = 'array' then d.posts else '[]'::jsonb end) with ordinality e(p, ord)
                                 where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1))
                from drafts d where d.id = $1 and d.user_id = $2) as previous`,
-          [params.id, session.uid, params.postId, patch, tag, actor.kind, actor.name]
+          [params.id, session.uid, params.postId, patch, tag, actor.kind, actor.name, hashes]
         )
       ).rows[0],
     async (last) => {
@@ -668,7 +690,8 @@ async function publishDraft({ request, params }) {
     if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
     if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
-    const cleaned = draft.posts.map((post) => ({ ...post, images: [] }))
+    // The stored posts (H13b: sealed strings stay as they are), with the images cleared.
+    const cleaned = found[0].posts.map((post) => ({ ...post, images: [] }))
     const { rows } = await q(
       `update drafts
           set posts = $3::jsonb,

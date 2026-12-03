@@ -5,6 +5,7 @@
 import { query } from '../db.js'
 import { hashToken } from '../tokens.js'
 import { clientFamily } from '../metrics/client-family.js'
+import { dataKeyColumns, dataKeysOf } from '../data-keys.js'
 
 const TOOL_CALLS_PER_MINUTE = 120
 export const RATE_LIMIT_MESSAGE = 'Rate limit reached: at most 120 tool calls per minute. Wait one minute.'
@@ -14,7 +15,8 @@ export const RATE_LIMIT_MESSAGE = 'Rate limit reached: at most 120 tool calls pe
 const TOKEN_OWNER = `
   select g.id as grant_id, u.id as uid, u.github_id, u.login, u.suspended_at, g.resource,
          (g.resource like '%/api/mcp') as admin, c.kind as client_kind, c.client_id, c.redirect_uris, c.client_name,
-         exists (select 1 from user_keys k where k.user_id = u.id) as has_key
+         exists (select 1 from user_keys k where k.user_id = u.id) as has_key,
+         ${dataKeyColumns('u.id')}
     from oauth_tokens t join oauth_grants g on g.id = t.grant_id join users u on u.id = g.user_id
     join oauth_clients c on c.client_id = g.client_id
    where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
@@ -67,6 +69,7 @@ export async function authorizeAndCount(token, resource, count) {
     suspended: row.suspended_at !== null,
     admin: row.admin === true,
     hasKey: row.has_key === true, // #394 PR B: only a user with a key can have a locked draft (server/sealed-writes.js)
+    dataKeys: dataKeysOf(row), // H13b: the caller's wrapped active user key and the cutover flag, in the same statement
     withinRate: (row.calls ?? 0) <= TOOL_CALLS_PER_MINUTE
   }
 }

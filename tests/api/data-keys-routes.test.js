@@ -9,6 +9,7 @@ import { route } from '../../server/router.js'
 import { PREVIOUS_POST } from '../../server/routes/drafts.js'
 import { collisionScan, deriveKeys, fingerprintOf, loadMasters, seal, wrapUserKey } from '../../server/data-crypto.js'
 import { dataKeysStatus } from '../../server/admin/data-keys-status.js'
+import { resetSealingGate } from '../../server/data-keys.js'
 import { createApiToken, findUserByToken } from '../../server/tokens.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
@@ -54,6 +55,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   delete process.env.DRAFT_MASTER_KEY_1
+  resetSealingGate()
   await db.reset()
   await db.pg.query('delete from data_key_masters')
   alice = await db.insertUser({ github_id: 1, login: 'alice' })
@@ -271,14 +273,14 @@ describe('the 400 rules (new plain values)', () => {
 })
 
 describe('writes stay plain, the cutover marker and the gate', () => {
-  it('with a master set, no key and a null marker: writes are plain, no key row or marker appears, look-alikes still read plain', async () => {
+  // H13b (#389) replaced the H13a rule "writes stay plain with a master set": the gate now seals (tests/api/seal-new-writes.test.js).
+  it('a stored fingerprint that does not match the master: writes fail closed (503), no key row, no cutover; look-alikes still read plain', async () => {
     process.env.DRAFT_MASTER_KEY_1 = MASTER
-    await db.pg.query(`insert into data_key_masters (master_no, fingerprint) values (1, '71afb2f9bedc6b3b')`) // a fingerprint row does not end the old phase
+    await db.pg.query(`insert into data_key_masters (master_no, fingerprint) values (1, '71afb2f9bedc6b3b')`) // not the test master's fingerprint
     const made = await bodyOf(await call('POST', '/drafts', { title: 'Plain title', posts: [{ id: 'a', text: 'Plain text', images: [], embeddedTweet: 'https://x.test/2' }] }))
-    expect(made.status).toBe(201)
-    const row = (await db.pg.query('select title, posts from drafts where id = $1', [made.json.draft.id])).rows[0]
-    expect(row.title).toBe('Plain title')
-    expect(row.posts[0]).toMatchObject({ text: 'Plain text', embeddedTweet: 'https://x.test/2' })
+    expect(made.status).toBe(503)
+    expect(made.text).not.toContain('Plain')
+    expect((await db.pg.query('select count(*)::int as n from drafts')).rows[0].n).toBe(0)
     expect((await db.pg.query('select count(*)::int as n from user_data_keys')).rows[0].n).toBe(0)
     expect((await db.pg.query('select count(*)::int as n from data_key_masters where sealing_on_since is not null')).rows[0].n).toBe(0)
     const old = await db.insertDraft(alice.id, { title: LOOK_ALIKE })

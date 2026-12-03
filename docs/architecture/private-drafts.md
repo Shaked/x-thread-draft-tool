@@ -189,7 +189,7 @@ check covers any server-key value in the three draft tables. Old share links of 
 for any locked draft) and work again after an unlock. A write that read the draft before the lock and writes after it is
 refused: every plain write checks `not locked` or the version in its `UPDATE`, a restore checks that `locked` did not change,
 and a duplicate inserts its copy only while the source is not locked (`for share`, so it waits for a lock in progress).
-The plain text of an unlock passes through the server, as any normal draft's text does. Not swept: a plain file that a refused
+The plain text of an unlock passes through the server, as any normal draft's text does. Where server-key sealing is on (#389, H13b), the unlock stores it sealed with the server key: the draft, every revision title and every post row. Not swept: a plain file that a refused
 unlock left stays next to the locked draft until its next swap; deleting the draft removes only the files its rows use. The
 listing is one page of the user's folder (at most 1000 files across drafts): past that, an orphan of the draft can be missed.
 

@@ -1,7 +1,9 @@
-// Admin status lines for server-key encryption (E273 task H13a2, #677). Read-only. Counts, master numbers and
-// 16-hex master fingerprints only: never a key, a wrapped key or any draft text or id.
+// Admin status lines for server-key encryption (E273 tasks H13a2, #677, and H13b, #389). Counts, master numbers and
+// 16-hex master fingerprints only: never a key, a wrapped key or any draft text or id. Reading it works out the sealing
+// gate of this instance (server/data-keys.js), as the first write would.
 import { query } from '../db.js'
 import { collisionScan, loadMasters } from '../data-crypto.js'
+import { sealingGate } from '../data-keys.js'
 
 export async function dataKeysStatus() {
   let masters = []
@@ -11,6 +13,7 @@ export async function dataKeysStatus() {
   } catch (error) {
     masterError = error.message // names the variable, never its value
   }
+  const gate = await sealingGate(query)
   const { rows } = await query(
     `select (select min(sealing_on_since) from data_key_masters) as sealing_on_since,
             coalesce((select jsonb_agg(jsonb_build_object('master_no', master_no, 'fingerprint', fingerprint) order by master_no) from data_key_masters), '[]'::jsonb) as stored_masters,
@@ -18,8 +21,9 @@ export async function dataKeysStatus() {
   )
   const scan = await collisionScan(query)
   return {
-    // Writes stay plain in this step: sealing is off whatever the master variables say.
-    sealing: 'off',
+    // 'on': new writes are sealed; 'off': plain writes; 'failed closed': writes answer 503 until the master is right.
+    sealing: gate.on ? 'on' : gate.failClosed ? 'failed closed' : 'off',
+    sealing_reason: gate.reason, // names a variable or a count, never a value
     sealing_on_since: rows[0].sealing_on_since,
     masters_set: masters,
     masters_error: masterError,
