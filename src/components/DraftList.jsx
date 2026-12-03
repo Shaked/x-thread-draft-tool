@@ -157,7 +157,7 @@ export default function DraftList({ user }) {
               {currentList.map((draft) => (
                 <ListItem
                   key={draft.id}
-                  title={draft.title}
+                  title={draft.locked ? 'Locked draft' : draft.title}
                   to={`/draft/${draft.id}`}
                   meta={[
                     `${getPostCount(draft)} ${getPostCount(draft) === 1 ? 'post' : 'posts'}`,
@@ -167,7 +167,7 @@ export default function DraftList({ user }) {
                   ]}
                   actions={
                     <>
-                      <Button variant="ghost" size="sm" onClick={() => duplicateDraft(draft)} disabledReason={reason}>
+                      <Button variant="ghost" size="sm" onClick={() => duplicateDraft(draft)} disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)}>
                         Duplicate
                       </Button>
                       <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft.id)} />

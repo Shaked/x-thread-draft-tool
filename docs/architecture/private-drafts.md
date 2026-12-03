@@ -2,7 +2,7 @@
 
 Plan: [docs/plans/revisions-and-encryption.md](../plans/revisions-and-encryption.md) sections 3.2 C, 3.3, 3.5, 3.6.
 Step 1 (#393): the key. Step 2 (#394): the locked draft format on the server (PR 721), then sealed writes from AI apps
-and API tokens (the second PR of #394, this page). The browser editor for locked drafts is H18.
+and API tokens (the second PR of #394, this page). Step 4 (#398): the browser editor, below.
 
 ## The key (#393)
 The browser makes an ECDH P-256 key pair (`src/utils/privateKeys.js`). The server keeps the public key and two wraps of the
@@ -114,6 +114,18 @@ Every MCP result for a locked draft says what works and what does not, in Englis
 4. `GET /share/<token>.md`, `.html` and `?format=html` for a link of a locked draft answer 410 "This draft is private. Open the link in a browser." (and Hebrew) and do not use up a one-time link. `create_share_link` and `POST /drafts/:id/share-tokens` without a snapshot answer 409 with the same sentence and who makes the link.
 
 What it does not promise: whoever holds the whole link (the key included) reads the thread, and a copy of the link in a chat, a history or a log of a service that sees the whole URL carries the key. A one-time link is used up by one read, also a read with a wrong key. The server still sees that a link exists, who made it, the size of the snapshot, when it was read and (with the owner's `share_views` switch on) the view log. The page's own script and the app's build decide what the page does with the key; this is the same trust as for the editor.
+
+## The editor of a locked draft (#398 part 1; `src/utils/lockedDrafts.js`, `src/pages/DraftEditor.jsx`)
+- No unlocked key in the tab: `UnlockDraft` asks for the passphrase or the recovery code (`unlock` of `privateKeys.js`) and
+  shows nothing of the draft. The key goes to `privateKeySession.js` (this tab's memory only).
+- `openLockedDraft` opens the title and every post. A value that does not open is an error screen, never ciphertext.
+- `sealChanges` builds the save: a post whose text and embed equal what its stored ciphertext opens to is sent with that
+  ciphertext and `xlen`, so the `PATCH` merge leaves it as it was and the revision trigger sees it unchanged; a changed or
+  new post is sealed again. The title is sent only when it changed (`null` clears it). Seals go to `publicJwk` from the
+  unwrapped key. The save sends `If-Match` as for any draft; a 412 answer and a live update are opened before use.
+- The editor writes nothing of a locked draft to IndexedDB (no cache, no kept conflict text) and deletes a copy cached
+  before the draft was locked. Export is built from the opened draft in the browser.
+- Part 2 (not built): History list, restore and Compare; duplicate; image upload, display and download. Share links are step 3 (#397, above).
 
 ## What this does not promise
 Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { draftsApi, authApi } from '../utils/api'
 import { useDraftLive, updatedLabel } from '../utils/useDraftLive'
@@ -26,6 +26,10 @@ import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
 import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
+import UnlockDraft from '../components/UnlockDraft'
+import LockNotice from '../components/LockNotice'
+import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
+import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
 // the next save is accepted. Anything else is returned as it is, so the server still refuses it.
@@ -85,7 +89,9 @@ function DraftEditorBody({ user }) {
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
   // While viewing as a user nothing of theirs is written to this browser (#291): no cache, no kept text, no autosave.
-  const idbSet = useCallback((key, value) => (viewAs ? Promise.resolve() : storeSet(key, value)), [viewAs])
+  // A locked draft (#398) is never written to this browser either: its plain text lives only in this page's memory.
+  const lockedRef = useRef(false)
+  const idbSet = useCallback((key, value) => (viewAs || lockedRef.current ? Promise.resolve() : storeSet(key, value)), [viewAs])
   const { id } = useParams()
   const navigate = useNavigate()
   const toast = useToast()
@@ -103,6 +109,11 @@ function DraftEditorBody({ user }) {
   // After "Show their changes": my text, for copying.
   const [copyText, setCopyText] = useState(null)
   const [historyOpen, setHistoryOpen] = useState(false)
+  // A locked draft (#398): the sealed draft as the server sent it, until the key opens it. `sealsRef` holds the ciphertext the
+  // server has, with what it opens to, so a save seals only the posts that changed. The unlocked key, from this tab's memory.
+  const [sealedDraft, setSealedDraft] = useState(null)
+  const sealsRef = useRef(null)
+  const unlocked = useSyncExternalStore(onKeyChange, getUnlocked)
 
   const saveTimeoutRef = useRef(null)
   const lastSavedRef = useRef(null)
@@ -148,6 +159,14 @@ function DraftEditorBody({ user }) {
 
       // The server returns a draft only to its owner: 401 when signed out, 404 for anyone else.
       const data = await draftsApi.get(id)
+      lockedRef.current = isLockedDraft(data)
+      if (lockedRef.current) {
+        // A copy kept from before the draft was locked must not stay in this browser.
+        await Promise.all([idbDel(`draft-${id}`), idbDel(mineKeyOf(id))]).catch(() => {})
+        setDraft(null)
+        setSealedDraft(data)
+        return
+      }
 
       const normalizedData = normalizeDraft(data)
 
@@ -180,6 +199,37 @@ function DraftEditorBody({ user }) {
     loadDraft()
   }, [id, user])
 
+  // A locked draft opens once the key is unlocked (now or later, from the unlock screen). A value that does not open shows
+  // an error: the editor never shows ciphertext or half a draft.
+  useEffect(() => {
+    if (!sealedDraft || !unlocked) return undefined
+    let live = true
+    openLockedDraft(sealedDraft, unlocked.privateKey).then(
+      ({ draft: opened, seals }) => {
+        if (!live) return
+        const normalized = normalizeDraft(opened)
+        sealsRef.current = seals
+        lastSavedRef.current = JSON.stringify(normalized)
+        versionRef.current = sealedDraft.version
+        setSealedDraft(null)
+        setDraft(normalized)
+      },
+      () => live && setError({ message: 'This draft does not open with your key. Nothing was changed.' })
+    )
+    return () => { live = false }
+  }, [sealedDraft, unlocked])
+
+  // A locked draft from the server (a 412 answer, a live update), opened with the key; null when it does not open.
+  const openIncoming = async raw => {
+    const key = getUnlocked()
+    if (!lockedRef.current || !raw || !key) return null
+    try {
+      return await openLockedDraft(raw, key.privateKey)
+    } catch {
+      return null
+    }
+  }
+
   // The merge of #474: my copy and the other app's copy changed different posts. Returns false when they did not
   // (the banner shows then). On true the merged draft is in the editor and the next autosave sends it, with their version.
   const mergeAfter412 = err => {
@@ -193,6 +243,7 @@ function DraftEditorBody({ user }) {
     if (!merged) return false
     mergeEpochRef.current += 1
     versionRef.current = version
+    if (err.seals) sealsRef.current = err.seals
     lastSavedRef.current = JSON.stringify(theirs)
     const changesToSave = JSON.stringify(merged) !== lastSavedRef.current
     mergedPendingRef.current = changesToSave
@@ -231,13 +282,18 @@ function DraftEditorBody({ user }) {
           setSaving(true)
           setSynced(false)
 
+          // A locked draft: only the posts that changed are sealed again, to the key unlocked in this tab (#398).
+          const sealedSave = lockedRef.current
+            ? await sealChanges({ draftId: draftToSave.id, publicJwk: getUnlocked()?.publicJwk, draft: draftToSave, seals: sealsRef.current })
+            : null
           const saved = await draftsApi.update(
             id,
-            { title: draftToSave.title, posts: draftToSave.posts },
+            sealedSave ? sealedSave.body : { title: draftToSave.title, posts: draftToSave.posts },
             versionRef.current,
             { keepalive }
           )
           versionRef.current = saved?.version ?? versionRef.current
+          if (sealedSave) sealsRef.current = sealedSave.seals
           mergedPendingRef.current = false
 
           lastSavedRef.current = JSON.stringify(draftToSave)
@@ -251,12 +307,18 @@ function DraftEditorBody({ user }) {
         } catch (err) {
           console.error('Save error:', err)
           if (err.status === 412) {
+            // A locked draft's current state comes sealed: open it, or leave it out (the banner then offers Keep mine only).
+            if (lockedRef.current) {
+              const opened = await openIncoming(err.draft)
+              err.draft = opened?.draft
+              err.seals = opened?.seals
+            }
             // Nothing was written. Another app changed other posts: merge and save once (#474).
             if (mergeRef.current?.(err)) return false
             mergedPendingRef.current = false
             // Otherwise stop saving and let the user choose (see the banner).
             conflictRef.current = true
-            setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft })
+            setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft, seals: err.seals })
             idbSet(mineKeyOf(id), keptFor(plainText(draftToSave))).catch(() => {})
             setSynced(true)
             return false
@@ -338,9 +400,12 @@ function DraftEditorBody({ user }) {
   }, [draft, saveDraft])
 
   // Another app changed the draft (#363): show it without a reload, and highlight the posts whose text changed.
-  const showNewer = incoming => {
+  const showNewer = (incoming, seals) => {
     // Never move back to an older version than the one the editor holds.
     if (!(incoming.version > versionRef.current)) return
+    // A locked draft is opened first (async): an edit typed meanwhile wins, and the next check brings the change again.
+    if (seals && JSON.stringify(draftRef.current) !== lastSavedRef.current) return
+    if (seals) sealsRef.current = seals
     const next = normalizeDraft(incoming)
     const before = new Map((draftRef.current?.posts || []).map(post => [post.id, post.text]))
     const changedIds = next.posts.filter(post => before.get(post.id) !== post.text).map(post => post.id)
@@ -363,7 +428,8 @@ function DraftEditorBody({ user }) {
       draft !== null &&
       JSON.stringify(draft) === lastSavedRef.current,
     getVersion: () => versionRef.current,
-    onNewer: showNewer
+    onNewer: incoming =>
+      lockedRef.current ? openIncoming(incoming).then(opened => opened && showNewer(opened.draft, opened.seals)) : showNewer(incoming)
   })
 
   // The highlight lasts 1.5 s; the "Updated ..." line is refreshed every 30 s.
@@ -385,6 +451,7 @@ function DraftEditorBody({ user }) {
     setCopy(kept)
     const theirs = normalizeDraft(conflict.theirs)
     versionRef.current = conflict.version
+    if (conflict.seals) sealsRef.current = conflict.seals
     lastSavedRef.current = JSON.stringify(theirs)
     setDraft(theirs)
     conflictRef.current = false
@@ -397,6 +464,8 @@ function DraftEditorBody({ user }) {
   const keepMine = () => {
     if (!Number.isInteger(conflict?.version)) return
     versionRef.current = conflict.version
+    // The server holds their ciphertext now: posts equal to theirs keep it.
+    if (conflict.seals) sealsRef.current = conflict.seals
     conflictRef.current = false
     setConflict(null)
     saveDraft(draft, true)
@@ -408,7 +477,7 @@ function DraftEditorBody({ user }) {
     event.preventDefault()
     const confirmed = await ask({
       title: 'Leave this draft?',
-      body: 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.',
+      body: leaveText(isLockedDraft(draftRef.current)),
       confirmLabel: 'Leave',
       tone: 'danger'
     })
@@ -505,6 +574,9 @@ function DraftEditorBody({ user }) {
 
   if (error) return <LoadError error={error} />
 
+  const gate = lockedGate(sealedDraft, draft, unlocked)
+  if (gate) return gate
+
   if (!draft) {
     return (
       <LoadScreen
@@ -514,14 +586,13 @@ function DraftEditorBody({ user }) {
     )
   }
 
-  // The save status word and its tone: the same texts as before, announced when they change.
-  const saveStatus = signedOut || conflict
-    ? { tone: 'danger', text: 'Not saved' }
-    : !synced || saving
-      ? { tone: 'warning', text: 'Saving…' }
-      : { tone: 'success', text: 'Saved' }
+  const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
+  const locked = isLockedDraft(draft)
+  // Part 2 of #398 (History and share links of a locked draft) is not built yet: say so instead of a button that fails.
+  const notYet = notYetFor(locked)
 
   return (
+    <LockedDraftContext.Provider value={locked}>
     <div className="draft-editor">
       <PageHeader
         sticky
@@ -541,12 +612,13 @@ function DraftEditorBody({ user }) {
               paused={live.paused}
               onResume={live.resume}
             />
+            <LockNotice show={locked} />
           </>
         }
         actions={
           <>
-            <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
-            <ShareLinkButton draftId={id} locked={draft.locked === true} />
+            <IconButton icon="history" label="History" haspopup="dialog" disabledReason={notYet} onClick={openHistory} />
+            <ShareLinkButton draftId={id} locked={locked} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
@@ -642,7 +714,26 @@ function DraftEditorBody({ user }) {
         </div>
       </div>
     </div>
+    </LockedDraftContext.Provider>
   )
+}
+
+// The save status word and its tone: the same texts as before, announced when they change.
+const saveStatusOf = (notSaved, pending) =>
+  notSaved ? { tone: 'danger', text: 'Not saved' } : pending ? { tone: 'warning', text: 'Saving…' } : { tone: 'success', text: 'Saved' }
+
+// A locked draft's text is never kept in this browser (#398), so leaving it during a conflict loses the unsaved text.
+const leaveText = locked =>
+  locked
+    ? 'This draft changed in another app and your text is not saved. This draft is locked, so your text is not kept in this browser: copy it before you leave, or it is lost.'
+    : 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.'
+
+const notYetFor = locked => (locked ? 'Not available for locked drafts yet' : undefined)
+
+// A locked draft (#398) that is not open yet: the unlock screen until the key is unlocked, then a moment while it opens.
+function lockedGate(sealedDraft, draft, unlocked) {
+  if (!sealedDraft || draft) return null
+  return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
 }
 
 // A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
