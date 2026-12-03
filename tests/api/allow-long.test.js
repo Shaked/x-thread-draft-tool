@@ -3,6 +3,7 @@
 // POST /drafts and PATCH /drafts/:id; personal-token and MCP callers need the opt-in. Nothing is written when refused.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
+import { INSTRUCTIONS } from '../../server/mcp/server.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { createApiToken } from '../../server/tokens.js'
 import { apiRequest, APP_URL, setupTestDb } from './helpers/db.js'
@@ -132,5 +133,16 @@ describe('#719 MCP create_draft and update_draft', () => {
       expect(schema.type).toBe('boolean')
       expect(schema.description).toContain('only after the user agreed')
     }
+  })
+
+  it('consent contract: the instructions and the tool text all say allow_long needs the user to agree', async () => {
+    expect(INSTRUCTIONS).toContain('allow_long')
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${mcpToken}` }
+    const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }))
+    const tools = (await res.json()).result.tools
+    for (const name of ['add_post', 'update_post']) {
+      expect(tools.find((tool) => tool.name === name).inputSchema.properties.text.description).toContain('allow_long')
+    }
+    expect(tools.find((tool) => tool.name === 'create_draft').inputSchema.properties.posts.description).toContain('allow_long')
   })
 })

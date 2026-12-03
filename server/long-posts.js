@@ -2,7 +2,7 @@
 import { HttpError } from './http.js'
 import { xLength } from '../src/utils/xLength.js'
 
-export const POST_LIMIT = 280
+const POST_LIMIT = 280
 
 export const longPostMessage = (chars) =>
   `Post is ${chars} characters as X counts them, over ${POST_LIMIT}. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`

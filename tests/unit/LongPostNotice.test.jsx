@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PostBox from '../../src/components/PostBox.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 
 const LONG = 'a'.repeat(281)
-const renderPost = (post, onChange = () => {}) =>
-  render(<MemoryRouter><ToastProvider><PostBox post={post} index={0} totalPosts={1} onChange={onChange} onRemove={() => {}} /></ToastProvider></MemoryRouter>)
+const renderPost = (post, onChange = () => {}, draft = 'd1') =>
+  render(
+    <MemoryRouter initialEntries={[`/draft/${draft}`]}>
+      <ToastProvider>
+        <Routes><Route path="/draft/:id" element={<PostBox post={post} index={0} totalPosts={1} onChange={onChange} onRemove={() => {}} />} /></Routes>
+      </ToastProvider>
+    </MemoryRouter>
+  )
 
 describe('#719 notice for a post over 280', () => {
   afterEach(() => { cleanup(); localStorage.clear() })
@@ -44,6 +50,16 @@ describe('#719 notice for a post over 280', () => {
     await user.click(screen.getByRole('button', { name: 'Keep' }))
     cleanup()
     renderPost({ id: 'p-two', text: LONG, images: [], embeddedTweet: null })
+    expect(screen.getByText(/Show more/)).toBeTruthy()
+  })
+
+  it('the same post id in another draft is asked on its own', async () => {
+    const user = userEvent.setup()
+    const post = { id: 'intro', text: LONG, images: [], embeddedTweet: null }
+    renderPost(post, () => {}, 'draft-a')
+    await user.click(screen.getByRole('button', { name: 'Keep' }))
+    cleanup()
+    renderPost(post, () => {}, 'draft-b')
     expect(screen.getByText(/Show more/)).toBeTruthy()
   })
 })
