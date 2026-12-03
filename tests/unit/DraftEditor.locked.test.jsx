@@ -27,7 +27,7 @@ vi.mock('../../src/components/ThreadComposer', () => ({
 }))
 vi.mock('../../src/components/ShareViewersPanel', () => ({ default: () => null }))
 
-const ID = '11111111-2222-4333-8444-555555555555'
+const ID = 'aaaaaaaa-2222-4333-8444-bbbbbbbbbbbb'
 let key
 let stored
 
@@ -43,11 +43,11 @@ async function makeStored() {
   }
 }
 
-function renderEditor() {
+function renderEditor(path = `/draft/${ID}`) {
   return render(
     <CurrentUserContext.Provider value={{ id: 'u1', login: 'owner' }}>
       <ToastProvider>
-        <MemoryRouter initialEntries={[`/draft/${ID}`]}>
+        <MemoryRouter initialEntries={[path]}>
           <ConfirmProvider>
             <Routes>
               <Route path="/draft/:id" element={<DraftEditor user={{ id: 'u1', login: 'owner' }} />} />
@@ -107,6 +107,15 @@ describe('DraftEditor, locked draft', () => {
     expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'second, edited', embeddedTweet: null })
     await act(async () => {})
     expect(idbSet).not.toHaveBeenCalled()
+  })
+
+  it('seals with the draft id the server sent, also when the address has it in capitals', async () => {
+    setUnlocked(key)
+    renderEditor(`/draft/${ID.toUpperCase()}`)
+    fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'changed' } })
+    await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    const body = draftsApi.update.mock.calls[0][1]
+    expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'changed', embeddedTweet: null })
   })
 
   it('a draft that does not open with the key shows an error, not ciphertext', async () => {

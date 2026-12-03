@@ -284,7 +284,7 @@ function DraftEditorBody({ user }) {
 
           // A locked draft: only the posts that changed are sealed again, to the key unlocked in this tab (#398).
           const sealedSave = lockedRef.current
-            ? await sealChanges({ draftId: id, publicJwk: getUnlocked()?.publicJwk, draft: draftToSave, seals: sealsRef.current })
+            ? await sealChanges({ draftId: draftToSave.id, publicJwk: getUnlocked()?.publicJwk, draft: draftToSave, seals: sealsRef.current })
             : null
           const saved = await draftsApi.update(
             id,
