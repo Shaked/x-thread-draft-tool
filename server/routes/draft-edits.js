@@ -236,7 +236,9 @@ async function addImage({ request, params }) {
   body400(body.replace === undefined || typeof body.replace === 'string', 'replace must be a string')
   const position = validPosition(body.position, false)
   const expected = ifMatchOf(request)
-  const plan = (url) => (posts) => {
+  const plan = (url) => (posts, draft) => {
+    // #400: locked or unlocked since the file was made: it is in the other format, so it is not attached.
+    if (draft && draft.locked !== locked) return failure('This draft was locked or unlocked meanwhile. Nothing was added. הטיוטה ננעלה או נפתחה בינתיים. דבר לא נוסף.', 409)
     if (body.replace !== undefined) {
       if (!posts.some((post) => postImageUrls(post).includes(body.replace))) return failure(IMAGE_NOT_FOUND, 404)
       const swap = (image) => (imageUrlOf(image) === body.replace ? { url } : image)

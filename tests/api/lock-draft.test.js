@@ -6,8 +6,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The editor's offline copy (IndexedDB): the helper forgets it after a lock.
 vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
+// An image from a link (an AI app's add_image_from_url): fetched by a fake.
+vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
 import { del as idbDel } from 'idb-keyval'
+import { fetchRemoteImage } from '../../server/remote-image.js'
 import { setBlobImpl } from '../../server/blob.js'
 import { setQueryImpl } from '../../server/db.js'
 import { route } from '../../server/router.js'
@@ -369,6 +372,20 @@ describe('lock an existing draft (#400)', () => {
       })
     }
     expect(store.has(fresh)).toBe(true)
+  })
+
+  it('an AI app image fetched as sealed is not attached when the draft was unlocked meanwhile (409)', async () => {
+    const { id } = await plainDraftWithHistory()
+    await swapDraft(id, true, key)
+    // The unlock commits while the app's image is fetched and sealed (here only the flag and the version change).
+    fetchRemoteImage.mockImplementationOnce(async () => {
+      await db.pg.query('update drafts set locked = false, version = version + 1 where id = $1', [id])
+      return { bytes: makePng() }
+    })
+    const before = (await draftState(id)).draft.posts
+    const res = await call(`/drafts/${id}/images`, { method: 'POST', cookie: null, headers: { authorization: `Bearer ${carolToken}` }, body: { url: 'https://example.com/a.png', post_id: 'a' } })
+    expect(res.status).toBe(409)
+    expect((await draftState(id)).draft.posts).toEqual(before)
   })
 
   it('a second lock of the same draft is 409 "already locked", also when both run at once', async () => {

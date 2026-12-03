@@ -1,7 +1,5 @@
-// Lock or unlock an existing draft, history included (#400, plan docs/plans/revisions-and-encryption.md 3.7). The browser
-// reads every row (GET /drafts/:id/rows), seals or opens every title, post version and image file, and sends the whole set
-// in one call with If-Match. Image files are uploaded first in the new format; the server deletes the old ones only after
-// its swap commits, and the new ones are deleted again here when the swap is refused. Nothing is written to storage.
+// Lock or unlock a draft with its history (#400; docs/architecture/private-drafts.md): read every row, seal or open each
+// title, post version and image file, upload the files, then send the whole set in one call with If-Match.
 import { del } from 'idb-keyval'
 import { openJson, postImageInfo, postInfo, sealBytes, sealJson, titleInfo } from './sealedBox.js'
 import { openImage } from './lockedImages.js'
@@ -111,8 +109,7 @@ export async function swapDraft(id, lock, key) {
     if (lock) await forgetCachedCopy(id)
     return draft
   } catch (err) {
-    // No answer, or a server error: the swap may still commit with these files, so none is deleted (an unused file is
-    // better than losing both copies; the server removes unused files of the draft at its next swap).
+    // No answer or a 5xx: the swap may still commit with these files, so none is deleted (the next swap removes unused ones).
     if (asked && !(err.status >= 400 && err.status < 500)) {
       throw Object.assign(new Error('We could not tell whether this worked. Reload the page and check the draft.'), { status: err.status, cause: err })
     }
