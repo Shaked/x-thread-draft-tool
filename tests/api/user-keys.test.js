@@ -205,6 +205,14 @@ describe('replacing the wraps needs proof of the key (#394, Opus review of PR 71
     expect(await stored()).toBe('J'.repeat(120))
   })
 
+  it('two replaces with the same proof at once: one 200, one 403 (the proof is checked and cleared in one statement)', async () => {
+    const { pub, priv } = await realKey()
+    await call('PUT', record({ public_key: pub }))
+    const proof = await proofFor(priv)
+    const answers = await Promise.all([call('PUT', junk(pub, { proof })), call('PUT', record({ public_key: pub, wrapped_private: 'K'.repeat(120), proof }))])
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 403])
+  })
+
   it('a newer challenge replaces the older one; a different public key is still 409', async () => {
     const { pub, priv } = await realKey()
     await call('PUT', record({ public_key: pub }))

@@ -40,7 +40,8 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
 
 ## A locked draft (#394, `server/locked-drafts.js`)
 - `drafts.locked` is true. The title column holds `''` (no title) or the JSON of a sealed title.
-- Each post is `{ id, sealed, xlen, images }`. `xlen` is the X length as a plain number; image URLs stay plain, so the
+- Each post is `{ id, sealed, xlen, images }`. The id is 1 to 64 letters, digits, `_` or `-` and unique in the draft;
+  each image is `{ url }` with an https address (at most 4). `xlen` is the X length as a plain number; image URLs stay plain, so the
   "still used" image check and the admin counts keep working.
 - **The server never opens a sealed value.** It checks shapes only (`isSealed`), moves whole posts and copies ciphertext.
 - Only the browser (a signed-in session that is not viewing as) writes sealed values. Plain `text`, `title` or
@@ -58,11 +59,20 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
   structure. The list summary compares ciphertext, so "changed post 2" still shows, with no words.
 - Refused with 409 for a locked draft: duplicate (new ids would break every seal; the browser duplicates), export,
   share links (and a share link read answers as gone), and adding text or images (`POST /drafts/:id/posts`,
-  `POST /drafts/:id/images`, `POST /images/from-url`, upload links) until sealed writes ship.
+  `POST /drafts/:id/images`, `POST /images`, `POST /images/from-url`, upload links) until sealed writes ship. No plain
+  image file is ever stored for a locked draft.
 - Replays: sending the same ciphertext again is a no-op. A text sealed again is a new ciphertext, so it makes one more
   revision even when the text is the same (accepted).
 
 ## What this does not promise
+Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:
+- `POST /keys/me/challenge` has no rate limit, and a new challenge replaces the pending one. A session can make the server
+  seal often, or cancel the owner's pending challenge (the owner then asks for a new one). It cannot replace the wraps.
+- A stolen session on an account that has no key record yet can create the first record with a key of its own. Text that
+  AI apps add to locked drafts (PR B) would then be sealed to that key. The owner sees it: their browser cannot unlock.
+- A personal API token can read the wraps (`GET /keys/me`). Whoever holds the token can guess passphrases offline; the
+  16-character minimum and the 600,000 PBKDF2 rounds slow that down, they do not stop it.
+
 Text that AI apps add (the second #394 PR) passes through the server once, and anyone with database access can replace
 the stored public key; tool texts must not claim more (plan 3.2 C). The shape of a locked draft still shows: post count,
 order, ids, X length, image count and save times (plan 3.5).

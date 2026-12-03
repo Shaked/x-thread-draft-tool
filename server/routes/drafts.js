@@ -12,7 +12,7 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
-import { bodyIsSealed, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
+import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -294,7 +294,7 @@ async function createDraft({ request }) {
   const body = requireObject(await readJson(request))
   if (body.locked !== undefined && typeof body.locked !== 'boolean') throw new HttpError(400, 'locked must be true or false')
   if (body.locked === true) return createLockedDraft(session, body)
-  if (bodyIsSealed(body)) throw new HttpError(400, 'This draft is not locked: send plain text.')
+  if (bodyIsSealed(body, isBrowser(session))) throw new HttpError(400, 'This draft is not locked: send plain text.')
   if (body.id !== undefined) throw new HttpError(400, 'id is chosen by the server for a draft that is not locked')
   const title = body.title === undefined ? '' : validTitle(body.title)
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
@@ -394,7 +394,7 @@ async function updateDraft({ request, params }) {
   }
   // #394: a sealed body is written only to a locked draft, a plain one only to a draft that is not locked. The UPDATE checks
   // the row's `locked` against it, so the check and the write are one statement.
-  const sealed = bodyIsSealed(body)
+  const sealed = bodyIsSealed(body, isBrowser(session))
   if (sealed) requireBrowserForSealed(session)
   const title = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
   const checked = body.posts === undefined ? null : sealed ? lockedPosts(body.posts) : validPosts(body.posts)

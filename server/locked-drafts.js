@@ -7,19 +7,23 @@
 import { HttpError } from './http.js'
 import { isSealed } from '../src/utils/sealedBox.js'
 
-export { openJson, postInfo, sealJson, titleInfo } from '../src/utils/sealedBox.js'
-
 export const LOCKED_MESSAGE = 'This draft is locked. Open it in the browser to read it.'
+export const LOCKED_IMAGE_ERROR = 'This draft is locked. Images are added to it in the browser.'
 const MAX_XLEN = 10000 // a 4000-character post of weight-2 characters is 8000 as X counts it
 const POST_KEYS = new Set(['id', 'sealed', 'xlen', 'images'])
+// A locked post id is part of the HKDF info and is shown in the structure answers: a short id of safe characters only.
+const POST_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** The browser: a signed-in session of the user itself. AI apps, API tokens, CI and view-as are not. */
 export const isBrowser = (session) => session?.via === 'session' && !session.viewAs
 
-/** True when a write body is for a locked draft: a sealed or null title, or a post with `sealed`. */
-export function bodyIsSealed(body) {
-  // A null title clears a locked title (a normal title is a string, never null).
-  return body.title === null || typeof body.title === 'object' || (Array.isArray(body.posts) && body.posts.some((post) => post !== null && typeof post === 'object' && 'sealed' in post))
+/**
+ * True when a write body is for a locked draft: a sealed title, or a post with `sealed`. For the browser a null title is one
+ * too (it clears a locked title; a normal title is a string, never null); for any other caller it stays a plain 400.
+ */
+export function bodyIsSealed(body, fromBrowser) {
+  return (body.title === null && fromBrowser) || (body.title !== null && typeof body.title === 'object')
+    || (Array.isArray(body.posts) && body.posts.some((post) => post !== null && typeof post === 'object' && 'sealed' in post))
 }
 
 /** Only the browser writes sealed content; it is refused before anything is read. */
@@ -38,18 +42,27 @@ export function lockedTitle(title) {
 /** The posts of a locked draft write: every post whole, as { id, sealed, xlen, images? }. Plain text is refused. */
 export function lockedPosts(posts) {
   if (!Array.isArray(posts) || posts.length === 0) throw new HttpError(400, 'posts of a locked draft must be a non-empty array')
-  return posts.map((post) => {
-    if (post === null || typeof post !== 'object' || Array.isArray(post) || typeof post.id !== 'string' || post.id === '') {
-      throw new HttpError(400, 'each post must be an object with a string id')
+  const checked = posts.map((post) => {
+    if (post === null || typeof post !== 'object' || Array.isArray(post) || typeof post.id !== 'string' || !POST_ID.test(post.id)) {
+      throw new HttpError(400, 'each post of a locked draft must be an object with an id of 1 to 64 letters, digits, _ or -')
     }
     if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'A post of a locked draft has id, sealed, xlen and images: its text must be sealed in the browser')
     if (!isSealed(post.sealed)) throw new HttpError(400, 'sealed is not a sealed value')
     if (!Number.isInteger(post.xlen) || post.xlen < 0 || post.xlen > MAX_XLEN) throw new HttpError(400, `xlen must be a whole number from 0 to ${MAX_XLEN}`)
-    if (post.images !== undefined && !Array.isArray(post.images)) throw new HttpError(400, 'images must be an array')
+    if (post.images !== undefined && !(Array.isArray(post.images) && post.images.length <= 4 && post.images.every(validImage))) {
+      throw new HttpError(400, 'images must be an array of at most 4 entries, each { url } with an https address')
+    }
     const { v, epk, n, c } = post.sealed
-    return { id: post.id, sealed: { v, epk, n, c }, xlen: post.xlen, ...(post.images !== undefined ? { images: post.images } : {}) }
+    return { id: post.id, sealed: { v, epk, n, c }, xlen: post.xlen, ...(post.images !== undefined ? { images: post.images.map(({ url }) => ({ url })) } : {}) }
   })
+  if (new Set(checked.map((post) => post.id)).size !== checked.length) throw new HttpError(400, 'each post of a locked draft needs its own id')
+  return checked
 }
+
+// An image entry of a locked post: only { url } with an https address, so nothing else rides along in plain form.
+const validImage = (image) =>
+  image !== null && typeof image === 'object' && !Array.isArray(image) && Object.keys(image).length === 1
+  && typeof image.url === 'string' && image.url.length <= 2048 && /^https:\/\/[^\s]+$/.test(image.url)
 
 /** The stored title as the browser reads it: null for no title, else the sealed value. */
 function readTitle(stored) {

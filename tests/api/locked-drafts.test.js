@@ -14,8 +14,9 @@ vi.mock('../../server/blob.js', () => ({
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { createApiToken } from '../../server/tokens.js'
-import { LOCKED_MESSAGE, openJson, postInfo, sealJson, titleInfo } from '../../server/locked-drafts.js'
-import { isSealed } from '../../src/utils/sealedBox.js'
+import { LOCKED_MESSAGE } from '../../server/locked-drafts.js'
+import { putBlob } from '../../server/blob.js'
+import { isSealed, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
@@ -137,7 +138,33 @@ describe('writing a locked draft', () => {
     expect(res.status).toBe(200)
     expect((await res.json()).draft.title).toBeNull()
     expect((await stored(draft.id)).title).toBe('')
-    expect((await asToken(`/drafts/${draft.id}`, { method: 'PATCH', body: { title: null } })).status).toBe(403)
+    // Any other caller: title null is a plain value, a 400, and the stored title stays as it is.
+    expect((await asToken(`/drafts/${draft.id}`, { method: 'PATCH', body: { title: null } })).status).toBe(400)
+    expect((await stored(draft.id)).title).toBe('')
+  })
+
+  it('locked post ids are short and safe, unique, and image entries are { url } with an https address', async () => {
+    const id = randomUUID()
+    const one = await sealedPost(id, 'p1', 'x')
+    const bad = [
+      [{ ...one, id: 'has space' }],
+      [{ ...one, id: 'x'.repeat(65) }],
+      [{ ...one, id: 'a|b' }],
+      [one, { ...one }],
+      [{ ...one, images: [{ url: 'http://example.com/a.png' }] }],
+      [{ ...one, images: [{ url: 'https://example.com/a.png', alt: 'plain words' }] }],
+      [{ ...one, images: ['https://example.com/a.png'] }],
+      [{ ...one, images: Array.from({ length: 5 }, () => ({ url: 'https://example.com/a.png' })) }]
+    ]
+    for (const posts of bad) expect((await call('/drafts', { method: 'POST', body: { locked: true, id, posts } })).status, JSON.stringify(posts).slice(0, 80)).toBe(400)
+    expect((await call('/drafts', { method: 'POST', body: { locked: true, id, posts: [{ ...one, images: [{ url: 'https://example.com/a.png' }] }] } })).status).toBe(201)
+  })
+
+  it('a token sending title null on a normal draft gets the old 400, not a locked-draft 403', async () => {
+    const normal = await db.insertDraft(carol.id, { title: 'Normal', posts: [{ id: 'p1', text: 'plain', images: [], embeddedTweet: null }] })
+    const res = await asToken(`/drafts/${normal.id}`, { method: 'PATCH', body: { title: null } })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/title must be a string/)
   })
 
   it('a ciphertext on a normal draft is 400, and a sealed write from an API token is 403', async () => {
@@ -226,6 +253,28 @@ describe('reading a locked draft', () => {
     expect((await tool('update_post', { id: draft.id, post_id: 'p1', text: 'plain' })).isError).toBe(true)
     expect((await call('/images/from-url', { method: 'POST', body: { draftId: draft.id, url: 'https://example.com/a.png' } })).status).toBe(409)
     expect((await stored(draft.id)).version).toBe(1)
+  })
+
+  it('no plain image file is stored for a locked draft: POST /images (REST and the MCP bytes path), from-url, image edits, upload links', async () => {
+    const draft = await makeLocked()
+    putBlob.mockClear()
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const upload = await route(apiRequest(`/api/images?draftId=${draft.id}`, { method: 'POST', cookie: carolCookie, headers: { 'content-type': 'image/png' }, body: Buffer.from(png, 'base64') }))
+    expect(upload.status).toBe(409)
+    expect((await tool('add_image_from_url', { id: draft.id, data: png, mime: 'image/png' })).isError).toBe(true)
+    expect((await tool('add_image_from_url', { id: draft.id, postId: 'p1', data: png, mime: 'image/png' })).isError).toBe(true)
+    expect((await call(`/drafts/${draft.id}/images`, { method: 'POST', body: { url: 'https://example.com/a.png', post_id: 'p1' } })).status).toBe(409)
+    expect((await call(`/drafts/${draft.id}/posts/p1/upload-links`, { method: 'POST' })).status).toBe(409)
+    expect(putBlob).not.toHaveBeenCalled()
+    expect((await stored(draft.id)).version).toBe(1)
+  })
+
+  it('a share link made before the draft was locked answers as gone', async () => {
+    const draft = await makeLocked()
+    const { rows } = await db.pg.query("insert into share_tokens (draft_id, created_by, one_time, expires_at) values ($1, $2, false, now() + interval '1 hour') returning token", [draft.id, carol.id])
+    const res = await route(apiRequest(`/api/share/${rows[0].token}`))
+    expect(res.status).toBe(410)
+    expect(await res.text()).not.toContain(JSON.parse((await stored(draft.id)).title).c.slice(0, 20))
   })
 })
 
