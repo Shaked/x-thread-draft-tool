@@ -5,7 +5,7 @@
 - If you lose both your passphrase and your recovery code, nobody can open your private drafts, not even us.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/718
 Screenshot: img/20261202-235700-private-keys-step-1b.png
 
 ## Technical details
