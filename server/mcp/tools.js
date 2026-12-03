@@ -9,6 +9,7 @@ import { runAs } from '../caller-context.js'
 import { randomUUID } from 'node:crypto'
 import { uiResourceUri } from './ui/index.js'
 import { blobOrigin } from './ui/origin.js'
+import { hasPrivateImage, signPosts } from '../image-links.js'
 import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
@@ -519,7 +520,7 @@ const VIEW_OF = {
 }
 for (const tool of TOOLS) {
   if (VIEW_OUTLINE[tool.name]) {
-    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : undefined)
+    tool.resultMeta = (body, ctx, res) => threadMeta(ctx, VIEW_OUTLINE[tool.name](body), VIEW_POSTS.has(tool.name) ? res[VIEW_POSTS_OF] : hasPrivateImage(body.draft?.posts) ? body.draft.posts : undefined)
   }
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {
@@ -865,8 +866,9 @@ function threadMeta(ctx, outlineValue, posts) {
   return {
     'x-thread/outline': outlineValue,
     'x-thread/editorBase': `${ctx.origin}/draft/`,
+    'x-thread/appOrigin': ctx.origin,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
-    ...(posts ? { 'x-thread/posts': posts } : {})
+    ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
   }
 }
 
@@ -874,7 +876,7 @@ function threadMeta(ctx, outlineValue, posts) {
 function markdownOf({ structuredContent: body, _meta: meta }) {
   const source = body.draft || body
   const posts = meta['x-thread/posts'] || source.posts
-  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft) })
+  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft), appOrigin: meta['x-thread/appOrigin'] })
 }
 
 /**

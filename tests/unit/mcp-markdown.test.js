@@ -33,6 +33,16 @@ describe('markdown for AI apps (#293)', () => {
     expect(imageLink(`${BLOB}/a.png`, null)).toBe('image')
   })
 
+  it('shows a signed image link of the app, and only that shape (#387)', () => {
+    const APP = 'https://app.example'
+    const link = `${APP}/api/images/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222/f.png?exp=1790000000&sig=${'b'.repeat(64)}`
+    expect(imageLink(link, BLOB, APP)).toBe(link)
+    expect(imageLink(link, BLOB, null)).toBe('image')
+    expect(imageLink(link, BLOB, 'https://other.example')).toBe('image')
+    expect(imageLink(`${APP}/api/drafts/x`, BLOB, APP)).toBe('image')
+    expect(imageLink(`${link}&x=1`, BLOB, APP)).toBe('image')
+  })
+
   it('links a tweet only for the status pattern', () => {
     expect(tweetLink('https://x.com/user_1/status/123')).toBe('https://x.com/user_1/status/123')
     expect(tweetLink('https://twitter.com/user/status/9')).toBeTruthy()

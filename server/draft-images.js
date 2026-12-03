@@ -1,6 +1,7 @@
 const BLOB_HOST_SUFFIX = '.public.blob.vercel-storage.com'
+const PRIVATE_HOST_SUFFIX = '.private.blob.vercel-storage.com'
 
-// Production recognises public Vercel Blob URLs. The local dev server registers its own
+// Production recognises Vercel Blob URLs of the public store (old images) and the private store (new ones). The local dev server registers its own
 // key function through setBlobImpl (see server/blob.js).
 let customKey = null
 
@@ -9,12 +10,12 @@ export function setBlobKeyFunction(fn) {
   customKey = fn
 }
 
-/** The storage key (e.g. `drafts/<uid>/<draft>/<file>`) for a Blob URL, or null if not one. */
-function blobKey(url) {
+/** The storage key (e.g. `drafts/<uid>/<draft>/<file>`) for a Blob URL of either store, or null if not one. */
+export function blobKey(url) {
   if (customKey) return customKey(url)
   try {
     const { hostname, protocol, pathname } = new URL(url)
-    if (protocol !== 'https:' || !hostname.endsWith(BLOB_HOST_SUFFIX)) return null
+    if (protocol !== 'https:' || !(hostname.endsWith(BLOB_HOST_SUFFIX) || hostname.endsWith(PRIVATE_HOST_SUFFIX))) return null
     return pathname.slice(1)
   } catch {
     return null
@@ -24,6 +25,16 @@ function blobKey(url) {
 /** True when the URL points at a Blob object this app manages. */
 export function isBlobUrl(url) {
   return blobKey(url) !== null
+}
+
+/** True when the URL is a file of the private store (readable only through GET /api/images, #387). */
+export function isPrivateBlobUrl(url) {
+  try {
+    const { hostname, protocol } = new URL(url)
+    return protocol === 'https:' && hostname.endsWith(PRIVATE_HOST_SUFFIX) && blobKey(url) !== null
+  } catch {
+    return false
+  }
 }
 
 /** True when the Blob object sits under this user's own `drafts/<uid>/` prefix. */

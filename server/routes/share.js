@@ -5,6 +5,7 @@ import { verifiedPayload } from '../session.js'
 import { openDraft } from '../data-keys.js'
 import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
+import { linkOrigin, signPosts } from '../image-links.js'
 import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -60,7 +61,8 @@ async function getShare({ request, url, path }) {
   const opened = await openDraft({ uid: row.user_id }, { id: consumed.rows[0].draft_id, title: row.title, posts: row.posts })
   const payload = {
     title: opened.title || '',
-    posts: opened.posts || [],
+    // Private images get a signed link that lives 10 minutes (#387); public (old) images keep their URL.
+    posts: signPosts(opened.posts || [], linkOrigin(request), row.user_id),
     author_name: row.author_name || null,
     author_handle: row.author_handle || null,
     author_avatar: row.author_avatar || null,

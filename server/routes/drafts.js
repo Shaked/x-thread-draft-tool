@@ -8,6 +8,7 @@ import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
 import { deleteBlobUrls } from '../blob.js'
 import { outline, readablePosts, summarize } from '../draft-stats.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
+import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
@@ -163,7 +164,8 @@ async function exportDraft({ request, url, params }) {
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
   const draft = await openDraft(session, rows[0])
-  const posts = Array.isArray(draft.posts) ? draft.posts : []
+  // Private images leave as signed links that live 10 minutes (#387): the bare private address opens for nobody.
+  const posts = signPosts(Array.isArray(draft.posts) ? draft.posts : [], linkOrigin(request), session.uid)
   if (format === 'json') {
     return new Response(exportAsJSON({ title: draft.title, posts }), {
       headers: { 'content-type': 'application/json; charset=utf-8' }
