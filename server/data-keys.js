@@ -1,10 +1,13 @@
-// Reading sealed draft values for a caller (E273 task H13a2, #677; design note #389, sections 2.3 and 4).
-// Writes stay plain in this step: no key is made and nothing is sealed here. A value is read as sealed only if it matches the
-// sealed pattern AND its owner has a user key with that key_no, until the cutover (`data_key_masters.sealing_on_since` set).
+// Reading and sealing draft values for a caller (E273 tasks H13a2, #677, and H13b, #389; design note #389, sections 2 to 6).
+// A value is read as sealed only if it matches the sealed pattern AND its owner has a user key with that key_no, until the
+// cutover (`data_key_masters.sealing_on_since` set). Writes are sealed once the sealing gate (sealingGate) has passed here.
+import { createHash } from 'node:crypto'
 import { query } from './db.js'
 import { HttpError } from './http.js'
 import { logError } from './log-error.js'
-import { DataCryptoError, loadMasters, looksSealed, openUserKeys, readValue } from './data-crypto.js'
+import {
+  DataCryptoError, collisionScan, loadMasters, looksSealed, macOf, newUserKeyBytes, openUserKey, openUserKeys, readValue, seal, wrapUserKey
+} from './data-crypto.js'
 
 /**
  * Two columns for an auth statement that already selects the user (`userIdSql` is the SQL of the user's id): the caller's
@@ -32,9 +35,14 @@ function fieldsOf(uid, draftId, title, posts) {
   return fields
 }
 
+// The opened active user key of a session, once sealing opened it: a later read in the same request opens nothing again.
+const OPENED = Symbol('opened user key')
+
 /** The keys of the caller's user for the key numbers in `numbers`: from the auth statement when it is the active key, else one statement. */
 async function keysFor(session, numbers, run) {
   const known = session.dataKeys
+  const opened = session[OPENED]
+  if (opened && numbers.every((no) => no === opened.keyNo)) return { keys: new Map([[opened.keyNo, opened]]), cutover: known?.cutover === true }
   let rows
   let cutover
   if (known && known.active && numbers.every((no) => no === known.active.key_no)) {
@@ -118,3 +126,194 @@ export async function openState(session, draftId, title, bodies, run = query) {
 
 /** The id as Postgres prints a uuid (lower case). The associated data holds the exact id string, so a request in upper case must not change it. */
 export const canonicalId = (id) => String(id).toLowerCase()
+
+// ---- Sealing new writes (H13b) -----------------------------------------------------------------------------------
+
+const MASTER_PREFIX = 'DRAFT_MASTER_KEY_'
+const UNAVAILABLE = 'Drafts are briefly unavailable'
+const masterNames = () => Object.keys(process.env).filter((name) => name.startsWith(MASTER_PREFIX) && process.env[name])
+/** A hash of the master variables as set now: the gate is worked out again when they change (tests; a new deployment). */
+const masterEnvKey = () => createHash('sha256').update(JSON.stringify(masterNames().sort().map((name) => [name, process.env[name]]))).digest('hex')
+
+let gate = null // { envKey, state: Promise<{ on, cutover, failClosed, reason, masters, active }> }
+let warnedNoMaster = false
+
+/** Forget the gate (tests: each one sets its own master variables and database). */
+export function resetSealingGate() {
+  gate = null
+  warnedNoMaster = false
+}
+
+function warnNoMaster() {
+  if (warnedNoMaster) return
+  warnedNoMaster = true
+  console.warn('[data-keys] DRAFT_MASTER_KEY_1 is not set: new draft text is stored plain')
+}
+
+/**
+ * The sealing gate of this environment (design note 2.1, 2.3, 6), worked out once per function instance:
+ * - no master and no cutover: off, plain writes, a warning that names DRAFT_MASTER_KEY_1;
+ * - a master value that is not a key, or whose fingerprint differs from the stored one: fail closed (503), no key made;
+ * - no master after the cutover: fail closed;
+ * - else each new master number's fingerprint is stored; before the cutover the collision scan must read 0, and then
+ *   `sealing_on_since` is written (once, never cleared). A count above 0 keeps writes plain.
+ */
+async function workOutGate(run) {
+  const { rows } = await run('select master_no, fingerprint, sealing_on_since from data_key_masters order by master_no')
+  const cutover = rows.some((row) => row.sealing_on_since !== null)
+  const off = (reason, failClosed) => {
+    if (failClosed) logError(`[data-keys] sealing fails closed: ${reason}`, new Error('sealing gate'))
+    else console.warn(`[data-keys] sealing is off: ${reason}`)
+    return { on: false, cutover, failClosed, reason }
+  }
+  let loaded
+  try {
+    loaded = await loadMasters()
+  } catch (error) {
+    return off(error.message, true) // names the variable, never its value
+  }
+  if (loaded.active === null) {
+    if (cutover) return off('DRAFT_MASTER_KEY_1 is not set, and this database already holds sealed drafts', true)
+    warnNoMaster()
+    return { on: false, cutover, failClosed: false, reason: 'DRAFT_MASTER_KEY_1 is not set' }
+  }
+  const mismatch = (stored) => [...loaded.masters.values()].find((m) => stored.some((row) => row.master_no === m.no && row.fingerprint !== m.fingerprint))
+  let wrong = mismatch(rows)
+  if (wrong) return off(`DRAFT_MASTER_KEY_${wrong.no} does not match the key this database was set up with`, true)
+  const fresh = [...loaded.masters.values()].filter((m) => !rows.some((row) => row.master_no === m.no))
+  if (fresh.length) {
+    // Two instances may start at once: the first fingerprint stored wins, and the other one then sees a mismatch.
+    await run(
+      `insert into data_key_masters (master_no, fingerprint) select * from unnest($1::int[], $2::text[]) on conflict (master_no) do nothing`,
+      [fresh.map((m) => m.no), fresh.map((m) => m.fingerprint)]
+    )
+    wrong = mismatch((await run('select master_no, fingerprint from data_key_masters')).rows)
+    if (wrong) return off(`DRAFT_MASTER_KEY_${wrong.no} does not match the key this database was set up with`, true)
+  }
+  if (!cutover) {
+    const scan = await collisionScan(run)
+    if (scan.total !== 0) return off(`the collision scan found ${scan.total} stored plain values that look sealed; an owner decision is needed`, false)
+    // The 400 rule for look-alikes is live, so no new one appears between the scan and this write.
+    await run(
+      `update data_key_masters set sealing_on_since = now()
+        where master_no = $1 and sealing_on_since is null and not exists (select 1 from data_key_masters where sealing_on_since is not null)`,
+      [loaded.active]
+    )
+  }
+  return { on: true, cutover: true, failClosed: false, reason: null, masters: loaded.masters, active: loaded.active }
+}
+
+/**
+ * The gate for one request. `cutover` is what the caller's auth statement read (undefined when it read none): a gate
+ * worked out before another instance's cutover is worked out again, so this instance never keeps writing plain after it.
+ */
+export async function sealingGate(run = query, cutover = undefined) {
+  const envKey = masterEnvKey()
+  if (gate && gate.envKey === envKey) {
+    const state = await gate.state.catch(() => null)
+    if (state && (cutover === undefined || state.cutover === cutover)) return state
+  }
+  const state = workOutGate(run)
+  gate = { envKey, state }
+  state.catch(() => {
+    if (gate?.state === state) gate = null // a failed statement is tried again on the next write
+  })
+  return state
+}
+
+/**
+ * The caller's user key, opened, to seal a write; null when writes stay plain here. The common case (no master variable
+ * and no cutover read by the auth statement) runs no statement. Fails closed with a 503 where the gate says so. The first
+ * sealed write of a user makes the user key: one statement, once; two first writes at once share one key.
+ */
+export async function sealerFor(session, run = query) {
+  if (session[OPENED]) return session[OPENED]
+  const known = session.dataKeys
+  if (masterNames().length === 0 && known && known.cutover === false) {
+    warnNoMaster()
+    return null
+  }
+  const state = await sealingGate(run, known?.cutover)
+  if (state.failClosed) throw new HttpError(503, UNAVAILABLE)
+  if (!state.on) return null
+  try {
+    const active = known?.active ?? (await userKeyRow(session.uid, state, run))
+    const keys = await openUserKey(state.masters, { ...active, userId: session.uid })
+    session.dataKeys = { active, cutover: true }
+    Object.defineProperty(session, OPENED, { value: keys, configurable: true })
+    return keys
+  } catch (error) {
+    throw refusal(error, session)
+  }
+}
+
+/** The user's active key row, made (key 1, wrapped under the active master) when the user has none. */
+async function userKeyRow(uid, state, run) {
+  const bytes = newUserKeyBytes()
+  const wrapped = await wrapUserKey(state.masters.get(state.active), { userId: uid, keyNo: 1 }, bytes)
+  bytes.fill(0)
+  const { rows } = await run(
+    `with made as (insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, 1, $2, $3)
+                   on conflict (user_id, key_no) do nothing returning key_no, master_no, wrapped)
+     select key_no, master_no, wrapped from made
+     union all (select key_no, master_no, wrapped from user_data_keys where user_id = $1 and not exists (select 1 from made) order by key_no desc limit 1)`,
+    [uid, state.active, wrapped]
+  )
+  if (rows[0]) return rows[0]
+  // Another first write committed its key after this statement began: read it now.
+  const { rows: found } = await run('select key_no, master_no, wrapped from user_data_keys where user_id = $1 order by key_no desc limit 1', [uid])
+  if (!found[0]) throw new DataCryptoError(503, 'The user key could not be made')
+  return found[0]
+}
+
+/**
+ * One value to store: `plain` sealed with `keys`, or a stored string kept as it is when it holds the same text (a sealed
+ * one whose MAC matches, or a plain one equal to it), so an unchanged field keeps its string byte for byte.
+ */
+async function sealedValue(keys, where, plain, kept) {
+  if (typeof plain !== 'string') return plain
+  for (const stored of kept) {
+    if (stored === plain) return stored
+    if (looksSealed(stored)) {
+      const [, no, mac] = stored.split(':')
+      if (Number(no) === keys.keyNo && mac === (await macOf(keys, where, plain))) return stored
+    }
+  }
+  return seal(keys, where, plain)
+}
+
+/**
+ * The title and posts of one draft as they are stored: every string title, post text and embedded tweet sealed with
+ * `keys` (null: returned as given). `stored` is a list of { title, posts } as stored (the draft row, a revision state):
+ * a field whose text is the same as there keeps that string. `title` undefined or null stays as it is.
+ */
+export async function sealDraft(keys, uid, draftId, { title, posts }, stored = []) {
+  if (!keys) return { title, posts }
+  const at = (postId, field) => ({ userId: uid, draftId, postId, field })
+  const storedPost = (id) => stored.map((s) => (Array.isArray(s?.posts) ? s.posts.find((p) => p && typeof p === 'object' && p.id === id) : undefined)).filter(Boolean)
+  const sealedTitle = typeof title === 'string' ? await sealedValue(keys, at('', 'title'), title, stored.map((s) => s?.title)) : title
+  const sealedPosts = Array.isArray(posts)
+    ? await Promise.all(
+        posts.map(async (post) => {
+          if (post === null || typeof post !== 'object' || typeof post.id !== 'string') return post
+          const before = storedPost(post.id)
+          const out = { ...post }
+          for (const field of ['text', 'embeddedTweet']) {
+            if (typeof post[field] === 'string') out[field] = await sealedValue(keys, at(post.id, field), post[field], before.map((p) => p[field]))
+          }
+          return out
+        })
+      )
+    : posts
+  return { title: sealedTitle, posts: sealedPosts }
+}
+
+/** Hex SHA-256 of each plain string field of a one-post patch, for draft_keep_patch (migration 021); null when not sealing. */
+export function plainHashes(keys, patch) {
+  if (!keys) return null
+  const hashes = {}
+  for (const field of ['text', 'embeddedTweet']) {
+    if (typeof patch[field] === 'string') hashes[field] = createHash('sha256').update(patch[field], 'utf8').digest('hex')
+  }
+  return hashes
+}

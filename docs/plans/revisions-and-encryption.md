@@ -463,7 +463,7 @@ Revisions do not wait for the encryption decision; each task waits for the owner
 | H10 | #384 | Plaintext leak scan test | Haiku 5.5 | Opus | S | none (H1-Q2 answered) |
 | H11 | #385 | "View as" never shows draft text | Haiku 5.5 | Opus | S | #289, #290, H1-Q4 |
 | H12 | #387 | Private image files, read only through the app | Sonnet 5.5 | Opus | M | H1-Q2 (a, b or c), owner step |
-| H13 | #389 | Server-key encryption of draft text (design A); design note in [issue #389](https://github.com/Shaked/x-thread-draft-tool/issues/389#issuecomment-7337347035) | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or c), owner secret, H10 |
+| H13 | #389 | Server-key encryption of draft text (design A); design note in [issue #389](https://github.com/Shaked/x-thread-draft-tool/issues/389#issuecomment-7337347035). H13a (read both forms, #677) merged; H13b (seal new writes) built 2026-12-03 | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or c), owner secret, H10 |
 | H14 | #391 | Encrypt existing drafts: dry run, batches, reversible | Sonnet 5.5 | Opus | M | H13 |
 | H15 | #393 | Private drafts: key setup in the browser | Opus 5.5 | Opus (second agent) | M | H1-Q2 (a or b), H1-Q3 |
 | H16 | #394 | Locked draft format on the server and sealed writes for AI apps | Opus 5.5 | Opus (second agent) | L | H15, H2, H3 |

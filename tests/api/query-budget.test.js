@@ -21,6 +21,7 @@ import { measured } from '../../server/perf.js'
 import { resetShareViewCleanupClock, scheduleShareViewCleanup } from '../../server/share/retention.js'
 import { recordShareView } from '../../server/share/views.js'
 import { setQueryImpl, transaction } from '../../server/db.js'
+import { resetSealingGate, sealingGate } from '../../server/data-keys.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
@@ -375,5 +376,46 @@ describe('admin read tools (plan A7): 3 statements each (token and count, the qu
   it('MCP admin_stats: 3', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, await adminCall('admin_stats'))).toBe(3)
+  })
+})
+
+// H13b (#389): with a master set and sealing on, no number rises. The gate is worked out once per function instance (warmed
+// here, as the first request of an instance does) and the user key is seeded by one sealed write first.
+describe('query budget with server-key sealing on (H13b)', () => {
+  beforeEach(async () => {
+    process.env.DRAFT_MASTER_KEY_1 = Buffer.alloc(32, 9).toString('base64') // fake, constant
+    resetSealingGate()
+    await db.pg.query('delete from data_key_masters')
+    await sealingGate()
+  })
+
+  afterEach(() => {
+    delete process.env.DRAFT_MASTER_KEY_1
+    resetSealingGate()
+  })
+
+  const seedKey = async () => {
+    const res = await route(apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie, body: { title: 'Seeded' } }))
+    expect(res.status).toBe(200)
+    expect((await db.pg.query('select count(*)::int as n from user_data_keys')).rows[0].n).toBe(1)
+  }
+
+  it('the first sealed write of a user costs one statement once: REST PATCH /api/drafts/:id with a new title 3, then 2', async () => {
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie, body: { title: 'First' } }))).toBe(3)
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie, body: { title: 'Second' } }))).toBe(2)
+  })
+
+  it('REST PATCH /api/drafts/:id 2, MCP update_post 2, add_post 3, get_draft 2, list_drafts 2', async () => {
+    await seedKey()
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie, body: { title: 'Changed' } }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('update_post', { id: draft.id, post_id: 'p3', text: 'Edited' }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('add_post', { id: draft.id, text: 'A new post' }))).toBe(3)
+    expect(await roundTrips(spy, toolCall('get_draft', { id: draft.id }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('list_drafts'))).toBe(2)
+    const stored = (await db.pg.query('select title, posts from drafts where id = $1', [draft.id])).rows[0]
+    expect(stored.title.startsWith('xenc1:')).toBe(true)
+    expect(stored.posts.find((post) => post.id === 'p3').text.startsWith('xenc1:')).toBe(true)
   })
 })

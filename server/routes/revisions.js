@@ -7,7 +7,7 @@
 import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { requireUser } from '../session.js'
-import { canonicalId, openDraft, openState } from '../data-keys.js'
+import { canonicalId, openDraft, openState, sealDraft, sealerFor } from '../data-keys.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { isBrowser, isLockedState, shownDraft, structureOf } from '../locked-drafts.js'
 import { listBlobPrefix } from '../blob.js'
@@ -303,18 +303,23 @@ async function restoreRevision({ request, params }) {
   const state = stateOf(stateTitle, row.post_order, bodies)
   // #394: a restore copies ciphertext and opens nothing. A locked draft takes only a state in the locked format.
   if (row.draft.locked && !isLockedState(state.title, state.posts)) throw new HttpError(409, 'This revision is not locked, so it cannot be restored into a locked draft.')
-  const { posts, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
+  const { posts: kept, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
+  // H13b: the restored text is sealed. A field whose text is the same as in the draft now, or as stored in the revision,
+  // keeps that string (the associated data has no seq, so a revision's sealed value still opens: plan 3.6).
+  const { title: restoredTitle, posts } = row.draft.locked
+    ? { title: state.title, posts: kept }
+    : await sealDraft(await sealerFor(session), session.uid, canonicalId(params.id), { title: state.title, posts: kept }, [row.draft, stateOf(row.title, row.post_order, row.bodies)])
   const label = `Restored revision ${seq}`
   const restored = { restored_from: seq, images_not_restored: dropped }
 
   // Like writeOrAnswer in drafts.js: the UPDATE first; when it writes nothing, the draft is read again to say why.
   for (let attempt = 1; ; attempt++) {
-    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag, row.draft.locked])
+    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, restoredTitle, JSON.stringify(posts), label, tag, row.draft.locked])
     if (written[0]) return json({ draft: shownDraft(session, await openDraft(session, written[0])), ...restored, written: true }, 200, etagHeaders(written[0].version))
     const { rows: found } = await query(
       `select ${COLUMNS}, ($3::text = title and $4::jsonb = posts) as same
          from drafts where id = $1 and user_id = $2`,
-      [params.id, session.uid, state.title, JSON.stringify(posts)]
+      [params.id, session.uid, restoredTitle, JSON.stringify(posts)]
     )
     if (!found[0]) throw notFound()
     const { same, ...stored } = found[0]
