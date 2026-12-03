@@ -98,4 +98,4 @@ Pick the form by the control's job, not by the space left over.
   and the WCAG version.
 - Each fact it checks gets a source URL and a "last checked" date. Facts it did not check say "not checked".
 - Small text fixes: the weekly run edits and merges them after Opus validation. Any change to a rule, a token value
-  or a component contract: a PR with the label `owner` (Shaked approves).
+  or a component contract: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner` (Shaked approves).
