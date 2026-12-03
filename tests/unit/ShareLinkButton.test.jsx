@@ -237,4 +237,20 @@ describe('ShareLinkButton for a locked draft', () => {
     expect(createShareTokenMock).not.toHaveBeenCalled()
     expect(writeText).not.toHaveBeenCalled()
   })
+
+  it('uses the draft the editor shows now (unsaved edits included) and does not read the saved one', async () => {
+    getDraftMock.mockReset()
+    createShareTokenMock.mockReset().mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+    const open = { id: ID, title: 'Typed title', posts: [{ id: 'p1', text: 'typed a second ago', embeddedTweet: null, images: [] }] }
+    renderWithToast(<ShareLinkButton draftId={ID} locked draft={open} />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: '1 hour (default)' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(getDraftMock).not.toHaveBeenCalled()
+    const [, body] = createShareTokenMock.mock.calls[0]
+    const { decryptSnapshot } = await import('../../src/utils/lockedShare.js')
+    expect(await decryptSnapshot(writeText.mock.calls[0][0].slice(-43), body.snapshot)).toEqual({ title: 'Typed title', posts: [{ id: 'p1', text: 'typed a second ago', embeddedTweet: null }] })
+  })
 })

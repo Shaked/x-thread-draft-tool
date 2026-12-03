@@ -15,21 +15,25 @@ const LIFETIMES = [
 ]
 
 /** Share: a menu of reusable links with a chosen lifetime, and two one-time links (for an agent, and an X preview). Each link is copied to the clipboard; a toast confirms it. */
-export default function ShareLinkButton({ draftId, locked = false, disabledReason }) {
+export default function ShareLinkButton({ draftId, locked = false, draft = null, disabledReason }) {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const reason = useViewAsReason() || disabledReason
 
   const appOrigin = () => window.location.origin.replace(/\/$/, '')
 
-  // A locked draft (#397): the draft is opened with the unlocked key, encrypted here with a new share key, and only the
-  // ciphertext is uploaded. The share key stays in the part of the link after #, which the browser never sends.
-  const lockedLink = async (options) => {
+  // A locked draft (#397): the snapshot is the draft as the editor shows it now (`draft`, already opened, unsaved edits included),
+  // or else the saved draft opened with the unlocked key. It is encrypted here with a new share key and only the ciphertext is
+  // uploaded. The share key stays in the part of the link after #, which the browser never sends.
+  const snapshotNow = async () => {
+    if (draft) return { title: draft.title || '', posts: draft.posts.map((post) => ({ id: post.id, text: post.text || '', embeddedTweet: post.embeddedTweet ?? null })) }
     const unlocked = getUnlocked()
     if (!unlocked) throw new Error('Unlock your private drafts key first (Settings, Private drafts).')
-    const draft = await draftsApi.get(draftId)
+    return openedSnapshot(await draftsApi.get(draftId), unlocked.privateKey)
+  }
+  const lockedLink = async (options) => {
     const key = newShareKey()
-    const snapshot = await encryptSnapshot(key, await openedSnapshot(draft, unlocked.privateKey))
+    const snapshot = await encryptSnapshot(key, await snapshotNow())
     const token = await draftsApi.createShareToken(draftId, { ...options, snapshot })
     if (!token) throw new Error('No token returned')
     return lockedShareLink(appOrigin(), token, key)

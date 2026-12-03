@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Stack from '../ui/Stack'
@@ -14,8 +14,20 @@ const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new l
 
 export default function XThreadPreviewPage() {
   const { token } = useParams()
-  const [error, setError] = useState(null)
-  const [html, setHtml] = useState(null)
+  // The key is in the part after #. A recipient may paste the whole link into this tab after the first try: that is only a
+  // change of the fragment, so watch it and load again.
+  const { hash: routerHash } = useLocation()
+  const [hash, setHash] = useState(() => window.location.hash)
+  useEffect(() => {
+    const onHash = () => setHash(window.location.hash)
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  // The answer belongs to one load (token and fragment); an answer of an earlier load is not shown.
+  const loadId = `${token}${hash}${routerHash}`
+  const [result, setResult] = useState({ id: null, error: null, html: null })
+  const error = result.id === loadId ? result.error : null
+  const html = result.id === loadId ? result.html : null
 
   useEffect(() => {
     let cancelled = false
@@ -55,14 +67,14 @@ export default function XThreadPreviewPage() {
             author_avatar: sealed.author_avatar,
             created_at: sealed.created_at
           }, { viewNotice: sealed.view_notice === true })
-          if (!cancelled) setHtml(html)
+          if (!cancelled) setResult({ id: loadId, error: null, html })
           return
         }
 
         if (cancelled) return
-        setHtml(text)
+        setResult({ id: loadId, error: null, html: text })
       } catch (err) {
-        if (!cancelled) setError(err.message || 'Failed to load preview')
+        if (!cancelled) setResult({ id: loadId, error: err.message || 'Failed to load preview', html: null })
       }
     }
 
@@ -70,7 +82,7 @@ export default function XThreadPreviewPage() {
     return () => {
       cancelled = true
     }
-  }, [token])
+  }, [token, hash, routerHash, loadId])
 
   if (error) {
     return (

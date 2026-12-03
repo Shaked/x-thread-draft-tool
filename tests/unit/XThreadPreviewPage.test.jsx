@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import XThreadPreviewPage from '../../src/pages/XThreadPreviewPage.jsx'
 
@@ -67,5 +67,26 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     renderAt('')
     expect(await screen.findByRole('alert')).toHaveTextContent('missing its key')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/share/tok?format=html')
+  })
+
+  it('loads again when the full link, with its key, replaces the first try in the same tab', async () => {
+    const { encryptSnapshot, newShareKey } = await import('../../src/utils/lockedShare.js')
+    const key = newShareKey()
+    const snapshot = await encryptSnapshot(key, { title: '', posts: [{ id: 'p1', text: 'second try words', embeddedTweet: null }] })
+    const fetchMock = vi.fn(async (url) =>
+      String(url).includes('format=sealed')
+        ? new Response(JSON.stringify({ locked: true, snapshot }), { status: 200 })
+        : new Response('<p>This draft is private. Open the link in a browser.</p>', { status: 410 })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderAt('')
+    expect(await screen.findByRole('alert')).toHaveTextContent('missing its key')
+    await act(async () => {
+      window.history.replaceState(null, '', `/x-thread-preview/tok#k=${key}`)
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    const frame = await screen.findByTitle('Thread preview')
+    expect(frame.getAttribute('srcdoc')).toContain('second try words')
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
