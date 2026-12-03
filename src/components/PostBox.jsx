@@ -12,7 +12,7 @@ import { xLength } from '../utils/xLength.js'
 import { usePostCopy } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
 import LongPostNotice from './LongPostNotice'
-import { LOCKED_IMAGES_REASON, LockedDraftContext } from '../utils/lockedDrafts.js'
+import { LockedDraftContext } from '../utils/lockedDrafts.js'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -25,7 +25,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
   const locked = isLocked(readOnly, viewAs)
-  // A locked draft (#398 part 1): its images are sealed files, so they are neither shown nor added here yet.
+  // A locked draft (#398): its draft id. Its images are sealed files, opened in this browser to be shown.
   const sealedImages = useContext(LockedDraftContext)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showEmbedInput, setShowEmbedInput] = useState(false)
@@ -256,7 +256,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           <ToolbarActions
             readOnly={readOnly}
             reason={reason}
-            sealedImages={sealedImages}
             showEmojiPicker={showEmojiPicker}
             setShowEmojiPicker={setShowEmojiPicker}
             onEmojiSelect={handleEmojiSelect}
@@ -314,17 +313,13 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   )
 }
 
-// The post's images: the upload area and the carousel. In a locked draft (#398 part 1) the images are sealed files, so only
-// their number shows. Split out of PostBox for the lint complexity limit.
+// The post's images: the upload area and the carousel. In a locked draft (#398) `sealed` is its id: the files are sealed in
+// this browser before upload and opened here to be shown. Split out of PostBox for the lint complexity limit.
 function PostImages({ sealed, readOnly, uploadRef, images, onChange, postId, carousel }) {
-  if (sealed) {
-    if (images.length === 0) return null
-    return <p className="embed-status">{images.length === 1 ? 'This post has 1 image.' : `This post has ${images.length} images.`} {LOCKED_IMAGES_REASON}.</p>
-  }
   return (
     <>
       {!readOnly && <ImageUpload ref={uploadRef} images={images} onChange={onChange} postId={postId} />}
-      {images.length > 0 && <ImageCarousel images={images} {...carousel} />}
+      {images.length > 0 && <ImageCarousel images={images} sealed={sealed} postId={postId} {...carousel} />}
     </>
   )
 }
@@ -360,7 +355,6 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
 function ToolbarActions({
   readOnly,
   reason,
-  sealedImages,
   showEmojiPicker,
   setShowEmojiPicker,
   onEmojiSelect,
@@ -395,7 +389,7 @@ function ToolbarActions({
         icon="image"
         label="Add image"
         disabled={imageCount >= 4}
-        disabledReason={sealedImages ? LOCKED_IMAGES_REASON : reason}
+        disabledReason={reason}
         onClick={() => imageUploadRef.current?.triggerFileSelect()}
       />
 

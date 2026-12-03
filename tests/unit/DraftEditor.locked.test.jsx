@@ -90,7 +90,8 @@ describe('DraftEditor, locked draft', () => {
     expect(title.value).toBe('Secret title')
     expect(screen.getByLabelText('Post 1 text').value).toBe('first secret')
     expect(screen.getByText(/Locked: your browser encrypts this draft/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'History' }).getAttribute('aria-disabled')).toBe('true')
+    // Part 2: History works for a locked draft (Share is not built here yet).
+    expect(screen.getByRole('button', { name: 'History' }).getAttribute('aria-disabled')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))
     expect(screen.getByText(/only your passphrase or recovery code can open/)).toBeTruthy()
@@ -107,6 +108,36 @@ describe('DraftEditor, locked draft', () => {
     expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'second, edited', embeddedTweet: null })
     await act(async () => {})
     expect(idbSet).not.toHaveBeenCalled()
+  })
+
+  it('after an edit, localStorage and sessionStorage hold none of the plain text', async () => {
+    localStorage.setItem('unrelated', 'x')
+    setUnlocked(key)
+    renderEditor()
+    fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'second, edited marker' } })
+    await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await act(async () => {})
+    for (const store of [localStorage, sessionStorage]) {
+      for (let i = 0; i < store.length; i++) {
+        const name = store.key(i)
+        expect(`${name}=${store.getItem(name)}`).not.toMatch(/secret|second|marker|Secret title/)
+      }
+    }
+    expect(localStorage.getItem('unrelated')).toBe('x') // the scan reads real entries
+    localStorage.clear()
+  })
+
+  it('seals to the unlocked key, even when the server sends another public key', async () => {
+    const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const { x, y } = await crypto.subtle.exportKey('jwk', other.publicKey)
+    keysApi.get.mockResolvedValue({ public_key: { kty: 'EC', crv: 'P-256', x, y } })
+    setUnlocked(key)
+    renderEditor()
+    fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'sealed to mine' } })
+    await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    const body = draftsApi.update.mock.calls[0][1]
+    expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'sealed to mine', embeddedTweet: null })
+    await expect(openJson(other.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).rejects.toThrow()
   })
 
   it('seals with the draft id the server sent, also when the address has it in capitals', async () => {

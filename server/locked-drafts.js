@@ -6,6 +6,7 @@
 // The browser (a signed-in session, not viewing as) reads the sealed form; every other caller gets the structure only.
 import { HttpError } from './http.js'
 import { isSealed } from '../src/utils/sealedBox.js'
+import { isBlobUrl } from './draft-images.js'
 
 // English, then Hebrew (#394 PR B): an AI app relays it in the user's language.
 export const LOCKED_MESSAGE = 'This draft is locked. Open it in the browser to read it. הטיוטה הזאת נעולה. פתחו אותה בדפדפן כדי לקרוא אותה.'
@@ -60,10 +61,11 @@ export function lockedPosts(posts) {
   return checked
 }
 
-// An image entry of a locked post: only { url } with an https address, so nothing else rides along in plain form.
+// An image entry of a locked post: only { url } with an https address (or a file of this app's store: the local dev store is
+// http), so nothing else rides along in plain form.
 const validImage = (image) =>
   image !== null && typeof image === 'object' && !Array.isArray(image) && Object.keys(image).length === 1
-  && typeof image.url === 'string' && image.url.length <= 2048 && /^https:\/\/[^\s]+$/.test(image.url)
+  && typeof image.url === 'string' && image.url.length <= 2048 && (/^https:\/\/[^\s]+$/.test(image.url) || isBlobUrl(image.url))
 
 /** The stored title as the browser reads it: null for no title, else the sealed value. */
 function readTitle(stored) {

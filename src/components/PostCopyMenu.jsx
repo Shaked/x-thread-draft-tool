@@ -10,7 +10,7 @@ const imageUrlOf = (img) => (typeof img === 'string' ? img : img?.url)
 // It also works in read-only views, so it never checks for them.
 export default function PostCopyMenu({ post: given, index }) {
   const run = useCopyToast()
-  // A locked draft's images are sealed files that this step does not open (#398 part 1): the menu copies text and link only.
+  // A locked draft's images are sealed files (#398): the menu copies text and link only; the picture's Download gives the file.
   const sealedImages = useContext(LockedDraftContext)
   const post = sealedImages ? { ...given, images: [] } : given
   const text = post?.text || ''

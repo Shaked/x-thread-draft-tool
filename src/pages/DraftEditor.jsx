@@ -30,6 +30,7 @@ import UnlockDraft from '../components/UnlockDraft'
 import LockNotice from '../components/LockNotice'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
+import { forgetOpenedImages } from '../utils/lockedImages'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
 // the next save is accepted. Anything else is returned as it is, so the server still refuses it.
@@ -71,6 +72,7 @@ function overLimitNote(posts) {
 }
 
 export default function DraftEditor({ user }) {
+  const { id } = useParams()
   if (useViewAs()) {
     return (
       <Page width="narrow">
@@ -82,7 +84,8 @@ export default function DraftEditor({ user }) {
       </Page>
     )
   }
-  return <DraftEditorBody user={user} />
+  // Keyed by the draft: moving to another draft starts a new editor, so nothing of one draft (a locked one's text) stays.
+  return <DraftEditorBody key={id} user={user} />
 }
 
 function DraftEditorBody({ user }) {
@@ -198,6 +201,8 @@ function DraftEditorBody({ user }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the spinner resets when the draft id changes
     loadDraft()
   }, [id, user])
+  // The opened image files of a locked draft (#398) are freed when the editor closes.
+  useEffect(() => forgetOpenedImages, [])
 
   // A locked draft opens once the key is unlocked (now or later, from the unlock screen). A value that does not open shows
   // an error: the editor never shows ciphertext or half a draft.
@@ -305,7 +310,8 @@ function DraftEditorBody({ user }) {
           await idbSet(`draft-${id}`, draftToSave)
           return true
         } catch (err) {
-          console.error('Save error:', err)
+          // A code or a short message only: a 412 error carries the draft, which is plain text once a locked draft is opened.
+          console.error('Save error:', errorCodeOf(err))
           if (err.status === 412) {
             // A locked draft's current state comes sealed: open it, or leave it out (the banner then offers Keep mine only).
             if (lockedRef.current) {
@@ -508,7 +514,11 @@ function DraftEditorBody({ user }) {
     }
     try {
       const answer = await draftsApi.restoreRevision(id, seq, versionRef.current)
-      const restored = normalizeDraft(answer.draft)
+      // A locked draft comes back sealed (#398): it is opened here, and its ciphertext is what the next save compares with.
+      const opened = lockedRef.current ? await openIncoming(answer.draft) : null
+      if (lockedRef.current && !opened) throw new Error('The version was restored, but it does not open with your key. Reload the page.')
+      if (opened) sealsRef.current = opened.seals
+      const restored = normalizeDraft(opened ? opened.draft : answer.draft)
       versionRef.current = answer.draft.version
       lastSavedRef.current = JSON.stringify(restored)
       setDraft(restored)
@@ -518,12 +528,19 @@ function DraftEditorBody({ user }) {
       return 'restored'
     } catch (err) {
       if (err.status !== 412) throw err
+      const theirs = lockedRef.current ? await openIncoming(err.draft) : { draft: err.draft }
       conflictRef.current = true
-      setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft })
+      setConflict({ version: err.version ?? err.draft?.version, theirs: theirs?.draft, seals: theirs?.seals })
       setHistoryOpen(false)
       return 'conflict'
     }
   }
+
+  // History of a locked draft (#398): the server sends sealed states (and no diff), opened here with this draft's id and the key.
+  const openRevisionState = useCallback(
+    async state => (await openLockedDraft({ ...state, id: draftRef.current.id }, getUnlocked()?.privateKey)).draft,
+    []
+  )
 
   const handleTitleChange = (newTitle) => {
     setDraft({ ...draft, title: newTitle })
@@ -587,12 +604,10 @@ function DraftEditorBody({ user }) {
   }
 
   const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
-  const locked = isLockedDraft(draft)
-  // Part 2 of #398 (History and share links of a locked draft) is not built yet: say so instead of a button that fails.
-  const notYet = notYetFor(locked)
+  const { locked, lockedId, notYet } = lockedViewOf(draft)
 
   return (
-    <LockedDraftContext.Provider value={locked}>
+    <LockedDraftContext.Provider value={lockedId}>
     <div className="draft-editor">
       <PageHeader
         sticky
@@ -617,7 +632,7 @@ function DraftEditorBody({ user }) {
         }
         actions={
           <>
-            <IconButton icon="history" label="History" haspopup="dialog" disabledReason={notYet} onClick={openHistory} />
+            <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
             <ShareLinkButton draftId={id} disabledReason={notYet} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
@@ -630,7 +645,7 @@ function DraftEditorBody({ user }) {
         }
       />
 
-      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} />
+      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} openState={openRevisionState} />
 
       <div className="editor-content">
         <div className="main-panel">
@@ -728,7 +743,15 @@ const leaveText = locked =>
     ? 'This draft changed in another app and your text is not saved. This draft is locked, so your text is not kept in this browser: copy it before you leave, or it is lost.'
     : 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.'
 
-const notYetFor = locked => (locked ? 'Not available for locked drafts yet' : undefined)
+// What the editor of a locked draft (#398) changes: the context value (its id) and the reason on Share (share links of a
+// locked draft are not built here: a reason instead of a button that fails).
+function lockedViewOf(draft) {
+  const locked = isLockedDraft(draft)
+  return locked ? { locked, lockedId: draft.id, notYet: 'Not available for locked drafts yet' } : { locked, lockedId: false, notYet: undefined }
+}
+
+// What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
+const errorCodeOf = err => err?.status ?? err?.message
 
 // A locked draft (#398) that is not open yet: the unlock screen until the key is unlocked, then a moment while it opens.
 function lockedGate(sealedDraft, draft, unlocked) {

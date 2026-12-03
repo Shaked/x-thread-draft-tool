@@ -127,14 +127,15 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
   await expect(page.getByRole('alert')).toContainText('That passphrase did not open your key.', { timeout: 20_000 })
   await expect(page.getByLabel('Draft title')).toHaveCount(0)
 
-  // 5. The right one: the editor shows the plain title and posts, the lock sentence, and part 2 is marked as not yet.
+  // 5. The right one: the editor shows the plain title and posts, the lock sentence, and History.
   await unlockWith(page, PASSPHRASE)
   await expect(page.getByLabel('Draft title')).toHaveValue(TITLE, { timeout: 20_000 })
   await expect(page.getByLabel('Post 1 text')).toHaveValue(`first ${CREATED}`)
   await expect(page.getByText(/Locked: your browser encrypts this draft/)).toBeVisible()
   await page.getByRole('button', { name: 'Details' }).click()
   await expect(page.getByText(/only your passphrase or recovery code can open/)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'History' })).toHaveAttribute('aria-disabled', 'true')
+  // Part 2: History works for a locked draft (tests/e2e/locked-images-history.spec.ts).
+  await expect(page.getByRole('button', { name: 'History' })).not.toHaveAttribute('aria-disabled', 'true')
   await noSeriousAxe(page)
 
   // 6. Edit post 1 and save: only post 1 gets a new ciphertext; post 2 keeps its stored one.

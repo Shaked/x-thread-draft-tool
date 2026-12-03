@@ -16,7 +16,7 @@ import { issuePair } from '../../server/oauth/tokens.js'
 import { createApiToken } from '../../server/tokens.js'
 import { LOCKED_MESSAGE } from '../../server/locked-drafts.js'
 import { putBlob } from '../../server/blob.js'
-import { isSealed, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
+import { isSealed, openBytes, openJson, postImageInfo, postInfo, sealBytes, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
@@ -273,6 +273,46 @@ describe('reading a locked draft', () => {
     expect((await call(`/drafts/${draft.id}/posts/p1/upload-links`, { method: 'POST' })).status).toBe(409)
     expect(putBlob).not.toHaveBeenCalled()
     expect((await stored(draft.id)).version).toBe(1)
+  })
+
+  it('#398: the browser uploads a file it sealed, with its file id; the server stores those bytes as they came', async () => {
+    const draft = await makeLocked()
+    putBlob.mockReset()
+    putBlob.mockImplementation(async (pathname) => ({ url: `https://store.private.blob.vercel-storage.com/${pathname}-Ab12.sealed` }))
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+    const fileId = randomUUID()
+    const sealed = await sealBytes(key.pub, postImageInfo(draft.id, 'p1', fileId), png)
+    const upload = (bytes, { id = fileId, cookie = carolCookie, headers = {} } = {}) =>
+      route(apiRequest(`/api/images?draftId=${draft.id}&fileId=${id}`, { method: 'POST', cookie, headers: { 'content-type': 'application/octet-stream', ...headers }, body: Buffer.from(bytes) }))
+    const res = await upload(sealed)
+    expect(res.status).toBe(201)
+    expect((await res.json()).url).toContain(`/${draft.id}/${fileId}.sealed`)
+    expect(putBlob).toHaveBeenCalledTimes(1)
+    const [pathname, body, options] = putBlob.mock.calls[0]
+    expect(pathname).toBe(`drafts/${carol.id}/${draft.id}/${fileId}.sealed`)
+    expect(options.contentType).toBe('application/octet-stream')
+    expect(Buffer.from(body).equals(Buffer.from(sealed))).toBe(true)
+    expect(await openBytes(key.priv, postImageInfo(draft.id, 'p1', fileId), new Uint8Array(body))).toEqual(new Uint8Array(png))
+    // A plain image, a bad file id, an API token and a file id on a normal draft are refused; nothing more is stored.
+    expect((await upload(png)).status).toBe(400)
+    expect((await upload(sealed, { id: 'not-a-uuid' })).status).toBe(400)
+    expect((await upload(sealed, { cookie: null, headers: { authorization: `Bearer ${carolToken}` } })).status).toBe(409)
+    const normal = (await (await call('/drafts', { method: 'POST', body: { title: 't', posts: [{ id: 'n1', text: 'x', images: [] }] } })).json()).draft
+    const onNormal = await route(apiRequest(`/api/images?draftId=${normal.id}&fileId=${fileId}`, { method: 'POST', cookie: carolCookie, headers: { 'content-type': 'application/octet-stream' }, body: Buffer.from(sealed) }))
+    expect(onNormal.status).toBe(400)
+    expect(putBlob).toHaveBeenCalledTimes(1)
+    putBlob.mockReset()
+  })
+
+  it('#398: a revision read by the browser names the revision its diff starts from; other callers get none', async () => {
+    const draft = await makeLocked()
+    await ageRevisions(draft.id)
+    expect((await call(`/drafts/${draft.id}`, { method: 'PATCH', body: { posts: [await sealedPost(draft.id, 'p1', 'changed')] } })).status).toBe(200)
+    const browser = await (await call(`/drafts/${draft.id}/revisions/2`)).json()
+    expect(browser).toMatchObject({ against: 1, diff: null })
+    expect(isSealed(browser.state.posts[0].sealed)).toBe(true)
+    expect((await (await call(`/drafts/${draft.id}/revisions/2?against=current`)).json()).against).toBeNull()
+    expect((await (await asToken(`/drafts/${draft.id}/revisions/2`)).json()).against).toBeNull()
   })
 
   it('a share link made before the draft was locked answers as gone', async () => {

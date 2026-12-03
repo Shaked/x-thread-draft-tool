@@ -242,6 +242,13 @@ export const imagesApi = {
     return data.url
   },
 
+  /** A locked draft's file (#398), sealed in the browser: only the sealed bytes are sent, under the file id they are bound to. */
+  async uploadSealed(draftId, fileId, sealed) {
+    const query = `draftId=${encodeURIComponent(draftId)}&fileId=${encodeURIComponent(fileId)}`
+    const data = await request(`/images?${query}`, { method: 'POST', body: new Blob([sealed], { type: 'application/octet-stream' }) })
+    return data.url
+  },
+
   remove(url) {
     return request('/images', { method: 'DELETE', body: { url } })
   },

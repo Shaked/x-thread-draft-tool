@@ -1,0 +1,14 @@
+/* #398: on a phone the lock notice starts collapsed (the icon and "Locked"); Details shows both sentences. */
+.lock-notice__label {
+  display: none;
+}
+
+@media (width < 600px) {
+  .lock-notice:not(.is-open) .lock-notice__short {
+    display: none;
+  }
+
+  .lock-notice:not(.is-open) .lock-notice__label {
+    display: block;
+  }
+}

@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import HistoryPanel, { agoText, changeRows } from '../../src/components/HistoryPanel.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { draftsApi } from '../../src/utils/api.js'
+import { openLockedDraft } from '../../src/utils/lockedDrafts.js'
+import { postInfo, sealJson } from '../../src/utils/sealedBox.js'
 
 vi.mock('../../src/utils/api.js', () => ({
   draftsApi: { revisions: vi.fn(), revision: vi.fn(), restoreRevision: vi.fn(), get: vi.fn() }
@@ -153,6 +155,28 @@ describe('compare texts and labels', () => {
     await userEvent.click(screen.getByText('Try again'))
     await waitFor(() => expect(onRestore).toHaveBeenCalledTimes(2))
     expect(draftsApi.revision.mock.calls.length).toBe(reads)
+  })
+})
+
+describe('a locked draft (#398)', () => {
+  it('opens both sealed states in the browser and shows the word diff; no ciphertext shows', async () => {
+    const D = 'aaaaaaaa-2222-4333-8444-bbbbbbbbbbbb'
+    const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+    const { x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey)
+    const pub = { kty: 'EC', crv: 'P-256', x, y }
+    const post = async (text) => ({ id: 'p1', sealed: await sealJson(pub, postInfo(D, 'p1'), { text, embeddedTweet: null }), xlen: text.length, images: [] })
+    const now = { id: D, locked: true, version: 4, title: null, posts: [await post('hello old world')] }
+    const before = { title: null, posts: [await post('hello new world')] }
+    draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
+    draftsApi.get.mockResolvedValue(now)
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: null, state: before, diff: null })
+    const openState = async (state) => (await openLockedDraft({ ...state, id: D }, pair.privateKey)).draft
+    renderPanel({ openState })
+    await userEvent.click(await screen.findByText('Open'))
+    expect((await screen.findByText('old')).tagName).toBe('DEL')
+    expect(screen.getByText('new').tagName).toBe('INS')
+    expect(screen.getByText('Post 1 changed')).toBeTruthy()
+    expect(document.body.textContent).not.toContain(before.posts[0].sealed.c.slice(0, 12))
   })
 })
 

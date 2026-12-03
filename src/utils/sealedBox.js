@@ -31,6 +31,8 @@ export const titleInfo = (draftId) => `xt-title|${draftId}`
 export const proofInfo = (userId) => `xt-keyproof|${userId}`
 /** The place of an image file of a locked draft: `fileId` is the UUID that starts the file name (server/routes/images.js). */
 export const imageInfo = (draftId, fileId) => `xt-image|${draftId}|${fileId}`
+/** The place of an image file the browser sealed (#398): also bound to its post, so it does not open in another post or draft. */
+export const postImageInfo = (draftId, postId, fileId) => `xt-post-image|${draftId}|${postId}|${fileId}`
 
 function toB64u(bytes) {
   let s = ''
