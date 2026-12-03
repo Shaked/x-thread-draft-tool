@@ -277,6 +277,51 @@ describe('lock an existing draft (#400)', () => {
     expect((await draftState(id)).draft.locked).toBe(false)
   })
 
+  it('a lost answer after the swap committed keeps the new files (only files no draft uses are deleted)', async () => {
+    const { id } = await plainDraftWithHistory()
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (path, init) => {
+      const res = await realFetch(path, init)
+      if (String(path).endsWith('/lock')) throw new TypeError('network error') // committed, but the answer never arrives
+      return res
+    })
+    try {
+      await expect(swapDraft(id, true, key)).rejects.toThrow('network error')
+    } finally {
+      vi.stubGlobal('fetch', realFetch)
+    }
+    const { draft } = await draftState(id)
+    expect(draft.locked).toBe(true)
+    const sealed = draft.posts.find((post) => post.id === 'a').images[0].url
+    expect(store.has(sealed.slice(PRIV.length))).toBe(true)
+  })
+
+  it('a failed image waits for the other image tasks, so no file uploaded later is left behind', async () => {
+    const { id } = await plainDraftWithHistory()
+    const res = await call(`/drafts/${id}`)
+    const posts = (await res.json()).draft.posts
+    const up = await call(`/images?draftId=${id}`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG })
+    const second = (await up.json()).url
+    await call(`/drafts/${id}`, { method: 'PATCH', body: { posts: posts.map((post) => (post.id === 'b' ? { ...post, images: [{ url: second }] } : post)) } })
+    const kept = [...store.keys()].sort()
+    const realFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (path, init) => {
+      if (String(path).includes('/api/images/') && String(path).endsWith(second.split('/').pop())) {
+        await new Promise((resolve) => setTimeout(resolve, 50)) // still running when the other one fails
+        return realFetch(path, init)
+      }
+      if (String(path).startsWith('/api/images/')) return new Response('', { status: 500 })
+      return realFetch(path, init)
+    })
+    try {
+      await expect(swapDraft(id, true, key)).rejects.toThrow('could not be read')
+      await new Promise((resolve) => setTimeout(resolve, 200)) // time for a late upload to land
+    } finally {
+      vi.stubGlobal('fetch', realFetch)
+    }
+    expect([...store.keys()].sort()).toEqual(kept)
+  })
+
   it('only the browser: an API token is 403 on rows, lock and unlock; another user is 404', async () => {
     const { id } = await plainDraftWithHistory()
     const { body } = await lockUpload(id)

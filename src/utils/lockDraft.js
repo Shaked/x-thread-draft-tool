@@ -15,11 +15,14 @@ const urlOf = (img) => (typeof img === 'string' ? img : img?.url)
  * The rows of `rows` (the GET /drafts/:id/rows answer) in the other format. `swapPost(post)` turns one post into the new
  * form without its images; `file(postId, url)` resolves to the new address of one image, or null when its file is gone.
  */
-async function swapRows(rows, { swapTitle, swapPost, file }) {
+async function swapRows(rows, { swapTitle, swapPost, file }, track) {
   const files = new Map()
   const moved = (postId, url) => {
     const key = `${postId}|${url}`
-    if (!files.has(key)) files.set(key, file(postId, url))
+    if (!files.has(key)) {
+      files.set(key, file(postId, url))
+      track?.push(files.get(key))
+    }
     return files.get(key)
   }
   const post = async (one) => {
@@ -50,7 +53,7 @@ export function sealRows(rows, publicJwk, io) {
       const fileId = crypto.randomUUID()
       return io.upload(fileId, await sealBytes(publicJwk, postImageInfo(id, postId, fileId), bytes))
     }
-  })
+  }, io.track)
 }
 
 /** The unlock upload: every sealed value opened with `privateKey`, every image file opened and uploaded plain by `io.upload`. */
@@ -66,7 +69,7 @@ function openRows(rows, privateKey, io) {
       const bytes = await io.fetchFile(url)
       return bytes ? io.upload(null, await openImage(privateKey, id, postId, url, bytes)) : null
     }
-  })
+  }, io.track)
 }
 
 /** The bytes of one stored image through the app, or null when the file is gone (404). Any other failure stops the swap. */
@@ -104,13 +107,16 @@ export async function swapDraft(id, lock, key) {
     sent.push(done)
     return done
   }
-  const io = { fetchFile, upload }
+  const io = { fetchFile, upload, track: [] }
   try {
     const body = lock ? await sealRows(rows, key.publicJwk, io) : await openRows(rows, key.privateKey, io)
     return (await call(`${path}/${lock ? 'lock' : 'unlock'}`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).draft
   } catch (err) {
+    // Every file task first ends (a later one could still upload), then only files no draft uses are deleted: if the swap
+    // committed and only its answer was lost, the saved rows use them and they stay.
+    await Promise.allSettled(io.track)
     const urls = (await Promise.allSettled(sent)).filter((one) => one.status === 'fulfilled').map((one) => one.value)
-    await Promise.all(urls.map((url) => call('/images', { method: 'DELETE', body: { url } }).catch(() => {})))
+    await Promise.all(urls.map((url) => call('/images', { method: 'DELETE', body: { url, if_unused: true } }).catch(() => {})))
     throw err
   }
 }
