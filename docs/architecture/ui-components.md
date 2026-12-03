@@ -363,6 +363,21 @@ Some components have a second implementation behind the Components feature flag 
 - States: rendered in a portal on `document.body`; `#root` is `inert` and the page does not scroll while open; Tab stays inside; Escape and the scrim close it; focus returns to the opener. Centred from 600 px, a bottom sheet below. `useConfirm()` returns `confirm({ title, body, confirmLabel, tone })`, which resolves `true` for the confirm button and `false` for Cancel, Escape or the scrim; a `danger` tone focuses Cancel. `ConfirmProvider` sits above the routes in `App.jsx`.
 - Example: `<Dialog open={open} onClose={close} title="Delete?" actions={[…]} />`; to ask: `if (!(await ask({ title: 'Delete this draft?', body: 'Are you sure you want to delete this draft?', confirmLabel: 'Delete draft', tone: 'danger' }))) return`
 
+## Checkbox
+- File: `src/ui/Checkbox.jsx` (+ `Checkbox.css`)
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `checked` | boolean | required | |
+| `onChange` | function | required | Gets the new boolean, not the event. |
+| `disabled` | boolean | `false` | |
+| `children` | node | | The label text; the whole row (44 px high) is the click target. |
+
+- States: native box (keyboard and screen readers work), accent colour, focus ring, disabled.
+- Example: `<Checkbox checked={saved} onChange={setSaved}>I saved it</Checkbox>`
+
 ## SegmentedControl
 - File: `src/ui/SegmentedControl.jsx` (+ `SegmentedControl.css`)
 - Status: built (the theme choice in the menu drawer)

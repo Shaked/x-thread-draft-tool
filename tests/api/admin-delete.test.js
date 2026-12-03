@@ -164,13 +164,16 @@ describe('admin_delete_user', () => {
     await db.pg.query("insert into share_link_views (draft_id, owner_id, viewer_user_id, link_ref, format, ip_prefix, dedupe_key) values ($1, $2, $3, '0123456789abcdef', 'md', '203.0.113.0/24', $4)", [otherDraft, other.id, gone.id, `user:${gone.id}`])
     await db.pg.query("insert into data_key_masters (master_no, fingerprint) values (1, '71afb2f9bedc6b3b') on conflict do nothing")
     await db.pg.query("insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, 1, 1, $2)", [gone.id, 'W'.repeat(80)])
+    await db.pg.query("insert into user_keys (user_id, public_key, wrapped_private, wrapped_private_recovery, salt, iterations) values ($1, '{}'::jsonb, $2, $2, $3, 600000)", [gone.id, 'K'.repeat(80), 'S'.repeat(22)])
     const out = await dry(token, gone)
     expect(out.data.will_delete.share_views).toBe(2)
     expect(out.data.will_delete.user_data_keys).toBe(1)
+    expect(out.data.will_delete.user_keys).toBe(1)
     const done = await real(token, gone, out.data.confirm_token)
     expect(done.data).toMatchObject({ deleted: true, user: { id: gone.id, login: 'gone' }, files_deleted: 3, bytes_deleted: 30, removed: out.data.will_delete })
     expect((await db.pg.query('select count(*)::int as n from share_link_views')).rows[0].n).toBe(0)
     expect((await db.pg.query('select count(*)::int as n from user_data_keys')).rows[0].n).toBe(0)
+    expect((await db.pg.query('select count(*)::int as n from user_keys')).rows[0].n).toBe(0)
 
     for (const [table, column] of [['users', 'id'], ['drafts', 'user_id'], ['api_tokens', 'user_id'], ['oauth_grants', 'user_id'], ['share_tokens', 'created_by'], ['mcp_rate_limits', 'user_id']]) {
       expect(await rowsOf(table, column, gone.id)).toBe(0)

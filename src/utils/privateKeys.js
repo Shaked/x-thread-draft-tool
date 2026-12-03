@@ -8,7 +8,15 @@ import { WORDS } from './wordlist.js'
 
 // OWASP Password Storage Cheat Sheet figure for PBKDF2-HMAC-SHA-256, as stated in issue #393.
 export const DEFAULT_ITERATIONS = 600000
-const MAX_ITERATIONS = 10000000 // same cap the server will apply (spec of #393)
+const MAX_ITERATIONS = 10000000 // same cap the server applies (server/routes/keys.js)
+const MIN_ITERATIONS = 600000 // same floor the server applies; checked on write and on read
+// Tests use a small count so they run fast. Only a test build (Vite MODE 'test') reads the override; a production
+// build ignores it, and it is not exported.
+const iterationFloor = () => {
+  const override = import.meta.env?.MODE === 'test' ? globalThis.__XT_TEST_MIN_ITERATIONS__ : undefined
+  return Number.isInteger(override) && override >= 1 ? override : MIN_ITERATIONS
+}
+const TAG_BITS = 128
 const MIN_PASSPHRASE_LENGTH = 16
 const GENERATED_WORDS = 6
 const RECOVERY_CODE_LENGTH = 24
@@ -100,7 +108,7 @@ async function requireStrong(passphrase) {
 const aad = (kind, userId) => enc.encode(`xt-private-keys v${VERSION} ${kind} ${userId}`)
 
 function checkIterations(n) {
-  if (!Number.isInteger(n) || n < 1 || n > MAX_ITERATIONS) fail('BAD_RECORD', 'Bad iteration count')
+  if (!Number.isInteger(n) || n < iterationFloor() || n > MAX_ITERATIONS) fail('BAD_RECORD', 'Bad iteration count')
 }
 function requireUser(userId) {
   if (typeof userId !== 'string' || !userId) fail('BAD_ARGUMENT', 'A user id is required')
@@ -125,7 +133,12 @@ async function recoveryKey(code, salt) {
 async function seal(key, kind, userId, jwk, salt) {
   const iv = randomBytes(IV_BYTES)
   const plain = enc.encode(JSON.stringify({ d: jwk.d, x: jwk.x, y: jwk.y }))
-  const ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(kind, userId) }, key, plain))
+  let ct
+  try {
+    ct = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv, additionalData: aad(kind, userId), tagLength: TAG_BITS }, key, plain))
+  } finally {
+    plain.fill(0)
+  }
   const head = salt ? [Uint8Array.of(VERSION), salt, iv] : [Uint8Array.of(VERSION), iv]
   const out = new Uint8Array(head.reduce((n, a) => n + a.length, ct.length))
   let o = 0
@@ -145,13 +158,13 @@ function parse(wrapped, withSalt) {
 async function open(key, kind, userId, iv, ct) {
   let plain
   try {
-    plain = await subtle().decrypt({ name: 'AES-GCM', iv, additionalData: aad(kind, userId) }, key, ct)
+    plain = new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv, additionalData: aad(kind, userId), tagLength: TAG_BITS }, key, ct))
   } catch {
     // Wrong secret, a changed blob, the wrong kind or the wrong user all look the same on purpose.
     fail('UNLOCK_FAILED', 'Could not unlock: wrong passphrase or recovery code, or the key data was changed')
   }
   let jwk
-  try { jwk = JSON.parse(dec.decode(plain)) } catch { fail('BAD_RECORD', 'Malformed key data') }
+  try { jwk = JSON.parse(dec.decode(plain)) } catch { fail('BAD_RECORD', 'Malformed key data') } finally { plain.fill(0) }
   if (!jwk || ['d', 'x', 'y'].some((k) => typeof jwk[k] !== 'string')) fail('BAD_RECORD', 'Malformed key data')
   return { d: jwk.d, x: jwk.x, y: jwk.y }
 }
@@ -173,7 +186,9 @@ async function unwrapJwk({ record, passphrase, recoveryCode, userId }) {
   let jwk
   if (passphrase !== undefined) {
     const { iv, ct } = parse(record.wrapped_private, false)
-    jwk = await open(await passphraseKey(passphrase, fromB64u(record.salt), record.iterations), 'passphrase', userId, iv, ct)
+    const salt = fromB64u(record.salt)
+    if (salt.length !== SALT_BYTES) fail('BAD_RECORD', 'Malformed key record')
+    jwk = await open(await passphraseKey(passphrase, salt, record.iterations), 'passphrase', userId, iv, ct)
   } else if (recoveryCode !== undefined) {
     const { salt, iv, ct } = parse(record.wrapped_private_recovery, true)
     jwk = await open(await recoveryKey(recoveryCode, salt), 'recovery', userId, iv, ct)
@@ -185,8 +200,13 @@ async function unwrapJwk({ record, passphrase, recoveryCode, userId }) {
 }
 
 // d goes in as a non-extractable key: exportKey('jwk', ...) on the result rejects.
-const importPrivate = (jwk) =>
-  subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', ...jwk }, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+async function importPrivate(jwk) {
+  try {
+    return await subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', d: jwk.d, x: jwk.x, y: jwk.y }, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+  } catch {
+    fail('BAD_RECORD', 'Malformed key data')
+  }
+}
 const publicOf = (jwk) => ({ kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y })
 
 async function wrapPassphrase(jwk, passphrase, userId, iterations) {
@@ -219,11 +239,21 @@ export async function unlock({ record, passphrase, recoveryCode, userId }) {
   return { privateKey: await importPrivate(jwk), publicJwk: publicOf(jwk) }
 }
 
+// The record rebuilt from known fields only: anything else in the object (an extra member from a server) is dropped.
+const rebuilt = (record, wrap) => ({
+  public_key: publicOf(record.public_key),
+  wrapped_private: wrap.wrapped_private,
+  wrapped_private_recovery: record.wrapped_private_recovery,
+  salt: wrap.salt,
+  iterations: wrap.iterations,
+  created_at: record.created_at
+})
+
 // Re-wrap only: same key pair, same recovery wrap, new salt and IV.
 export async function changePassphrase({ record, passphrase, newPassphrase, userId, iterations = DEFAULT_ITERATIONS }) {
   await requireStrong(newPassphrase)
   const jwk = await unwrapJwk({ record, passphrase, userId })
-  return { ...record, ...(await wrapPassphrase(jwk, newPassphrase, userId, iterations)) }
+  return rebuilt(record, await wrapPassphrase(jwk, newPassphrase, userId, iterations))
 }
 
 // Unwraps with the code, then sets a new passphrase. Also returns the unlocked key.
@@ -231,7 +261,7 @@ export async function recoverWithCode({ record, recoveryCode, newPassphrase, use
   await requireStrong(newPassphrase)
   const jwk = await unwrapJwk({ record, recoveryCode, userId })
   return {
-    record: { ...record, ...(await wrapPassphrase(jwk, newPassphrase, userId, iterations)) },
+    record: rebuilt(record, await wrapPassphrase(jwk, newPassphrase, userId, iterations)),
     privateKey: await importPrivate(jwk),
     publicJwk: publicOf(jwk)
   }

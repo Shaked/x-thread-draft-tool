@@ -14,6 +14,7 @@ const EXCLUDED = {
   '/.well-known/*': 'OAuth metadata documents',
   '/tokens': 'S-5: a person creates and revokes credentials on the Settings page',
   '/tokens/:id': 'S-5: a person creates and revokes credentials on the Settings page',
+  '/keys/me': 'No tool: keys never leave the browser (#393); the wraps open only in the browser with the passphrase or the recovery code',
   '/grants': 'S-5: a person disconnects apps on the Settings page',
   '/grants/:id': 'S-5: a person disconnects apps on the Settings page',
   'DELETE /images': '#412: the image edit tools delete the files in the same route; a REST client deletes one file by URL',
