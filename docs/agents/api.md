@@ -205,6 +205,24 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOK
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
+#### Locked drafts (write-only for a token, #394)
+A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
+X length, image counts). A token can still write it: send plain text and the server seals it at once and keeps no copy.
+The user must have turned on private drafts in the browser first (else 409). This text is not covered by "cannot read":
+it passes through the server once, and anyone with database access can replace the stored public key.
+```bash
+# Create: the server picks the draft id; no images here (add them from a URL below)
+curl -s -X POST $BASE/api/drafts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"locked":true,"title":"Plan","posts":[{"id":"p1","text":"First post"}]}'
+# Replace one post whole (text; an omitted embeddedTweet is cleared), add a post, change the title
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/posts/p1 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text":"New text"}'
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/posts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text":"Another"}'
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"title":"New title"}'
+# An image from a public URL: the file is sealed before it is stored
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/a.png","post_id":"p1"}'
+```
+
 ### Split text into posts (no auth)
 
 ```bash

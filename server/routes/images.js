@@ -11,19 +11,28 @@ import { rememberFresh } from '../fresh-uploads.js'
 import { authenticate } from '../session.js'
 import { verifyLink } from '../image-links.js'
 import { LOCKED_IMAGE_ERROR } from '../locked-drafts.js'
+import { publicKeyOf } from '../sealed-writes.js'
+import { imageInfo, sealBytes } from '../../src/utils/sealedBox.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const MAX_BYTES = 4 * 1024 * 1024 // Vercel's request body limit is 4.5 MB
 
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
 
-/** Checks the bytes (type from the first bytes, metadata removed), stores them and counts them for the user. */
-export async function storeChecked(uid, draftId, raw) {
+/**
+ * Checks the bytes (type from the first bytes, metadata removed), stores them and counts them for the user. For a locked
+ * draft (#394 PR B) the checked bytes are sealed to the user's public key first (place `xt-image|<draft id>|<file id>`, the
+ * file id starts the file name) and only the sealed file is stored; the browser opens it and finds the type in the bytes.
+ */
+export async function storeChecked(uid, draftId, raw, { locked = false } = {}) {
   const { bytes, contentType } = prepareImage(raw)
-  const pathname = `drafts/${uid}/${draftId}/${crypto.randomUUID()}.${EXTENSIONS[contentType]}`
-  const blob = await putBlob(pathname, bytes, { contentType })
+  const fileId = crypto.randomUUID()
+  const pathname = `drafts/${uid}/${draftId}/${fileId}.${locked ? 'sealed' : EXTENSIONS[contentType]}`
+  const blob = locked
+    ? await putBlob(pathname, await sealBytes(await publicKeyOf(uid), imageInfo(draftId, fileId), bytes), { contentType: 'application/octet-stream' })
+    : await putBlob(pathname, bytes, { contentType })
   await recordImage(uid, blob.url, bytes.byteLength)
-  rememberFresh(uid, blob.url)
+  if (!locked) rememberFresh(uid, blob.url) // a sealed file is for its locked draft only
   return blob.url
 }
 
@@ -81,18 +90,21 @@ async function uploadImageFromUrl({ request }) {
   const body = await readJson(request, 10_000)
   const draftId = typeof body?.draftId === 'string' ? body.draftId : ''
   if (!UUID_RE.test(draftId)) throw new HttpError(404, 'Draft not found')
-  const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
+  const { rows } = await query('select id, locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
-  // #394: a locked draft keeps no plain image file. Sealing the fetched bytes comes with sealed writes (a later step).
-  if (rows[0].locked) throw new HttpError(409, LOCKED_IMAGE_ERROR)
-
-  return json(await storeRemoteImage(session.uid, draftId, body.url), 201)
+  // #394 PR B: for a locked draft the fetched bytes are sealed before they are stored; no plain file is kept.
+  return json(await storeRemoteImage(session.uid, rows[0].id, body.url, { locked: rows[0].locked }), 201)
 }
 
-/** Fetches a public image and stores it under the caller's own prefix. Answers { url, sourceUrl }. */
-export async function storeRemoteImage(uid, draftId, sourceUrl) {
+/**
+ * Fetches a public image and stores it under the caller's own prefix. Answers { url, sourceUrl }. For a locked draft the file
+ * is sealed and the answer is { url }: the source URL is stored nowhere and not sent back (the browser seals it in the post).
+ */
+export async function storeRemoteImage(uid, draftId, sourceUrl, { locked = false } = {}) {
+  if (locked) await publicKeyOf(uid) // no key: 409 before anything is fetched
   const { bytes } = await fetchRemoteImage(sourceUrl)
-  return { url: await storeChecked(uid, draftId, bytes), sourceUrl }
+  const url = await storeChecked(uid, draftId, bytes, { locked })
+  return locked ? { url } : { url, sourceUrl }
 }
 
 const NOT_FOUND = () => new Response('Not found', { status: 404, headers: { 'cache-control': 'private, no-store' } })

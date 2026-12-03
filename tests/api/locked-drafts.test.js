@@ -112,7 +112,9 @@ describe('writing a locked draft', () => {
   it('creating needs the browser, a key, a new id and sealed content', async () => {
     const id = randomUUID()
     const body = { locked: true, id, posts: [await sealedPost(id, 'p1', 'x')] }
-    expect((await asToken('/drafts', { method: 'POST', body })).status).toBe(403)
+    // PR B: a token sends plain text and the server seals it; it never sends its own id or its own ciphertext (400).
+    expect((await asToken('/drafts', { method: 'POST', body })).status).toBe(400)
+    expect((await asToken('/drafts', { method: 'POST', body: { locked: true, posts: body.posts } })).status).toBe(400)
     expect((await call('/drafts', { method: 'POST', body, cookie: daveCookie })).status).toBe(409) // dave has no key
     expect((await call('/drafts', { method: 'POST', body: { ...body, posts: [{ id: 'p1', text: 'plain' }] } })).status).toBe(400)
     expect((await call('/drafts', { method: 'POST', body: { ...body, title: 'plain title' } })).status).toBe(400)
@@ -249,13 +251,12 @@ describe('reading a locked draft', () => {
     expect((await call(`/drafts/${draft.id}/export?format=text`)).status).toBe(409)
     expect((await call(`/drafts/${draft.id}/share-tokens`, { method: 'POST', body: {} })).status).toBe(409)
     expect((await call(`/drafts/${randomUUID()}/share-tokens`, { method: 'POST', body: {} })).status).toBe(404)
-    expect((await tool('add_post', { id: draft.id, text: 'plain' })).isError).toBe(true)
-    expect((await tool('update_post', { id: draft.id, post_id: 'p1', text: 'plain' })).isError).toBe(true)
-    expect((await call('/images/from-url', { method: 'POST', body: { draftId: draft.id, url: 'https://example.com/a.png' } })).status).toBe(409)
+    // PR B: the browser still adds no plain post to a locked draft (an AI app's text is sealed: tests/api/sealed-writes.test.js).
+    expect((await call(`/drafts/${draft.id}/posts`, { method: 'POST', body: { text: 'plain' } })).status).toBe(409)
     expect((await stored(draft.id)).version).toBe(1)
   })
 
-  it('no plain image file is stored for a locked draft: POST /images (REST and the MCP bytes path), from-url, image edits, upload links', async () => {
+  it('no plain image file is stored for a locked draft: POST /images (REST and the MCP bytes path) and upload links are 409', async () => {
     const draft = await makeLocked()
     putBlob.mockClear()
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -267,7 +268,7 @@ describe('reading a locked draft', () => {
       expect(result.isError, JSON.stringify(args).slice(0, 60)).toBe(true)
       expect(result.content.map((part) => part.text).join('\n')).toContain('This draft is locked')
     }
-    expect((await call(`/drafts/${draft.id}/images`, { method: 'POST', body: { url: 'https://example.com/a.png', post_id: 'p1' } })).status).toBe(409)
+    // An image from a URL is sealed before it is stored (PR B): tests/api/sealed-writes.test.js.
     expect((await call(`/drafts/${draft.id}/posts/p1/upload-links`, { method: 'POST' })).status).toBe(409)
     expect(putBlob).not.toHaveBeenCalled()
     expect((await stored(draft.id)).version).toBe(1)

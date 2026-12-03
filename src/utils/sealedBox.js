@@ -3,7 +3,7 @@
 // a fresh ephemeral key pair, ECDH with the public key, HKDF-SHA-256 with `info` (which binds the value to its place),
 // then AES-256-GCM over the JSON, padded with spaces to a 64-byte step. Only the private key opens it.
 // The sealed form is { v: 1, epk, n, c }: epk is the ephemeral public key (raw, 65 bytes), n the 12-byte nonce, c the
-// ciphertext with its tag; all base64url. The server only seals (AI writes, the key proof); it never opens.
+// ciphertext with its tag; all base64url. The server only seals (AI writes, images from a URL, the key proof); it never opens.
 const VERSION = 1
 const PAD = 64
 const EPK_BYTES = 65
@@ -29,6 +29,8 @@ export const postInfo = (draftId, postId) => `xt-post|${draftId}|${postId}`
 export const titleInfo = (draftId) => `xt-title|${draftId}`
 /** The place of a key proof (server/routes/keys.js). */
 export const proofInfo = (userId) => `xt-keyproof|${userId}`
+/** The place of an image file of a locked draft: `fileId` is the UUID that starts the file name (server/routes/images.js). */
+export const imageInfo = (draftId, fileId) => `xt-image|${draftId}|${fileId}`
 
 function toB64u(bytes) {
   let s = ''
@@ -60,12 +62,8 @@ async function boxKey(shared, info, usage) {
   )
 }
 
-/** Seals the JSON of `value` to `publicJwk` ({ x, y } of P-256) for the place `info`. */
-export async function sealJson(publicJwk, info, value) {
-  const json = enc.encode(JSON.stringify(value))
-  const padded = new Uint8Array(Math.max(1, Math.ceil(json.length / PAD)) * PAD).fill(0x20) // JSON.parse ignores trailing spaces
-  padded.set(json)
-  if (padded.length > MAX_PLAIN_BYTES) throw new SealedBoxError('TOO_LONG', 'This text is too long to seal')
+/** A fresh ephemeral key pair against `publicJwk` ({ x, y } of P-256): the AES key for `info`, the raw epk and a nonce. */
+async function ephemeralBox(publicJwk, info) {
   let recipient
   try {
     recipient = await subtle().importKey('jwk', { kty: 'EC', crv: 'P-256', x: publicJwk?.x, y: publicJwk?.y, ext: true }, CURVE, true, [])
@@ -75,10 +73,47 @@ export async function sealJson(publicJwk, info, value) {
   const ephemeral = await subtle().generateKey(CURVE, false, ['deriveBits'])
   const shared = await subtle().deriveBits({ name: 'ECDH', public: recipient }, ephemeral.privateKey, 256)
   const n = globalThis.crypto.getRandomValues(new Uint8Array(NONCE_BYTES))
-  const c = await subtle().encrypt({ name: 'AES-GCM', iv: n }, await boxKey(shared, info, 'encrypt'), padded)
+  const epk = new Uint8Array(await subtle().exportKey('raw', ephemeral.publicKey))
+  return { key: await boxKey(shared, info, 'encrypt'), epk, n }
+}
+
+/** Seals the JSON of `value` to `publicJwk` ({ x, y } of P-256) for the place `info`. */
+export async function sealJson(publicJwk, info, value) {
+  const json = enc.encode(JSON.stringify(value))
+  const padded = new Uint8Array(Math.max(1, Math.ceil(json.length / PAD)) * PAD).fill(0x20) // JSON.parse ignores trailing spaces
+  padded.set(json)
+  if (padded.length > MAX_PLAIN_BYTES) throw new SealedBoxError('TOO_LONG', 'This text is too long to seal')
+  const { key, epk, n } = await ephemeralBox(publicJwk, info)
+  const c = await subtle().encrypt({ name: 'AES-GCM', iv: n }, key, padded)
   padded.fill(0)
   json.fill(0)
-  return { v: VERSION, epk: toB64u(new Uint8Array(await subtle().exportKey('raw', ephemeral.publicKey))), n: toB64u(n), c: toB64u(new Uint8Array(c)) }
+  return { v: VERSION, epk: toB64u(epk), n: toB64u(n), c: toB64u(new Uint8Array(c)) }
+}
+
+/**
+ * Seals bytes (an image file of a locked draft) the same way, as one binary value: the raw epk (65 bytes), the nonce
+ * (12 bytes), then the ciphertext with its tag. Not padded: the file size shows, as an image's size does in any case.
+ */
+export async function sealBytes(publicJwk, info, bytes) {
+  const { key, epk, n } = await ephemeralBox(publicJwk, info)
+  const c = new Uint8Array(await subtle().encrypt({ name: 'AES-GCM', iv: n }, key, bytes))
+  const out = new Uint8Array(EPK_BYTES + NONCE_BYTES + c.length)
+  out.set(epk)
+  out.set(n, EPK_BYTES)
+  out.set(c, EPK_BYTES + NONCE_BYTES)
+  return out
+}
+
+/** Opens what `sealBytes` made with the private ECDH `CryptoKey` for the place `info`. Any failure is OPEN_FAILED. */
+export async function openBytes(privateKey, info, sealed) {
+  try {
+    const epk = await subtle().importKey('raw', sealed.slice(0, EPK_BYTES), CURVE, false, [])
+    const shared = await subtle().deriveBits({ name: 'ECDH', public: epk }, privateKey, 256)
+    const n = sealed.slice(EPK_BYTES, EPK_BYTES + NONCE_BYTES)
+    return new Uint8Array(await subtle().decrypt({ name: 'AES-GCM', iv: n }, await boxKey(shared, info, 'decrypt'), sealed.slice(EPK_BYTES + NONCE_BYTES)))
+  } catch {
+    throw new SealedBoxError('OPEN_FAILED', 'This file does not open with your key')
+  }
 }
 
 /** Opens a sealed value with the private ECDH `CryptoKey` (deriveBits) for the place `info`. Any failure is OPEN_FAILED. */
