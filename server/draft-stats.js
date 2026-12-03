@@ -65,7 +65,8 @@ export function outline(draft, { withImages = false } = {}) {
         remaining: LIMIT - chars,
         over_limit: chars > LIMIT,
         image_count: imagesOf(post),
-        ...(withImages ? { images: imageUrls(post), embeddedTweet: embedOf(post) } : {}),
+        // A locked draft (#397): its preview stays '' (no text) and it has no embeddedTweet or image list (the server cannot say what the post holds).
+        ...(withImages && !draft.locked ? { images: imageUrls(post), embeddedTweet: embedOf(post) } : {}),
         preview: Array.from(typeof post?.text === 'string' ? post.text : '').slice(0, PREVIEW_CHARS).join('')
       }
     })

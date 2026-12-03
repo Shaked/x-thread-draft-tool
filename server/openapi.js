@@ -579,7 +579,7 @@ export const OPENAPI = {
         summary: 'Create a share link (owner only). Default: works once, expires after 1 hour. Use /share/{token} for the markdown or HTML page. An empty body means the defaults.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { expires_in: { type: 'integer', minimum: 60, maximum: 604800, default: 3600, description: 'Lifetime in seconds.' }, one_time: { type: 'boolean', default: true, description: 'false: the link can be read until it expires.' } } } } } },
+        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { expires_in: { type: 'integer', minimum: 60, maximum: 604800, default: 3600, description: 'Lifetime in seconds.' }, one_time: { type: 'boolean', default: true, description: 'false: the link can be read until it expires.' }, snapshot: { type: 'object', description: 'Locked draft only (#397), browser session only: { v: 1, n, c } (base64url), the draft encrypted in the browser with a share key that stays in the part of the link after #. Without it a locked draft is 409.' } } } } } },
         responses: { ...json({ type: 'object', properties: { token: { type: 'string', format: 'uuid' }, expires_at: { type: 'string', format: 'date-time' }, one_time: { type: 'boolean' } } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       delete: {
@@ -738,7 +738,7 @@ export const OPENAPI = {
     },
     '/share/{token}': {
       get: {
-        summary: 'Read a share link. A one-time link works once; a reusable link works until it expires or is stopped. Otherwise 410. Append .md, .html or ?format=html|md.',
+        summary: 'Read a share link. A one-time link works once; a reusable link works until it expires or is stopped. Otherwise 410. Append .md, .html or ?format=html|md. A link of a locked draft (#397): .md and html answer 410 "This draft is private. Open the link in a browser."; the browser page reads the encrypted snapshot with ?format=sealed and decrypts it with the key after # of the link.',
         parameters: [TOKEN_PARAM],
         responses: {
           200: { description: 'Markdown (default) or HTML', content: { 'text/markdown': { schema: { type: 'string' } }, 'text/html': { schema: { type: 'string' } } } },

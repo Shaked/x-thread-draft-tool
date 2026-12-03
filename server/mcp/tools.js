@@ -20,6 +20,7 @@ import { changeMeta, changesText } from './edit-result.js'
 import { stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
+import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
 
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE_DATA_CHARS = 933_336 // 700,000 bytes as base64: about 66 KB of the 1,000,000-byte MCP body stay for the envelope
@@ -80,7 +81,7 @@ const TOOLS = [
       }
     },
     annotations: { readOnlyHint: true },
-    markdown: (body, { origin }) => draftsTable(body?.drafts, origin),
+    markdown: (body, { origin }, { args }) => draftsTable(body?.drafts, origin) + (args.detail === 'full' && body?.drafts?.some((d) => d.locked === true) ? `\n\n${LOCKED_READ}` : ''),
     run: (args, { rest }) =>
       rest('GET', `/drafts?published=${args.published === true}&limit=${args.limit ?? 100}${args.detail === 'full' ? '' : '&view=summary'}`)
   },
@@ -109,6 +110,7 @@ const TOOLS = [
       CONTENT_NOTE,
     inputSchema: ID_ONLY,
     annotations: { readOnlyHint: true },
+    markdown: (body) => (body?.draft?.locked === true ? lockedOutlineText(body.draft) : null),
     run: (args, { rest }) => rest('GET', `/drafts/${enc(args.id)}/outline`)
   },
   {
@@ -149,6 +151,7 @@ const TOOLS = [
     run: async (args, ctx) => {
       const owned = await fetchOwnedDraft(ctx, args.id)
       if (owned.failure) return owned.failure
+      if (owned.draft.locked === true) return json({ error: LOCKED_READ, locked: true }, 409)
       const numbered = args.numbered === true && (args.format ?? 'json') === 'text' ? '&numbered=true' : ''
       return ctx.rest('GET', `/drafts/${enc(args.id)}/export?format=${args.format ?? 'json'}${numbered}`)
     }
@@ -542,7 +545,7 @@ for (const tool of TOOLS) {
     tool.resultMeta = (body, ctx, res) => {
       const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
       const before = typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF]
-      return { ...threadMeta(ctx, body.draft, after.posts), 'x-thread/changes': changeMeta(before ?? null, after) }
+      return { ...threadMeta(ctx, body.draft, after.posts), ...(body.draft.locked === true ? {} : { 'x-thread/changes': changeMeta(before ?? null, after) }) }
     }
   }
   if (tool.name === 'list_drafts') tool.resultMeta = (body, ctx) => ({ 'x-thread/editorBase': `${ctx.origin}/draft/` })
@@ -737,9 +740,7 @@ export async function callTool(name, args, { caller, origin }) {
     if (name === 'get_draft' && args.view === 'compact' && result._meta) result._meta['x-thread/display'] = 'compact'
     // #352 (G1): the thread view's tools add the thread as markdown after the JSON, for apps that show no view.
     // An edit adds what it changed instead (#405), and the whole thread only when the routing rule says so.
-    if (VIEW_OUTLINE[name] && result._meta) {
-      for (const text of EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]) result.content.push({ type: 'text', text })
-    }
+    for (const text of threadTexts(name, result, origin)) result.content.push({ type: 'text', text })
     // #293: the drafts table, the export block and the share link, as one markdown text part after the JSON. Never on an error.
     if (tool.markdown && !result.isError) {
       const text = tool.markdown(result.structuredContent, ctx, { args, text: result.content[0].text })
@@ -752,6 +753,16 @@ export async function callTool(name, args, { caller, origin }) {
     logError(`[mcp] tool failed ${name}`, err)
     return toolError('The tool failed. Try again.')
   }
+}
+
+/**
+ * The thread tools' text parts after the JSON (#352, #405), for apps that show no view. A locked draft (#397) has no text to show:
+ * one sentence says what works (get_draft) or that it was saved (a write).
+ */
+function threadTexts(name, result, origin) {
+  if (!VIEW_OUTLINE[name] || !result._meta) return []
+  if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
+  return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */
@@ -884,7 +895,8 @@ function threadMeta(ctx, outlineValue, posts) {
     'x-thread/editorBase': `${ctx.origin}/draft/`,
     'x-thread/appOrigin': ctx.origin,
     ...(imageOrigin ? { 'x-thread/imageOrigin': imageOrigin } : {}),
-    ...(posts ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
+    // A locked draft (#397): the server has no post text, so the view gets no posts and no change list.
+    ...(posts && outlineValue?.locked !== true ? { 'x-thread/posts': signPosts(posts, ctx.origin, ctx.caller.uid) } : {})
   }
 }
 

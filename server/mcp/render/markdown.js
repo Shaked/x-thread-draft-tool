@@ -5,6 +5,7 @@
 import { stripForbidden } from '../language.js'
 import { blobOrigin } from '../ui/origin.js'
 import { isTweetUrl } from '../../tweet-url.js'
+import { lockedRow } from '../locked-text.js'
 
 /** The most characters of one markdown block. */
 export const MARKDOWN_LIMIT = 8000
@@ -51,7 +52,9 @@ export function draftsTable(drafts, origin) {
     const posts = d.post_count ?? (Array.isArray(d.posts) ? d.posts.length : 0)
     const state = d.is_published ? 'published' : 'draft'
     const link = typeof d.id === 'string' && /^[0-9a-f-]+$/i.test(d.id) ? `${origin}/draft/${d.id}` : ''
-    return `| ${escapeCell(d.title)} | ${posts} | ${state} | ${String(d.updated_at ?? '').slice(0, 10)} | ${link} |`
+    // A locked draft has no title for the server to show (#397).
+    const title = d.locked === true ? lockedRow(posts) : escapeCell(d.title)
+    return `| ${title} | ${posts} | ${state} | ${String(d.updated_at ?? '').slice(0, 10)} | ${link} |`
   })
   return capBlock(['| Title | Posts | State | Updated | Editor |', '| --- | --- | --- | --- | --- |', ...rows], drafts.length, `${origin}/`)
 }

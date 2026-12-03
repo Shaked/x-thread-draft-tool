@@ -8,7 +8,7 @@ import { X_CSS, X_VARS_DARK } from './x-css.js'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * @typedef {"md" | "html"} Format
+ * @typedef {"md" | "html" | "sealed"} Format
  */
 
 /**
@@ -39,6 +39,11 @@ function response(body, contentType, status = 200) {
   return new Response(body, { status, headers })
 }
 
+/** A share answer that is JSON (the sealed snapshot of a locked draft, #397). */
+export function jsonResponse(body, status = 200) {
+  return response(JSON.stringify(body), 'application/json', status)
+}
+
 export function textResponse(body, status = 200) {
   return response(body, 'text/markdown', status)
 }
@@ -66,7 +71,7 @@ export function httpsUrl(value) {
 
 export function extractTokenAndFormat(url) {
   // Format selection, in order of precedence:
-  //   1. ?format=html|md  query parameter
+  //   1. ?format=html|md|sealed  query parameter (sealed: the encrypted snapshot of a locked draft, #397)
   //   2. .html / .md      path extension
   //   3. default          markdown
   // The query-param form exists because some CDN/gateway combos override
@@ -86,6 +91,7 @@ export function extractTokenAndFormat(url) {
 
   if (queryFormat === 'html') format = 'html'
   else if (queryFormat === 'md') format = 'md'
+  else if (queryFormat === 'sealed') format = 'sealed'
 
   return { token: UUID_RE.test(last) ? last : null, format }
 }
