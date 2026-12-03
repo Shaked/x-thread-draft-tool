@@ -1,11 +1,12 @@
 # Private drafts, step 2: the locked draft format
 
-- The server can now hold a locked draft: its title and text are stored only as ciphertext that your browser seals to your key. AI apps and API tokens see its shape only (posts, order, lengths, image counts), never its text.
+- The server can now hold a locked draft: its title and text are stored only as text your browser locked with your key.
+- AI apps and API tokens see only its shape (posts, order, lengths, image counts), never its text.
 - Changing your passphrase or recovering now needs proof that your browser opened your key, so someone with only your session cannot replace your key copies.
 - Locking a draft from the editor, and AI apps adding text to a locked draft, come in the next step.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/721
 
 ## Technical details
 
