@@ -13,7 +13,7 @@ vi.mock('../../server/blob.js', () => ({
 
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
-import { SEALED_RE, deriveKeys, loadMasters, open } from '../../server/data-crypto.js'
+import { SEALED_RE, deriveKeys, fingerprintOf, loadMasters, open } from '../../server/data-crypto.js'
 import { resetSealingGate, sealingGate } from '../../server/data-keys.js'
 import { dataKeysStatus } from '../../server/admin/data-keys-status.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
@@ -289,6 +289,33 @@ describe('the gate, the cutover marker and failures', () => {
     resetSealingGate()
     await call('POST', '/drafts', { title: 'Later' })
     expect((await db.pg.query('select sealing_on_since from data_key_masters')).rows[0].sealing_on_since).toEqual(since)
+  })
+
+  it('a gate cached as off is checked again for a caller with no cutover flag: after another instance cut over, it fails closed', async () => {
+    delete process.env.DRAFT_MASTER_KEY_1
+    expect((await sealingGate()).on).toBe(false) // no master, no cutover: off, cached
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await db.pg.query("insert into data_key_masters (master_no, fingerprint, sealing_on_since) values (1, '0123456789abcdef', now())")
+    const state = await sealingGate() // a caller such as the CI identity passes no flag
+    expect(state.on).toBe(false)
+    expect(state.failClosed).toBe(true)
+  })
+
+  it('a cutover by another instance between the first read and the scan: the gate seals, it does not fall back to plain', async () => {
+    let first = true
+    const run = async (text, params = []) => {
+      const result = await db.pg.query(text, params)
+      if (first) {
+        first = false
+        // Another instance cuts over and stores a sealed value right after this instance read data_key_masters.
+        await db.pg.query('insert into data_key_masters (master_no, fingerprint, sealing_on_since) values (1, $1, now())', [fingerprintOf(Buffer.from(MASTER, 'base64'))])
+        await db.insertDraft(alice.id, { title: LOOK_ALIKE })
+      }
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    }
+    const state = await sealingGate(run)
+    expect(state.on).toBe(true)
   })
 
   it('a collision count above 0: writes stay plain, no cutover, look-alikes read plain, admin status says why', async () => {

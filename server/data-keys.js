@@ -192,9 +192,11 @@ async function workOutGate(run) {
   }
   if (!cutover) {
     const scan = await collisionScan(run)
-    if (scan.total !== 0) return off(`the collision scan found ${scan.total} stored plain values that look sealed; an owner decision is needed`, false)
+    // The scan also counts real sealed values: another instance may have cut over (and sealed a write) since the read
+    // above. Only a count above 0 with still no cutover keeps writes plain; a cutover in between means seal.
+    if (scan.total !== 0 && !(await cutoverNow(run))) return off(`the collision scan found ${scan.total} stored plain values that look sealed; an owner decision is needed`, false)
     // The 400 rule for look-alikes is live, so no new one appears between the scan and this write.
-    await run(
+    if (scan.total === 0) await run(
       `update data_key_masters set sealing_on_since = now()
         where master_no = $1 and sealing_on_since is null and not exists (select 1 from data_key_masters where sealing_on_since is not null)`,
       [loaded.active]
@@ -207,11 +209,17 @@ async function workOutGate(run) {
  * The gate for one request. `cutover` is what the caller's auth statement read (undefined when it read none): a gate
  * worked out before another instance's cutover is worked out again, so this instance never keeps writing plain after it.
  */
+const cutoverNow = async (run) =>
+  (await run('select exists(select 1 from data_key_masters where sealing_on_since is not null) as cutover')).rows[0].cutover === true
+
 export async function sealingGate(run = query, cutover = undefined) {
   const envKey = masterEnvKey()
   if (gate && gate.envKey === envKey) {
     const state = await gate.state.catch(() => null)
-    if (state && (cutover === undefined || state.cutover === cutover)) return state
+    // A caller whose auth statement read no cutover flag (the CI identity, an upload link): a gate that is not cut over
+    // is checked against the database first (one statement), so it is never reused after another instance's cutover.
+    const known = cutover === undefined && state && !state.cutover ? await cutoverNow(run) : cutover
+    if (state && (known === undefined || state.cutover === known)) return state
   }
   const state = workOutGate(run)
   gate = { envKey, state }
