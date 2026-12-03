@@ -13,10 +13,10 @@ const LIFETIMES = [
 ]
 
 /** Share: a menu of reusable links with a chosen lifetime, and two one-time links (for an agent, and an X preview). Each link is copied to the clipboard; a toast confirms it. */
-export default function ShareLinkButton({ draftId }) {
+export default function ShareLinkButton({ draftId, disabledReason }) {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
-  const reason = useViewAsReason()
+  const reason = useViewAsReason() || disabledReason
 
   const appOrigin = () => window.location.origin.replace(/\/$/, '')
 

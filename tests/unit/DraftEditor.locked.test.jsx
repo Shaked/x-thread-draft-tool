@@ -1,0 +1,119 @@
+// #398: the editor of a locked draft. No key: the unlock screen, no title, no text, no ciphertext. With the key: the plain
+// text, a save that seals only the changed post and sends If-Match, and nothing written to IndexedDB.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import DraftEditor from '../../src/pages/DraftEditor.jsx'
+import { draftsApi, keysApi } from '../../src/utils/api'
+import { set as idbSet } from 'idb-keyval'
+import { lock, setUnlocked } from '../../src/utils/privateKeySession'
+import { openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
+import { CurrentUserContext } from '../../src/utils/currentUser'
+import { ToastProvider } from '../../src/ui/Toast.jsx'
+import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
+
+vi.mock('../../src/utils/api', () => ({
+  draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn() },
+  keysApi: { get: vi.fn() },
+  authApi: { login: vi.fn() }
+}))
+vi.mock('idb-keyval', () => ({ set: vi.fn(async () => {}), get: vi.fn(async () => undefined), del: vi.fn(async () => {}) }))
+// A plain text box per post, so the test types into post 2 only.
+vi.mock('../../src/components/ThreadComposer', () => ({
+  default: ({ posts, onPostsChange }) => posts.map((post, i) => (
+    <textarea key={post.id} aria-label={`Post ${i + 1} text`} value={post.text}
+      onChange={(e) => onPostsChange(posts.map((p) => (p.id === post.id ? { ...p, text: e.target.value } : p)))} />
+  ))
+}))
+vi.mock('../../src/components/ShareViewersPanel', () => ({ default: () => null }))
+
+const ID = '11111111-2222-4333-8444-555555555555'
+let key
+let stored
+
+async function makeStored() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey)
+  key = { privateKey: pair.privateKey, publicJwk: { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y } }
+  const seal = (id, text) => sealJson(key.publicJwk, postInfo(ID, id), { text, embeddedTweet: null })
+  stored = {
+    id: ID, locked: true, version: 5, is_published: false,
+    title: await sealJson(key.publicJwk, titleInfo(ID), 'Secret title'),
+    posts: [{ id: 'p1', sealed: await seal('p1', 'first secret'), xlen: 12, images: [] }, { id: 'p2', sealed: await seal('p2', 'second'), xlen: 6, images: [] }]
+  }
+}
+
+function renderEditor() {
+  return render(
+    <CurrentUserContext.Provider value={{ id: 'u1', login: 'owner' }}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[`/draft/${ID}`]}>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/draft/:id" element={<DraftEditor user={{ id: 'u1', login: 'owner' }} />} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    </CurrentUserContext.Provider>
+  )
+}
+
+describe('DraftEditor, locked draft', () => {
+  beforeEach(async () => {
+    await makeStored()
+    draftsApi.get.mockResolvedValue(structuredClone(stored))
+    draftsApi.update.mockImplementation(async (id, body) => ({ ...stored, version: 6, posts: body.posts }))
+    keysApi.get.mockResolvedValue(null)
+  })
+
+  afterEach(() => {
+    lock()
+    cleanup()
+    vi.clearAllMocks()
+  })
+
+  it('without a key shows the unlock screen and none of the draft', async () => {
+    keysApi.get.mockResolvedValue({ public_key: key.publicJwk })
+    renderEditor()
+    await screen.findByText('This draft is locked')
+    expect(await screen.findByLabelText('Passphrase')).toBeTruthy()
+    expect(document.body.textContent).not.toContain(stored.posts[0].sealed.c.slice(0, 12))
+    expect(screen.queryByLabelText('Draft title')).toBeNull()
+    expect(idbSet).not.toHaveBeenCalled()
+  })
+
+  it('with the key: plain text, the lock sentence, a save that seals only the changed post, and no storage write', async () => {
+    setUnlocked(key)
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    expect(title.value).toBe('Secret title')
+    expect(screen.getByLabelText('Post 1 text').value).toBe('first secret')
+    expect(screen.getByText(/Locked: your browser encrypts this draft/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'History' }).getAttribute('aria-disabled')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByText(/only your passphrase or recovery code can open/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Post 2 text'), { target: { value: 'second, edited' } })
+    await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    const [id, body, version] = draftsApi.update.mock.calls[0]
+    expect(id).toBe(ID)
+    expect(version).toBe(5)
+    expect(body.title).toBeUndefined()
+    expect(body.posts[0]).toEqual({ id: 'p1', sealed: stored.posts[0].sealed, xlen: 12, images: [] })
+    expect(body.posts[1].sealed).not.toEqual(stored.posts[1].sealed)
+    expect(JSON.stringify(body)).not.toMatch(/second|secret/)
+    expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'second, edited', embeddedTweet: null })
+    await act(async () => {})
+    expect(idbSet).not.toHaveBeenCalled()
+  })
+
+  it('a draft that does not open with the key shows an error, not ciphertext', async () => {
+    const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+    setUnlocked({ privateKey: other.privateKey, publicJwk: key.publicJwk })
+    renderEditor()
+    await screen.findByText(/does not open with your key/)
+    expect(screen.queryByLabelText('Draft title')).toBeNull()
+  })
+})

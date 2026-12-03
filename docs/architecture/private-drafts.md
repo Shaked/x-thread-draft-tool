@@ -2,7 +2,7 @@
 
 Plan: [docs/plans/revisions-and-encryption.md](../plans/revisions-and-encryption.md) sections 3.2 C, 3.3, 3.5, 3.6.
 Step 1 (#393): the key. Step 2 (#394): the locked draft format on the server (PR 721), then sealed writes from AI apps
-and API tokens (the second PR of #394, this page). The browser editor for locked drafts is H18.
+and API tokens (the second PR of #394, this page). Step 4 (#398): the browser editor, below.
 
 ## The key (#393)
 The browser makes an ECDH P-256 key pair (`src/utils/privateKeys.js`). The server keeps the public key and two wraps of the
@@ -98,6 +98,18 @@ stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only
   URL; it never attaches a file the caller already has, which may be plain. A browser session gets a sealed file from
   `POST /images/from-url` too; `POST /drafts/:id/images` is 409 for it on a locked draft, as it writes its posts sealed.
 - A sealed write makes a new revision even when the text is the same (a new seal is a new ciphertext).
+
+## The editor of a locked draft (#398 part 1; `src/utils/lockedDrafts.js`, `src/pages/DraftEditor.jsx`)
+- No unlocked key in the tab: `UnlockDraft` asks for the passphrase or the recovery code (`unlock` of `privateKeys.js`) and
+  shows nothing of the draft. The key goes to `privateKeySession.js` (this tab's memory only).
+- `openLockedDraft` opens the title and every post. A value that does not open is an error screen, never ciphertext.
+- `sealChanges` builds the save: a post whose text and embed equal what its stored ciphertext opens to is sent with that
+  ciphertext and `xlen`, so the `PATCH` merge leaves it as it was and the revision trigger sees it unchanged; a changed or
+  new post is sealed again. The title is sent only when it changed (`null` clears it). Seals go to `publicJwk` from the
+  unwrapped key. The save sends `If-Match` as for any draft; a 412 answer and a live update are opened before use.
+- The editor writes nothing of a locked draft to IndexedDB (no cache, no kept conflict text) and deletes a copy cached
+  before the draft was locked. Export is built from the opened draft in the browser.
+- Part 2 (not built): History list, restore and Compare; share links; duplicate; image upload, display and download.
 
 ## What this does not promise
 Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:
