@@ -703,7 +703,11 @@ export const OPENAPI = {
       post: {
         summary: 'Upload an image for a draft: raw bytes, Content-Type image/*, max 4 MB (owner only)',
         security: BEARER,
-        parameters: [{ name: 'draftId', in: 'query', required: true, schema: { type: 'string', format: 'uuid' } }],
+        parameters: [
+          { name: 'draftId', in: 'query', required: true, schema: { type: 'string', format: 'uuid' } },
+          { name: 'fileId', in: 'query', required: false, description: 'Browser session only: a file the browser sealed (bytes start 0x04), bound to this file id (#398)', schema: { type: 'string', format: 'uuid' } },
+          { name: 'for', in: 'query', required: false, description: 'Browser session only (#400): lock (a sealed file with fileId, to a draft not locked yet) or unlock (a plain file, to a locked draft)', schema: { type: 'string', enum: ['lock', 'unlock'] } }
+        ],
         requestBody: { required: true, content: { 'image/*': { schema: { type: 'string', format: 'binary' } } } },
         responses: { ...json({ type: 'object', properties: { url: { type: 'string' } } }, '201'), 401: UNAUTHORIZED, 404: NOT_FOUND, 413: BAD_REQUEST, 415: BAD_REQUEST }
       },

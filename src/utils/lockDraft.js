@@ -2,6 +2,7 @@
 // reads every row (GET /drafts/:id/rows), seals or opens every title, post version and image file, and sends the whole set
 // in one call with If-Match. Image files are uploaded first in the new format; the server deletes the old ones only after
 // its swap commits, and the new ones are deleted again here when the swap is refused. Nothing is written to storage.
+import { del } from 'idb-keyval'
 import { openJson, postImageInfo, postInfo, sealBytes, sealJson, titleInfo } from './sealedBox.js'
 import { openImage } from './lockedImages.js'
 import { displayImageUrl } from './image-src.js'
@@ -11,10 +12,7 @@ const textOf = (value) => (typeof value === 'string' ? value : '')
 const embedOf = (value) => (typeof value === 'string' && value.trim() !== '' ? value : null)
 const urlOf = (img) => (typeof img === 'string' ? img : img?.url)
 
-/**
- * The rows of `rows` (the GET /drafts/:id/rows answer) in the other format. `swapPost(post)` turns one post into the new
- * form without its images; `file(postId, url)` resolves to the new address of one image, or null when its file is gone.
- */
+/** `rows` (GET /drafts/:id/rows) in the other format; `file(postId, url)` gives an image's new address, null when gone. */
 async function swapRows(rows, { swapTitle, swapPost, file }, track) {
   const files = new Map()
   const moved = (postId, url) => {
@@ -93,10 +91,7 @@ async function call(path, { method = 'GET', body, headers = {} } = {}) {
   return data
 }
 
-/**
- * Locks (`lock` true, with `key.publicJwk`) or unlocks (with `key.privateKey`) the draft `id`. Resolves to the saved draft as
- * the server answers it. On a refusal the files uploaded for it are deleted and the error is thrown.
- */
+/** Locks (with `key.publicJwk`) or unlocks (with `key.privateKey`) the draft `id`; resolves to the saved draft. */
 export async function swapDraft(id, lock, key) {
   const path = `/drafts/${encodeURIComponent(id)}`
   const rows = await call(`${path}/rows`)
@@ -108,15 +103,26 @@ export async function swapDraft(id, lock, key) {
     return done
   }
   const io = { fetchFile, upload, track: [] }
+  let asked = false // the swap request went out: from then on only a 4xx answer is a certain refusal
   try {
     const body = lock ? await sealRows(rows, key.publicJwk, io) : await openRows(rows, key.privateKey, io)
-    return (await call(`${path}/${lock ? 'lock' : 'unlock'}`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).draft
+    asked = true
+    const draft = (await call(`${path}/${lock ? 'lock' : 'unlock'}`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).draft
+    if (lock) await forgetCachedCopy(id)
+    return draft
   } catch (err) {
-    // Every file task first ends (a later one could still upload), then only files no draft uses are deleted: if the swap
-    // committed and only its answer was lost, the saved rows use them and they stay.
+    // No answer, or a server error: the swap may still commit with these files, so none is deleted (an unused file is
+    // better than losing both copies; the server removes unused files of the draft at its next swap).
+    if (asked && !(err.status >= 400 && err.status < 500)) {
+      throw Object.assign(new Error('We could not tell whether this worked. Reload the page and check the draft.'), { status: err.status, cause: err })
+    }
+    // A certain refusal: every file task first ends (a later one could still upload), then the files no draft uses go.
     await Promise.allSettled(io.track)
     const urls = (await Promise.allSettled(sent)).filter((one) => one.status === 'fulfilled').map((one) => one.value)
     await Promise.all(urls.map((url) => call('/images', { method: 'DELETE', body: { url, if_unused: true } }).catch(() => {})))
     throw err
   }
 }
+
+/** The editor's offline copy (IndexedDB) is plain text: gone once the draft is locked. No IndexedDB: nothing to forget. */
+const forgetCachedCopy = (id) => Promise.all([del(`draft-${id}`), del(`draft-${id}-mine`)]).catch(() => {})

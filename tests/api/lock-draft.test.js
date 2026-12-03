@@ -3,6 +3,11 @@
 // code (src/utils/lockDraft.js); fetch goes to the router with the owner's cookie. Image files live in a fake Blob store.
 // Each test names the step it guards: removing a step of the swap (a table, the last check, the file delete) fails one.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The editor's offline copy (IndexedDB): the helper forgets it after a lock.
+vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
+
+import { del as idbDel } from 'idb-keyval'
 import { setBlobImpl } from '../../server/blob.js'
 import { setQueryImpl } from '../../server/db.js'
 import { route } from '../../server/router.js'
@@ -53,6 +58,7 @@ beforeEach(async () => {
   await db.reset()
   store.clear()
   deleted.length = 0
+  idbDel.mockClear()
   carol = await db.insertUser({ github_id: 3, login: 'carol' })
   carolCookie = await db.cookieFor(carol)
   carolToken = (await createApiToken(carol.id, { name: 't', expiresInDays: 1, via: 'web' })).token
@@ -148,6 +154,7 @@ describe('lock an existing draft (#400)', () => {
     for (const [path, file] of store) expect(Buffer.from(file.body).toString('latin1'), path).not.toContain(MARK)
     expect(deleted).toEqual([url])
     expect(store.has(url.slice(PRIV.length))).toBe(false)
+    expect(idbDel.mock.calls.map(([k]) => k).sort()).toEqual([`draft-${id}`, `draft-${id}-mine`]) // the offline plain copy
 
     // The same history, opened with the key; no revision was added by the lock.
     expect(plainOf(await openedHistory(id))).toEqual(plainOf(before))
@@ -286,7 +293,7 @@ describe('lock an existing draft (#400)', () => {
       return res
     })
     try {
-      await expect(swapDraft(id, true, key)).rejects.toThrow('network error')
+      await expect(swapDraft(id, true, key)).rejects.toThrow('could not tell whether this worked')
     } finally {
       vi.stubGlobal('fetch', realFetch)
     }
@@ -342,6 +349,82 @@ describe('lock an existing draft (#400)', () => {
     expect((await call(`/drafts/${id}/unlock`, { method: 'POST', body: { title: '', posts: [], titles: [], versions: [] }, headers: { 'if-match': `"${rows.draft.version}"` } })).status).toBe(409)
     await db.pg.query('delete from user_keys where user_id = $1', [carol.id])
     expect((await call(`/drafts/${id}/lock`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).status).toBe(409)
+  })
+
+  it('a second lock of the same draft is 409 "already locked", also when both run at once', async () => {
+    const { id } = await plainDraftWithHistory()
+    const first = await lockUpload(id)
+    const second = await lockUpload(id)
+    const tag = { 'if-match': `"${first.rows.draft.version}"` }
+    const answers = await Promise.all([first, second].map(({ body }) => call(`/drafts/${id}/lock`, { method: 'POST', body, headers: tag })))
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409])
+    const again = await lockUpload(id).catch(() => null)
+    const locked = await draftState(id)
+    expect(locked.draft.locked).toBe(true)
+    const res = await call(`/drafts/${id}/lock`, { method: 'POST', body: again?.body ?? second.body, headers: { 'if-match': `"${locked.draft.version}"` } })
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toContain('already locked')
+  })
+
+  it('no answer from the swap keeps every file, so a lock that still commits loses no image (only a 4xx is a refusal)', async () => {
+    const { id, url } = await plainDraftWithHistory()
+    const realFetch = globalThis.fetch
+    let late
+    vi.stubGlobal('fetch', async (path, init) => {
+      if (String(path).endsWith('/lock')) {
+        // The browser gives up first; the server runs the lock 100 ms later.
+        late = new Promise((resolve) => setTimeout(resolve, 100)).then(() => realFetch(path, init))
+        throw new TypeError('network error')
+      }
+      return realFetch(path, init)
+    })
+    try {
+      await expect(swapDraft(id, true, key)).rejects.toThrow('could not tell whether this worked')
+    } finally {
+      vi.stubGlobal('fetch', realFetch)
+    }
+    expect((await late).status).toBe(200)
+    const { draft } = await draftState(id)
+    expect(draft.locked).toBe(true)
+    const sealed = draft.posts.find((post) => post.id === 'a').images[0].url
+    expect(store.has(sealed.slice(PRIV.length))).toBe(true) // the new copy
+    expect(store.has(url.slice(PRIV.length))).toBe(false) // the old one, removed by the server after its commit
+  })
+
+  it('files of the old format that no row uses are removed from the draft folder: after a lock and after an unlock', async () => {
+    const { id } = await plainDraftWithHistory()
+    const orphan = (await (await call(`/images?draftId=${id}`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG })).json()).url
+    expect(Buffer.from(store.get(orphan.slice(PRIV.length)).body).toString('latin1')).toContain(MARK) // a control
+    await swapDraft(id, true, key)
+    expect(store.has(orphan.slice(PRIV.length))).toBe(false)
+    for (const [path, file] of store) expect(Buffer.from(file.body).toString('latin1'), path).not.toContain(MARK)
+    // A plain file a refused or interrupted unlock left next to the locked draft goes at the next swap.
+    const left = (await (await call(`/images?draftId=${id}&for=unlock`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG })).json()).url
+    const draft = await swapDraft(id, false, key)
+    expect(store.has(left.slice(PRIV.length))).toBe(false)
+    const plainUrl = draft.posts.find((post) => post.id === 'a').images[0].url
+    expect(store.has(plainUrl.slice(PRIV.length))).toBe(true)
+    expect([...store.keys()].some((k) => k.endsWith('.sealed'))).toBe(false)
+  })
+
+  it('a duplicate that read the draft before a lock inserts no plain copy after it (409)', async () => {
+    const { id } = await plainDraftWithHistory()
+    setQueryImpl(async (text, params = []) => {
+      if (/insert into drafts \(user_id, title, posts, last_actor_kind/.test(text)) await db.pg.query('update drafts set locked = true where id = $1', [id])
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    })
+    let res
+    try {
+      res = await call(`/drafts/${id}/duplicate`, { method: 'POST' })
+    } finally {
+      setQueryImpl(async (text, params = []) => {
+        const result = await db.pg.query(text, params)
+        return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+      })
+    }
+    expect(res.status).toBe(409)
+    expect((await db.pg.query('select count(*)::int as n from drafts where user_id = $1', [carol.id])).rows[0].n).toBe(1)
   })
 
   it('a restore that read a plain state before a lock does not write it into the now locked draft', async () => {

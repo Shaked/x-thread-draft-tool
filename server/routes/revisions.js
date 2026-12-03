@@ -321,7 +321,7 @@ async function restoreRevision({ request, params }) {
     const draft = await openDraft(session, stored)
     if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
     // #400: locked or unlocked since the read; the state read is in the other format, so it is not written.
-    if (draft.locked !== row.draft.locked) throw new HttpError(409, 'This draft was locked or unlocked meanwhile. Nothing was restored.')
+    if (draft.locked !== row.draft.locked) throw new HttpError(409, 'This draft was locked or unlocked meanwhile. Nothing was restored. הטיוטה ננעלה או נפתחה בינתיים. דבר לא שוחזר.')
     if (same) return json({ draft: shownDraft(session, draft), ...restored, written: false }, 200, etagHeaders(draft.version))
     // A tag was sent, or this was the third try: a stale answer. Without a tag, the UPDATE is retried.
     if (tag !== null || attempt >= 3) return staleResponse(session, draft)

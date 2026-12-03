@@ -24,7 +24,7 @@ import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
 import { ADMIN_REST_ROUTES, ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { createApiToken } from '../../server/tokens.js'
 import { imageInfo, openBytes, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
-import { deleteBlobUrls, putBlob } from '../../server/blob.js'
+import { deleteBlobUrls, listBlobPrefix, putBlob } from '../../server/blob.js'
 import { fetchRemoteImage } from '../../server/remote-image.js'
 import { makePng, pngChunk } from './helpers/images.js'
 import { sealRows } from '../../src/utils/lockDraft.js'
@@ -85,6 +85,7 @@ const swapLeaksIn = (entries) => entries.flatMap(([where, text]) => SWAP_PIECES.
 const SWAP_STORE = 'https://leakscan.private.blob.vercel-storage.com/'
 let swapDraftId
 let swapFile // the plain image file of that draft
+let swapOrphan // a plain file of that draft that no row uses
 let swapSeenFrom // answers from this index on came after the lock
 let swapParams = null
 let swapParamsDone = []
@@ -283,7 +284,14 @@ async function sealedWriteCalls(token) {
 async function swapCalls() {
   const cookie = await db.cookieFor(carol)
   const original = putBlob.getMockImplementation()
+  const originalList = listBlobPrefix.getMockImplementation()
   putBlob.mockImplementation(async (pathname) => ({ url: `${SWAP_STORE}${pathname}` })) // files of the user's own store
+  // The store's listing: every file put under the folder and not deleted since.
+  listBlobPrefix.mockImplementation(async (prefix) => {
+    const gone = new Set(deleteBlobUrls.mock.calls.flatMap(([urls]) => urls))
+    const files = putBlob.mock.calls.map(([pathname]) => `${SWAP_STORE}${pathname}`).filter((url) => url.startsWith(`${SWAP_STORE}${prefix}`) && !gone.has(url))
+    return { files: files.map((url) => ({ url, size: 1 })), truncated: false }
+  })
   const bytesOf = (url) => putBlob.mock.calls.find(([pathname]) => url === `${SWAP_STORE}${pathname}`)?.[1]
   try {
     const created = await rest('swap carol create', { method: 'POST', path: '/drafts', cookie, body: { title: `${SWAP_MARK} title`, posts: [{ id: 's1', text: `${SWAP_MARK} one`, embeddedTweet: `https://x.com/fake_user/status/${SWAP_MARK}` }, { id: 's2', text: `${SWAP_HE} two` }] } })
@@ -291,6 +299,9 @@ async function swapCalls() {
     const path = `/drafts/${swapDraftId}`
     const up = await rest('swap carol image', { method: 'POST', path: `/images?draftId=${swapDraftId}`, cookie, headers: { 'content-type': 'image/png' }, body: makePng([pngChunk('IDAT', [...Buffer.from(SWAP_MARK)])]) })
     swapFile = (await up.json()).url
+    // A plain file with the marker that no row uses: the lock must remove it too.
+    const orphan = await rest('swap carol orphan image', { method: 'POST', path: `/images?draftId=${swapDraftId}`, cookie, headers: { 'content-type': 'image/png' }, body: makePng([pngChunk('IDAT', [...Buffer.from(SWAP_HE)])]) })
+    swapOrphan = (await orphan.json()).url
     await db.pg.query("update draft_revisions set created_at = now() - interval '5 minutes' where draft_id = $1", [swapDraftId])
     await rest('swap carol edit', { method: 'PATCH', path, cookie, body: { title: `${SWAP_HE} title 2`, posts: [{ id: 's2', text: `${SWAP_HE} two, edited` }, { id: 's1', text: `${SWAP_MARK} one`, images: [{ url: swapFile }] }] } })
     const rows = await (await rest('swap carol rows', { path: `${path}/rows`, cookie })).json()
@@ -311,6 +322,7 @@ async function swapCalls() {
     swapParamsDone = swapParams ?? []
     swapParams = null
     putBlob.mockImplementation(original)
+    listBlobPrefix.mockImplementation(originalList)
   }
 }
 
@@ -899,9 +911,10 @@ describe('plaintext leak scan: an existing draft locked in the browser (#400)', 
     expect(swapLeaksIn(swapParamsDone.map((params, i) => [`query parameters ${i}`, params]))).toEqual([])
   })
 
-  it('the plain image file was deleted after the lock; every file still stored for the draft is sealed', () => {
+  it('the plain image files, also one no row used, were deleted after the lock; every file still stored for the draft is sealed', () => {
     const deletedUrls = deleteBlobUrls.mock.calls.flatMap(([urls]) => urls)
     expect(deletedUrls).toContain(swapFile)
+    expect(deletedUrls).toContain(swapOrphan)
     const stored = putBlob.mock.calls.filter(([pathname]) => pathname.includes(swapDraftId) && !deletedUrls.includes(`${SWAP_STORE}${pathname}`))
     expect(stored.length).toBe(1)
     expect(stored[0][0].endsWith('.sealed')).toBe(true)

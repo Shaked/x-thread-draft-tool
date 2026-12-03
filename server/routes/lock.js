@@ -1,10 +1,7 @@
-// Lock or unlock an existing draft, history included (E273 task H19, #400; plan docs/plans/revisions-and-encryption.md 3.5, 3.7).
-// Browser session only: the browser holds the key. It reads every row of the draft (GET /drafts/:id/rows), seals or opens
-// each value and each image file, and sends the whole set back in one call. The server swaps it in one transaction: it
-// checks the version and that the set has exactly the stored keys, writes every row, and as its last step checks that no
-// row of the draft still holds a value in the other format (a plain or server-key value after a lock). Any mismatch is
-// a 409 with nothing changed. The old image files are deleted after the commit, so a rolled-back swap never loses a file.
-// This file logs nothing: its errors name no value.
+// Lock or unlock an existing draft, history included (#400; plan 3.5, 3.7; docs/architecture/private-drafts.md). Browser
+// session only: the browser reads every row, seals or opens each value and file, and sends the set in one call. One
+// transaction: version, exactly the stored keys, every row written, and last a check that no row keeps the other format
+// (409, nothing changed). Old files go after the commit, so a rolled-back swap never loses one. Errors name no value.
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireSessionUser, requireUser } from '../session.js'
@@ -12,7 +9,8 @@ import { redactForViewAs } from '../view-as-redact.js'
 import { canonicalId, openDraft, readValues } from '../data-keys.js'
 import { isBrowser, lockedPosts, lockedTitle, readTitle, shownDraft } from '../locked-drafts.js'
 import { blobKey, imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
-import { deleteBlobUrls } from '../blob.js'
+import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
+import { logError } from '../log-error.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
@@ -45,11 +43,7 @@ const READ_ROWS = `select coalesce((select jsonb_agg(jsonb_build_object('seq', s
                           coalesce((select jsonb_agg(jsonb_build_object('key', post_id, 'seq', seq, 'body', body) order by seq, post_id)
                               from draft_post_versions where draft_id = $1), '[]'::jsonb) as versions`
 
-/**
- * GET /api/drafts/:id/rows: the draft and every kept history row as stored, for the browser that locks or unlocks it.
- * `titles` are the revisions that hold a title, `versions` every post row by its history key. A normal draft comes with
- * server-key values opened; a locked one sealed, as the server holds it.
- */
+/** GET /api/drafts/:id/rows: the draft, the revision titles and every post row as stored (server-key values opened). */
 async function draftRows({ request, params }) {
   const session = await requireUser(request)
   redactForViewAs(session, 'open')
@@ -101,10 +95,7 @@ function checkedUpload(body, lock) {
   return { title, posts, titles, versions }
 }
 
-/**
- * The image addresses of an upload must fit the new format: after a lock, only sealed files of this draft (`.sealed` under
- * drafts/<user>/<draft>/); after an unlock, no sealed file. A file that is gone is left out by the browser.
- */
+/** Image addresses fit the new format: after a lock only sealed files of this draft, after an unlock no sealed file. */
 function checkImages(uid, draftId, upload, lock) {
   const urls = imageUrlsFrom([...upload.posts, ...upload.versions.map((row) => row.body).filter(Boolean)])
   const sealedFile = (url) => isOwnedBlobUrl(url, uid) && blobKey(url).startsWith(`drafts/${uid}/${draftId}/`) && blobKey(url).endsWith('.sealed')
@@ -150,7 +141,7 @@ function swap(lock) {
       checkImages(session.uid, canonicalId(params.id), upload, lock)
       if (stored.locked === lock) throw new HttpError(409, lock ? 'This draft is already locked.' : 'This draft is not locked.')
       if (lock && !hasKey) throw new HttpError(409, 'Turn on private drafts first.')
-      if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: [] }
+      if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: null }
       if (!sameKeys(history, stored, upload)) throw new HttpError(409, MISMATCH)
 
       // The history trigger writes nothing in this mode: a swap is not an edit, and a draft with no history must not get
@@ -177,13 +168,26 @@ function swap(lock) {
         doomed: [...new Set(before)].filter((url) => !after.has(url) && isOwnedBlobUrl(url, session.uid))
       }
     })
-    // After the commit: the old files no draft of this user uses any more (a duplicate may share a file). A failed delete
-    // leaves a file behind; it never undoes the swap.
-    if (doomed.length) {
-      const used = await usedImageUrls(query, session.uid, doomed, null)
-      await deleteBlobUrls(doomed.filter((url) => !used.has(url)))
-    }
+    if (doomed) await sweepFiles(session.uid, canonicalId(params.id), doomed, lock)
     return response
+  }
+}
+
+/**
+ * After the commit: the old files of the rows and the draft folder's files of the old format (after an unlock: any), each
+ * only when no draft of this user uses it. A failure is logged with no value and never undoes the swap.
+ */
+async function sweepFiles(uid, draftId, doomed, lock) {
+  try {
+    const folder = `drafts/${uid}/${draftId}/`
+    const listing = await listBlobPrefix(`drafts/${uid}/`)
+    const found = listing.files.map((file) => file.url).filter((url) => blobKey(url)?.startsWith(folder) && !(lock && blobKey(url).endsWith('.sealed')))
+    const candidates = [...new Set([...doomed, ...found])]
+    if (candidates.length === 0) return
+    const used = await usedImageUrls(query, uid, candidates, null)
+    await deleteBlobUrls(candidates.filter((url) => !used.has(url)))
+  } catch (err) {
+    logError('[lock] removing the old files failed', err)
   }
 }
 

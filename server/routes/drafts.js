@@ -163,9 +163,12 @@ async function duplicateDraft({ request, params }) {
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
   const { rows } = await query(
-    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) values ($1, $2, $3::jsonb, $4, $5, $6) returning ${COLUMNS}`,
-    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED]
+    // #400: the source is locked again, waiting for a lock in progress: a lock after the read leaves no plain copy.
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) select $1, $2, $3::jsonb, $4, $5, $6
+      where exists (select 1 from drafts where id = $7 and user_id = $1 and not locked for share) returning ${COLUMNS}`,
+    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED, params.id]
   )
+  if (!rows[0]) throw new HttpError(409, 'This draft is locked. Duplicate it in the browser.')
   return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
 }
 

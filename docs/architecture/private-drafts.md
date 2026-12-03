@@ -171,14 +171,23 @@ come in the second part of #400.
    values; after an unlock: sealed values). Any such row is a 409 and the transaction rolls back: a locked draft never keeps a
    readable copy in our database. Image addresses must fit too: after a lock only sealed files of this draft, after an unlock no
    sealed file (409).
-4. After the commit, the old files no draft of this user still uses are deleted (a duplicate may share a file, which is then
-   kept, in its old form). A rolled-back swap deletes nothing; the browser deletes the files it uploaded for a refused swap.
+4. After the commit the server removes, when no draft of this user still uses them (a duplicate may share a file, which is
+   then kept in its old form): the old files of the rows, and every other file in the draft's folder of the old format (after a
+   lock any file that is not sealed, also a plain file no row used; after an unlock any unused file, also a plain file that a
+   refused or interrupted unlock left next to the locked draft). A failure here is logged with no value and never undoes the
+   swap. A rolled-back swap deletes nothing.
+5. The browser deletes the files it uploaded only after a certain refusal (a 4xx answer, or a failure before the swap was
+   sent), and only files no draft uses. With no answer or a 5xx the swap may still commit with those files, so it keeps them
+   and says "We could not tell whether this worked. Reload the page and check the draft."; the next swap of the draft removes
+   any that stayed unused. After a lock the browser forgets the editor's offline copy (IndexedDB `draft-<id>`, `draft-<id>-mine`).
 
 The plain backup columns of the server-key migration (#391) do not exist on main, so there is nothing of them to clear; the last
 check covers any server-key value in the three draft tables. Old share links of the draft answer as gone while it is locked (as
 for any locked draft) and work again after an unlock. A write that read the draft before the lock and writes after it is
-refused: every plain write checks `not locked` or the version in its `UPDATE`, and a restore checks that `locked` did not change.
-The plain text of an unlock passes through the server, as any normal draft's text does.
+refused: every plain write checks `not locked` or the version in its `UPDATE`, a restore checks that `locked` did not change,
+and a duplicate inserts its copy only while the source is not locked (`for share`, so it waits for a lock in progress).
+The plain text of an unlock passes through the server, as any normal draft's text does. Not swept: a plain file that a refused
+unlock left stays next to the locked draft until its next swap; deleting the draft removes only the files its rows use.
 
 Copies the lock cannot clear: Neon's history (6 hours) and backups (30 days), and Neon preview branches. Checked on 2026-12-03
 with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08) and is never
