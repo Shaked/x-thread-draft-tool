@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Stack from '../ui/Stack'
@@ -9,22 +9,27 @@ import PreviewFrame from '../components/PreviewFrame'
 import { renderHtml } from '../../server/share/render.js'
 import { decryptSnapshot, shareKeyFromHash } from '../utils/lockedShare'
 
-const NEEDS_KEY = 'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser.'
-const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link.'
+const NEEDS_KEY =
+  'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser. הטיוטה הזאת פרטית. בקישור הזה חסר המפתח (החלק אחרי #). פתחו את כל הקישור בדפדפן.'
+const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link. המפתח שבקישור הזה לא פותח את הטיוטה. בקשו קישור חדש.'
 
 export default function XThreadPreviewPage() {
   const { token } = useParams()
   // The key is in the part after #. A recipient may paste the whole link into this tab after the first try: that is only a
-  // change of the fragment, so watch it and load again.
-  const { hash: routerHash } = useLocation()
+  // change of the fragment. One value, read from the address bar, feeds the load: both events only set it, and the same value
+  // twice is no change, so one navigation starts one load (a second sealed read would find a one-time link used up).
   const [hash, setHash] = useState(() => window.location.hash)
   useEffect(() => {
     const onHash = () => setHash(window.location.hash)
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    window.addEventListener('popstate', onHash)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('popstate', onHash)
+    }
   }, [])
   // The answer belongs to one load (token and fragment); an answer of an earlier load is not shown.
-  const loadId = `${token}${hash}${routerHash}`
+  const loadId = `${token}${hash}`
   const [result, setResult] = useState({ id: null, error: null, html: null })
   const error = result.id === loadId ? result.error : null
   const html = result.id === loadId ? result.html : null
@@ -82,7 +87,7 @@ export default function XThreadPreviewPage() {
     return () => {
       cancelled = true
     }
-  }, [token, hash, routerHash, loadId])
+  }, [token, hash, loadId])
 
   if (error) {
     return (

@@ -58,6 +58,7 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ locked: true, snapshot }), { status: 200 })))
     renderAt(`#k=${newShareKey()}`)
     expect(await screen.findByRole('alert')).toHaveTextContent('does not open the draft')
+    expect(screen.getByRole('alert')).toHaveTextContent('המפתח שבקישור הזה לא פותח את הטיוטה')
     expect(screen.queryByTitle('Thread preview')).toBeNull()
   })
 
@@ -66,6 +67,7 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderAt('')
     expect(await screen.findByRole('alert')).toHaveTextContent('missing its key')
+    expect(screen.getByRole('alert')).toHaveTextContent('בקישור הזה חסר המפתח')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/share/tok?format=html')
   })
 
@@ -102,5 +104,26 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     vi.stubGlobal('fetch', answer(false))
     renderAt(`#k=${key}`)
     expect((await screen.findByTitle('Thread preview')).getAttribute('srcdoc')).not.toContain('x-view-notices')
+  })
+
+  it('one fragment navigation starts one sealed read, even when popstate and hashchange both fire', async () => {
+    const { encryptSnapshot, newShareKey } = await import('../../src/utils/lockedShare.js')
+    const key = newShareKey()
+    const snapshot = await encryptSnapshot(key, { title: '', posts: [{ id: 'p1', text: 'once words', embeddedTweet: null }] })
+    const fetchMock = vi.fn(async (url) =>
+      String(url).includes('format=sealed')
+        ? new Response(JSON.stringify({ locked: true, snapshot }), { status: 200 })
+        : new Response('<p>This draft is private.</p>', { status: 410 })
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderAt('')
+    await screen.findByRole('alert')
+    await act(async () => {
+      window.history.replaceState(null, '', `/x-thread-preview/tok#k=${key}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      window.dispatchEvent(new HashChangeEvent('hashchange'))
+    })
+    await screen.findByTitle('Thread preview')
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('format=sealed'))).toHaveLength(1)
   })
 })
