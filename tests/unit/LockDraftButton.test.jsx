@@ -103,7 +103,6 @@ describe('LockDraftButton', () => {
     for (const [err, text] of [
       [Object.assign(new Error('server words'), { status: 412 }), LOCK_SWAP_TEXT.en.stale],
       [Object.assign(new Error('server words'), { status: 409 }), LOCK_SWAP_TEXT.en.refused],
-      [Object.assign(new Error('x'), { code: 'UNCERTAIN' }), LOCK_SWAP_TEXT.en.uncertain]
     ]) {
       swapDraft.mockRejectedValueOnce(err)
       await lockOnce()
@@ -122,6 +121,24 @@ describe('LockDraftButton', () => {
     expect(flush).not.toHaveBeenCalled()
     expect(swapDraft).not.toHaveBeenCalled()
     uploadsPending.mockReturnValue(false)
+  })
+
+  it('an open conflict says to choose in the banner first, not to try again', async () => {
+    renderButton({ flush: vi.fn().mockResolvedValue('conflict') })
+    await user.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Lock' }))
+    expect(await screen.findByText(LOCK_SWAP_TEXT.en.conflict)).toBeInTheDocument()
+    expect(LOCK_SWAP_TEXT.en.conflict).not.toMatch(/try again/i)
+    expect(swapDraft).not.toHaveBeenCalled()
+  })
+
+  it('no answer from the swap: says so and reloads the editor anyway, so it is never left editable on a locked draft', async () => {
+    swapDraft.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'UNCERTAIN' }))
+    const { onSwapped } = renderButton()
+    await user.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    await user.click(await screen.findByRole('button', { name: 'Lock' }))
+    expect(await screen.findByText(LOCK_SWAP_TEXT.en.uncertain)).toBeInTheDocument()
+    expect(onSwapped).toHaveBeenCalledTimes(1)
   })
 
   it('speaks Hebrew on a Hebrew page, every text', async () => {

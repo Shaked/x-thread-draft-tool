@@ -156,6 +156,8 @@ Browser session only (a token, an AI app or view-as gets 403; another user's dra
 the user's key, which only the browser has. The editor's lock button (`src/components/LockDraftButton.jsx`, part 2) asks with
 the issue's confirm text in English or Hebrew, saves pending edits, swaps and reopens the editor; with no unlocked key in the tab
 it says to turn on or unlock private drafts in Settings. Every result and error is a fixed text, never the server's.
+While it runs the editor takes no edit, no restore, no Publish, no conflict choice and no live update; a live answer in the other
+format reloads the editor. It refuses while an image uploads or a conflict is open. With no answer it says so and reloads anyway.
 1. `GET /drafts/:id/rows` gives the draft and every kept history row as stored: `titles` (each revision that holds a title,
    by `seq`) and `versions` (each post row by its history key and `seq`; `null` is a removed post). Server-key values are
    opened for a normal draft; a locked draft comes sealed.
@@ -194,7 +196,7 @@ listing is one page of the user's folder (at most 1000 files across drafts): pas
 Copies the lock cannot clear: Neon's history (6 hours) and backups (30 days), and Neon preview branches. Checked on 2026-12-03
 with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08) and is never
 deleted, so drafts that existed then are copied there. The lock confirm names it: "A test copy of our database made before you
-lock it may keep an older copy too." Not done: the sweep lists the Blob folder (one page of 1000 files); listing the draft's
+lock it may keep an older copy too, with no fixed end date." Not done: the sweep lists the Blob folder (one page of 1000 files); listing the draft's
 files from the `image_files` table instead is a possible follow-up.
 
 ## What this does not promise

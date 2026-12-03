@@ -15,19 +15,23 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { swapDraft } from '../../src/utils/lockDraft'
 
 vi.mock('../../src/utils/api', () => ({
-  draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn() },
+  draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn(), publish: vi.fn(), restoreRevision: vi.fn() },
   keysApi: { get: vi.fn() },
   authApi: { login: vi.fn() }
 }))
 vi.mock('idb-keyval', () => ({ set: vi.fn(async () => {}), get: vi.fn(async () => undefined), del: vi.fn(async () => {}) }))
 // A plain text box per post, so the test types into post 2 only.
 vi.mock('../../src/components/ThreadComposer', () => ({
-  default: ({ posts, onPostsChange }) => posts.map((post, i) => (
-    <textarea key={post.id} aria-label={`Post ${i + 1} text`} value={post.text}
+  default: ({ posts, onPostsChange, readOnly }) => posts.map((post, i) => (
+    <textarea key={post.id} aria-label={`Post ${i + 1} text`} value={post.text} readOnly={readOnly}
       onChange={(e) => onPostsChange(posts.map((p) => (p.id === post.id ? { ...p, text: e.target.value } : p)))} />
   ))
 }))
 vi.mock('../../src/components/ShareViewersPanel', () => ({ default: () => null }))
+// The History panel reduced to one restore button, so a test can ask for a restore while a swap runs.
+vi.mock('../../src/components/HistoryPanel', () => ({
+  default: ({ onRestore }) => <button type="button" onClick={() => onRestore(1).catch(() => {})}>Restore revision 1</button>
+}))
 // #400: the swap itself is tested against the server (tests/api/lock-draft.test.js); here only the editor around it.
 vi.mock('../../src/utils/lockDraft', () => ({ swapDraft: vi.fn(async () => ({})) }))
 
@@ -104,6 +108,13 @@ describe('DraftEditor, lock and unlock (#400)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lock' }))
     await waitFor(() => expect(swapDraft).toHaveBeenCalled())
     expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    expect(screen.getByLabelText('Post 1 text')).toHaveAttribute('readonly')
+    // No restore, no publish while it runs: each would change the draft the reload is about to replace.
+    fireEvent.click(screen.getByRole('button', { name: 'Restore revision 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(draftsApi.restoreRevision).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Publish this draft?' })).toBeNull()
     await act(async () => finish({}))
     await waitFor(() => expect(screen.getByLabelText('Draft title')).not.toBeDisabled())
   })
@@ -126,5 +137,4 @@ describe('DraftEditor, lock and unlock (#400)', () => {
     await act(async () => land())
     await waitFor(() => expect(swapDraft).toHaveBeenCalled())
   })
-
 })

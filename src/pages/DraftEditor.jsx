@@ -432,10 +432,9 @@ function DraftEditorBody({ user }) {
     setClock(Date.now())
   }
 
-  // #400: an answer during a lock or unlock is dropped (the reload after it brings the draft); one in the other format (locked
-  // or unlocked in another tab, or this tab's swap answer was lost) reloads the editor instead of showing it.
+  // #400: an answer in the other format (locked or unlocked in another tab, or this tab's swap answer was lost) reloads the
+  // editor instead of showing it. An answer that lands during a swap is dropped by canCheck, which useDraftLive asks again.
   const takeNewer = incoming => {
-    if (swappingRef.current) return undefined
     if (isLockedDraft(incoming) !== lockedRef.current) return loadDraft()
     return lockedRef.current ? openIncoming(incoming).then(opened => opened && showNewer(opened.draft, opened.seals)) : showNewer(incoming)
   }
@@ -468,7 +467,8 @@ function DraftEditorBody({ user }) {
 
   // "Show their changes": keep my text for copying, then show the draft the other app saved.
   const showTheirs = () => {
-    if (!conflict?.theirs || !Number.isInteger(conflict.version)) return
+    // #400: no change of the draft while a lock or unlock runs; the reload after it would replace it in the wrong format.
+    if (swappingRef.current || !conflict?.theirs || !Number.isInteger(conflict.version)) return
     const kept = keptFor(plainText(draft))
     setCopy(kept)
     const theirs = normalizeDraft(conflict.theirs)
@@ -484,7 +484,7 @@ function DraftEditorBody({ user }) {
 
   // "Keep mine": save my text as a new version on top of theirs.
   const keepMine = () => {
-    if (!Number.isInteger(conflict?.version)) return
+    if (swappingRef.current || !Number.isInteger(conflict?.version)) return
     versionRef.current = conflict.version
     // The server holds their ciphertext now: posts equal to theirs keep it.
     if (conflict.seals) sealsRef.current = conflict.seals
@@ -523,6 +523,7 @@ function DraftEditorBody({ user }) {
 
   // Restore a revision with the version the editor holds. On 412 the existing conflict banner shows. Returns 'conflict' or 'restored'.
   const restoreRevision = async seq => {
+    if (swappingRef.current) throw new Error('This draft is being locked or unlocked. Wait for it to finish, then try again.')
     // An upload in flight writes its result from the draft it started with, which would undo the restore (like a merge).
     if (uploadsPending()) throw new Error('An image is still uploading. Wait for it to finish, then try again.')
     if (JSON.stringify(draftRef.current) !== lastSavedRef.current && !(await saveDraft(draftRef.current, true))) {
@@ -568,12 +569,14 @@ function DraftEditorBody({ user }) {
 
   // #400: before a lock or unlock, the pending edits are saved (no autosave waits), so the swap reads the newest version.
   const flushForSwap = async () => {
+    if (conflictRef.current) return 'conflict' // the banner's choice comes first: no save runs while it is open
     clearTimeout(saveTimeoutRef.current)
     await saveChainRef.current // a save in flight lands first, so the comparison below sees what the server has
     return lastSavedRef.current === JSON.stringify(draftRef.current) || saveDraft(draftRef.current, true)
   }
 
   const handlePublish = async () => {
+    if (swappingRef.current) return
     const confirmed = await ask({
       title: 'Publish this draft?',
       body: 'Mark this draft as published? This will delete all uploaded images and move the draft to your Published list.' + overLimitNote(draftRef.current?.posts),
