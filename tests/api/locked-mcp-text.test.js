@@ -79,7 +79,7 @@ describe('MCP tools on a locked draft (#397)', () => {
   it('list_drafts: "Locked draft, 3 posts" with no title; detail=full says it is locked', async () => {
     const draft = await makeLocked()
     const summary = await tool('list_drafts', {})
-    expect(text(summary)).toContain('Locked draft, 3 posts')
+    expect(text(summary)).toContain('Locked draft, 3 posts / טיוטה נעולה, 3 פוסטים')
     expect(text(summary)).not.toContain('Untitled draft')
     expectNoContent(summary, draft)
     const full = await tool('list_drafts', { detail: 'full' })

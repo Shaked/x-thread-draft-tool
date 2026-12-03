@@ -26,6 +26,8 @@ async function sealedAnswer({ request, row, draftId, snapshot, token }) {
   const response = jsonResponse({
     locked: true,
     snapshot,
+    // The page shows the same view notice as the HTML share page when the owner records views.
+    view_notice: row.share_views === 'on',
     author_name: row.author_name || null,
     author_handle: row.author_handle || null,
     author_avatar: row.author_avatar || null,

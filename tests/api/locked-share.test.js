@@ -89,6 +89,7 @@ describe('share links of a locked draft (#397)', () => {
     expect(read.status).toBe(200)
     const body = await read.json()
     expect(body.locked).toBe(true)
+    expect(body.view_notice).toBe(false)
     expect(JSON.stringify(body)).not.toMatch(/shared locked words|Shared title|"sealed"|"epk"/)
     expect(await decryptSnapshot(shareKey, body.snapshot)).toEqual({
       title: 'Shared title',

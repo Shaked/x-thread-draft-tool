@@ -12,8 +12,10 @@ export const LOCKED_SAVED = 'Saved to a locked draft. You cannot read it back. �
 
 const hePosts = (n) => (n === 1 ? 'פוסט אחד' : `${n} פוסטים`)
 
-/** "Locked draft, 7 posts": the row of a locked draft in a list (no title). */
-export const lockedRow = (count) => `Locked draft, ${count} ${count === 1 ? 'post' : 'posts'}`
+const rowEn = (count) => `Locked draft, ${count} ${count === 1 ? 'post' : 'posts'}`
+
+/** "Locked draft, 7 posts" and the same in Hebrew: the row of a locked draft in a list (no title). */
+export const lockedRow = (count) => `${rowEn(count)} / טיוטה נעולה, ${hePosts(count)}`
 
 /** get_draft_outline: the counts and the X length of each post, no preview. */
 export function lockedOutlineText(draft) {
@@ -21,7 +23,7 @@ export function lockedOutlineText(draft) {
   const lengths = posts.map((post, i) => `${post.index ?? i + 1}: ${post.chars ?? post.x_length ?? 0}`).join(', ')
   const n = draft.post_count ?? posts.length
   return (
-    `${lockedRow(n)}. X length of each post: ${lengths || 'none'}. You cannot read the text. ` +
+    `${rowEn(n)}. X length of each post: ${lengths || 'none'}. You cannot read the text. ` +
     `טיוטה נעולה, ${hePosts(n)}. אורך כל פוסט ב-X: ${lengths || 'אין'}. אי אפשר לקרוא את הטקסט.`
   )
 }

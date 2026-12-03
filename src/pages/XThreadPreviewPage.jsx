@@ -54,7 +54,7 @@ export default function XThreadPreviewPage() {
             author_handle: sealed.author_handle,
             author_avatar: sealed.author_avatar,
             created_at: sealed.created_at
-          })
+          }, { viewNotice: sealed.view_notice === true })
           if (!cancelled) setHtml(html)
           return
         }
