@@ -39,7 +39,7 @@ export function notSealedLooking(value) {
   return value
 }
 
-function validTitle(title) {
+export function validTitle(title) {
   if (typeof title !== 'string' || title.length > 500) {
     throw new HttpError(400, 'title must be a string of at most 500 characters')
   }
@@ -51,7 +51,7 @@ const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
 // posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
 const LEGACY_POST_KEYS = new Set(['chars'])
 
-function validPosts(posts) {
+export function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')

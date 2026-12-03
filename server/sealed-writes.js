@@ -13,8 +13,8 @@ import { xLength } from '../src/utils/xLength.js'
 export const sealsForCaller = (session) => !isBrowser(session) && !session?.viewAs
 
 /**
- * True when such a caller may have a locked draft. Only a user with a key record has one (a locked draft is created only
- * with a key; keys are never deleted; `locked` never changes). The token and OAuth lookups load `hasKey` in the statement
+ * True when such a caller may have a locked draft. Only a user with a key record has one (a draft is created or locked
+ * only with a key, #400; keys are never deleted). The token and OAuth lookups load `hasKey` in the statement
  * they already run, so a user with no key pays no extra query; a caller without the flag (CI) counts as maybe.
  */
 export const mayHaveLocked = (session) => sealsForCaller(session) && session.hasKey !== false

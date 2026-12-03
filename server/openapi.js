@@ -553,6 +553,25 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 412: PRECONDITION_FAILED }
       }
     },
+    '/drafts/{id}/rows': {
+      get: {
+        summary: 'The draft and every kept history row (titles by seq, post rows by history key and seq), for locking or unlocking it in the browser (#400). Browser session only.',
+        security: [{ cookieAuth: [] }],
+        parameters: [ID],
+        responses: { ...json({ type: 'object', properties: { draft: draftRef, titles: { type: 'array', items: { type: 'object' } }, versions: { type: 'array', items: { type: 'object' } } } }), 401: UNAUTHORIZED, 403: { description: 'Not a browser session', content: errorContent() }, 404: NOT_FOUND }
+      }
+    },
+    ...Object.fromEntries(['lock', 'unlock'].map((action) => [`/drafts/{id}/${action}`, {
+      post: {
+        summary: action === 'lock'
+          ? 'Lock a draft, history included (#400): the browser sends every row sealed (title, posts, titles, versions; the same keys as GET rows) with If-Match. One transaction; any mismatch or a readable copy that cannot be cleared is 409 with nothing changed. Browser session only.'
+          : 'Unlock a locked draft, history included (#400): the browser sends every row opened, with If-Match. One transaction; any mismatch is 409 with nothing changed. Browser session only.',
+        security: [{ cookieAuth: [] }],
+        parameters: [ID, IF_MATCH],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['posts', 'titles', 'versions'] } } } },
+        responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Not a browser session', content: errorContent() }, 404: NOT_FOUND, 409: { description: 'Mismatch, wrong state, or a copy that cannot be cleared; nothing changed', content: errorContent() }, 412: PRECONDITION_FAILED, 428: { description: 'No If-Match', content: errorContent() } }
+      }
+    }])),
     '/drafts/{id}/duplicate': {
       post: {
         summary: 'Copy a draft (new post ids, title "<title> (copy)"). Owner only.',

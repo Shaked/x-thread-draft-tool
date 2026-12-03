@@ -24,9 +24,10 @@ import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
 import { ADMIN_REST_ROUTES, ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { createApiToken } from '../../server/tokens.js'
 import { imageInfo, openBytes, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
-import { putBlob } from '../../server/blob.js'
+import { deleteBlobUrls, putBlob } from '../../server/blob.js'
 import { fetchRemoteImage } from '../../server/remote-image.js'
 import { makePng, pngChunk } from './helpers/images.js'
+import { sealRows } from '../../src/utils/lockDraft.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 // Tables where draft text may live. Each entry says why it is allowed; every other table must hold no piece.
@@ -75,6 +76,18 @@ const LOCK_MARK = `SEALEDTXT-${randomTag()}` // no 6-character piece in common w
 const LOCK_HE = `נעול-${randomTag()}`
 const LOCK_PIECES = [LOCK_MARK, LOCK_HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
 const lockLeaksIn = (entries) => entries.flatMap(([where, text]) => LOCK_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+// #400: a plain draft with history, then locked in the browser. Its own marker: before the lock it is plain (in the owner's
+// answers and the draft tables); after the lock no table, answer, log line, query parameter or stored file may hold it.
+const SWAP_MARK = `SWAPLOCK-${randomTag()}`
+const SWAP_HE = `ננעל-${randomTag()}`
+const SWAP_PIECES = [SWAP_MARK, SWAP_HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
+const swapLeaksIn = (entries) => entries.flatMap(([where, text]) => SWAP_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+const SWAP_STORE = 'https://leakscan.private.blob.vercel-storage.com/'
+let swapDraftId
+let swapFile // the plain image file of that draft
+let swapSeenFrom // answers from this index on came after the lock
+let swapParams = null
+let swapParamsDone = []
 let carol
 let carolKey
 let lockedDraft
@@ -263,6 +276,44 @@ async function sealedWriteCalls(token) {
   ]) await mcpCall(`locked carol MCP sealed ${name}`, carolMcp, 'tools/call', { name: name.split(' ')[0], arguments: args })
 }
 
+/**
+ * #400: carol's plain draft with history and an image (the marker in every text and in the image bytes), locked in the browser
+ * with the browser's own code. From the lock call on, every answer and query parameter is kept for the scan.
+ */
+async function swapCalls() {
+  const cookie = await db.cookieFor(carol)
+  const original = putBlob.getMockImplementation()
+  putBlob.mockImplementation(async (pathname) => ({ url: `${SWAP_STORE}${pathname}` })) // files of the user's own store
+  const bytesOf = (url) => putBlob.mock.calls.find(([pathname]) => url === `${SWAP_STORE}${pathname}`)?.[1]
+  try {
+    const created = await rest('swap carol create', { method: 'POST', path: '/drafts', cookie, body: { title: `${SWAP_MARK} title`, posts: [{ id: 's1', text: `${SWAP_MARK} one`, embeddedTweet: `https://x.com/fake_user/status/${SWAP_MARK}` }, { id: 's2', text: `${SWAP_HE} two` }] } })
+    swapDraftId = (await created.json()).draft.id
+    const path = `/drafts/${swapDraftId}`
+    const up = await rest('swap carol image', { method: 'POST', path: `/images?draftId=${swapDraftId}`, cookie, headers: { 'content-type': 'image/png' }, body: makePng([pngChunk('IDAT', [...Buffer.from(SWAP_MARK)])]) })
+    swapFile = (await up.json()).url
+    await db.pg.query("update draft_revisions set created_at = now() - interval '5 minutes' where draft_id = $1", [swapDraftId])
+    await rest('swap carol edit', { method: 'PATCH', path, cookie, body: { title: `${SWAP_HE} title 2`, posts: [{ id: 's2', text: `${SWAP_HE} two, edited` }, { id: 's1', text: `${SWAP_MARK} one`, images: [{ url: swapFile }] }] } })
+    const rows = await (await rest('swap carol rows', { path: `${path}/rows`, cookie })).json()
+    const io = {
+      fetchFile: async (url) => bytesOf(url) ?? null,
+      upload: async (fileId, bytes) => (await (await rest('swap carol sealed upload', { method: 'POST', path: `/images?draftId=${swapDraftId}&for=lock&fileId=${fileId}`, cookie, headers: { 'content-type': 'application/octet-stream' }, body: bytes })).json()).url
+    }
+    const body = await sealRows(rows, carolKey.pub, io)
+    swapSeenFrom = seen.length
+    swapParams = []
+    await rest('swap carol lock', { method: 'POST', path: `${path}/lock`, cookie, body, headers: { 'if-match': `"${rows.draft.version}"` } })
+    for (const [where, req] of [['get', { path }], ['rows', { path: `${path}/rows` }], ['revisions', { path: `${path}/revisions` }], ['revision', { path: `${path}/revisions/1?against=current` }]]) {
+      await rest(`swap carol browser ${where}`, { ...req, cookie })
+    }
+    await mcpCall('swap carol MCP get_draft', carolMcp, 'tools/call', { name: 'get_draft', arguments: { id: swapDraftId } })
+    await mcpCall('swap carol MCP get_revision', carolMcp, 'tools/call', { name: 'get_revision', arguments: { id: swapDraftId, revision: 1 } })
+  } finally {
+    swapParamsDone = swapParams ?? []
+    swapParams = null
+    putBlob.mockImplementation(original)
+  }
+}
+
 let db
 let failNextDraftInsert = false
 // Request metrics and error events are off in the API suite; this file turns both on and restores them.
@@ -363,6 +414,7 @@ beforeAll(async () => {
       throw failure
     }
     if (lockedParams) lockedParams.push(JSON.stringify(params, asText))
+    if (swapParams) swapParams.push(JSON.stringify(params, asText))
     const result = await db.pg.query(text, params)
     return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
   })
@@ -480,6 +532,7 @@ beforeAll(async () => {
   await keyCalls(viewAsCookie)
   await revisionToolCalls()
   await lockedCalls(viewAsCookie)
+  await swapCalls()
 
   // Every admin REST route the router has, called once through the website surface as the admin. GET of one user
   // uses alice's id; a route that changes a user or a flag gets the nil id (no user, no change); metrics series names a metric (requests).
@@ -811,5 +864,47 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
     const hits = others.flatMap(([where, text]) => ciphers.filter((c) => text.includes(c)).map(() => where))
     expect(hits).toEqual([])
     expect(seen.filter(browser).some(([, text]) => ciphers.some((c) => text.includes(c)))).toBe(true) // a control
+  })
+})
+
+describe('plaintext leak scan: an existing draft locked in the browser (#400)', () => {
+  const after = () => seen.slice(swapSeenFrom)
+
+  it('the lock answered 200 and the draft is locked; before it, the owner\'s answers held the marker (a control)', async () => {
+    expect(statusOf(seen.find(([w]) => w === 'swap carol lock')[1])).toBe(200)
+    expect((await db.pg.query('select locked from drafts where id = $1', [swapDraftId])).rows[0].locked).toBe(true)
+    expect(swapLeaksIn(seen.slice(0, swapSeenFrom)).length).toBeGreaterThan(0)
+  })
+
+  it('no table holds a piece of the marker after the lock, the draft and revision tables included', async () => {
+    const { rows: tables } = await db.pg.query("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+    const leaks = []
+    for (const { table_name: name } of tables) {
+      const { rows } = await db.pg.query(`select * from "${name}"`)
+      leaks.push(...swapLeaksIn([[`table ${name}`, JSON.stringify(rows, asText)]]))
+    }
+    expect(leaks).toEqual([])
+    const { rows } = await db.pg.query('select count(*)::int as n from draft_post_versions where draft_id = $1', [swapDraftId])
+    expect(rows[0].n).toBeGreaterThan(2) // the history was sealed, not dropped
+  })
+
+  it('no answer from the lock on holds a piece of the marker, and no log line ever does', () => {
+    expect(after().length).toBeGreaterThan(6)
+    expect(swapLeaksIn(after())).toEqual([])
+    expect(swapLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
+  })
+
+  it('no query parameter of the lock call or the reads after it holds a piece of the marker', () => {
+    expect(swapParamsDone.length).toBeGreaterThan(5)
+    expect(swapLeaksIn(swapParamsDone.map((params, i) => [`query parameters ${i}`, params]))).toEqual([])
+  })
+
+  it('the plain image file was deleted after the lock; every file still stored for the draft is sealed', () => {
+    const deletedUrls = deleteBlobUrls.mock.calls.flatMap(([urls]) => urls)
+    expect(deletedUrls).toContain(swapFile)
+    const stored = putBlob.mock.calls.filter(([pathname]) => pathname.includes(swapDraftId) && !deletedUrls.includes(`${SWAP_STORE}${pathname}`))
+    expect(stored.length).toBe(1)
+    expect(stored[0][0].endsWith('.sealed')).toBe(true)
+    expect(swapLeaksIn(stored.map(([pathname, bytes]) => [`stored file ${pathname}`, Buffer.from(bytes).toString('latin1')]))).toEqual([])
   })
 })

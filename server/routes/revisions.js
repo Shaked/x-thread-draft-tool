@@ -247,6 +247,7 @@ const RESTORE_WRITE = `update drafts
   where id = $1 and user_id = $2 and not is_published
     and ($6::int is null or version = $6::int)
     and not ($3::text = title and $4::jsonb = posts)
+    and locked = $7::boolean
   returning ${COLUMNS}`
 
 /**
@@ -308,7 +309,7 @@ async function restoreRevision({ request, params }) {
 
   // Like writeOrAnswer in drafts.js: the UPDATE first; when it writes nothing, the draft is read again to say why.
   for (let attempt = 1; ; attempt++) {
-    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag])
+    const { rows: written } = await query(RESTORE_WRITE, [params.id, session.uid, state.title, JSON.stringify(posts), label, tag, row.draft.locked])
     if (written[0]) return json({ draft: shownDraft(session, await openDraft(session, written[0])), ...restored, written: true }, 200, etagHeaders(written[0].version))
     const { rows: found } = await query(
       `select ${COLUMNS}, ($3::text = title and $4::jsonb = posts) as same
@@ -319,6 +320,8 @@ async function restoreRevision({ request, params }) {
     const { same, ...stored } = found[0]
     const draft = await openDraft(session, stored)
     if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
+    // #400: locked or unlocked since the read; the state read is in the other format, so it is not written.
+    if (draft.locked !== row.draft.locked) throw new HttpError(409, 'This draft was locked or unlocked meanwhile. Nothing was restored.')
     if (same) return json({ draft: shownDraft(session, draft), ...restored, written: false }, 200, etagHeaders(draft.version))
     // A tag was sent, or this was the third try: a stale answer. Without a tag, the UPDATE is retried.
     if (tag !== null || attempt >= 3) return staleResponse(session, draft)

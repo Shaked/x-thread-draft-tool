@@ -35,6 +35,20 @@ export async function storeChecked(uid, draftId, raw, { locked = false } = {}) {
   return blob.url
 }
 
+/**
+ * #394: no plain image file for a locked draft; refused before any byte is read. #398: the browser sends a file it sealed
+ * itself, with the file id the seal is bound to; any other caller, or a browser upload without a file id, stays a 409.
+ * #400: the browser that locks or unlocks a draft first uploads its files in the new format (`for=lock`: sealed, with a file
+ * id, to a draft that is not locked yet; `for=unlock`: plain, to a locked draft). They are used only if the swap commits.
+ */
+function uploadAllowed(session, locked, fileId, purpose) {
+  if (purpose !== null && (purpose !== (locked ? 'unlock' : 'lock') || !isBrowser(session) || (purpose === 'unlock') === (fileId !== null))) {
+    throw new HttpError(400, 'for=lock sends a sealed file with a fileId to a draft that is not locked; for=unlock a plain file to a locked one')
+  }
+  if (locked && !(isBrowser(session) && (fileId !== null || purpose === 'unlock'))) throw new HttpError(409, LOCKED_IMAGE_ERROR)
+  if (fileId !== null && (!(locked || purpose === 'lock') || !UUID_RE.test(fileId))) throw new HttpError(400, 'fileId is only for a locked draft, as a UUID')
+}
+
 /** POST /api/images?draftId=<uuid>: raw image bytes, owner of the draft only. */
 async function uploadImage({ request, url }) {
   const session = await requireUser(request)
@@ -43,11 +57,8 @@ async function uploadImage({ request, url }) {
 
   const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
-  // #394: no plain image file for a locked draft; refused before any byte is read. #398: the browser sends a file it sealed
-  // itself, with the file id the seal is bound to; any other caller, or a browser upload without a file id, stays a 409.
   const fileId = url.searchParams.get('fileId')
-  if (rows[0].locked && !(fileId !== null && isBrowser(session))) throw new HttpError(409, LOCKED_IMAGE_ERROR)
-  if (fileId !== null && (!rows[0].locked || !UUID_RE.test(fileId))) throw new HttpError(400, 'fileId is only for a locked draft, as a UUID')
+  uploadAllowed(session, rows[0].locked, fileId, url.searchParams.get('for'))
 
   if (Number(request.headers.get('content-length') || 0) > MAX_BYTES) {
     throw new HttpError(413, 'Image must be 4 MB or smaller')
