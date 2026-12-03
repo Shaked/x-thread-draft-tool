@@ -183,6 +183,25 @@ describe('DraftEditor, locked draft', () => {
     await waitFor(() => expect(screen.getByLabelText('Draft title')).not.toBeDisabled())
   })
 
+  it('#400: a save still in flight lands before the swap starts, even when the text went back to the saved one', async () => {
+    setUnlocked(key)
+    const plain = { id: ID, locked: false, version: 4, is_published: false, title: 'Plain title', posts: [{ id: 'p1', text: 'first secret', images: [] }] }
+    draftsApi.get.mockResolvedValue(plain)
+    let land
+    draftsApi.update.mockImplementationOnce(() => new Promise((resolve) => { land = () => resolve({ ...plain, version: 5 }) }))
+    renderEditor()
+    const box = await screen.findByDisplayValue('first secret')
+    fireEvent.change(box, { target: { value: 'an edit in between' } })
+    await waitFor(() => expect(draftsApi.update).toHaveBeenCalled(), { timeout: 4000 })
+    fireEvent.change(screen.getByLabelText('Post 1 text'), { target: { value: 'first secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(swapDraft).not.toHaveBeenCalled()
+    await act(async () => land())
+    await waitFor(() => expect(swapDraft).toHaveBeenCalled())
+  })
+
   it('a draft that does not open with the key shows an error, not ciphertext', async () => {
     const other = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
     setUnlocked({ privateKey: other.privateKey, publicJwk: key.publicJwk })

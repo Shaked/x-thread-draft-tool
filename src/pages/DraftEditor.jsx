@@ -556,6 +556,7 @@ function DraftEditorBody({ user }) {
   // #400: before a lock or unlock, the pending edits are saved (no autosave waits), so the swap reads the newest version.
   const flushForSwap = async () => {
     clearTimeout(saveTimeoutRef.current)
+    await saveChainRef.current // a save in flight lands first, so the comparison below sees what the server has
     return lastSavedRef.current === JSON.stringify(draftRef.current) || saveDraft(draftRef.current, true)
   }
 
