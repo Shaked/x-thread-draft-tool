@@ -165,3 +165,11 @@ describe('the privacy page (#401)', () => {
     expect(read('src/App.jsx')).toMatch(/<Route path="\/privacy" element=\{<PrivacyPage \/>\} \/>/)
   })
 })
+
+describe('LOCK_TEXT is read only by the two locked-draft pages (#401)', () => {
+  it('no other file under src/ imports or uses LOCK_TEXT, so no other screen can say "cannot read" unseen by the pin', () => {
+    const OWN = new Set(['src/components/LockNotice.jsx', 'src/pages/PrivacyPage.jsx'])
+    const hits = clientFiles(['src']).filter((file) => !OWN.has(file) && /LOCK_TEXT/.test(read(file)))
+    expect(hits).toEqual([])
+  })
+})

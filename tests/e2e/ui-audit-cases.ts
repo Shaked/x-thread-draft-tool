@@ -32,8 +32,6 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   { name: 'view-as-editor', path: '/draft/:first', viewAs: true, drafts: [{ title: 'Audit draft', posts: [{ id: 'v1', text: 'Audit post', images: [], embeddedTweet: null }] }] },
   // Signed-out screens (Task 11): the sign-in page, a draft that needs sign-in (401), and a shared preview that did not load.
   { name: 'login', path: '/', signedOut: true },
-  // The public privacy page (#401): the locked-draft sentences in English and Hebrew.
-  { name: 'privacy', path: '/privacy', signedOut: true },
   { name: 'login-suspended', path: '/?suspended=1', signedOut: true },
   { name: 'editor-401', path: '/draft/:first', signedOut: true, drafts: [{ title: 'Signed-out audit', posts: [{ id: 's1', text: 'Private draft', images: [], embeddedTweet: null }] }] },
   { name: 'editor-404', path: '/draft/missing-draft' },
@@ -131,7 +129,10 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
     path: '/',
     menu: true,
     drafts: [{ title: 'Second thread', posts: [{ id: 'e1', text: 'Some text', images: [], embeddedTweet: null }] }]
-  }
+  },
+  // The public privacy page (#401): the locked-draft sentences in English and Hebrew. Last on purpose: no case moves across the
+  // split index of audit-early.spec.ts (MIGRATED.slice(0, 13)).
+  { name: 'privacy-public', path: '/privacy', signedOut: true }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.
