@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { draftsApi } from '../utils/api'
+import { diffDrafts } from '../utils/revisionDiff'
 import Dialog, { useConfirm } from '../ui/Dialog'
 import Banner from '../ui/Banner'
 import Badge from '../ui/Badge'
@@ -152,7 +153,15 @@ function Preview({ state }) {
   )
 }
 
-function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
+// A locked draft (#398): the server sends sealed states and no diff (`diff: null`). Both sides are opened in this browser
+// with `openState` and diffed here. A normal draft's answer has its diff and is used as it is.
+async function openedAnswer(answer, from, openState) {
+  if (answer.diff !== null || !openState) return { ...answer, from }
+  const [state, before] = await Promise.all([openState(answer.state), openState(from)])
+  return { ...answer, state, from: before, diff: diffDrafts(before, state) }
+}
+
+function RevisionView({ draftId, seq, row, locked, onBack, onRestore, openState }) {
   const ask = useConfirm()
   const [view, setView] = useState('current')
   const [data, setData] = useState(null)
@@ -173,7 +182,7 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
           const first = await draftsApi.get(draftId)
           const answer = await draftsApi.revision(draftId, seq, 'current')
           const second = await draftsApi.get(draftId)
-          if (second.version === first.version) return { ...answer, from: second }
+          if (second.version === first.version) return openedAnswer(answer, second, openState)
         }
         throw new Error('The draft keeps changing. Try again.')
       }
@@ -181,13 +190,13 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
       // The revision before: its text is shown for rewritten and removed posts.
       let from = { title: '', posts: [] }
       if (view === 'previous' && typeof answer.against === 'number') from = (await draftsApi.revision(draftId, answer.against)).state
-      return { ...answer, from }
+      return openedAnswer(answer, from, openState)
     }
     read().then(
       (answer) => run === latest.current && setData(answer),
       (err) => run === latest.current && setFailure({ message: err.message, retry: 'load' })
     )
-  }, [draftId, seq, view])
+  }, [draftId, seq, view, openState])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the revision is fetched again when the view changes
     load()
@@ -236,7 +245,8 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore }) {
 }
 
 // `onRestore(seq)` restores and resolves ('restored' or 'conflict') when the editor shows the answer; it throws the API error otherwise.
-export default function HistoryPanel({ open, onClose, draftId, onRestore }) {
+// `openState(sealed)` opens a sealed state of a locked draft (#398); used only for an answer with no diff.
+export default function HistoryPanel({ open, onClose, draftId, onRestore, openState = null }) {
   // While a restore runs the panel cannot be closed: the editor behind it is locked, so no text is typed before the answer lands.
   const [restoring, setRestoring] = useState(false)
   return (
@@ -248,13 +258,13 @@ export default function HistoryPanel({ open, onClose, draftId, onRestore }) {
       placement="sheet-start"
       actions={[{ label: 'Close', variant: 'secondary', onClick: onClose, disabled: restoring }]}
     >
-      <HistoryBody draftId={draftId} onRestore={onRestore} restoring={restoring} onRestoring={setRestoring} />
+      <HistoryBody draftId={draftId} onRestore={onRestore} restoring={restoring} onRestoring={setRestoring} openState={openState} />
     </Dialog>
   )
 }
 
 // Mounted while the panel is open, so every opening starts at the list.
-function HistoryBody({ draftId, onRestore, restoring, onRestoring }) {
+function HistoryBody({ draftId, onRestore, restoring, onRestoring, openState }) {
   const [rows, setRows] = useState(null)
   const [next, setNext] = useState(null)
   const [error, setError] = useState(null)
@@ -320,7 +330,7 @@ function HistoryBody({ draftId, onRestore, restoring, onRestoring }) {
   return (
     <div className="history-panel" ref={panel}>
       {row ? (
-        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} locked={restoring} onBack={() => setSelected(null)} onRestore={restore} />
+        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} locked={restoring} onBack={() => setSelected(null)} onRestore={restore} openState={openState} />
       ) : (
         <Stack gap={3}>
           {error && (

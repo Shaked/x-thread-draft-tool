@@ -208,12 +208,15 @@ async function getRevision({ request, params, url }) {
   return json({ revision: meta(row.rev), state, against: label, diff: diffDrafts(from, state) })
 }
 
-/** A revision of a locked draft: the sealed state for the browser (diff null: the browser makes it), else its structure. */
+/**
+ * A revision of a locked draft: the sealed state for the browser (diff null: the browser makes it), else its structure.
+ * The browser also gets `against`, the seq the diff would start from (null for current or none), to read and open that state.
+ */
 function lockedRevision(session, row, seq) {
   const found = row.states.find((s) => s.seq === seq)
   const state = stateOf(found.title, found.post_order, found.bodies)
   const shown = isBrowser(session) ? shownDraft(session, { ...state, locked: true }) : { title: null, posts: structureOf(state).posts }
-  return json({ revision: meta(row.rev), state: { title: shown.title ?? null, posts: shown.posts }, against: null, diff: null })
+  return json({ revision: meta(row.rev), state: { title: shown.title ?? null, posts: shown.posts }, against: isBrowser(session) ? row.against_seq ?? null : null, diff: null })
 }
 
 // The state at a revision, in one statement, with the current draft (owned, published flag, version) in the same answer.

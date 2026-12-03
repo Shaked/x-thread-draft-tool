@@ -85,9 +85,11 @@ export default function ExportOptions({ draft }) {
     return copyWithToast(() => copyText(lines.join('\n')), () => done(lines.length))
   }
 
+  // A locked draft's images are sealed files (#398): Copy all posts leaves them out, as the post's Copy menu does.
   const copyAllPosts = () => {
-    if (draftClipboardParts(posts).count === 0) return toast({ message: 'No posts have text, links or images to copy', tone: 'neutral' })
-    return copyWithToast(() => copyDraft(posts), (count) => `Copied ${count} ${count === 1 ? 'post' : 'posts'}`)
+    const copied = draft.locked ? posts.map((post) => ({ ...post, images: [] })) : posts
+    if (draftClipboardParts(copied).count === 0) return toast({ message: 'No posts have text, links or images to copy', tone: 'neutral' })
+    return copyWithToast(() => copyDraft(copied), (count) => `Copied ${count} ${count === 1 ? 'post' : 'posts'}`)
   }
 
   const copyToClipboard = (includeNumbers = false) => {

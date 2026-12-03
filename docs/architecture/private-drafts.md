@@ -34,12 +34,14 @@ padded with spaces to a 64-byte step, so the size shows no more than the X lengt
 Places (the HKDF `info`), so a sealed value moved elsewhere does not open:
 - a post: `xt-post|<draft id>|<post id>`, value `{ text, embeddedTweet }`;
 - a title: `xt-title|<draft id>`, value the title text;
-- an image file: `xt-image|<draft id>|<file id>` (`sealBytes`, below);
+- an image file the server sealed (an image from a link): `xt-image|<draft id>|<file id>` (`sealBytes`, below);
+- an image file the browser sealed (#398): `xt-post-image|<draft id>|<post id>|<file id>`, so it does not open in another post;
 - a key proof: `xt-keyproof|<user id>`.
 
 An image file is sealed as bytes (`sealBytes` / `openBytes`): the raw ephemeral public key (65 bytes), the nonce (12 bytes),
 then the AES-256-GCM ciphertext with its tag. It is not padded, so the file size shows. The file id is the UUID that starts
-the file name (`<file id>.sealed`; the store may add a suffix after it). The browser finds the image type in the opened bytes.
+the file name (`<file id>.sealed`; the store may add a suffix after it). The browser finds the image type in the opened bytes
+and refuses a file that opens to anything that is not a PNG, JPEG, WebP or GIF.
 
 It is not bound to a revision: a restore copies an old ciphertext into a new revision and must still open.
 
@@ -64,7 +66,8 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
   structure. The list summary compares ciphertext, so "changed post 2" still shows, with no words.
 - Refused with 409 for a locked draft: duplicate (new ids would break every seal; the browser duplicates), export,
   share links (and a share link read answers as gone), image bytes (`POST /images`, the bytes path of
-  `add_image_from_url`) and upload links. No plain image file is ever stored for a locked draft. The browser adds no post
+  `add_image_from_url`) and upload links. No plain image file is ever stored for a locked draft. The one exception to the
+  `POST /images` refusal is a file the browser sealed itself (#398, below). The browser adds no post
   with `POST /drafts/:id/posts` (409): it writes sealed posts with `PATCH /drafts/:id`.
 - Replays: sending the same ciphertext again is a no-op. A text sealed again is a new ciphertext, so it makes one more
   revision even when the text is the same (accepted).
@@ -115,7 +118,7 @@ Every MCP result for a locked draft says what works and what does not, in Englis
 
 What it does not promise: whoever holds the whole link (the key included) reads the thread, and a copy of the link in a chat, a history or a log of a service that sees the whole URL carries the key. A one-time link is used up by one read, also a read with a wrong key. The server still sees that a link exists, who made it, the size of the snapshot, when it was read and (with the owner's `share_views` switch on) the view log. The page's own script and the app's build decide what the page does with the key; this is the same trust as for the editor.
 
-## The editor of a locked draft (#398 part 1; `src/utils/lockedDrafts.js`, `src/pages/DraftEditor.jsx`)
+## The editor of a locked draft (#398; `src/utils/lockedDrafts.js`, `src/utils/lockedImages.js`, `src/pages/DraftEditor.jsx`)
 - No unlocked key in the tab: `UnlockDraft` asks for the passphrase or the recovery code (`unlock` of `privateKeys.js`) and
   shows nothing of the draft. The key goes to `privateKeySession.js` (this tab's memory only).
 - `openLockedDraft` opens the title and every post. A value that does not open is an error screen, never ciphertext.
@@ -125,7 +128,28 @@ What it does not promise: whoever holds the whole link (the key included) reads 
   unwrapped key. The save sends `If-Match` as for any draft; a 412 answer and a live update are opened before use.
 - The editor writes nothing of a locked draft to IndexedDB (no cache, no kept conflict text) and deletes a copy cached
   before the draft was locked. Export is built from the opened draft in the browser.
-- Part 2 (not built): History list, restore and Compare; duplicate; image upload, display and download. Share links are step 3 (#397, above).
+- Images (part 2): the editor resizes the file on a canvas (which drops its metadata), checks that it is a PNG, JPEG, WebP
+  or GIF, and seals it with `sealBytes` (a fresh key for each file, AES-256-GCM) for the place
+  `xt-post-image|<draft id>|<post id>|<file id>`, with a file id it picks. It sends only the sealed bytes to
+  `POST /images?draftId=<id>&fileId=<file id>`. That route takes a `fileId` only from a browser session on a locked draft
+  (an AI app or a token stays 409, a browser upload without `fileId` stays 409, a `fileId` on a normal draft is 400) and
+  checks the shape only: at least 94 bytes, starting with 0x04 (the raw ephemeral key). No image type starts with 0x04, so a
+  plain image sent by mistake is refused and never stored. It stores the bytes as they came, as `<file id>.sealed`.
+- To show an image the editor fetches the sealed file, opens it with the unlocked key and draws it on a canvas of at most 2048 px on its longer side (no address of the opened file is put in the page; the canvas is emptied when the picture goes away).
+  It tries the post's place first and then the draft's place (`xt-image|...`), because a file the server sealed (an image
+  from a link, added by an AI app or by this editor) is bound to its draft only: the server is not told the post. A file the
+  browser sealed and moved to another post or draft does not open either way. "Download image" saves the opened file
+  (`image-<n>.<type>`) for posting to X. The opened files live in the page's memory and are freed when the editor closes.
+- Copy menus leave a locked draft's images out (their bytes are sealed); "Copy all image addresses" and the Markdown
+  download keep the stored address, which does not open outside the editor.
+- History (part 2): the list and restore work as for a normal draft (the server copies ciphertext). For a browser session
+  `GET /drafts/:id/revisions/:seq` of a locked draft answers the sealed state, `diff: null` and `against` (the seq the diff
+  starts from); Compare reads that state too (or the current draft), opens both in the browser and diffs them with
+  `src/utils/revisionDiff.js`. A restore answer and its 412 come sealed and are opened before use. Every revision of a locked
+  draft holds sealed posts only: a draft is created locked and `locked` never changes, and a restore into it takes only a
+  locked state.
+- Not built here: duplicate of a locked draft. Share links are step 3 (#397, above).
+- Image URLs of a locked post must be https, or a file of this app's store (the local dev store is http).
 
 ## What this does not promise
 Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:

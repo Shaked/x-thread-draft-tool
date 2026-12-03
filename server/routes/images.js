@@ -10,7 +10,7 @@ import { recordImage } from '../image-ledger.js'
 import { rememberFresh } from '../fresh-uploads.js'
 import { authenticate } from '../session.js'
 import { verifyLink } from '../image-links.js'
-import { LOCKED_IMAGE_ERROR } from '../locked-drafts.js'
+import { isBrowser, LOCKED_IMAGE_ERROR } from '../locked-drafts.js'
 import { publicKeyOf, sealFile } from '../sealed-writes.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -43,8 +43,11 @@ async function uploadImage({ request, url }) {
 
   const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
-  // #394: no plain image file for a locked draft; refused before any byte is read.
-  if (rows[0].locked) throw new HttpError(409, LOCKED_IMAGE_ERROR)
+  // #394: no plain image file for a locked draft; refused before any byte is read. #398: the browser sends a file it sealed
+  // itself, with the file id the seal is bound to; any other caller, or a browser upload without a file id, stays a 409.
+  const fileId = url.searchParams.get('fileId')
+  if (rows[0].locked && !(fileId !== null && isBrowser(session))) throw new HttpError(409, LOCKED_IMAGE_ERROR)
+  if (fileId !== null && (!rows[0].locked || !UUID_RE.test(fileId))) throw new HttpError(400, 'fileId is only for a locked draft, as a UUID')
 
   if (Number(request.headers.get('content-length') || 0) > MAX_BYTES) {
     throw new HttpError(413, 'Image must be 4 MB or smaller')
@@ -54,7 +57,22 @@ async function uploadImage({ request, url }) {
   if (bytes.byteLength > MAX_BYTES) throw new HttpError(413, 'Image must be 4 MB or smaller')
   if (bytes.byteLength === 0) throw new HttpError(400, 'Empty upload')
 
+  if (fileId !== null) return json({ url: await storeSealed(session.uid, draftId, fileId.toLowerCase(), bytes) }, 201)
   return json({ url: await storeChecked(session.uid, draftId, bytes) }, 201)
+}
+
+// The smallest sealed file: the raw ephemeral key (65 bytes, starting 0x04), the nonce (12), one byte and the tag (16).
+const SEALED_MIN = 65 + 12 + 1 + 16
+
+/**
+ * Stores a file the browser sealed for a locked draft (#398) as it came: the server cannot open it, so it checks the shape
+ * only. No image type starts with 0x04, so a plain image sent by mistake is refused here and never stored.
+ */
+async function storeSealed(uid, draftId, fileId, bytes) {
+  if (bytes.byteLength < SEALED_MIN || bytes[0] !== 0x04) throw new HttpError(400, 'This file is not sealed')
+  const blob = await putBlob(`drafts/${uid}/${draftId}/${fileId}.sealed`, bytes, { contentType: 'application/octet-stream' })
+  await recordImage(uid, blob.url, bytes.byteLength)
+  return blob.url
 }
 
 /**

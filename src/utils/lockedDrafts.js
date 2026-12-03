@@ -55,6 +55,5 @@ export async function sealChanges({ draftId, publicJwk, draft, seals }) {
   return { body, seals: { title, posts: next } }
 }
 
-/** True inside the editor of a locked draft. Its images are sealed files, which this step does not open or add (part 2 of #398). */
+/** Inside the editor of a locked draft: its id (the place its image files are sealed for); false elsewhere. */
 export const LockedDraftContext = createContext(false)
-export const LOCKED_IMAGES_REASON = 'Images in locked drafts are not available yet'
