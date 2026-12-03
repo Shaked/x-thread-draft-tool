@@ -35,7 +35,7 @@ connector must match across every client (Shaked, 2026-11-20, #273).
   `2025-06-18`, `2025-03-26` (repo file, checked 2026-12-01).
 - Pins in `package.json`: `@modelcontextprotocol/ext-apps` 1.7.5 and `@modelcontextprotocol/sdk`
   1.32.2 (repo file, checked 2026-12-01). On npm, `ext-apps` latest is 2.0.4 and `sdk` latest is 1.32.2
-  (`npm view`, checked 2026-12-01). Moving `ext-apps` to 2.x is a major bump: label `owner`.
+  (`npm view`, checked 2026-12-01). Moving `ext-apps` to 2.x is a major bump: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner`.
 - Schema fixtures in `tests/api/fixtures/mcp-schema/`: `2025-11-25.schema.json` and
   `2026-07-28.schema.json` (repo, checked 2026-12-01).
 - The MCP specification itself: https://modelcontextprotocol.io/specification (not checked; the site did not answer
@@ -56,7 +56,7 @@ connector must match across every client (Shaked, 2026-11-20, #273).
 - CI Node version: `node-version: 20` in 12 of the 13 workflows that set up Node; `plugin-cli.yml` uses 22
   (repo, checked 2026-12-01). `package.json` has no `engines` field (repo, checked 2026-12-01).
 - Vercel runtime version: the project setting is Node `24.x` (Vercel API, project `x-thread-draft-tool`, checked 2026-12-01).
-  So CI tests on Node 20 while production runs Node 24. Moving CI is a change to a gate: label `owner`.
+  So CI tests on Node 20 while production runs Node 24. Moving CI is a change to a gate: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner`.
 - Node versions Vercel offers: 26.x (default for new projects), 24.x and 22.x; 20.x is no longer listed
   (https://vercel.com/docs/functions/runtimes/node-js/node-js-versions, checked 2026-12-01).
 - Newest Node LTS: 26 (v26.14.0, LTS name Lithium, https://nodejs.org/dist/index.json, checked 2026-12-01).
