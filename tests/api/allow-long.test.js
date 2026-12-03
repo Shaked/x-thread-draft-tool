@@ -1,0 +1,136 @@
+// @vitest-environment node
+// #719: a post over 280 (as X counts it) is saved only with allow_long: true. The browser editor (a session) stays free on
+// POST /drafts and PATCH /drafts/:id; personal-token and MCP callers need the opt-in. Nothing is written when refused.
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { route } from '../../server/router.js'
+import { issuePair } from '../../server/oauth/tokens.js'
+import { createApiToken } from '../../server/tokens.js'
+import { apiRequest, APP_URL, setupTestDb } from './helpers/db.js'
+
+const MCP = `${APP_URL}/api/mcp`
+const REFUSAL = (n) => `Post is ${n} characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`
+let db
+let alice
+let cookie
+let bearer
+let mcpToken
+let draft
+
+beforeAll(async () => {
+  db = await setupTestDb()
+})
+
+beforeEach(async () => {
+  await db.reset()
+  alice = await db.insertUser({ github_id: 1, login: 'alice' })
+  cookie = await db.cookieFor(alice)
+  bearer = `Bearer ${(await createApiToken(alice.id, { name: 'test' })).token}`
+  await db.pg.query("insert into oauth_clients (client_id, kind, client_name) values ('xtc_mcp_test', 'registered', 'Test') on conflict do nothing")
+  const { rows } = await db.pg.query("insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_mcp_test', 'drafts', $2) returning id", [alice.id, MCP])
+  mcpToken = (await issuePair(rows[0].id)).access_token
+  draft = await db.insertDraft(alice.id, { posts: [{ id: 'a', text: 'short', images: [], embeddedTweet: null }] })
+})
+
+const post = (text, id = 'n') => ({ id, text, images: [], embeddedTweet: null })
+const send = (method, path, body, auth = {}) => route(apiRequest(path, { method, body, ...auth }))
+const viaToken = (method, path, body) =>
+  route(new Request(`${APP_URL}${path}`, { method, headers: { authorization: bearer, 'content-type': 'application/json' }, body: JSON.stringify(body) }))
+async function mcp(name, args) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${mcpToken}` }
+  const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }))
+  return (await res.json()).result
+}
+const count = async () => (await db.pg.query('select count(*)::int as n from drafts')).rows[0].n
+const stored = async () => (await db.pg.query('select posts, version from drafts where id = $1', [draft.id])).rows[0]
+
+describe('#719 allow_long on the personal-token API', () => {
+  it('POST /drafts refuses 281 without the opt-in and writes nothing; with it the draft is saved', async () => {
+    const before = await count()
+    const res = await viaToken('POST', '/api/drafts', { posts: [post('a'.repeat(281))] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe(REFUSAL(281))
+    expect(await count()).toBe(before)
+    expect((await viaToken('POST', '/api/drafts', { posts: [post('a'.repeat(280))] })).status).toBe(201)
+    expect((await viaToken('POST', '/api/drafts', { posts: [post('a'.repeat(281))], allow_long: true })).status).toBe(201)
+  })
+
+  it('PATCH /drafts/:id refuses a 281 post without the opt-in and writes nothing', async () => {
+    const before = await stored()
+    const res = await viaToken('PATCH', `/api/drafts/${draft.id}`, { posts: [post('a'.repeat(281), 'a')] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe(REFUSAL(281))
+    expect(await stored()).toEqual(before)
+    const kept = await viaToken('PATCH', `/api/drafts/${draft.id}`, { posts: [post('a'.repeat(281), 'a')], allow_long: true })
+    expect(kept.status).toBe(200)
+    expect((await stored()).posts[0].text).toBe('a'.repeat(281))
+  })
+
+  it('a non-boolean allow_long is a 400', async () => {
+    const res = await viaToken('POST', '/api/drafts', { posts: [post('a'.repeat(281))], allow_long: 'true' })
+    expect(res.status).toBe(400)
+  })
+
+  it('weights as X counts: 140 CJK (280) and a long URL pass, 141 CJK (282) and 140 emoji are refused', async () => {
+    const ok = (text) => viaToken('POST', '/api/drafts', { posts: [post(text)] })
+    expect((await ok('字'.repeat(140))).status).toBe(201)
+    expect((await ok(`see https://example.com/${'a'.repeat(300)}`)).status).toBe(201)
+    expect((await ok('字'.repeat(141))).status).toBe(400)
+    const emoji = await ok('😀'.repeat(141))
+    expect(emoji.status).toBe(400)
+    expect((await emoji.json()).error).toBe(REFUSAL(282))
+  })
+})
+
+describe('#719 the browser editor stays free', () => {
+  it('a session saves 281 on POST /drafts and PATCH /drafts/:id without the opt-in', async () => {
+    const created = await send('POST', '/api/drafts', { posts: [post('a'.repeat(300))] }, { cookie })
+    expect(created.status).toBe(201)
+    const patched = await send('PATCH', `/api/drafts/${draft.id}`, { posts: [post('a'.repeat(400), 'a')] }, { cookie })
+    expect(patched.status).toBe(200)
+    expect((await stored()).posts[0].text).toBe('a'.repeat(400))
+  })
+
+  it('a session is refused on the per-post routes without the opt-in', async () => {
+    expect((await send('POST', `/api/drafts/${draft.id}/posts`, { text: 'a'.repeat(281) }, { cookie })).status).toBe(400)
+    expect((await send('PATCH', `/api/drafts/${draft.id}/posts/a`, { text: 'a'.repeat(281) }, { cookie })).status).toBe(400)
+  })
+})
+
+describe('#719 MCP create_draft and update_draft', () => {
+  it('create_draft refuses 281 inside the posts list without the opt-in, nothing saved', async () => {
+    const before = await count()
+    const res = await mcp('create_draft', { posts: [{ text: 'fine' }, { text: 'a'.repeat(281) }] })
+    expect(res.isError).toBe(true)
+    expect(JSON.stringify(res.content)).toContain(REFUSAL(281))
+    expect(await count()).toBe(before)
+  })
+
+  it('create_draft with allow_long saves it and the outline shows over_limit', async () => {
+    const res = await mcp('create_draft', { posts: [{ text: 'a'.repeat(281) }], allow_long: true })
+    expect(res.isError).not.toBe(true)
+    expect(JSON.stringify(res.structuredContent)).toContain('"over_limit":true')
+    expect(JSON.stringify(res.structuredContent)).toContain('"over_limit_count":1')
+  })
+
+  it('update_draft refuses 281 without the opt-in and keeps the draft; with it the post is saved', async () => {
+    const before = await stored()
+    const refused = await mcp('update_draft', { id: draft.id, posts: [{ id: 'a', text: 'a'.repeat(281) }] })
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain(REFUSAL(281))
+    expect(await stored()).toEqual(before)
+    const kept = await mcp('update_draft', { id: draft.id, posts: [{ id: 'a', text: 'a'.repeat(281) }], allow_long: true })
+    expect(kept.isError).not.toBe(true)
+    expect((await stored()).posts[0].text).toBe('a'.repeat(281))
+  })
+
+  it('the tool schemas describe allow_long as a boolean', async () => {
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${mcpToken}` }
+    const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) }))
+    const tools = (await res.json()).result.tools
+    for (const name of ['create_draft', 'update_draft', 'add_post', 'update_post']) {
+      const schema = tools.find((tool) => tool.name === name).inputSchema.properties.allow_long
+      expect(schema.type).toBe('boolean')
+      expect(schema.description).toContain('only after the user agreed')
+    }
+  })
+})

@@ -12,6 +12,7 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
+import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version'
@@ -258,6 +259,7 @@ async function createDraft({ request }) {
   const body = requireObject(await readJson(request))
   const title = body.title === undefined ? '' : validTitle(body.title)
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
+  checkPostsLong(session, body, posts)
   const actor = actorOf(session)
   const { rows } = await query(
     `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name) values ($1, $2, $3::jsonb, $4, $5) returning ${COLUMNS}`,
@@ -351,7 +353,9 @@ async function updateDraft({ request, params }) {
     throw new HttpError(400, 'Nothing to update')
   }
   const title = body.title === undefined ? null : validTitle(body.title)
-  const posts = body.posts === undefined ? null : JSON.stringify(validPosts(body.posts))
+  const checked = body.posts === undefined ? null : validPosts(body.posts)
+  if (checked) checkPostsLong(session, body, checked)
+  const posts = checked === null ? null : JSON.stringify(checked)
   const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
@@ -396,11 +400,9 @@ async function updateDraft({ request, params }) {
 }
 
 /**
- * #661: text over 280 as X counts it is accepted only when the stored post is already over 280 and the new text is
- * not longer than it. One extra select, run only for such text (a normal edit does no extra query). A missing draft,
- * post, a published draft or a stale tag fall through to the normal flow, so 404, 409 and 412 stay as they are.
- * The read and the write are not one statement: a concurrent edit between them can let one growth past 280 through
- * once, which the editor already allows.
+ * #661, #719: text over 280 as X counts it is kept when the caller sent allow_long: true. Without it, only an edit of a
+ * post that is already over 280 to a text that is not longer is accepted. One extra select, run only for such text. A missing
+ * draft, post, a published draft or a stale tag fall through to the normal flow, so 404, 409 and 412 stay as they are.
  */
 async function checkLongText(session, params, text, tag) {
   const sent = xLength(text)
@@ -410,10 +412,7 @@ async function checkLongText(session, params, text, tag) {
   const stored = Array.isArray(draft.posts) ? draft.posts.find((post) => post.id === params.postId) : undefined
   if (!stored) return
   const current = xLength(typeof stored.text === 'string' ? stored.text : '')
-  if (current <= POST_TEXT_MAX) throw new HttpError(400, `text must be at most ${POST_TEXT_MAX} characters as X counts them (you sent ${sent}).`)
-  if (sent > current) {
-    throw new HttpError(400, `This post is already ${current} characters as X counts them. An edit can not make it longer (you sent ${sent}).`)
-  }
+  if (current <= POST_TEXT_MAX || sent > current) throw new HttpError(400, longPostMessage(sent))
 }
 
 /**
@@ -427,8 +426,10 @@ async function patchPostText({ request, params }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
   const keys = Object.keys(body)
-  if (keys.some((key) => key !== 'text' && key !== 'embeddedTweet')) throw new HttpError(400, 'Only text and embeddedTweet can be changed here')
-  if (!keys.length) throw new HttpError(400, 'Give text, embeddedTweet or both')
+  const allowed = allowLongOf(body)
+  if (keys.some((key) => key !== 'text' && key !== 'embeddedTweet' && key !== 'allow_long')) throw new HttpError(400, 'Only text and embeddedTweet can be changed here')
+  const changed = keys.filter((key) => key !== 'allow_long')
+  if (!changed.length) throw new HttpError(400, 'Give text, embeddedTweet or both')
   if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000)) {
     throw new HttpError(400, 'text must be a string of at most 4000 characters')
   }
@@ -438,11 +439,11 @@ async function patchPostText({ request, params }) {
   }
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
-  if (keys.includes('text') && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
+  if (keys.includes('text') && !allowed && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
   const actor = actorOf(session)
   // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
   // return NULL and erase the posts column).
-  const patch = JSON.stringify(Object.fromEntries(keys.map((key) => [key, body[key]])))
+  const patch = JSON.stringify(Object.fromEntries(changed.map((key) => [key, body[key]])))
 
   // The post is found by its id and compared as JSON. The first post with the id is the one changed, as findIndex
   // does. Retries: see writeOrAnswer.
@@ -485,7 +486,7 @@ async function patchPostText({ request, params }) {
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
       const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
-      if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
+      if (changed.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
       return last ? staleResponse(draft) : undefined
     },
     { postId: params.postId }

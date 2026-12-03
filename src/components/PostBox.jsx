@@ -11,6 +11,7 @@ import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { usePostCopy } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
+import LongPostNotice from './LongPostNotice'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -264,6 +265,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 
           <CharCounter count={charCount} max={MAX_CHARS} over={isOverLimit} />
         </div>
+
+        <LongPostNotice postId={post.id} over={isOverLimit} locked={locked} onShorten={() => textareaRef.current?.focus()} />
 
         <UrlDetectionStatus show={detectingUrls} />
 

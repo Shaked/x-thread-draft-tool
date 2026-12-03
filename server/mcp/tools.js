@@ -29,16 +29,20 @@ const UUID = { type: 'string', format: 'uuid' }
 const TITLE = { type: 'string', maxLength: 500, description: 'Draft title, at most 500 characters.' }
 const POSTS = {
   type: 'array',
-  description: 'Posts in order. Each post text is at most 280 characters as X counts them.',
+  description: 'Posts in order. Each post text is at most 280 characters as X counts them, unless allow_long is true.',
   items: {
     type: 'object',
     properties: {
       id: { type: 'string' },
-      text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+      text: { type: 'string', maxLength: 4000 },
       images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
       embeddedTweet: { type: ['string', 'null'] }
     }
   }
+}
+const ALLOW_LONG = {
+  type: 'boolean',
+  description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them; X shows Show more and it needs Premium. Default false: such a post is refused.'
 }
 const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description: 'The draft version from get_draft. The change is refused if the draft changed since.' }
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
@@ -104,19 +108,19 @@ const TOOLS = [
   {
     name: 'create_draft',
     description: 'Create a draft from posts you already wrote (omit posts for one empty post). Use it to save a thread you write for the user, then give the draft url. It publishes nothing; delete_draft undoes it.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS } },
+    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS, allow_long: ALLOW_LONG } },
     run: async (args, { rest, origin }) =>
-      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts'])), origin)
+      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts', 'allow_long'])), origin)
   },
   {
     name: 'update_draft',
     description: 'Change the title and/or posts of one of your drafts. Omitted fields stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { id: UUID, title: TITLE, posts: POSTS, version: VERSION }, required: ['id'] },
+    inputSchema: { type: 'object', properties: { id: UUID, title: TITLE, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION }, required: ['id'] },
     run: async (args, { rest, origin }) => {
       // The draft before the write, so the result can show what changed (#405). Not a check: the PATCH checks.
       const read = await rest('GET', `/drafts/${enc(args.id)}`)
       const before = read.status === 200 ? (await read.json()).draft : null
-      const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts']), ifMatch(args.version)))
+      const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts', 'allow_long']), ifMatch(args.version)))
       return outlineResult(withBefore(res, before), origin)
     }
   },
@@ -324,7 +328,8 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: UUID,
-        text: { type: 'string', maxLength: 4000, xMaxLength: 280 },
+        text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' },
+        allow_long: ALLOW_LONG,
         after_post_id: { type: 'string' },
         post_id: {
           type: 'string',
@@ -336,7 +341,7 @@ const TOOLS = [
       },
       required: ['id', 'text']
     },
-    run: (args, ctx) => viaRoute(ctx, ctx.rest('POST', `/drafts/${enc(args.id)}/posts`, pick(args, ['text', 'after_post_id', 'post_id'])))
+    run: (args, ctx) => viaRoute(ctx, ctx.rest('POST', `/drafts/${enc(args.id)}/posts`, pick(args, ['text', 'after_post_id', 'post_id', 'allow_long'])))
   },
   {
     name: 'update_post',
@@ -349,8 +354,9 @@ const TOOLS = [
         text: {
           type: 'string',
           maxLength: 4000,
-          description: 'At most 280 characters as X counts them. A post that is already over 280 may be edited if the new text is not longer than the current one.'
+          description: 'At most 280 characters as X counts them, unless allow_long is true. A post that is already over 280 may be edited without it if the new text is not longer than the current one.'
         },
+        allow_long: ALLOW_LONG,
         embeddedTweet: {
           type: ['string', 'null'],
           description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
@@ -987,7 +993,7 @@ function withViewPosts(response, posts) {
  * (plan O1), and refuses a stale `version` with 412.
  */
 async function updatePostText(ctx, args) {
-  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, pick(args, ['text', 'embeddedTweet']), ifMatch(args.version))
+  const res = await ctx.rest('PATCH', `/drafts/${enc(args.id)}/posts/${enc(args.post_id)}`, pick(args, ['text', 'embeddedTweet', 'allow_long']), ifMatch(args.version))
   // The REST write also gives the post's text and the version from before it (#405): the draft before is the saved one
   // with that text back on the post the SQL changed (the first with the id). A 200 without it wrote nothing (a replay).
   const previous = res[PREVIOUS_POST]
