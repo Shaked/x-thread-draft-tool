@@ -6,6 +6,7 @@ import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
 import { openDraft } from '../data-keys.js'
+import { shownDraft } from '../locked-drafts.js'
 import { actorOf } from '../revision-actor.js'
 import { deleteBlobUrls, privateBlobExists } from '../blob.js'
 import { blobKey, isOwnedBlobUrl, isPrivateBlobUrl } from '../draft-images.js'
@@ -26,6 +27,8 @@ const IMAGE_NOT_FOUND = 'Image not found in this draft. Its posts and image urls
 // A write loses a round to any other write of the draft. Parallel image adds make at most 4 writes per post (#367).
 const attemptsFor = (posts) => Math.max(8, 4 * posts.length + 1)
 export const POST_NOT_FOUND = 'Post not found in this draft'
+// #394: on a locked draft these routes move and remove whole posts and images. Adding text or an image needs a seal (a later step).
+export const LOCKED_EDIT_ERROR = 'This draft is locked. Text and images are added to it in the browser.'
 const REMOVE_IMAGE_ARGS = 'Give url to remove one image, or post_id to remove every image of that post.'
 
 /** The draft as it was before an edit, on the Response of the route (only an in-process caller reads it; #405). */
@@ -69,12 +72,12 @@ const validPosition = (position, required) => {
  * Images that only the removed posts or images used are deleted after the write, when they are the caller's own
  * and no draft still uses them.
  */
-async function editPosts(request, id, plan, { expected = ifMatchOf(request) } = {}) {
-  return editPostsAs(await requireUser(request), id, plan, { expected })
+async function editPosts(request, id, plan, { expected = ifMatchOf(request), lockedToo = false } = {}) {
+  return editPostsAs(await requireUser(request), id, plan, { expected, lockedToo })
 }
 
 /** The same write for a caller that is already known (a one-time upload link names its owner: #418). */
-export async function editPostsAs(session, id, plan, { expected = null } = {}) {
+export async function editPostsAs(session, id, plan, { expected = null, lockedToo = false } = {}) {
   if (!isUuid(id)) throw new HttpError(404, 'Draft not found')
   const actor = actorOf(session)
   for (let attempt = 1; ; attempt += 1) {
@@ -82,14 +85,15 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
     if (!rows[0]) throw new HttpError(404, 'Draft not found')
     const draft = await openDraft(session, rows[0])
     if (draft.is_published) throw new HttpError(409, PUBLISHED_ERROR)
+    if (draft.locked && !lockedToo) throw new HttpError(409, LOCKED_EDIT_ERROR)
     const posts = withMissingPostIds(draft.posts)
     const planned = plan(posts, draft)
     if (planned.error) throw new HttpError(planned.status, planned.error)
     // Same rule as PATCH /drafts/:id: a post that is not an object with an id is never written back.
     body400(planned.posts.every((post) => isObject(post) && typeof post.id === 'string'), 'each post must be an object with a string id')
     const answer = (saved, extra) => {
-      const res = json({ draft: saved, ...extra }, 200, etagHeaders(saved.version))
-      res[DRAFT_BEFORE] = { ...draft, posts }
+      const res = json({ draft: shownDraft(session, saved), ...extra }, 200, etagHeaders(saved.version))
+      res[DRAFT_BEFORE] = shownDraft(session, { ...draft, posts })
       return res
     }
     // Files that no draft uses any more are deleted after the write. An error here never undoes a saved edit.
@@ -110,7 +114,7 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
       const deleted = await cleanUp()
       return answer(draft, { ...planned.extra, ...(planned.countDeleted ? { deleted } : {}) })
     }
-    if (!preconditionHolds(expected, draft.version)) return staleResponse(draft)
+    if (!preconditionHolds(expected, draft.version)) return staleResponse(session, draft)
     const { rows: saved } = await query(
       `update drafts set posts = $3::jsonb, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
         where id = $1 and user_id = $2 and version = $4::int and not is_published
@@ -119,7 +123,7 @@ export async function editPostsAs(session, id, plan, { expected = null } = {}) {
     )
     if (!saved[0]) {
       // Another write landed between the read and this UPDATE. Read again; the loop ends in a 412 or the new plan.
-      if (attempt >= attemptsFor(posts)) return staleResponse(draft)
+      if (attempt >= attemptsFor(posts)) return staleResponse(session, draft)
       continue
     }
     const deleted = await cleanUp()
@@ -152,7 +156,7 @@ function removePost({ request, params }) {
     if (typeof index !== 'number') return index
     if (posts.length === 1) return failure('A draft keeps at least one post.')
     return { posts: posts.filter((_, i) => i !== index), removedImages: postImageUrls(posts[index]) }
-  })
+  }, { lockedToo: true })
 }
 
 /** Moves the image `url` to post `toId` at `position`, from wherever it is. */
@@ -186,7 +190,7 @@ async function movePost({ request, params }) {
     const [post] = moved.splice(index, 1)
     moved.splice(position - 1, 0, post)
     return { posts: moved }
-  })
+  }, { lockedToo: true })
 }
 
 /** DELETE /api/drafts/:id/images { url } or { post_id }: one image from every post that has it, or every image of one post. */
@@ -200,7 +204,7 @@ async function removeImages({ request, params }) {
     const removed = index === null ? [body.url] : postImageUrls(posts[index])
     const keep = (post, i) => (index === null || i === index ? { ...post, images: (post.images ?? []).filter((image) => !removed.includes(imageUrlOf(image))) } : post)
     return { posts: posts.map(keep), removedImages: removed, countDeleted: true, extra: { removed: removed.length } }
-  })
+  }, { lockedToo: true })
 }
 
 /**
@@ -237,6 +241,7 @@ async function addImage({ request, params }) {
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
   if (rows[0].is_published) throw new HttpError(409, PUBLISHED_ERROR)
+  if (rows[0].locked) throw new HttpError(409, LOCKED_EDIT_ERROR)
   const early = plan('pending')(withMissingPostIds(rows[0].posts))
   if (early.error) throw new HttpError(early.status, early.error)
   // #419: a file this process stored for the caller a moment ago (POST /images, the bytes path of the tool) is attached as it is:

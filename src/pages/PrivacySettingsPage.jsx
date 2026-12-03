@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { keysApi } from '../utils/api'
 import {
-  changePassphrase, checkPassphrase, generatePassphrase, makeKeys, recoverWithCode, unlock
+  changePassphrase, checkPassphrase, generatePassphrase, keyProof, makeKeys, recoverWithCode, unlock
 } from '../utils/privateKeys'
 import { getUnlocked, lock, setUnlocked, subscribe } from '../utils/privateKeySession'
 import { useCurrentUser } from '../utils/currentUser'
@@ -39,9 +39,19 @@ const unlockMessage = (err, secret) => {
 }
 
 const saveMessage = (err) =>
-  err?.status === 409
+  err?.code === 'PROOF_FAILED'
+    ? 'Your key did not open the check from our server. Nothing was saved.'
+    : err?.status === 409
     ? 'A different key already exists for your account. Nothing was changed.'
-    : 'Could not save to the server. Nothing was changed. Try again.'
+    : err?.status === 403
+      ? 'Our server could not check that you opened your key. Nothing was changed. Try again.'
+      : 'Could not save to the server. Nothing was changed. Try again.'
+
+// #394: replacing the wraps needs proof that this browser opened the key: the server's challenge, opened with it.
+async function saveWithProof(record, privateKey, userId) {
+  const { challenge } = await keysApi.challenge()
+  return keysApi.put(record, await keyProof({ privateKey, challenge, userId }))
+}
 
 const sameKey = (a, b) => a?.x === b?.x && a?.y === b?.y
 
@@ -69,6 +79,7 @@ export default function PrivacySettingsPage() {
   const [typedRepeat, setTypedRepeat] = useState('')
   const [pending, setPending] = useState(null) // { record, recoveryCode, privateKey, publicJwk }: made, not yet saved
   const [saved, setSaved] = useState(false)
+  const [conflict, setConflict] = useState(false) // Continue got a 409: another tab or device turned this on first
   const [copyFailed, setCopyFailed] = useState(false)
   const [passphrase, setPassphrase] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -135,10 +146,24 @@ export default function PrivacySettingsPage() {
       setRecord(stored)
       setUnlocked({ privateKey: pending.privateKey, publicJwk: pending.publicJwk })
       setPending(null)
+      setSuggestion('') // the passphrase is not kept in this page once it is set
       clearSecrets()
       setNotice('Private drafts are on. Your key is unlocked in this tab.')
     } catch (err) {
       setError(saveMessage(err))
+      setConflict(err?.status === 409)
+    }
+  })
+
+  // After a 409 on Continue: drop the key made here and load the one the server has.
+  const startOver = () => run(async () => {
+    setPending(null)
+    setConflict(false)
+    clearSecrets()
+    try {
+      setRecord(await keysApi.get())
+    } catch {
+      setLoadError(true)
     }
   })
 
@@ -167,7 +192,7 @@ export default function PrivacySettingsPage() {
         return
       }
       try {
-        setRecord(await keysApi.put(result.record))
+        setRecord(await saveWithProof(result.record, result.privateKey, userId))
         setUnlocked({ privateKey: result.privateKey, publicJwk: result.publicJwk })
         setRecovering(false)
         clearSecrets()
@@ -191,7 +216,7 @@ export default function PrivacySettingsPage() {
         return
       }
       try {
-        setRecord(await keysApi.put(next))
+        setRecord(await saveWithProof(next, unlocked.privateKey, userId))
         clearSecrets()
         setNotice('Your passphrase is changed.')
       } catch (err) {
@@ -228,10 +253,10 @@ export default function PrivacySettingsPage() {
         ) : (
           <Stack gap={3}>
             <Field label="Passphrase" help="At least 16 characters, and not a common password.">
-              <Input type="password" value={typed} onChange={setTyped} />
+              <Input type="password" value={typed} onChange={setTyped} autoComplete="new-password" />
             </Field>
             <Field label="Repeat passphrase">
-              <Input type="password" value={typedRepeat} onChange={setTypedRepeat} />
+              <Input type="password" value={typedRepeat} onChange={setTypedRepeat} autoComplete="new-password" />
             </Field>
           </Stack>
         )}
@@ -255,6 +280,7 @@ export default function PrivacySettingsPage() {
       <Button variant="primary" disabled={!saved} loading={busy} loadingLabel="Saving…" onClick={finishTurnOn}>
         Continue
       </Button>
+      {conflict && <Button onClick={startOver}>Start over</Button>}
     </Stack>
   )
 
@@ -263,13 +289,13 @@ export default function PrivacySettingsPage() {
       <form onSubmit={doRecover}>
         <Stack gap={4}>
           <Field label="Recovery code" help="24 letters and digits, in groups of 4.">
-            <Input value={code} onChange={setCode} dir="ltr" />
+            <Input value={code} onChange={setCode} dir="ltr" spellCheck={false} autoComplete="off" autoCapitalize="off" />
           </Field>
           <Field label="New passphrase" help="At least 16 characters, and not a common password.">
-            <Input type="password" value={fresh} onChange={setFresh} />
+            <Input type="password" value={fresh} onChange={setFresh} autoComplete="new-password" />
           </Field>
           <Field label="Repeat new passphrase">
-            <Input type="password" value={freshRepeat} onChange={setFreshRepeat} />
+            <Input type="password" value={freshRepeat} onChange={setFreshRepeat} autoComplete="new-password" />
           </Field>
           <Button type="submit" variant="primary" loading={busy} loadingLabel="Working…" disabledReason={reason}>Recover</Button>
           <Button variant="ghost" onClick={() => { setRecovering(false); setError(null) }}>Back to passphrase</Button>
@@ -279,7 +305,7 @@ export default function PrivacySettingsPage() {
       <form onSubmit={doUnlock}>
         <Stack gap={4}>
           <Field label="Passphrase">
-            <Input type="password" value={passphrase} onChange={setPassphrase} />
+            <Input type="password" value={passphrase} onChange={setPassphrase} autoComplete="current-password" />
           </Field>
           <Button type="submit" variant="primary" loading={busy} loadingLabel="Working…">Unlock</Button>
           <Button variant="ghost" onClick={() => { setRecovering(true); setError(null) }}>I forgot my passphrase</Button>
@@ -293,13 +319,13 @@ export default function PrivacySettingsPage() {
       <form onSubmit={doChange}>
         <Stack gap={4}>
           <Field label="Current passphrase">
-            <Input type="password" value={current} onChange={setCurrent} />
+            <Input type="password" value={current} onChange={setCurrent} autoComplete="current-password" />
           </Field>
           <Field label="New passphrase" help="At least 16 characters, and not a common password.">
-            <Input type="password" value={fresh} onChange={setFresh} />
+            <Input type="password" value={fresh} onChange={setFresh} autoComplete="new-password" />
           </Field>
           <Field label="Repeat new passphrase">
-            <Input type="password" value={freshRepeat} onChange={setFreshRepeat} />
+            <Input type="password" value={freshRepeat} onChange={setFreshRepeat} autoComplete="new-password" />
           </Field>
           <Button type="submit" loading={busy} loadingLabel="Working…" disabledReason={reason}>Change passphrase</Button>
         </Stack>

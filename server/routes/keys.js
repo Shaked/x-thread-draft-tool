@@ -1,6 +1,8 @@
 import { HttpError, json, readJson } from '../http.js'
 import { query } from '../db.js'
 import { requireUser, requireSessionUser } from '../session.js'
+import { createHash, randomBytes } from 'node:crypto'
+import { proofInfo, sealJson } from '../../src/utils/sealedBox.js'
 
 // The user's private-drafts key (#393). The server keeps the public key and two wraps it cannot open. It checks
 // shapes and sizes only; it cannot tell whether a wrap opens, so it does not claim to. Nothing here is ever logged.
@@ -52,14 +54,43 @@ async function getKeys({ request }) {
   return json(rows[0])
 }
 
+const PROOF_SECONDS = 300
+const hashOf = (proof) => createHash('sha256').update(proof).digest('hex')
+
+/**
+ * POST /api/keys/me/challenge (#394): browser session only. A random proof sealed to the stored public key
+ * (src/utils/sealedBox.js, place `xt-keyproof|<user id>`); only the private key opens it. The server keeps its SHA-256 for
+ * 5 minutes. A new challenge replaces the last one. This is what stops a stolen session from replacing the wraps: see PUT.
+ */
+async function keyChallenge({ request }) {
+  const user = await requireSessionUser(request)
+  const { rows } = await query('select public_key from user_keys where user_id = $1', [user.uid])
+  if (rows.length === 0) throw new HttpError(404, 'No key yet')
+  const proof = randomBytes(32).toString('base64url')
+  let challenge
+  try {
+    challenge = await sealJson(rows[0].public_key, proofInfo(user.uid), { proof })
+  } catch {
+    throw new HttpError(409, 'The public key on our server is not a valid key. Nothing was changed.')
+  }
+  await query(
+    `update user_keys set proof_hash = $2, proof_expires_at = now() + make_interval(secs => $3) where user_id = $1`,
+    [user.uid, hashOf(proof), PROOF_SECONDS]
+  )
+  return json({ challenge, expires_in: PROOF_SECONDS })
+}
+
 /**
  * PUT /api/keys/me: browser session only. Creates the record once (201). After that it replaces the wraps, the salt and the
- * iterations only when the public key is the stored one (200); another public key is 409. One statement each, so two
- * requests at once cannot both create.
+ * iterations only when the public key is the stored one and `proof` is the opened challenge (200); the proof works once.
+ * Another public key is 409; no proof, a wrong or an expired one is 403. So a session alone, without the key, cannot put
+ * junk wraps in place of the owner's (Opus review of PR 718). One statement each, so two requests at once cannot both create.
  */
 async function putKeys({ request }) {
   const user = await requireSessionUser(request)
-  const record = checkedRecord(await readJson(request, 10_000))
+  const body = await readJson(request, 10_000)
+  const record = checkedRecord(body)
+  const proof = typeof body.proof === 'string' && /^[A-Za-z0-9_-]{43}$/.test(body.proof) ? body.proof : null
   const values = [user.uid, JSON.stringify(record.public_key), record.wrapped_private, record.wrapped_private_recovery, record.salt, record.iterations]
   const created = await query(
     `insert into user_keys (user_id, public_key, wrapped_private, wrapped_private_recovery, salt, iterations)
@@ -69,15 +100,22 @@ async function putKeys({ request }) {
   )
   if (created.rows.length > 0) return json(created.rows[0], 201)
   const replaced = await query(
-    `update user_keys set wrapped_private = $2, wrapped_private_recovery = $3, salt = $4, iterations = $5, updated_at = now()
-     where user_id = $1 and public_key->>'x' = $6 and public_key->>'y' = $7 returning ${COLUMNS}`,
-    [user.uid, record.wrapped_private, record.wrapped_private_recovery, record.salt, record.iterations, record.public_key.x, record.public_key.y]
+    `update user_keys set wrapped_private = $2, wrapped_private_recovery = $3, salt = $4, iterations = $5, updated_at = now(),
+            proof_hash = null, proof_expires_at = null
+     where user_id = $1 and public_key->>'x' = $6 and public_key->>'y' = $7
+       and proof_hash = $8 and proof_expires_at > now() returning ${COLUMNS}`,
+    [user.uid, record.wrapped_private, record.wrapped_private_recovery, record.salt, record.iterations, record.public_key.x, record.public_key.y,
+      proof === null ? null : hashOf(proof)]
   )
-  if (replaced.rows.length === 0) throw new HttpError(409, 'A key already exists for this account and it is a different key. Nothing was changed.')
-  return json(replaced.rows[0])
+  if (replaced.rows.length > 0) return json(replaced.rows[0])
+  const { rows } = await query(`select public_key->>'x' = $2 and public_key->>'y' = $3 as same from user_keys where user_id = $1`,
+    [user.uid, record.public_key.x, record.public_key.y])
+  if (rows[0]?.same) throw new HttpError(403, 'Unlock your key in this browser first: the change needs proof that you can open it. Nothing was changed.')
+  throw new HttpError(409, 'A key already exists for this account and it is a different key. Nothing was changed.')
 }
 
 export const keyRoutes = [
   { method: 'GET', path: '/keys/me', handler: getKeys },
-  { method: 'PUT', path: '/keys/me', handler: putKeys }
+  { method: 'PUT', path: '/keys/me', handler: putKeys },
+  { method: 'POST', path: '/keys/me/challenge', handler: keyChallenge }
 ]

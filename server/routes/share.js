@@ -51,9 +51,10 @@ async function getShare({ request, url, path }) {
             coalesce(u.ui_flags ->> 'share_views', 'off') as share_views
        from drafts d
        left join users u on u.id = d.user_id
-      where d.id = $1`,
+      where d.id = $1 and not d.locked`,
     [consumed.rows[0].draft_id]
   )
+  // A locked draft (#394) has no text the server can show: its share page comes with the browser editor (a later step).
   if (!rows[0]) return gone(format)
 
   const row = rows[0]

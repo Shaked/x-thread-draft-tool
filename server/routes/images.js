@@ -10,6 +10,7 @@ import { recordImage } from '../image-ledger.js'
 import { rememberFresh } from '../fresh-uploads.js'
 import { authenticate } from '../session.js'
 import { verifyLink } from '../image-links.js'
+import { LOCKED_IMAGE_ERROR } from '../locked-drafts.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const MAX_BYTES = 4 * 1024 * 1024 // Vercel's request body limit is 4.5 MB
@@ -32,8 +33,10 @@ async function uploadImage({ request, url }) {
   const draftId = url.searchParams.get('draftId')
   if (!draftId || !UUID_RE.test(draftId)) throw new HttpError(404, 'Draft not found')
 
-  const { rows } = await query('select 1 from drafts where id = $1 and user_id = $2', [draftId, session.uid])
+  const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
+  // #394: no plain image file for a locked draft; refused before any byte is read.
+  if (rows[0].locked) throw new HttpError(409, LOCKED_IMAGE_ERROR)
 
   if (Number(request.headers.get('content-length') || 0) > MAX_BYTES) {
     throw new HttpError(413, 'Image must be 4 MB or smaller')
@@ -78,8 +81,10 @@ async function uploadImageFromUrl({ request }) {
   const body = await readJson(request, 10_000)
   const draftId = typeof body?.draftId === 'string' ? body.draftId : ''
   if (!UUID_RE.test(draftId)) throw new HttpError(404, 'Draft not found')
-  const { rows } = await query('select 1 from drafts where id = $1 and user_id = $2', [draftId, session.uid])
+  const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
+  // #394: a locked draft keeps no plain image file. Sealing the fetched bytes comes with sealed writes (a later step).
+  if (rows[0].locked) throw new HttpError(409, LOCKED_IMAGE_ERROR)
 
   return json(await storeRemoteImage(session.uid, draftId, body.url), 201)
 }

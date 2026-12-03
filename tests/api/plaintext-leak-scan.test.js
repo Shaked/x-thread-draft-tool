@@ -20,6 +20,8 @@ import { runAs } from '../../server/caller-context.js'
 import { callTool } from '../../server/mcp/tools.js'
 import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
 import { ADMIN_REST_ROUTES, ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
+import { createApiToken } from '../../server/tokens.js'
+import { openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 // Tables where draft text may live. Each entry says why it is allowed; every other table must hold no piece.
@@ -41,9 +43,11 @@ const ADMIN_GITHUB_ID = 960015
 const FUTURE = new Date(Date.now() + 24 * 60 * 60 * 1000)
 const ADMIN_WEB = { 'x-xt-admin': '1' }
 
-const randomHex = () => randomBytes(4).toString('hex')
-const EN = `LEAKMARK-${randomHex()}`
-const HE = `סימון-${randomHex()}`
+// 8 random letters from g to v: never a hex digit, so no 6-character piece can match the SHA-256 hex keys that the
+// revision tables and other tables hold by chance (a hex-only piece did on CI, #394).
+const randomTag = () => Array.from(randomBytes(8), (byte) => String.fromCharCode(103 + (byte % 16))).join('')
+const EN = `LEAKMARK-${randomTag()}`
+const HE = `סימון-${randomTag()}`
 const PIECES = [EN, HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
 
 /** The (where, text) pairs that hold a piece of a marker, one line per hit. */
@@ -53,11 +57,23 @@ function leaksIn(entries) {
 
 // #393: the private-drafts key record. Its own marker, in each wrap and the salt (letters and digits only, so the server accepts it).
 // Only its owner's own answers may hold it: the owner's PUT and GET are the one allowed place. Nobody else's answer, no log line.
-const KEY_MARK = `KEYMARK${randomBytes(4).toString('hex')}`
+const KEY_MARK = `KEYMARK${randomTag()}`
 const KEY_PIECES = Array.from({ length: KEY_MARK.length - 5 }, (_, i) => KEY_MARK.slice(i, i + 6))
 const OWNER_KEY_ANSWERS = ['alice keys PUT', 'alice keys GET']
 // The 409 answer (alice keys PUT other key) is checked with the others: it must not echo the wraps.
 const keyLeaksIn = (entries) => entries.flatMap(([where, text]) => KEY_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+
+// #394: a locked draft. Its own marker, sealed in the test as the browser seals it; the server only ever holds ciphertext.
+// So the marker must be absent from every table (the draft tables too), every log line and every answer, the owner's
+// browser answers included. Answers to anyone but the browser must not hold the ciphertext either (structure only).
+const LOCK_MARK = `SEALEDTXT-${randomTag()}` // no 6-character piece in common with the other markers
+const LOCK_HE = `נעול-${randomTag()}`
+const LOCK_PIECES = [LOCK_MARK, LOCK_HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
+const lockLeaksIn = (entries) => entries.flatMap(([where, text]) => LOCK_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+let carol
+let carolKey
+let lockedDraft
+let carolMcp
 
 /** Every byte field as text, so a marker stored as bytes is found too. */
 const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
@@ -127,6 +143,67 @@ async function keyCalls(viewAsCookie) {
   await rest('admin bearer token: keys GET', { path: '/keys/me', headers: { authorization: `Bearer ${adminMcp}` } })
   // A different public key with the marker in the wraps: the 409 answer must not echo them.
   await rest('alice keys PUT other key (409)', { method: 'PUT', path: '/keys/me', cookie: aliceCookie, body: { ...record, public_key: { ...record.public_key, x: 'C'.repeat(43) } } })
+}
+
+/**
+ * The locked draft calls (#394). Carol (a real key) makes a locked draft in the browser; then every surface reads and works
+ * on it: her browser, her API token, her AI app (MCP), user B, the admin's own cookie and view-as. The plain marker goes
+ * only into requests the server must refuse (plain text on a locked draft). Every `where` starts with "locked ".
+ */
+async function lockedCalls(viewAsCookie) {
+  carol = await db.insertUser({ github_id: 3, login: 'carol', name: 'Carol Example' })
+  const carolCookie = await db.cookieFor(carol)
+  const carolToken = (await createApiToken(carol.id, { name: 'leak scan', expiresInDays: 1, via: 'web' })).token
+  carolMcp = await mcpTokenFor(carol, 'xtc_leak_scan_carol')
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const { x, y } = await crypto.subtle.exportKey('jwk', pair.publicKey)
+  carolKey = { pub: { kty: 'EC', crv: 'P-256', x, y }, priv: pair.privateKey }
+  await rest('locked carol keys PUT', { method: 'PUT', path: '/keys/me', cookie: carolCookie, body: { public_key: carolKey.pub, wrapped_private: 'W'.repeat(60), wrapped_private_recovery: 'W'.repeat(60), salt: 'S'.repeat(22), iterations: 600000 } })
+  const id = crypto.randomUUID()
+  const sealedPost = async (postId, text, embeddedTweet = null) => ({ id: postId, sealed: await sealJson(carolKey.pub, postInfo(id, postId), { text, embeddedTweet }), xlen: 20, images: [] })
+  const created = await rest('locked carol browser create', {
+    method: 'POST',
+    path: '/drafts',
+    cookie: carolCookie,
+    body: {
+      locked: true,
+      id,
+      title: await sealJson(carolKey.pub, titleInfo(id), `${LOCK_MARK} title`),
+      posts: [await sealedPost('l1', `${LOCK_MARK} one`, `https://x.com/fake_user/status/${LOCK_MARK}`), await sealedPost('l2', `${LOCK_HE} שתיים`), await sealedPost('l3', `${LOCK_MARK} three`)]
+    }
+  })
+  lockedDraft = (await created.json()).draft
+  const path = `/drafts/${id}`
+  const token = { authorization: `Bearer ${carolToken}` }
+  // The browser: reads and a sealed edit. Plain text on the locked draft is refused, with the marker in the request only.
+  await rest('locked carol browser get', { path, cookie: carolCookie })
+  await rest('locked carol browser list', { path: '/drafts?published=false', cookie: carolCookie })
+  await rest('locked carol browser sealed edit', { method: 'PATCH', path, cookie: carolCookie, body: { posts: [await sealedPost('l1', `${LOCK_MARK} one, edited`), await sealedPost('l2', `${LOCK_HE} שתיים`), await sealedPost('l3', `${LOCK_MARK} three`)] } })
+  await rest('locked carol browser plain patch (400)', { method: 'PATCH', path, cookie: carolCookie, body: { title: `${LOCK_MARK} plain`, posts: [{ id: 'l1', text: `${LOCK_HE} plain` }] } })
+  await rest('locked carol browser plain post (400)', { method: 'PATCH', path: `${path}/posts/l1`, cookie: carolCookie, body: { text: `${LOCK_MARK} plain` } })
+  await rest('locked carol browser revision', { path: `${path}/revisions/1`, cookie: carolCookie })
+  // Her API token and her AI app: structure only.
+  for (const [where, req] of [
+    ['get', { path }], ['list', { path: '/drafts?published=false' }], ['summary', { path: '/drafts?published=false&view=summary' }], ['outline', { path: `${path}/outline` }],
+    ['export (409)', { path: `${path}/export?format=text` }], ['duplicate (409)', { method: 'POST', path: `${path}/duplicate` }],
+    ['share (409)', { method: 'POST', path: `${path}/share-tokens`, body: {} }], ['revisions', { path: `${path}/revisions` }], ['revision', { path: `${path}/revisions/1?against=current` }],
+    ['plain patch (400)', { method: 'PATCH', path, body: { posts: [{ id: 'l1', text: `${LOCK_MARK} token` }] } }],
+    ['add post (409)', { method: 'POST', path: `${path}/posts`, body: { text: `${LOCK_HE} token` } }]
+  ]) await rest(`locked carol token ${where}`, { ...req, headers: token })
+  for (const [name, args] of [
+    ['get_draft', { id }], ['get_draft_outline', { id }], ['list_drafts', { detail: 'full' }], ['export_draft', { id }], ['duplicate_draft', { id }],
+    ['list_revisions', { id }], ['get_revision', { id, revision: 1, against: 'current' }],
+    ['update_post', { id, post_id: 'l2', text: `${LOCK_MARK} app` }], ['add_post', { id, text: `${LOCK_HE} app` }], ['update_draft', { id, title: `${LOCK_MARK} app title` }],
+    ['move_post', { id, post_id: 'l3', position: 1 }], ['remove_post', { id, post_id: 'l2' }], ['restore_revision', { id, revision: 1 }], ['publish_draft', { id }]
+  ]) {
+    if (name === 'restore_revision') args.version = (await db.pg.query('select version from drafts where id = $1', [id])).rows[0].version
+    await mcpCall(`locked carol MCP ${name}`, carolMcp, 'tools/call', { name, arguments: args })
+  }
+  // Everyone else: user B, the admin's own cookie and bearer, view-as.
+  await rest('locked bob get', { path, cookie: bobCookie })
+  await rest('locked admin own cookie get', { path, cookie: adminCookie, headers: ADMIN_WEB })
+  await mcpCall('locked admin bearer MCP get_draft', adminMcp, 'tools/call', { name: 'get_draft', arguments: { id } })
+  await rest('locked admin view-as list', { path: '/drafts?published=true', cookie: viewAsCookie, headers: ADMIN_WEB })
 }
 
 let db
@@ -344,6 +421,7 @@ beforeAll(async () => {
   await restoreCalls(viewAsCookie)
   await keyCalls(viewAsCookie)
   await revisionToolCalls()
+  await lockedCalls(viewAsCookie)
 
   // Every admin REST route the router has, called once through the website surface as the admin. GET of one user
   // uses alice's id; a route that changes a user or a flag gets the nil id (no user, no change); metrics series names a metric (requests).
@@ -565,5 +643,70 @@ describe('plaintext leak scan (issue #384)', () => {
       leaks.push(...keyLeaksIn([[`table ${name}`, JSON.stringify(data, asText)]]))
     }
     expect(leaks).toEqual([])
+  })
+})
+
+describe('plaintext leak scan: a locked draft (#394)', () => {
+  const locked = () => seen.filter(([where]) => where.startsWith('locked '))
+  // Answers that go to the browser hold ciphertext by design; every other answer must hold none.
+  const browser = ([where]) => where.startsWith('locked carol browser') || where === 'locked carol keys PUT'
+
+  it('the calls ran and answered as expected', () => {
+    const status = (where) => statusOf(seen.find(([w]) => w === where)[1])
+    expect(status('locked carol browser create')).toBe(201)
+    expect(status('locked carol browser sealed edit')).toBe(200)
+    expect(status('locked carol browser plain patch (400)')).toBe(400)
+    expect(status('locked carol browser plain post (400)')).toBe(400)
+    expect(status('locked carol token get')).toBe(200)
+    expect(status('locked carol token plain patch (400)')).toBe(400)
+    for (const where of ['export (409)', 'duplicate (409)', 'share (409)', 'add post (409)']) expect(status(`locked carol token ${where}`), where).toBe(409)
+    expect(status('locked bob get')).toBe(404)
+    for (const name of ['move_post', 'remove_post', 'restore_revision', 'publish_draft', 'get_draft']) {
+      expect(seen.find(([w]) => w === `locked carol MCP ${name}`)[1], name).not.toContain('"isError":true')
+    }
+    for (const name of ['duplicate_draft', 'export_draft', 'update_post', 'add_post', 'update_draft']) {
+      expect(seen.find(([w]) => w === `locked carol MCP ${name}`)[1], name).toContain('"isError":true')
+    }
+  })
+
+  it('no answer holds a piece of the locked marker: not the owner\'s browser, not an AI app, not anyone else', () => {
+    expect(locked().length).toBeGreaterThan(30)
+    expect(lockLeaksIn(seen)).toEqual([])
+  })
+
+  it('no log line holds a piece of the locked marker', () => {
+    expect(lockLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
+  })
+
+  it('no table holds a piece of the locked marker, the draft and revision tables included', async () => {
+    const { rows: tables } = await db.pg.query("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'")
+    const leaks = []
+    for (const { table_name: name } of tables) {
+      const { rows } = await db.pg.query(`select * from "${name}"`)
+      leaks.push(...lockLeaksIn([[`table ${name}`, JSON.stringify(rows, asText)]]))
+    }
+    expect(leaks).toEqual([])
+  })
+
+  it('the draft and its revisions hold the marker sealed: it opens with the key (a control)', async () => {
+    const { rows } = await db.pg.query('select title, posts, locked, is_published from drafts where id = $1', [lockedDraft.id])
+    expect(rows[0]).toMatchObject({ locked: true, is_published: true })
+    expect(await openJson(carolKey.priv, titleInfo(lockedDraft.id), JSON.parse(rows[0].title))).toBe(`${LOCK_MARK} title`)
+    const opened = await Promise.all(rows[0].posts.map((post) => openJson(carolKey.priv, postInfo(lockedDraft.id, post.id), post.sealed)))
+    expect(opened.map((value) => value.text).join(' ')).toContain(LOCK_MARK)
+    const { rows: versions } = await db.pg.query('select body from draft_post_versions where draft_id = $1', [lockedDraft.id])
+    expect(versions.length).toBeGreaterThan(3)
+  })
+
+  it('no answer but the browser\'s holds a ciphertext of the locked draft (AI apps, tokens and others get the structure)', async () => {
+    const { rows } = await db.pg.query(
+      `select d.title, d.posts, (select jsonb_agg(v.body) from draft_post_versions v where v.draft_id = d.id) as bodies from drafts d where d.id = $1`,
+      [lockedDraft.id]
+    )
+    const ciphers = [JSON.parse(rows[0].title).c, ...[...rows[0].posts, ...rows[0].bodies].filter(Boolean).map((post) => post.sealed.c)].map((c) => c.slice(0, 24))
+    const others = seen.filter((entry) => !browser(entry))
+    const hits = others.flatMap(([where, text]) => ciphers.filter((c) => text.includes(c)).map(() => where))
+    expect(hits).toEqual([])
+    expect(seen.filter(browser).some(([, text]) => ciphers.some((c) => text.includes(c)))).toBe(true) // a control
   })
 })

@@ -3,6 +3,7 @@
 - Create, edit, list, and delete drafts.
 - Published/archive state for completed drafts.
 - Owner vs shared-view behavior separation.
+- Locked drafts, server format (#394, PR A of 2): a locked draft's title and post text are ciphertext sealed in the browser to the user's key; the server checks shapes, never opens them, refuses plain text on a locked draft and ciphertext on a normal one (400), and gives every caller but the browser the structure only (ids, order, X length, image counts) with "This draft is locked. Open it in the browser to read it." Move, remove, publish, delete and restore work on the ciphertext; duplicate, export, share links and adding text or images answer 409 until PR B (sealed writes from AI apps, the browser editor). Details: [docs/architecture/private-drafts.md](../architecture/private-drafts.md).
 - Live updates in the open editor (#363): while the page is visible and nothing is unsaved or saving, it checks the draft every 4 s with `If-None-Match` (304 when unchanged), with 15 s checks after 2 min idle and a pause after 10 min (Resume or any input restarts). A newer version replaces the editor's copy, highlights the changed posts and shows "Updated just now".
 
 ## The app bar

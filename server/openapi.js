@@ -79,6 +79,20 @@ export const OPENAPI = {
           chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
         }
       },
+      Sealed: {
+        type: 'object',
+        description: 'A value sealed in the browser to your public key (#394): ECDH P-256, HKDF-SHA-256, AES-256-GCM, padded to 64 bytes. The server cannot open it.',
+        required: ['v', 'epk', 'n', 'c'],
+        additionalProperties: false,
+        properties: { v: { const: 1 }, epk: { type: 'string' }, n: { type: 'string' }, c: { type: 'string' } }
+      },
+      LockedPost: {
+        type: 'object',
+        description: 'A post of a locked draft (#394). Its text and embeddedTweet are inside sealed; xlen is its length as X counts it.',
+        required: ['id', 'sealed', 'xlen'],
+        additionalProperties: false,
+        properties: { id: { type: 'string' }, sealed: { $ref: '#/components/schemas/Sealed' }, xlen: { type: 'integer', minimum: 0 }, images: { type: 'array' } }
+      },
       Draft: {
         type: 'object',
         properties: {
@@ -91,7 +105,8 @@ export const OPENAPI = {
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' },
           version: { type: 'integer', minimum: 1, description: 'Goes up by one on every write. Send it as the If-Match entity tag on a write.' },
-          post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' }
+          post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' },
+          locked: { type: 'boolean', description: 'A locked draft (#394): the browser gets a sealed title and LockedPost posts; any other caller gets only { id, locked, message, version, times, post_count, posts: [{ id, index, x_length, image_count }] }.' }
         }
       },
       UserKeys: {
@@ -334,16 +349,29 @@ export const OPENAPI = {
         }
       },
       put: {
-        summary: 'Create your key record once (201). Later calls replace only the wraps, salt and iterations, and only with the same public key (200); another public key is 409. Browser session only. The server cannot check that a wrap opens.',
+        summary: 'Create your key record once (201). Later calls replace only the wraps, salt and iterations, only with the same public key (200; another public key is 409), and only with `proof`: the value sealed in POST /keys/me/challenge, opened with your private key (403 without it). Browser session only. The server cannot check that a wrap opens.',
         security: [{ cookieAuth: [] }],
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/UserKeys' } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { allOf: [{ $ref: '#/components/schemas/UserKeys' }, { type: 'object', properties: { proof: { type: 'string', description: 'The opened challenge (43 base64url characters); needed to replace, used once' } } }] } } } },
         responses: {
           ...json({ $ref: '#/components/schemas/UserKeys' }, '201'),
           200: { description: 'Replaced (same public key)', content: { 'application/json': { schema: { $ref: '#/components/schemas/UserKeys' } } } },
           400: BAD_REQUEST,
           401: UNAUTHORIZED,
-          403: { description: 'Not a browser session', content: errorContent() },
+          403: { description: 'Not a browser session, or a replace without a valid proof', content: errorContent() },
           409: { description: 'A different public key is already stored', content: errorContent() }
+        }
+      }
+    },
+    '/keys/me/challenge': {
+      post: {
+        summary: 'A random proof sealed to your stored public key (#394), valid 5 minutes. Only your private key opens it; send it as `proof` with PUT /keys/me to replace the wraps. Browser session only.',
+        security: [{ cookieAuth: [] }],
+        responses: {
+          ...json({ type: 'object', properties: { challenge: { $ref: '#/components/schemas/Sealed' }, expires_in: { type: 'integer', example: 300 } } }),
+          401: UNAUTHORIZED,
+          403: { description: 'Not a browser session', content: errorContent() },
+          404: NOT_FOUND,
+          409: { description: 'The stored public key is not a valid key', content: errorContent() }
         }
       }
     },
@@ -401,10 +429,10 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { drafts: { type: 'array', items: draftRef } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED }
       },
       post: {
-        summary: 'Create a draft',
+        summary: 'Create a draft. With locked: true (browser session only, after turning on private drafts) the browser picks the id and sends a sealed title and LockedPost posts (#394); an id that exists or no key is 409.',
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM } } } } },
-        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM, locked: { type: 'boolean' }, id: { type: 'string', format: 'uuid', description: 'Only with locked: true' } } } } } },
+        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Sealed content from a caller that is not the browser', content: errorContent() }, 409: { description: 'Locked: the id exists, or private drafts are off', content: errorContent() } }
       }
     },
     '/drafts/{id}': {
@@ -415,7 +443,7 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
-        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
+        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM } } } } },

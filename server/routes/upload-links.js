@@ -9,7 +9,7 @@ import { requireUser } from '../session.js'
 import { deleteBlobUrls } from '../blob.js'
 import { COLUMNS, isUuid } from './drafts.js'
 import { MAX_BYTES, storeChecked } from './images.js'
-import { MAX_IMAGES, POST_NOT_FOUND, PUBLISHED_ERROR, editPostsAs, fullPostError } from './draft-edits.js'
+import { LOCKED_EDIT_ERROR, MAX_IMAGES, POST_NOT_FOUND, PUBLISHED_ERROR, editPostsAs, fullPostError } from './draft-edits.js'
 
 const LINK_MINUTES = 30
 const LINKS_PER_HOUR = 10
@@ -38,6 +38,7 @@ async function createUploadLink({ request, params }) {
   const draft = rows[0]
   if (!draft) throw new HttpError(404, 'Draft not found')
   if (draft.is_published) throw new HttpError(409, PUBLISHED_ERROR)
+  if (draft.locked) throw new HttpError(409, LOCKED_EDIT_ERROR)
   const index = draft.posts.findIndex((post) => post?.id === params.postId)
   if (index < 0) throw new HttpError(404, POST_NOT_FOUND)
   const slots = MAX_IMAGES - (draft.posts[index].images ?? []).length
