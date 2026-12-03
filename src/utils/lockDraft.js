@@ -111,7 +111,7 @@ export async function swapDraft(id, lock, key) {
   } catch (err) {
     // No answer or a 5xx: the swap may still commit with these files, so none is deleted (the next swap removes unused ones).
     if (asked && !(err.status >= 400 && err.status < 500)) {
-      throw Object.assign(new Error('We could not tell whether this worked. Reload the page and check the draft.'), { status: err.status, cause: err })
+      throw Object.assign(new Error('We could not tell whether this worked. Reload the page and check the draft.'), { status: err.status, code: 'UNCERTAIN', cause: err })
     }
     // A certain refusal: every file task first ends (a later one could still upload), then the files no draft uses go.
     await Promise.allSettled(io.track)

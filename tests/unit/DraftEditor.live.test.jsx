@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, waitFor, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
@@ -99,6 +99,17 @@ describe('DraftEditor live updates (#363)', () => {
     setVisibility('visible')
     await advance(0)
     expect(draftsApi.check).toHaveBeenCalledTimes(1)
+  })
+
+  it('#400: a newer version in the other format (locked meanwhile) reloads the editor instead of showing ciphertext', async () => {
+    const sealed = { v: 1, epk: 'e', n: 'n', c: 'c' }
+    draftsApi.check.mockResolvedValueOnce({ changed: true, draft: { ...DRAFT, version: 5, locked: true, title: sealed, posts: [{ id: 'p1', sealed, xlen: 5, images: [] }] } })
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    expect(draftsApi.get).toHaveBeenCalledTimes(1)
+    await advance(4000)
+    await waitFor(() => expect(draftsApi.get).toHaveBeenCalledTimes(2))
+    expect(title.value).not.toBe('[object Object]')
   })
 
   it('shows a newer version without a reload and checks again from that version', async () => {
