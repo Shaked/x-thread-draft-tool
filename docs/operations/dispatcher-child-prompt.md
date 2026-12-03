@@ -65,6 +65,11 @@ BLOCKED <reason>
 - The owner label is added by the dispatcher or by Shaked, never by the session. A session that needs the owner posts
   `## Blocked on you` on the issue and ends with `BLOCKED <reason>`.
 - Task sessions do not schedule wake-ups. Pull request events arrive as their own turns.
+- A `BLOCKED <reason>` result is not yet an ask. The dispatcher asks Shaked with the question tool (`AskUserQuestion`) in its
+  next turn, not on its next poll: one question per call, and the first line says his answer is needed and what happens if he
+  does not answer. The dispatcher also asks, in its next turn, about any item a Handoff says only Shaked can do.
+- The dispatcher keeps `MAX_SESSIONS` sessions busy and fills a free slot in the turn it sees it, in the order in `AGENTS.md`
+  ("Use the whole queue"). A slot stays empty only when none of that work exists, and the board health line says why.
 - Fields: `<issue number>` is the task issue number, `<task title>` its title, `<slug>` a short name in lowercase words joined by hyphens.
 - The stop rule is a subset of the policy; the full list is docs/operations/permission-policy.md. The
   `tests/unit/permission-docs.test.js` test fails when a task
