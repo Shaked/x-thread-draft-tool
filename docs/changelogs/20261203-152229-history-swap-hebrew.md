@@ -1,0 +1,1 @@
+- History restore: the message shown when a restore hits a lock or unlock swap is now also in Hebrew, picked by the page language (#734).

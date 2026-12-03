@@ -32,6 +32,7 @@ import LockNotice from '../components/LockNotice'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
+import { restoreSwapText } from '../utils/restoreText'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
 // the next save is accepted. Anything else is returned as it is, so the server still refuses it.
@@ -523,7 +524,7 @@ function DraftEditorBody({ user }) {
 
   // Restore a revision with the version the editor holds. On 412 the existing conflict banner shows. Returns 'conflict' or 'restored'.
   const restoreRevision = async seq => {
-    if (swappingRef.current) throw new Error('This draft is being locked or unlocked. Wait for it to finish, then try again.')
+    if (swappingRef.current) throw new Error(restoreSwapText())
     // An upload in flight writes its result from the draft it started with, which would undo the restore (like a merge).
     if (uploadsPending()) throw new Error('An image is still uploading. Wait for it to finish, then try again.')
     if (JSON.stringify(draftRef.current) !== lastSavedRef.current && !(await saveDraft(draftRef.current, true))) {
