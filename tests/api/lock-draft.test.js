@@ -463,7 +463,8 @@ describe('lock an existing draft (#400)', () => {
     // The listing is full of other files and cut off: the draft's own files are not in it.
     const filler = Array.from({ length: 1000 }, (_, i) => ({ url: `${PRIV}drafts/${carol.id}/${other}/filler-${i}.png`, size: 3 }))
     listOverride = async () => ({ files: filler, truncated: true })
-    await swapDraft(id, true, key)
+    const shown = await swapDraft(id, true, key)
+    expect(shown.cleanup_incomplete).toBe(true) // the browser helper passes the flag on to the editor
     expect(store.has(url.slice(PRIV.length))).toBe(false)
     expect(store.has(orphan.slice(PRIV.length))).toBe(false)
     expect(store.has(otherFile.slice(PRIV.length))).toBe(true)
