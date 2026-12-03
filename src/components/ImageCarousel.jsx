@@ -12,23 +12,20 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
   const img = images[imageIndex]
   const storedUrl = typeof img === 'string' ? img : img.url
   const opened = useOpenedImage(sealed, postId, sealed ? storedUrl : null)
+  const imageUrl = displayImageUrl(typeof img === 'string' ? img : img.url)
   const many = images.length > 1
 
   return (
     <div className="image-carousel">
       <div className="image-carousel-frame">
-        {!sealed && (
-          <img
-            src={displayImageUrl(storedUrl)}
-            alt={`Preview ${imageIndex + 1}`}
-            className="image-carousel-image"
-            loading="lazy"
-            decoding="async"
-          />
-        )}
-        {sealed && opened.blob && <OpenedImage blob={opened.blob} label={`Preview ${imageIndex + 1}`} />}
-        {sealed && !opened.blob && (
-          <p className="image-carousel-image" role="status">{opened.failed ? 'This image does not open with your key.' : 'Opening image…'}</p>
+        {sealed ? <SealedPicture opened={opened} label={`Preview ${imageIndex + 1}`} /> : (
+        <img
+          src={imageUrl}
+          alt={`Preview ${imageIndex + 1}`}
+          className="image-carousel-image"
+          loading="lazy"
+          decoding="async"
+        />
         )}
 
         <div className="image-carousel-remove">
@@ -77,6 +74,12 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
       )}
     </div>
   )
+}
+
+// A locked draft's picture (#398): the opened file on a canvas, or a fixed sentence while it opens or when it does not.
+function SealedPicture({ opened, label }) {
+  if (opened.blob) return <OpenedImage blob={opened.blob} label={label} />
+  return <p className="image-carousel-image" role="status">{opened.failed ? 'This image does not open with your key.' : 'Opening image…'}</p>
 }
 
 // An opened image of a locked draft (#398), drawn from its Blob on a canvas.
