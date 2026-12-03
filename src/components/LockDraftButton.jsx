@@ -47,7 +47,7 @@ export const LOCK_SWAP_TEXT = {
 const langOf = () => (typeof document !== 'undefined' && /^he\b/i.test(document.documentElement.lang || '') ? 'he' : 'en')
 
 /** The plain text for a failed swap: never the server's own text. */
-export function swapErrorText(err, text) {
+function swapErrorText(err, text) {
   if (err?.code === 'UNCERTAIN') return text.uncertain
   return err?.status === 412 ? text.stale : text.refused
 }
