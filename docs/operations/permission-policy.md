@@ -67,3 +67,66 @@ not count.
 
 - Shaked changes this file in a pull request. A task session never edits this file to widen what it may do.
 - A task session that thinks a rule is wrong says so in a `## Blocked on you` comment on its task issue, and waits.
+
+## 5. The hook that enforces part of the never-list
+
+`scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json` beside the Stop hook
+(issue `#696`, task N5 of `#407`). It uses no model, no network and no secret. Before a Bash command runs, it reads the command
+as parsed (quotes, `$(...)`, backticks, `bash -c`, `eval` and heredocs are opened), so quoting does not hide an argument. A match
+with a rule below is denied with the reason written in the block. Everything else is silent and the normal permission flow
+decides. The hook never allows anything.
+
+- Fail-safe: if this file or its block cannot be read, or the input is empty or not JSON, the hook warns on stderr, stays
+  silent and exits 0. A bug in the hook never denies work.
+- Every decision is one JSON line on stderr: tool, `deny` or `silent`, rule id. The command text is never logged.
+- Check one command without side effects: `node scripts/permission-policy-hook.mjs --dry-run call.json` (or the JSON on stdin).
+- A rule changes only here, by the owner, in a pull request. Removing a rule from the block turns it off; the hook cannot
+  widen the policy by itself.
+- Turn the hook off: remove its entry from `.claude/settings.json`. Turn one rule off: remove it from the block.
+- Not checked: whether hooks run inside cloud task sessions. A live check with one throwaway session is a separate step.
+
+The block below is the only part the hook reads. The `check` names a function in the script. `notEnforced` lists what the hook
+does not deny and why; those items stay in sections 2 and 3 as rules for the session.
+
+<!-- permission-policy:begin -->
+```json
+{
+  "version": 1,
+  "allowedRepo": "Shaked/x-thread-draft-tool",
+  "never": [
+    {
+      "id": "never-delete-branch",
+      "policy": "3.10",
+      "check": "delete-branch",
+      "reason": "Policy 3.10: a task session never deletes a branch (git push --delete, a :branch refspec, or gh api DELETE on a branch or ref). Post `## Blocked on you` on the task issue and end with BLOCKED <reason>."
+    },
+    {
+      "id": "never-other-repo",
+      "policy": "3.4",
+      "check": "other-repo",
+      "reason": "Policy 3.4: a task session works only in Shaked/x-thread-draft-tool. Post `## Blocked on you` on the task issue and end with BLOCKED <reason>."
+    },
+    {
+      "id": "never-secret",
+      "policy": "3.8",
+      "check": "secret",
+      "reason": "Policy 3.8: a task session never creates, reads, prints or writes a secret (a token, a key, a password, a .env or key file, the whole environment). Use the tool that holds the secret; never show it."
+    },
+    {
+      "id": "never-janitor-run",
+      "policy": "3.2",
+      "check": "janitor-run",
+      "reason": "Policy 3.2: no real janitor run from a task session (janitor.mjs fetch, or starting the janitor workflow). Running the report on a saved file is allowed."
+    }
+  ],
+  "notEnforced": [
+    { "policy": "2 and 3.3", "what": "raising a limit or an npm audit gate, skipping a test", "why": "an edit that raises a number cannot be told apart from a safe edit without false denials; stays 'ask first'" },
+    { "policy": "3.14", "what": "send_later, send_message, fire_trigger, create_trigger", "why": "owner decision of 2026-12-02: no deny for them; the rule is for the session" },
+    { "policy": "3.1, 3.11", "what": "#391, #165 and dated holds", "why": "depends on issue text, not on a command" },
+    { "policy": "3.7, 3.9", "what": "deleting retention data, backups, image copies; spending money", "why": "no command shape tells these apart" },
+    { "policy": "3.12", "what": "adding or changing the owner label", "why": "needs the request body; stays a rule for the session" },
+    { "policy": "3.10", "what": "git branch -D on a local branch", "why": "a local delete is not the remote branch the rule protects" }
+  ]
+}
+```
+<!-- permission-policy:end -->

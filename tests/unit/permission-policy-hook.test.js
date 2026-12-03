@@ -1,0 +1,127 @@
+// @vitest-environment node
+// The permission policy hook (issue 696): a never-list match is denied, everything else is silent, a broken policy is silent.
+// Fake data, no network, no model.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { afterAll, describe, expect, it } from 'vitest'
+import { decide, parsePolicy, run } from '../../scripts/permission-policy-hook.mjs'
+import cases from './fixtures/permission-policy-cases.json'
+
+const POLICY_TEXT = readFileSync('docs/operations/permission-policy.md', 'utf8')
+const policy = parsePolicy(POLICY_TEXT)
+// Fake secrets are built here so no secret-shaped text sits in the repository.
+const FAKES = {
+  '{{GH_TOKEN}}': 'ghp_' + 'a1B2'.repeat(9),
+  '{{PRIVATE_KEY}}': '-----BEGIN ' + 'RSA PRIVATE KEY-----',
+}
+const fill = (s) => Object.entries(FAKES).reduce((acc, [k, v]) => acc.replaceAll(k, v), s)
+const call = (command, tool = 'Bash') => ({ tool_name: tool, tool_input: { command } })
+
+const dir = mkdtempSync(join(tmpdir(), 'perm-hook-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+const policyFile = (text) => { const f = join(dir, `p${Math.random()}.md`); writeFileSync(f, text); return f }
+
+function cli(stdin, args = []) {
+  const r = spawnSync('node', ['scripts/permission-policy-hook.mjs', ...args], { input: stdin, encoding: 'utf8' })
+  return { code: r.status, out: r.stdout, err: r.stderr }
+}
+
+describe('policy block', () => {
+  it('is read from the policy doc', () => {
+    expect(policy.allowedRepo).toBe('Shaked/x-thread-draft-tool')
+    expect(policy.never.map((r) => r.id)).toEqual(['never-delete-branch', 'never-other-repo', 'never-secret', 'never-janitor-run'])
+  })
+})
+
+describe('deny cases', () => {
+  it.each(cases.deny)('$name', ({ command, rule }) => {
+    const d = decide(call(fill(command)), policy)
+    expect(d.decision).toBe('deny')
+    expect(d.rule).toBe(rule)
+    expect(d.reason).toMatch(/^Policy \d/)
+  })
+})
+
+describe('silent cases', () => {
+  it.each(cases.silent)('$name', ({ command }) => {
+    expect(decide(call(command), policy).decision).toBe('silent')
+  })
+  it('ignores tools other than Bash', () => {
+    expect(decide(call('git push --delete origin x', 'Read'), policy).decision).toBe('silent')
+  })
+})
+
+describe('the process', () => {
+  it('denies with the PreToolUse answer and logs one line without the command', () => {
+    const r = cli(JSON.stringify(call('git push origin --delete SECRETMARKER')))
+    expect(r.code).toBe(0)
+    expect(JSON.parse(r.out).hookSpecificOutput).toMatchObject({ hookEventName: 'PreToolUse', permissionDecision: 'deny' })
+    const lines = r.err.trim().split('\n')
+    expect(lines).toHaveLength(1)
+    expect(JSON.parse(lines[0])).toMatchObject({ hook: 'permission-policy', tool: 'Bash', decision: 'deny', rule: 'never-delete-branch' })
+    expect(r.err).not.toContain('SECRETMARKER')
+  })
+
+  it('stays silent on a normal command and logs it', () => {
+    const r = cli(JSON.stringify(call('npm test')))
+    expect(r).toMatchObject({ code: 0, out: '' })
+    expect(JSON.parse(r.err.trim())).toMatchObject({ decision: 'silent' })
+  })
+
+  it('never logs a secret that is in the command', () => {
+    const r = cli(JSON.stringify(call(fill('echo {{GH_TOKEN}}'))))
+    expect(r.err).not.toContain(FAKES['{{GH_TOKEN}}'])
+    expect(r.out).not.toContain(FAKES['{{GH_TOKEN}}'])
+  })
+
+  it('stays silent on empty stdin and on input that is not JSON', () => {
+    expect(cli('')).toMatchObject({ code: 0, out: '' })
+    const bad = cli('{nope')
+    expect(bad).toMatchObject({ code: 0, out: '' })
+    expect(bad.err).toMatch(/not JSON/)
+  })
+
+  it.each([
+    ['a policy file that is not there', join(dir, 'missing.md')],
+    ['a doc with no block', policyFile('# nothing here\n')],
+    ['a block with broken JSON', policyFile('<!-- permission-policy:begin -->\n```json\n{ broken\n```\n<!-- permission-policy:end -->')],
+    ['a block of the wrong version', policyFile('<!-- permission-policy:begin -->\n```json\n{"version":9,"allowedRepo":"a/b","never":[]}\n```\n<!-- permission-policy:end -->')],
+  ])('stays silent with a warning for %s, even for a delete', (_name, file) => {
+    const r = cli(JSON.stringify(call('git push origin --delete x')), ['--policy', file])
+    expect(r.code).toBe(0)
+    expect(r.out).toBe('')
+    expect(r.err).toMatch(/cannot use docs\/operations\/permission-policy\.md/)
+    expect(r.err).toMatch(/policy-unreadable/)
+  })
+
+  it('skips a rule with an unknown check and keeps the others', () => {
+    const block = JSON.stringify({ version: 1, allowedRepo: 'a/b', never: [
+      { id: 'x', check: 'nope', reason: 'r' },
+      { id: 'never-delete-branch', check: 'delete-branch', reason: 'Policy 3.10: no' },
+    ] })
+    const r = cli(JSON.stringify(call('git push --delete origin x')), ['--policy', policyFile(`<!-- permission-policy:begin -->\n\`\`\`json\n${block}\n\`\`\`\n<!-- permission-policy:end -->`)])
+    expect(r.out).toContain('"deny"')
+    expect(r.err).toMatch(/unknown check "nope"/)
+  })
+
+  it('catches an internal error and stays silent', () => {
+    const errs = []
+    const code = run([], { stdin: () => { throw new Error('boom') }, stdout: () => errs.push('out'), stderr: (s) => errs.push(s) })
+    expect(code).toBe(0)
+    expect(errs.join('\n')).toMatch(/internal error/)
+    expect(errs).not.toContain('out')
+  })
+
+  it('--dry-run prints the decision for a file and for stdin, and logs nothing', () => {
+    const f = join(dir, 'call.json')
+    writeFileSync(f, JSON.stringify(call('git push origin --delete x')))
+    const a = cli('', ['--dry-run', f])
+    expect(JSON.parse(a.out)).toMatchObject({ tool: 'Bash', decision: 'deny', rule: 'never-delete-branch' })
+    expect(a.err).toBe('')
+    const b = cli(JSON.stringify(call('npm test')), ['--dry-run'])
+    expect(JSON.parse(b.out)).toMatchObject({ decision: 'silent', rule: 'none', reason: null })
+    expect(b.err).toBe('')
+  })
+})
