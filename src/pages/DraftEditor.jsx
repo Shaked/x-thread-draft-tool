@@ -477,7 +477,7 @@ function DraftEditorBody({ user }) {
     event.preventDefault()
     const confirmed = await ask({
       title: 'Leave this draft?',
-      body: 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.',
+      body: leaveText(isLockedDraft(draftRef.current)),
       confirmLabel: 'Leave',
       tone: 'danger'
     })
@@ -721,6 +721,12 @@ function DraftEditorBody({ user }) {
 // The save status word and its tone: the same texts as before, announced when they change.
 const saveStatusOf = (notSaved, pending) =>
   notSaved ? { tone: 'danger', text: 'Not saved' } : pending ? { tone: 'warning', text: 'Saving…' } : { tone: 'success', text: 'Saved' }
+
+// A locked draft's text is never kept in this browser (#398), so leaving it during a conflict loses the unsaved text.
+const leaveText = locked =>
+  locked
+    ? 'This draft changed in another app and your text is not saved. This draft is locked, so your text is not kept in this browser: copy it before you leave, or it is lost.'
+    : 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.'
 
 const notYetFor = locked => (locked ? 'Not available for locked drafts yet' : undefined)
 

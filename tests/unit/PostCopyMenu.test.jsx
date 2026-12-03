@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PostCopyMenu from '../../src/components/PostCopyMenu.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
+import { LockedDraftContext } from '../../src/utils/lockedDrafts.js'
 
 const renderMenu = (post) => render(<ToastProvider><PostCopyMenu post={post} index={1} /></ToastProvider>)
 const open = (user) => user.click(screen.getByRole('button', { name: 'Copy post 2' }))
@@ -15,6 +16,13 @@ describe('PostCopyMenu', () => {
     renderMenu({ text: 'Hi', embeddedTweet: 'https://x.com/a/status/1', images: ['/a.png', '/b.png'] })
     await open(user)
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Copy all', 'Copy text', 'Copy link', 'Copy image 1', 'Copy image 2'])
+  })
+
+  it('offers no image item in a locked draft (#398 part 1: its images are sealed files)', async () => {
+    const user = userEvent.setup()
+    render(<ToastProvider><LockedDraftContext.Provider value><PostCopyMenu post={{ text: 'Hi', images: ['/a.sealed'] }} index={1} /></LockedDraftContext.Provider></ToastProvider>)
+    await open(user)
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Copy all', 'Copy text'])
   })
 
   it('lists only Copy all and Copy text for a text-only post', async () => {
