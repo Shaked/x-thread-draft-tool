@@ -194,8 +194,9 @@ unlock left stays next to the locked draft until its next swap; deleting the dra
 listing is one page of the user's folder (at most 1000 files across drafts): past that, an orphan of the draft can be missed.
 
 Copies the lock cannot clear: Neon's history (6 hours) and backups (30 days), and Neon preview branches. Checked on 2026-12-03
-with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08) and is never
-deleted, so drafts that existed then are copied there. The lock confirm names it: "A test copy of our database made before you
+with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08). The owner had
+that copy deleted on 2026-12-03, so drafts that existed on 2026-11-08 are no longer copied there. A new preview deploy can still
+make a new copy from production data, so the lock confirm keeps its sentence about a test copy. The lock confirm names it: "A test copy of our database made before you
 lock it may keep an older copy too, with no fixed end date." Not done: the sweep lists the Blob folder (one page of 1000 files); listing the draft's
 files from the `image_files` table instead is a possible follow-up.
 
