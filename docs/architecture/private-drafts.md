@@ -171,7 +171,7 @@ come in the second part of #400.
    values; after an unlock: sealed values). Any such row is a 409 and the transaction rolls back: a locked draft never keeps a
    readable copy in our database. Image addresses must fit too: after a lock only sealed files of this draft, after an unlock no
    sealed file (409).
-4. After the commit the server removes, when no draft of this user still uses them (a duplicate may share a file, which is
+4. After the commit the server removes (from the folder as listed before the swap, so a file another tab uploads meanwhile stays), when no draft of this user still uses them (a duplicate may share a file, which is
    then kept in its old form): the old files of the rows, and every other file in the draft's folder of the old format (after a
    lock any file that is not sealed, also a plain file no row used; after an unlock any unused file, also a plain file that a
    refused or interrupted unlock left next to the locked draft). A failure here is logged with no value and never undoes the
@@ -187,7 +187,8 @@ for any locked draft) and work again after an unlock. A write that read the draf
 refused: every plain write checks `not locked` or the version in its `UPDATE`, a restore checks that `locked` did not change,
 and a duplicate inserts its copy only while the source is not locked (`for share`, so it waits for a lock in progress).
 The plain text of an unlock passes through the server, as any normal draft's text does. Not swept: a plain file that a refused
-unlock left stays next to the locked draft until its next swap; deleting the draft removes only the files its rows use.
+unlock left stays next to the locked draft until its next swap; deleting the draft removes only the files its rows use. The
+listing is one page of the user's folder (at most 1000 files across drafts): past that, an orphan of the draft can be missed.
 
 Copies the lock cannot clear: Neon's history (6 hours) and backups (30 days), and Neon preview branches. Checked on 2026-12-03
 with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08) and is never

@@ -351,6 +351,26 @@ describe('lock an existing draft (#400)', () => {
     expect((await call(`/drafts/${id}/lock`, { method: 'POST', body, headers: { 'if-match': `"${rows.draft.version}"` } })).status).toBe(409)
   })
 
+  it('a file another tab uploads while the swap runs is not removed by the sweep (only files from before the swap)', async () => {
+    const { id } = await plainDraftWithHistory()
+    await swapDraft(id, true, key)
+    const fresh = `drafts/${carol.id}/${id}/fresh-upload.png`
+    setQueryImpl(async (text, params = []) => {
+      if (/update drafts set title = \$3, posts = \$4::jsonb, locked/.test(text)) store.set(fresh, { body: PNG, contentType: 'image/png' })
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    })
+    try {
+      await swapDraft(id, false, key)
+    } finally {
+      setQueryImpl(async (text, params = []) => {
+        const result = await db.pg.query(text, params)
+        return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+      })
+    }
+    expect(store.has(fresh)).toBe(true)
+  })
+
   it('a second lock of the same draft is 409 "already locked", also when both run at once', async () => {
     const { id } = await plainDraftWithHistory()
     const first = await lockUpload(id)

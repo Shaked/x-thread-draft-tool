@@ -17,16 +17,14 @@ const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
 const MISMATCH = 'The upload does not match this draft and its history. Nothing was changed.'
 const NOT_CLEARED = 'A readable copy of this draft could not be cleared, so it was not locked. Nothing was changed.'
 
-// The locked format in SQL (server/locked-drafts.js): a post { id, sealed, xlen, images } with a sealed { v, epk, n, c };
-// a title '' or the JSON lockedTitle writes. Used by the last check of both swaps.
+// The locked format in SQL (server/locked-drafts.js): a post { id, sealed, xlen, images }, a title '' or lockedTitle's JSON.
 const LOCKED_POST = (p) => `(jsonb_typeof(${p}) = 'object' and jsonb_typeof(${p}->'sealed') = 'object'
   and (${p} - 'id' - 'sealed' - 'xlen' - 'images') = '{}'::jsonb and ((${p}->'sealed') - 'v' - 'epk' - 'n' - 'c') = '{}'::jsonb
   and jsonb_typeof(${p}->'sealed'->'c') = 'string')`
 const SEALED_TITLE = (t) => `${t} ~ '^\\{"v":1,"epk":"[A-Za-z0-9_-]+","n":"[A-Za-z0-9_-]+","c":"[A-Za-z0-9_-]+"\\}$'`
 const POSTS = (column) => `jsonb_array_elements(case when jsonb_typeof(${column}) = 'array' then ${column} else '[]'::jsonb end)`
 
-// Rows of the draft in the wrong format after a swap. After a lock: any value not in the locked format (plain text and
-// server-key values included). After an unlock: any sealed value.
+// Rows in the wrong format after a swap: after a lock any value not locked (also server-key values), after an unlock any sealed one.
 const LEFT_OVER = {
   true: `select (select count(*) from drafts d where d.id = $1 and (not d.locked or not (d.title = '' or ${SEALED_TITLE('d.title')})
                    or exists (select 1 from ${POSTS('d.posts')} e(p) where not ${LOCKED_POST('e.p')})))
@@ -129,6 +127,8 @@ function swap(lock) {
     if (!isUuid(params.id)) throw notFound()
     const expected = ifMatchOf(request)
     const sent = await readJson(request, MAX_BODY)
+    // The folder as it was before the swap: a file another tab uploads after the commit is not this swap's to remove.
+    const present = await folderFiles(session.uid, canonicalId(params.id))
 
     const { response, doomed } = await transaction(async (q) => {
       const { rows } = await q(`select ${COLUMNS}, (select to_jsonb(h) from (${READ_ROWS}) h) as history,
@@ -144,8 +144,7 @@ function swap(lock) {
       if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: null }
       if (!sameKeys(history, stored, upload)) throw new HttpError(409, MISMATCH)
 
-      // The history trigger writes nothing in this mode: a swap is not an edit, and a draft with no history must not get
-      // its old state stored as revision 0 (plan 3.7).
+      // The history trigger writes nothing in this mode: a swap is no edit, and no plain revision 0 (plan 3.7).
       await q("set local app.revision_mode = 'rewrite'")
       const { rows: written } = await q(
         `update drafts set title = $3, posts = $4::jsonb, locked = $5, version = version + 1, updated_at = now()
@@ -168,20 +167,26 @@ function swap(lock) {
         doomed: [...new Set(before)].filter((url) => !after.has(url) && isOwnedBlobUrl(url, session.uid))
       }
     })
-    if (doomed) await sweepFiles(session.uid, canonicalId(params.id), doomed, lock)
+    if (doomed) await sweepFiles(session.uid, doomed, present, lock)
     return response
   }
 }
 
-/**
- * After the commit: the old files of the rows and the draft folder's files of the old format (after an unlock: any), each
- * only when no draft of this user uses it. A failure is logged with no value and never undoes the swap.
- */
-async function sweepFiles(uid, draftId, doomed, lock) {
+/** The draft folder's files (one listing of the user's folder, at most 1000 files); [] when the listing fails. */
+async function folderFiles(uid, draftId) {
   try {
-    const folder = `drafts/${uid}/${draftId}/`
     const listing = await listBlobPrefix(`drafts/${uid}/`)
-    const found = listing.files.map((file) => file.url).filter((url) => blobKey(url)?.startsWith(folder) && !(lock && blobKey(url).endsWith('.sealed')))
+    return listing.files.map((file) => file.url).filter((url) => blobKey(url)?.startsWith(`drafts/${uid}/${draftId}/`))
+  } catch (err) {
+    logError('[lock] listing the draft files failed', err)
+    return []
+  }
+}
+
+/** After the commit: old row files and pre-swap folder files of the old format, when unused. Never undoes the swap. */
+async function sweepFiles(uid, doomed, present, lock) {
+  try {
+    const found = present.filter((url) => !(lock && blobKey(url).endsWith('.sealed')))
     const candidates = [...new Set([...doomed, ...found])]
     if (candidates.length === 0) return
     const used = await usedImageUrls(query, uid, candidates, null)
