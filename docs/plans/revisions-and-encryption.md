@@ -73,7 +73,7 @@ Checked means I read it in the code or a source on 2026-11-21. "Not checked" mea
 | Logs | `[perf]` logs method, route, status, timings, tool name: no text. `console.error` logs errors in `server/router.js`, `server/mcp/tools.js`, `server/mcp/server.js`,
 `server/blob.js`, `server/admin/delete-user.js`, `server/routes/admin.js` and `server/oauth/tokens.js`: an error object could hold text (for example a database error detail). Not proven either way: the leak scan test (task H10) checks it |
 | Error reports | none: no Sentry or similar (checked: no such package or call) |
-| Backups | Neon: 6 hours of history the owner can restore from; Neon's own backups in object storage, "retained for 30 days" (Neon security page, below). Neon preview branches: each preview deployment can get its own branch, and the cleanup script skips the stable preview (`docs/agents/api.md`, checked); a branch starts as a copy of production data (checked 2026-12-03 with the Neon API: the stable preview branch `preview/claude/lucid-sagan-bbciuo` has `init_source: parent-data`, made 2026-11-08). It was deleted on 2026-12-03 (#752) after the owner approved it; the deletion cannot be undone (no snapshot; not checked here); #400. Vercel Blob backups: not checked |
+| Backups | Neon: 6 hours of history the owner can restore from; Neon's own backups in object storage, "retained for 30 days" (Neon security page, below). Neon preview branches: each preview deployment can get its own branch, and the cleanup script skips the stable preview (`docs/agents/api.md`, checked); a branch starts as a copy of production data (checked 2026-12-03 with the Neon API: the stable preview branch `preview/claude/lucid-sagan-bbciuo` has `init_source: parent-data`, made 2026-11-08). It was deleted on 2026-12-03 (#752) after the owner approved it. The read-only Opus safety check of 2026-12-03 found it archived, not the default branch, with no child branches and no compute use since 2026-11-17. The Neon project listed no snapshot on 2026-12-03, so the deletion cannot be undone; #400. Vercel Blob backups: not checked |
 | The person who runs the app | the Neon console, the database connection string, the Blob token and the Vercel project settings: **all text and images, in plain form** |
 | AI apps | everything the tools return goes to the AI app's company (OpenAI, Anthropic, xAI). Out of our control |
 
@@ -325,7 +325,7 @@ Locked draft (C):
   שב-GitHub."
 - The "30 days" part may be shown only after the Neon preview-branch question in section 1 is checked. If
   preview branches copy production data, H19 must also clear those copies, or the sentence must name them.
-  Note (2026-12-03): the stable preview copy `preview/claude/lucid-sagan-bbciuo` made on 2026-11-08 was deleted that day (#752); the deletion cannot be undone. A new preview deploy can still make a copy of production data.
+  Note (2026-12-03): the stable preview copy `preview/claude/lucid-sagan-bbciuo` made on 2026-11-08 was deleted that day (#752). The read-only Opus safety check of 2026-12-03 found it archived, not the default branch, with no child branches and no compute use since 2026-11-17; the Neon project listed no snapshot, so the deletion cannot be undone. A new preview deploy can still make a copy of production data.
 
 If the owner picks B instead of A, the normal-draft sentence becomes: "Your drafts are encrypted with keys
 kept in a separate key service. The app opens a draft only for you or an AI app you connected, and every
