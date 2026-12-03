@@ -241,7 +241,9 @@ describe('private images in copied posts (#387)', () => {
   it('embeds the bytes of a private image, fetched through the app, and leaves other images alone', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) })
     vi.stubGlobal('fetch', fetchMock)
-    const { html } = await written({ text: 'hi', images: [PRIVATE, 'https://h.test/b.jpg'] })
+    const { html, plain } = await written({ text: 'hi', images: [PRIVATE, 'https://h.test/b.jpg'] })
+    expect(plain).toBe('hi')
+    expect(plain).not.toContain('data:')
     expect(fetchMock).toHaveBeenCalledWith(`/api/images/${UID}/${DID}/a.png`)
     expect(html).toMatch(/<img src="data:image\/png;base64,/)
     expect(html).not.toContain('private.blob.vercel-storage.com')

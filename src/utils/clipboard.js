@@ -92,31 +92,22 @@ export const draftImageAddresses = (posts, origin = window.location.origin) => (
 export const copyPostText = (post) => copyText(post?.text || '')
 
 export async function copyPost(post) {
-  // Private images are embedded as bytes (#387). The write starts at once, with promises, so Safari accepts it.
-  const parts = inlinePrivateImages([post]).then(([inlined]) => postClipboardParts(inlined))
-  if (typeof ClipboardItem === 'undefined') return copyText((await parts).plain)
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/plain': parts.then(({ plain }) => new Blob([plain], { type: 'text/plain' })),
-      'text/html': parts.then(({ html }) => new Blob([html], { type: 'text/html' }))
-    })
-  ])
+  // Plain text keeps the stored addresses; only the HTML embeds private images as bytes (#387). The write starts at once, with promises, so Safari accepts it.
+  const { plain } = postClipboardParts(post)
+  if (typeof ClipboardItem === 'undefined') return copyText(plain)
+  const html = inlinePrivateImages([post]).then(([inlined]) => new Blob([postClipboardParts(inlined).html], { type: 'text/html' }))
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': html })])
 }
 
 // Copy all posts: one clipboard item with the plain text and the HTML. Returns how many posts were copied.
 // Like copyPost, the write is called at once, with no await before it (Safari). X's composer takes plain text only.
 export async function copyDraft(posts) {
-  const { count } = draftClipboardParts(posts)
-  const parts = inlinePrivateImages(posts).then((inlined) => draftClipboardParts(inlined))
+  const { plain, count } = draftClipboardParts(posts)
   if (typeof ClipboardItem === 'undefined') {
-    await copyText((await parts).plain)
+    await copyText(plain)
     return count
   }
-  await navigator.clipboard.write([
-    new ClipboardItem({
-      'text/plain': parts.then(({ plain }) => new Blob([plain], { type: 'text/plain' })),
-      'text/html': parts.then(({ html }) => new Blob([html], { type: 'text/html' }))
-    })
-  ])
+  const html = inlinePrivateImages(posts).then((inlined) => new Blob([draftClipboardParts(inlined).html], { type: 'text/html' }))
+  await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([plain], { type: 'text/plain' }), 'text/html': html })])
   return count
 }
