@@ -8,6 +8,8 @@ const REWRITE_HINT = 'Saved. Say in one line what changed; if no card shows the 
 const OUTLINE_HINT = 'Call get_draft for the text, or update_post to change a post.'
 const UPLOAD_ONLY_HINT = 'Saved. The image is uploaded, not in a post yet. Say this in one line.'
 const UPLOAD_LINK_HINT = 'Give the upload link to the user. When they say it is done, call get_draft_outline.'
+const LOCKED_OUTLINE_HINT = "Open the draft in the browser to read it, or call update_post to replace a post's text."
+const LOCKED_SAVED_HINT = 'Saved. You cannot read it back: say in one line that it was saved.'
 const IMAGE_ELSEWHERE_HINT = (images) => `Saved. Say in one line which images changed; the draft has ${images} in all.`
 
 const GROUP = {
@@ -44,12 +46,13 @@ export function stateLine(draft, tool, origin, { postId, uploadOnly = false, upl
   const count = summary.post_count ?? posts.length
   const images = plural(summary.image_count ?? 0, 'image')
   const imagePost = group === 'image' && postId !== undefined ? summary.posts.find((post) => post.id === postId) : undefined
+  const locked = draft.locked === true
   const hints = {
     read: `To change a post, call update_post with this id, the post's id from posts, and version ${summary.version}.`,
-    outline: OUTLINE_HINT,
-    rewrite: REWRITE_HINT,
-    edit: EDIT_HINT,
-    image: uploadLink ? UPLOAD_LINK_HINT : uploadOnly ? UPLOAD_ONLY_HINT : imagePost ? `Saved. Post ${imagePost.index} has ${imagePost.image_count} of ${IMAGE_LIMIT} images. Say this in one line.` : IMAGE_ELSEWHERE_HINT(images)
+    outline: locked ? LOCKED_OUTLINE_HINT : OUTLINE_HINT,
+    rewrite: locked ? LOCKED_SAVED_HINT : REWRITE_HINT,
+    edit: locked ? LOCKED_SAVED_HINT : EDIT_HINT,
+    image: locked ? LOCKED_SAVED_HINT : uploadLink ? UPLOAD_LINK_HINT : uploadOnly ? UPLOAD_ONLY_HINT : imagePost ? `Saved. Post ${imagePost.index} has ${imagePost.image_count} of ${IMAGE_LIMIT} images. Say this in one line.` : IMAGE_ELSEWHERE_HINT(images)
   }
   return `Draft ${draft.id}, version ${summary.version}, ${plural(count, 'post')}, ${summary.over_limit_count} over 280, ${images}. Editor: ${origin}/draft/${draft.id}. ${hints[group]}`
 }

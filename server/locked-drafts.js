@@ -10,6 +10,11 @@ import { isBlobUrl } from './draft-images.js'
 
 // English, then Hebrew (#394 PR B): an AI app relays it in the user's language.
 export const LOCKED_MESSAGE = 'This draft is locked. Open it in the browser to read it. הטיוטה הזאת נעולה. פתחו אותה בדפדפן כדי לקרוא אותה.'
+// #397: the share link of a locked draft is made and opened in the browser; an AI app or an agent's fetch gets this (EN, then HE).
+export const PRIVATE_LINK = 'This draft is private. Open the link in a browser. הטיוטה הזאת פרטית. פתחו את הקישור בדפדפן.'
+export const PRIVATE_LINK_CREATE =
+  `${PRIVATE_LINK} A share link for a locked draft is made in the browser: ask the user to open the draft and use Share. ` +
+  'קישור שיתוף לטיוטה נעולה נוצר בדפדפן: בקשו מהמשתמש לפתוח את הטיוטה וללחוץ על שיתוף.'
 export const LOCKED_IMAGE_ERROR = 'This draft is locked. Add an image to it from a public URL (add_image_from_url with url), or in the browser.'
 const MAX_XLEN = 10000 // a 4000-character post of weight-2 characters is 8000 as X counts it
 const POST_KEYS = new Set(['id', 'sealed', 'xlen', 'images'])

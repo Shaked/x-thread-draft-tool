@@ -12,7 +12,7 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
-import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
+import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
 
@@ -703,6 +703,19 @@ function defaultShareTtl() {
   return Number.isInteger(configured) && configured >= SHARE_TTL_MIN && configured <= SHARE_TTL_MAX ? configured : SHARE_TTL_DEFAULT
 }
 
+const SNAPSHOT_MAX = 1_000_000 // characters of the ciphertext
+const B64URL = /^[A-Za-z0-9_-]+$/
+
+/** A snapshot from the browser: { v: 1, n, c }, the nonce and the ciphertext in base64url. Shape only: the server cannot open it. */
+function snapshotOf(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3 || value.v !== 1) throw new HttpError(400, 'snapshot must be { v: 1, n, c }')
+  const { n, c } = value
+  if (typeof n !== 'string' || n.length !== 16 || !B64URL.test(n) || typeof c !== 'string' || c.length < 22 || c.length > SNAPSHOT_MAX || !B64URL.test(c)) {
+    throw new HttpError(400, 'snapshot must be { v: 1, n, c } with n and c in base64url')
+  }
+  return { v: 1, n, c }
+}
+
 /** The optional body of POST /drafts/:id/share-tokens. An empty body means the defaults. */
 async function shareLinkOptions(request) {
   const body = await readOptionalJson(request)
@@ -713,17 +726,20 @@ async function shareLinkOptions(request) {
     throw new HttpError(400, `expires_in must be a whole number of seconds from ${SHARE_TTL_MIN} to ${SHARE_TTL_MAX}`)
   }
   if (body.one_time !== undefined && typeof body.one_time !== 'boolean') throw new HttpError(400, 'one_time must be true or false')
-  return { expiresIn, oneTime: body.one_time ?? true }
+  return { expiresIn, oneTime: body.one_time ?? true, snapshot: body.snapshot === undefined ? undefined : snapshotOf(body.snapshot) }
 }
 
 /**
  * POST /api/drafts/:id/share-tokens: a share link for the X-thread or agent link, or a reusable one.
  * Body (optional): { expires_in: 60..604800 seconds, one_time: true | false }.
+ * A locked draft (#397): only the browser makes the link, with `snapshot` (the draft encrypted in the browser with a share key
+ * that stays in the part of the link after #). Without it, or from any other caller, the answer is 409 and no link is made.
  */
 async function createShareToken({ request, params }) {
   const session = await requireUser(request)
   if (!isUuid(params.id)) throw notFound()
-  const { expiresIn, oneTime } = await shareLinkOptions(request)
+  const { expiresIn, oneTime, snapshot } = await shareLinkOptions(request)
+  if (snapshot !== undefined) return createLockedShareToken({ session, id: params.id, expiresIn, oneTime, snapshot })
   const { rows } = await query(
     `insert into share_tokens (draft_id, created_by, one_time, expires_at)
      select $1::uuid, $2::uuid, $3::boolean, now() + ($4::integer * interval '1 second')
@@ -733,7 +749,24 @@ async function createShareToken({ request, params }) {
   )
   if (!rows[0]) {
     const { rows: found } = await query('select locked from drafts where id = $1 and user_id = $2', [params.id, session.uid])
-    refuseLocked(found[0], 'This draft is locked. Share links for locked drafts are made in the browser.')
+    refuseLocked(found[0], PRIVATE_LINK_CREATE)
+    throw notFound()
+  }
+  return json({ token: rows[0].token, expires_at: rows[0].expires_at, one_time: rows[0].one_time }, 201)
+}
+
+async function createLockedShareToken({ session, id, expiresIn, oneTime, snapshot }) {
+  requireBrowserForSealed(session)
+  const { rows } = await query(
+    `insert into share_tokens (draft_id, created_by, one_time, expires_at, snapshot)
+     select $1::uuid, $2::uuid, $3::boolean, now() + ($4::integer * interval '1 second'), $5::jsonb
+      where exists (select 1 from drafts where id = $1::uuid and user_id = $2::uuid and locked)
+     returning token, expires_at, one_time`,
+    [id, session.uid, oneTime, expiresIn, JSON.stringify(snapshot)]
+  )
+  if (!rows[0]) {
+    const { rows: found } = await query('select locked from drafts where id = $1 and user_id = $2', [id, session.uid])
+    if (found[0]) throw new HttpError(400, 'snapshot is only for a locked draft')
     throw notFound()
   }
   return json({ token: rows[0].token, expires_at: rows[0].expires_at, one_time: rows[0].one_time }, 201)

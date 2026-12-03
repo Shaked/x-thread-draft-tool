@@ -102,6 +102,22 @@ stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only
   `POST /images/from-url` too; `POST /drafts/:id/images` is 409 for it on a locked draft, as it writes its posts sealed.
 - A sealed write makes a new revision even when the text is the same (a new seal is a new ciphertext).
 
+## What AI apps and share links do with a locked draft (#397, step 3; `server/mcp/locked-text.js`)
+Every MCP result for a locked draft says what works and what does not, in English then Hebrew, and never more than the design gives.
+- `list_drafts`: the row "Locked draft, 7 posts", no title; `detail=full` adds "This draft is locked. Open it in the browser to read it. You can still add a post or replace a post's text." and the `x_length` of each post.
+- `get_draft`: the same sentence and the structure; no post text. `get_draft_outline`: "Locked draft, 7 posts. X length of each post: ...", an empty preview, no `embeddedTweet` or image list. `export_draft`: an error with the same sentence.
+- `update_post`, `add_post`, `update_draft` (title), `create_draft` (`locked: true`), `add_image_from_url` (`url`): "Saved to a locked draft. You cannot read it back." No post text, no change list, no posts in the thread view `_meta` (`x-thread/posts`, `x-thread/changes`).
+- Prompts `tighten_draft`, `review_before_publish`, `rewrite_hook` never read data, so they tell the model to call `get_draft_outline` first and, when it says the draft is locked, to answer that and stop.
+- The state line says "Saved. You cannot read it back" and offers no `get_draft` for the text. The server instructions are unchanged (1021 of 1024 bytes).
+
+### Share links (browser only)
+1. The snapshot is taken in the browser when the link is made. In the editor it is the draft as the editor shows it at that moment, so unsaved edits are in the link; the Share button with no open draft (a fallback) opens the SAVED server copy with the unlocked key, which can be a second behind an autosave. Either way the link holds a frozen copy: later edits do not change it, and a new link is needed to share them. The browser makes a random 256-bit share key and encrypts the snapshot `{ title, posts: [{ id, text, embeddedTweet }] }` with it (AES-256-GCM, padded to a 64-byte step, `src/utils/lockedShare.js`). Images are not in the snapshot: their files are sealed to the owner's key.
+2. It uploads only `{ v: 1, n, c }` with `POST /drafts/:id/share-tokens { snapshot, expires_in?, one_time? }` (browser session only; 403 for a token or an AI app, 400 on a normal draft). The server checks the shape and keeps the ciphertext in `share_tokens.snapshot` (migration 020).
+3. The link is `/x-thread-preview/<token>#k=<share key>`. A browser never sends the part after `#`, so neither the server nor its logs see the key. The page asks `GET /share/<token>?format=sealed`, decrypts in the recipient's browser, and draws the thread with `renderHtml` in the sandboxed frame. A missing key, a wrong key or a damaged value shows an error and no text.
+4. `GET /share/<token>.md`, `.html` and `?format=html` for a link of a locked draft answer 410 "This draft is private. Open the link in a browser." (and Hebrew) and do not use up a one-time link. `create_share_link` and `POST /drafts/:id/share-tokens` without a snapshot answer 409 with the same sentence and who makes the link.
+
+What it does not promise: whoever holds the whole link (the key included) reads the thread, and a copy of the link in a chat, a history or a log of a service that sees the whole URL carries the key. A one-time link is used up by one read, also a read with a wrong key. The server still sees that a link exists, who made it, the size of the snapshot, when it was read and (with the owner's `share_views` switch on) the view log. The page's own script and the app's build decide what the page does with the key; this is the same trust as for the editor.
+
 ## The editor of a locked draft (#398; `src/utils/lockedDrafts.js`, `src/utils/lockedImages.js`, `src/pages/DraftEditor.jsx`)
 - No unlocked key in the tab: `UnlockDraft` asks for the passphrase or the recovery code (`unlock` of `privateKeys.js`) and
   shows nothing of the draft. The key goes to `privateKeySession.js` (this tab's memory only).
@@ -132,7 +148,7 @@ stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only
   `src/utils/revisionDiff.js`. A restore answer and its 412 come sealed and are opened before use. Every revision of a locked
   draft holds sealed posts only: a draft is created locked and `locked` never changes, and a restore into it takes only a
   locked state.
-- Not built here: share links and duplicate of a locked draft (their buttons say "Not available for locked drafts yet").
+- Not built here: duplicate of a locked draft. Share links are step 3 (#397, above).
 - Image URLs of a locked post must be https, or a file of this app's store (the local dev store is http).
 
 ## What this does not promise

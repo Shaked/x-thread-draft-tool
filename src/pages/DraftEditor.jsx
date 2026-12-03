@@ -604,7 +604,7 @@ function DraftEditorBody({ user }) {
   }
 
   const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
-  const { locked, lockedId, notYet } = lockedViewOf(draft)
+  const { locked, lockedId } = lockedViewOf(draft)
 
   return (
     <LockedDraftContext.Provider value={lockedId}>
@@ -633,7 +633,7 @@ function DraftEditorBody({ user }) {
         actions={
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
-            <ShareLinkButton draftId={id} disabledReason={notYet} />
+            <ShareLinkButton draftId={id} locked={locked} draft={locked ? draft : null} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
@@ -743,11 +743,10 @@ const leaveText = locked =>
     ? 'This draft changed in another app and your text is not saved. This draft is locked, so your text is not kept in this browser: copy it before you leave, or it is lost.'
     : 'This draft changed in another app and your text is not saved. Leaving keeps your text in this browser. Open this draft again to copy it.'
 
-// What the editor of a locked draft (#398) changes: the context value (its id) and the reason on Share (share links of a
-// locked draft are not built here: a reason instead of a button that fails).
+// A locked draft (#398): `lockedId` is the context value (its id, the place its image files are sealed for), false otherwise.
 function lockedViewOf(draft) {
   const locked = isLockedDraft(draft)
-  return locked ? { locked, lockedId: draft.id, notYet: 'Not available for locked drafts yet' } : { locked, lockedId: false, notYet: undefined }
+  return { locked, lockedId: locked ? draft.id : false }
 }
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).

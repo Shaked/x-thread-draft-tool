@@ -90,7 +90,7 @@ describe('DraftEditor, locked draft', () => {
     expect(title.value).toBe('Secret title')
     expect(screen.getByLabelText('Post 1 text').value).toBe('first secret')
     expect(screen.getByText(/Locked: your browser encrypts this draft/)).toBeTruthy()
-    // Part 2: History works for a locked draft (Share is not built here yet).
+    // Part 2: History works for a locked draft.
     expect(screen.getByRole('button', { name: 'History' }).getAttribute('aria-disabled')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'Details' }))

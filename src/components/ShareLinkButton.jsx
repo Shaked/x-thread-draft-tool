@@ -3,6 +3,8 @@ import { draftsApi } from '../utils/api'
 import Menu from '../ui/Menu'
 import { useToast } from '../ui/Toast'
 import { useViewAsReason } from '../utils/viewAs'
+import { getUnlocked } from '../utils/privateKeySession'
+import { encryptSnapshot, lockedShareLink, newShareKey, openedSnapshot } from '../utils/lockedShare'
 
 // The lifetimes the Share menu offers. One hour is the default.
 const LIFETIMES = [
@@ -13,21 +15,42 @@ const LIFETIMES = [
 ]
 
 /** Share: a menu of reusable links with a chosen lifetime, and two one-time links (for an agent, and an X preview). Each link is copied to the clipboard; a toast confirms it. */
-export default function ShareLinkButton({ draftId, disabledReason }) {
+export default function ShareLinkButton({ draftId, locked = false, draft = null, disabledReason }) {
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const reason = useViewAsReason() || disabledReason
 
   const appOrigin = () => window.location.origin.replace(/\/$/, '')
 
+  // A locked draft (#397): the snapshot is the draft as the editor shows it now (`draft`, already opened, unsaved edits included),
+  // or else the saved draft opened with the unlocked key. It is encrypted here with a new share key and only the ciphertext is
+  // uploaded. The share key stays in the part of the link after #, which the browser never sends.
+  const snapshotNow = async () => {
+    if (draft) return { title: draft.title || '', posts: draft.posts.map((post) => ({ id: post.id, text: post.text || '', embeddedTweet: post.embeddedTweet ?? null })) }
+    const unlocked = getUnlocked()
+    if (!unlocked) throw new Error('Unlock your private drafts key first (Settings, Private drafts).')
+    return openedSnapshot(await draftsApi.get(draftId), unlocked.privateKey)
+  }
+  const lockedLink = async (options) => {
+    const key = newShareKey()
+    const snapshot = await encryptSnapshot(key, await snapshotNow())
+    const token = await draftsApi.createShareToken(draftId, { ...options, snapshot })
+    if (!token) throw new Error('No token returned')
+    return lockedShareLink(appOrigin(), token, key)
+  }
+
   const share = async (lifetime) => {
     if (busy) return
     setBusy(true)
     try {
-      const token = await draftsApi.createShareToken(draftId, { expires_in: lifetime.seconds, one_time: false })
-      if (!token) throw new Error('No token returned')
-
-      await navigator.clipboard.writeText(`${appOrigin()}/x-thread-preview/${token}`)
+      const options = { expires_in: lifetime.seconds, one_time: false }
+      if (locked) {
+        await navigator.clipboard.writeText(await lockedLink(options))
+      } else {
+        const token = await draftsApi.createShareToken(draftId, options)
+        if (!token) throw new Error('No token returned')
+        await navigator.clipboard.writeText(`${appOrigin()}/x-thread-preview/${token}`)
+      }
 
       toast({ message: `Link copied. It stops working in ${lifetime.label}.`, tone: 'success' })
     } catch (err) {
@@ -43,10 +66,13 @@ export default function ShareLinkButton({ draftId, disabledReason }) {
     if (busy) return
     setBusy(true)
     try {
-      const token = await draftsApi.createShareToken(draftId)
-      if (!token) throw new Error('No token returned')
-
-      await navigator.clipboard.writeText(`${appOrigin()}${path(token)}`)
+      if (locked) {
+        await navigator.clipboard.writeText(await lockedLink({}))
+      } else {
+        const token = await draftsApi.createShareToken(draftId)
+        if (!token) throw new Error('No token returned')
+        await navigator.clipboard.writeText(`${appOrigin()}${path(token)}`)
+      }
 
       toast({ message, tone: 'success' })
     } catch (err) {
@@ -79,7 +105,8 @@ export default function ShareLinkButton({ draftId, disabledReason }) {
           label: lifetime.isDefault ? `${lifetime.label} (default)` : lifetime.label,
           onSelect: () => share(lifetime)
         })),
-        { label: 'One-time link for an agent', onSelect: agentLink },
+        // An agent's fetch sends no # part, so a locked draft has no link for agents.
+        ...(locked ? [] : [{ label: 'One-time link for an agent', onSelect: agentLink }]),
         { label: 'One-time X preview link', onSelect: xLink }
       ]}
     />
