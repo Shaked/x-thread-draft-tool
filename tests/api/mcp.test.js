@@ -648,12 +648,12 @@ describe('M5 post tools', () => {
     expect(pub.content[0].text).toMatch(/published/)
   })
 
-  it('a 281-character post text is refused by the MCP argument schema', async () => {
+  it('a 281-character post text is refused without allow_long (#719)', async () => {
     const draft = await insertPosts(alice, base())
     const token = await accessToken(alice)
     const res = await toolCall(token, 'add_post', { id: draft, text: 'a'.repeat(281) })
     expect(res.isError).toBe(true)
-    expect(res.content[0].text).toMatch(/at most 280/)
+    expect(res.content[0].text).toContain('Post is 281 characters as X counts them, over 280. Ask the user; send allow_long: true')
   })
 
   it('a post whose 300-character URL counts 23 is accepted', async () => {
@@ -665,12 +665,12 @@ describe('M5 post tools', () => {
     expect(res.isError).toBe(false)
   })
 
-  it('141 CJK characters (X weight 282) are refused by the MCP argument schema', async () => {
+  it('141 CJK characters (X weight 282) are refused without allow_long (#719)', async () => {
     const draft = await insertPosts(alice, base())
     const token = await accessToken(alice)
     const res = await toolCall(token, 'add_post', { id: draft, text: '字'.repeat(141) })
     expect(res.isError).toBe(true)
-    expect(res.content[0].text).toMatch(/at most 280 characters as X counts them/)
+    expect(res.content[0].text).toContain('Post is 282 characters as X counts them, over 280.')
   })
 })
 

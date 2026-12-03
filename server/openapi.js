@@ -30,6 +30,7 @@ const PRECONDITION_FAILED = {
   content: errorContent()
 }
 const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
+const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 
 function errorContent() {
@@ -72,7 +73,7 @@ export const OPENAPI = {
         additionalProperties: false,
         properties: {
           id: { type: 'string' },
-          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). PATCH /drafts/{id}/posts/{postId} also accepts a post that is already over 280 when the new text is not longer than the current one.' },
+          text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). Over 280 is kept only with allow_long: true on the request (PATCH /drafts/{id}/posts/{postId} also accepts a post that is already over 280 when the new text is not longer than the current one).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
           embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' },
           chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
@@ -430,7 +431,7 @@ export const OPENAPI = {
       post: {
         summary: 'Create a draft. With locked: true (browser session only, after turning on private drafts) the browser picks the id and sends a sealed title and LockedPost posts (#394); an id that exists or no key is 409.',
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, locked: { type: 'boolean' }, id: { type: 'string', format: 'uuid', description: 'Only with locked: true' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM, locked: { type: 'boolean' }, id: { type: 'string', format: 'uuid', description: 'Only with locked: true' } } } } } },
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Sealed content from a caller that is not the browser', content: errorContent() }, 409: { description: 'Locked: the id exists, or private drafts are off', content: errorContent() } }
       }
     },
@@ -445,7 +446,7 @@ export const OPENAPI = {
         summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM } } } } },
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 412: PRECONDITION_FAILED }
       },
       delete: {
@@ -605,7 +606,7 @@ export const OPENAPI = {
           POST_ID,
           IF_MATCH
         ],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). A post that is already over 280 may be edited if the new text is not longer than the current one.' }, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', minProperties: 1, additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). Over 280 needs allow_long: true; a post that is already over 280 may be edited without it if the new text is not longer than the current one.' }, allow_long: ALLOW_LONG_PARAM, embeddedTweet: { type: ['string', 'null'], description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it. No query string.' } } } } } },
         responses: {
           ...json({ type: 'object', properties: { draft: draftRef } }),
           400: BAD_REQUEST,
@@ -627,7 +628,7 @@ export const OPENAPI = {
         summary: 'Add one post, last or right after after_post_id (owner only). One UPDATE that re-checks the version it read: the same post_id and text again is a 200 with no write, the same post_id with other text is 409; If-Match with a stale version is 412.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them.' }, after_post_id: { type: 'string' }, post_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,100}$', description: 'An id you choose for the new post.' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' }, allow_long: ALLOW_LONG_PARAM, after_post_id: { type: 'string' }, post_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,100}$', description: 'An id you choose for the new post.' } } } } } },
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 409: EDIT_CONFLICT, 412: PRECONDITION_FAILED, 422: EDIT_REFUSED }
       }
     },

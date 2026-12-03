@@ -11,7 +11,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Rich content** - Add up to 4 images per post
 - **Emoji picker** - Insert emojis directly into posts
 - **Tweet embeds** - Embed existing tweets in your thread
-- **Character counter** - Real-time 280-character limit tracking
+- **Character counter** - Real-time 280-character limit tracking. A post over 280 is yours to keep (X shows it with Show more; posting it needs Premium): the editor asks once and never blocks Save
 - **Thread numbering** - Automatic post numbering (1/n format)
 
 ### Storage & Sync

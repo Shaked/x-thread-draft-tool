@@ -13,6 +13,7 @@ import ShareLinkButton from '../components/ShareLinkButton'
 import ShareViewersPanel from '../components/ShareViewersPanel'
 import ExportOptions from '../components/ExportOptions'
 import HistoryPanel from '../components/HistoryPanel'
+import { xLength } from '../utils/xLength.js'
 import { useToast } from '../ui/Toast'
 import { useConfirm } from '../ui/Dialog'
 import Badge from '../ui/Badge'
@@ -59,6 +60,12 @@ const readKeptText = async id => {
 const plainText = draft => [draft.title, ...draft.posts.map(post => post.text)].filter(Boolean).join('\n\n')
 
 // Viewing as shows counts only (#385): the server refuses the draft, so the editor is not mounted and none is asked for.
+// #719: the publish dialog names the posts over 280 (X shows them with Show more; only Premium accounts can post them).
+function overLimitNote(posts) {
+  const numbers = (Array.isArray(posts) ? posts : []).flatMap((post, i) => (xLength(post?.text || '') > 280 ? [i + 1] : []))
+  return numbers.length ? ` Over 280 (X shows Show more; only Premium accounts can post it): post ${numbers.join(', ')}.` : ''
+}
+
 export default function DraftEditor({ user }) {
   if (useViewAs()) {
     return (
@@ -460,7 +467,7 @@ function DraftEditorBody({ user }) {
   const handlePublish = async () => {
     const confirmed = await ask({
       title: 'Publish this draft?',
-      body: 'Mark this draft as published? This will delete all uploaded images and move the draft to your Published list.',
+      body: 'Mark this draft as published? This will delete all uploaded images and move the draft to your Published list.' + overLimitNote(draftRef.current?.posts),
       confirmLabel: 'Publish',
       tone: 'primary'
     })
