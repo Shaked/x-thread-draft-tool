@@ -250,6 +250,20 @@ describe('private images in copied posts (#387)', () => {
     expect(html).toContain('<img src="https://h.test/b.jpg">')
   })
 
+  it('copyDraft: text/plain keeps the stored address and has no data address; text/html embeds the bytes', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }) }))
+    const write = vi.fn().mockResolvedValue()
+    vi.stubGlobal('navigator', { clipboard: { write } })
+    vi.stubGlobal('ClipboardItem', class { constructor(data) { this.data = data } })
+    await copyDraft([{ text: 'hi', images: [PRIVATE] }])
+    const data = write.mock.calls[0][0][0].data
+    const plain = await blobText(data['text/plain'])
+    const html = await blobText(data['text/html'])
+    expect(plain).not.toContain('data:')
+    expect(plain).toContain(PRIVATE)
+    expect(html).toContain('data:image/png;base64')
+  })
+
   it('keeps the stored address when the picture cannot be fetched', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
     const { html } = await written({ text: 'hi', images: [PRIVATE] })
