@@ -113,21 +113,52 @@ describe('"cannot read" is said only on locked-draft screens', () => {
   const countSays = (line) => (line.match(SAYS_ALL) || []).length
   // A comment line of a .js or .jsx file: a `//` line, or any line inside a block comment (`/* ... */`, JSDoc too).
   // The block state is tracked, so a Markdown bullet ("* we cannot read ...") in a template string is not a comment.
+  // The template state is tracked too (#750): a line inside a template string is text, so a `/*` there opens no block,
+  // and an unclosed `/*` inside a template string cannot hide the lines after it.
   function commentFlags(lines) {
     let inBlock = false
+    let inTemplate = false
     return lines.map((line) => {
       const t = line.trim()
       if (inBlock) {
         if (t.includes('*/')) inBlock = false
         return true
       }
+      if (inTemplate) {
+        inTemplate = templateOpenAfter(line, true)
+        return false
+      }
       if (t.startsWith('//')) return true
       if (t.startsWith('/*')) {
         inBlock = !t.includes('*/')
         return true
       }
+      inTemplate = templateOpenAfter(line, false)
       return false
     })
+  }
+  /**
+   * Whether a template string is still open after this line. Escaped characters do not count. Outside a template, a backtick
+   * inside a single- or double-quoted string is text, and a `//` ends the scan (#750 review).
+   */
+  function templateOpenAfter(line, open) {
+    let quote = null
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i]
+      if (c === '\\') { i++; continue }
+      if (open) {
+        if (c === '`') open = false
+        continue
+      }
+      if (quote) {
+        if (c === quote) quote = null
+        continue
+      }
+      if (c === '/' && line[i + 1] === '/') break
+      if (c === "'" || c === '"') quote = c
+      else if (c === '`') open = true
+    }
+    return open
   }
   const isJs = (file) => /\.(js|jsx)$/.test(file)
   const sayingLines = (file) => {
@@ -188,6 +219,15 @@ describe('"cannot read" is said only on locked-draft screens', () => {
 
   it('the settings page never says "cannot read" in English or Hebrew (it says nothing is locked yet)', () => {
     expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
+  })
+
+  it('commentFlags (#750): a /* or a backtick in a template or quoted string does not hide later lines, and real comments still count', () => {
+    // A backtick inside a single-quoted string is text, so the next // line is still a comment.
+    expect(commentFlags(["const delimiter = '`'", '// We cannot read this draft.'])).toEqual([false, true])
+    // An unclosed /* inside a template string opens no block: the line after it is code text, and the `//` after the template is a comment.
+    expect(commentFlags(['const s = `', '/* unclosed', 'We cannot read this.', '`', '// after'])).toEqual([false, false, false, false, true])
+    // A real multi-line block comment is skipped until its closing */.
+    expect(commentFlags(['/* a real', ' block: we cannot read */', 'const x = 1'])).toEqual([true, true, false])
   })
 })
 
