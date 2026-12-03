@@ -211,6 +211,35 @@ describe('every write route seals; every answer is plain', () => {
   })
 })
 
+describe('restore across the cutover', () => {
+  it('restoring a revision written before the cutover seals every field again: draft row and the new revision rows', async () => {
+    delete process.env.DRAFT_MASTER_KEY_1 // before the cutover: plain writes
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const id = (await bodyOf(await call('POST', '/drafts', { title: 'Before title', posts: [{ id: 'a', text: 'Before text', images: [], embeddedTweet: 'https://x.com/b/status/1' }] }))).json.draft.id
+    expect((await rowOf(id)).title).toBe('Before title')
+    const first = (await bodyOf(await call('GET', `/drafts/${id}/revisions`))).json.revisions[0].seq
+    await db.pg.query("update draft_revisions set created_at = now() - interval '5 minutes' where draft_id = $1", [id])
+
+    process.env.DRAFT_MASTER_KEY_1 = MASTER // the cutover
+    resetSealingGate()
+    await call('PATCH', `/drafts/${id}`, { title: 'After title', posts: [{ id: 'a', text: 'After text', embeddedTweet: 'https://x.com/b/status/2' }] })
+    await db.pg.query("update draft_revisions set created_at = now() - interval '5 minutes' where draft_id = $1", [id])
+    const restored = await bodyOf(await call('POST', `/drafts/${id}/revisions/${first}/restore`))
+    expect(restored.status).toBe(200)
+    expect(restored.json.draft.title).toBe('Before title')
+    expect(restored.json.draft.posts[0]).toMatchObject({ text: 'Before text', embeddedTweet: 'https://x.com/b/status/1' })
+    await expectSealed(id, { title: 'Before title', posts: [{ id: 'a', text: 'Before text', embeddedTweet: 'https://x.com/b/status/1' }] })
+    const newest = (await revisionTitles(id)).at(-1)
+    expect(newest.title).toMatch(SEALED_RE)
+    const rows = (await versionsOf(id)).filter((row) => row.seq === newest.seq && row.body)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.body.text).toMatch(SEALED_RE)
+      expect(row.body.embeddedTweet).toMatch(SEALED_RE)
+    }
+  })
+})
+
 describe('unchanged fields keep their sealed string', () => {
   it('PATCH /drafts/:id with the same posts: no write, no new version, no new post version; one changed post: only it changes', async () => {
     const posts = [{ id: 'a', text: 'Keep A', images: [], embeddedTweet: 'https://x.com/a/status/1' }, { id: 'b', text: 'Keep B', images: [], embeddedTweet: null }]

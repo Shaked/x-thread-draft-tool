@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Plan H10 (issue #384, epic #273): draft text never reaches the logs, the error answers, the answers a
-// second user gets, the admin answers (REST, MCP and "view as") or any table other than the draft tables.
+// second user gets, the admin answers (REST, MCP and "view as") or any table. Since H13b (#389) a test master key is set
+// here, so the draft and revision tables hold the text sealed with the server key and are no longer an exception.
 // Each draft carries a unique marker in English and in Hebrew, at the start of every field. Every 6-character
 // piece of each marker is searched for. All data here is fake. The test seeds once, then checks.
 import { randomBytes } from 'node:crypto'
@@ -28,14 +29,13 @@ import { deleteBlobUrls, listBlobPrefix, putBlob } from '../../server/blob.js'
 import { fetchRemoteImage } from '../../server/remote-image.js'
 import { makePng, pngChunk } from './helpers/images.js'
 import { sealRows } from '../../src/utils/lockDraft.js'
+import { openDraft, resetSealingGate } from '../../server/data-keys.js'
+import { looksSealed } from '../../server/data-crypto.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
-// Tables where draft text may live. Each entry says why it is allowed; every other table must hold no piece.
-const DRAFT_TABLES = new Set([
-  'drafts', // the draft rows; plain text today. After encryption, locked drafts hold ciphertext here.
-  'draft_revisions', // revision titles (#375): draft text, copied by the trigger from drafts.title
-  'draft_post_versions' // post bodies per revision (#375): draft text, copied by the trigger from drafts.posts
-])
+// H13b (#389): a fake, constant master key, set for this file only. Every draft written through the app is sealed with it,
+// so no table may hold a piece of a marker: the draft and revision tables hold `xenc1:` values instead.
+const TEST_MASTER = Buffer.alloc(32, 13).toString('base64')
 
 // Error answers that may hold draft text, each with its reason. The stale-save answer (412, #359) returns
 // the current draft to the owner whose request was stale, so the client can merge. It is checked for that one
@@ -114,8 +114,10 @@ async function restoreCalls(viewAsCookie) {
     await rest('admin view-as: restore', { method: 'POST', path: `/drafts/${draft.id}/revisions/1/restore`, cookie: viewAsCookie, headers: ADMIN_WEB })
     await rest('admin bearer token: restore', { method: 'POST', path: `/drafts/${draft.id}/revisions/1/restore`, headers: { authorization: `Bearer ${adminMcp}` } })
   }
-  // A label makes a revision of its own (no merge into revision 1), so the current draft differs from revision 1 and the stale tag is a 412.
-  await db.pg.query("update drafts set title = title || ' (edited)', last_label = 'leak scan' where id = $1", [draftEn.id])
+  // A later revision of its own (revision 1 is aged first, so no merge), so the current draft differs from revision 1 and the
+  // stale tag is a 412. Written through the route: the title is sealed, so it cannot be changed in SQL.
+  await db.pg.query("update draft_revisions set created_at = now() - interval '5 minutes' where draft_id = $1", [draftEn.id])
+  await rest('alice REST edit title', { method: 'PATCH', path: `/drafts/${draftEn.id}`, cookie: aliceCookie, body: { title: `${EN} English title (edited)` } })
   await rest('error: stale restore (alice REST, owner 412)', { method: 'POST', path: `/drafts/${draftEn.id}/revisions/1/restore`, cookie: aliceCookie, headers: { 'if-match': '"99999"' } })
   await rest('error: restore not found (alice REST)', { method: 'POST', path: `/drafts/${draftEn.id}/revisions/99999/restore`, cookie: aliceCookie })
   for (const [draft, marker, name] of [[draftEn, EN, 'English'], [draftHe, HE, 'Hebrew']]) {
@@ -329,7 +331,7 @@ async function swapCalls() {
 let db
 let failNextDraftInsert = false
 // Request metrics and error events are off in the API suite; this file turns both on and restores them.
-const savedEnv = { METRICS_DISABLED: process.env.METRICS_DISABLED, VERCEL_ENV: process.env.VERCEL_ENV }
+const savedEnv = { METRICS_DISABLED: process.env.METRICS_DISABLED, VERCEL_ENV: process.env.VERCEL_ENV, DRAFT_MASTER_KEY_1: process.env.DRAFT_MASTER_KEY_1 }
 const captured = []
 const seen = [] // [where, text] for every answer the test receives; text starts with the status code
 const spies = ['log', 'warn', 'error'].map((level) =>
@@ -415,6 +417,8 @@ beforeAll(async () => {
   db = await setupTestDb()
   process.env.METRICS_DISABLED = '0'
   process.env.VERCEL_ENV = 'production'
+  process.env.DRAFT_MASTER_KEY_1 = TEST_MASTER
+  resetSealingGate()
   // A failure injected into one MCP tool: the next insert into drafts throws. Same SQL path as setupTestDb.
   setQueryImpl(async (text, params = []) => {
     if (failNextDraftInsert && /insert into drafts/i.test(text)) {
@@ -593,6 +597,7 @@ afterAll(() => {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value
   }
+  resetSealingGate()
 })
 
 describe('plaintext leak scan (issue #384)', () => {
@@ -699,29 +704,42 @@ describe('plaintext leak scan (issue #384)', () => {
     expect(answer('/admin/flags')).not.toContain('"Not found"')
   })
 
-  it('the draft tables hold both markers (a control: the scan would see them if they were elsewhere)', async () => {
-    const { rows } = await db.pg.query('select * from drafts')
-    const text = JSON.stringify(rows, asText)
-    expect(text).toContain(EN)
-    expect(text).toContain(HE)
+  it('alice\'s drafts hold both markers sealed with the server key: they open to the markers (a control: the text is there)', async () => {
+    const { rows } = await db.pg.query('select * from drafts where user_id = $1 and not locked', [alice.id])
+    expect(rows.length).toBeGreaterThan(1)
+    for (const row of rows) {
+      expect(looksSealed(row.title), row.id).toBe(true)
+      for (const post of row.posts) expect(looksSealed(post.text), row.id).toBe(true)
+    }
+    const opened = JSON.stringify(await Promise.all(rows.map((row) => openDraft({ uid: alice.id }, row))))
+    expect(opened).toContain(EN)
+    expect(opened).toContain(HE)
   })
 
-  it('the revision tables hold the markers too, so they belong in the draft-table allow-list (#375)', async () => {
-    const { rows } = await db.pg.query('select title, post_order from draft_revisions')
-    const { rows: bodies } = await db.pg.query('select body from draft_post_versions')
-    const text = JSON.stringify([rows, bodies], asText)
-    expect(text).toContain(EN)
-    expect(text).toContain(HE)
+  it('the revision tables hold the sealed values the trigger copied: every title and post text of alice\'s plain drafts is sealed (#375)', async () => {
+    const { rows } = await db.pg.query('select r.title from draft_revisions r join drafts d on d.id = r.draft_id where d.user_id = $1 and not d.locked and r.title is not null', [alice.id])
+    const { rows: bodies } = await db.pg.query('select v.body from draft_post_versions v join drafts d on d.id = v.draft_id where d.user_id = $1 and not d.locked and v.body is not null', [alice.id])
+    expect(rows.length).toBeGreaterThan(0)
+    expect(bodies.length).toBeGreaterThan(0)
+    for (const row of rows) expect(looksSealed(row.title)).toBe(true)
+    for (const { body } of bodies) expect(looksSealed(body.text)).toBe(true)
   })
 
-  it('no table other than the draft tables holds a piece of a marker', async () => {
+  it('no log line, error answer or admin answer holds a sealed `xenc1:` value (H13b)', () => {
+    const answers = seen.filter(([where]) => where.startsWith('error:') || where.startsWith('admin'))
+    expect(answers.length).toBeGreaterThan(10)
+    expect(answers.filter(([, text]) => text.includes('xenc1:')).map(([where]) => where)).toEqual([])
+    expect(captured.filter((line) => line.includes('xenc1:'))).toEqual([])
+  })
+
+  it('no table holds a piece of a marker, the draft and revision tables included (H13b)', async () => {
     const { rows: tables } = await db.pg.query(
       "select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by table_name"
     )
     const names = tables.map((row) => row.table_name)
     expect(names.length).toBeGreaterThan(1)
     const leaks = []
-    for (const name of names.filter((table) => !DRAFT_TABLES.has(table))) {
+    for (const name of names) {
       const { rows } = await db.pg.query(`select * from "${name}"`)
       leaks.push(...leaksIn([[`table ${name}`, JSON.stringify(rows, asText)]]))
     }

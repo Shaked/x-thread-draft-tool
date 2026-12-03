@@ -275,13 +275,14 @@ async function userKeyRow(uid, state, run) {
 }
 
 /**
- * One value to store: `plain` sealed with `keys`, or a stored string kept as it is when it holds the same text (a sealed
- * one whose MAC matches, or a plain one equal to it), so an unchanged field keeps its string byte for byte.
+ * One value to store: `plain` sealed with `keys`, or a stored string kept as it is when it holds the same text, so an
+ * unchanged field keeps its string byte for byte. Any candidate may give a sealed string whose MAC matches; only the
+ * first (the draft row as it is now) may give a plain one equal to it, so a restore never writes back an old plain value.
  */
 async function sealedValue(keys, where, plain, kept) {
   if (typeof plain !== 'string') return plain
-  for (const stored of kept) {
-    if (stored === plain) return stored
+  for (const [i, stored] of kept.entries()) {
+    if (i === 0 && stored === plain && !looksSealed(stored)) return stored
     if (looksSealed(stored)) {
       const [, no, mac] = stored.split(':')
       if (Number(no) === keys.keyNo && mac === (await macOf(keys, where, plain))) return stored
@@ -298,7 +299,8 @@ async function sealedValue(keys, where, plain, kept) {
 export async function sealDraft(keys, uid, draftId, { title, posts }, stored = []) {
   if (!keys) return { title, posts }
   const at = (postId, field) => ({ userId: uid, draftId, postId, field })
-  const storedPost = (id) => stored.map((s) => (Array.isArray(s?.posts) ? s.posts.find((p) => p && typeof p === 'object' && p.id === id) : undefined)).filter(Boolean)
+  // One entry per candidate, in order (undefined where it has no such post), so the first stays the current draft row.
+  const storedPost = (id) => stored.map((s) => (Array.isArray(s?.posts) ? s.posts.find((p) => p && typeof p === 'object' && p.id === id) : undefined))
   const sealedTitle = typeof title === 'string' ? await sealedValue(keys, at('', 'title'), title, stored.map((s) => s?.title)) : title
   const sealedPosts = Array.isArray(posts)
     ? await Promise.all(
@@ -309,7 +311,7 @@ export async function sealDraft(keys, uid, draftId, { title, posts }, stored = [
           // A blank embed is stored as null: a read shows it as null, and a sealed blank would not compare equal in SQL.
           if (typeof post.embeddedTweet === 'string' && /^\s*$/.test(post.embeddedTweet)) out.embeddedTweet = null
           for (const field of ['text', 'embeddedTweet']) {
-            if (typeof out[field] === 'string') out[field] = await sealedValue(keys, at(post.id, field), out[field], before.map((p) => p[field]))
+            if (typeof out[field] === 'string') out[field] = await sealedValue(keys, at(post.id, field), out[field], before.map((p) => p?.[field]))
           }
           return out
         })
