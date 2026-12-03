@@ -4,7 +4,7 @@
 - The work queue stays full: a free place gets the next task right away, and stays empty only when no work is left.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/731
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/736
 
 ## Technical details
 
