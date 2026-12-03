@@ -429,10 +429,10 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { drafts: { type: 'array', items: draftRef } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED }
       },
       post: {
-        summary: 'Create a draft. With locked: true (browser session only, after turning on private drafts) the browser picks the id and sends a sealed title and LockedPost posts (#394); an id that exists or no key is 409.',
+        summary: 'Create a draft. With locked: true (browser session only, after turning on private drafts) the browser picks the id and sends a sealed title and LockedPost posts (#394); an id that exists or no key is 409. An API token or AI app sends locked: true with a plain title and posts (no id, no images) and the server seals them (write-only). Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM, locked: { type: 'boolean' }, id: { type: 'string', format: 'uuid', description: 'Only with locked: true' } } } } } },
-        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Sealed content from a caller that is not the browser', content: errorContent() }, 409: { description: 'Locked: the id exists, or private drafts are off', content: errorContent() } }
+        responses: { ...json({ type: 'object', properties: { draft: draftRef } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: { description: 'Viewing as a user (read-only). An app or token that sends sealed content gets 400 instead: it sends plain text and the server seals it', content: errorContent() }, 409: { description: 'Locked: the id exists, or private drafts are off', content: errorContent() } }
       }
     },
     '/drafts/{id}': {
@@ -443,7 +443,7 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
-        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
+        summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). From an API token or AI app a locked draft takes a plain title only, sealed by the server to the user\'s public key (posts are 400: use the post routes); anyone with database access can replace that key, so this title is not covered by cannot read. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { title: { type: 'string', maxLength: 500 }, posts: { type: 'array', items: { $ref: '#/components/schemas/Post' } }, allow_long: ALLOW_LONG_PARAM } } } } },
@@ -599,7 +599,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/posts/{postId}': {
       patch: {
-        summary: 'Change the text, the embedded tweet or both of one post (owner only). Only the keys you send are written; the post\'s images and every other post are unchanged. One UPDATE: a replay of the same values is a 200 with no write; If-Match with a stale version is 412.',
+        summary: 'Change the text, the embedded tweet or both of one post (owner only). Only the keys you send are written; the post\'s images and every other post are unchanged. One UPDATE: a replay of the same values is a 200 with no write; If-Match with a stale version is 412. On a locked draft from a token: send text; it replaces the post whole (an omitted embeddedTweet is cleared) and each call makes a new version. Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
         parameters: [
           ID,
@@ -625,7 +625,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/posts': {
       post: {
-        summary: 'Add one post, last or right after after_post_id (owner only). One UPDATE that re-checks the version it read: the same post_id and text again is a 200 with no write, the same post_id with other text is 409; If-Match with a stale version is 412.',
+        summary: 'Add one post, last or right after after_post_id (owner only). One UPDATE that re-checks the version it read: the same post_id and text again is a 200 with no write, the same post_id with other text is 409; If-Match with a stale version is 412. On a locked draft (token or AI app only) the post is sealed, and a post_id that exists is 409. Locked draft (#394): an API token or AI app sends plain text and the server seals it to the user\'s public key at once and keeps no copy; anyone with database access can replace that key, so this text is not covered by cannot read.',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' }, allow_long: ALLOW_LONG_PARAM, after_post_id: { type: 'string' }, post_id: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,100}$', description: 'An id you choose for the new post.' } } } } } },
@@ -643,7 +643,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/images': {
       post: {
-        summary: 'Fetch a public image URL (or take a file that POST /images just stored for you) and add it to post_id (at position, default last, at most 4 images), or with replace put it where the image replace was, in every post that uses it. The old file is deleted when no draft of yours uses it; on any failure the new file is deleted. Owner only; If-Match with a stale version is 412.',
+        summary: 'Fetch a public image URL (or take a file that POST /images just stored for you) and add it to post_id (at position, default last, at most 4 images), or with replace put it where the image replace was, in every post that uses it. The old file is deleted when no draft of yours uses it; on any failure the new file is deleted. Owner only; If-Match with a stale version is 412. On a locked draft the URL is always fetched and the file is sealed to the user\'s public key before it is stored (#394).',
         security: BEARER,
         parameters: [ID, IF_MATCH],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['url'], additionalProperties: false, properties: { url: { type: 'string', format: 'uri' }, post_id: { type: 'string', description: 'Add the image to this post. Give this or replace.' }, position: { type: 'integer', minimum: 1, description: 'With post_id: 1-based place in the post.' }, replace: { type: 'string', description: 'The url of an image of this draft to swap out.' } } } } } },
@@ -716,7 +716,7 @@ export const OPENAPI = {
     },
     '/images/from-url': {
       post: {
-        summary: 'Fetch a public image URL on the server and store it for a draft (owner only). Redirects and private addresses are refused.',
+        summary: 'Fetch a public image URL on the server and store it for a draft (owner only). Redirects and private addresses are refused. For a locked draft the file is sealed to the user\'s public key before it is stored and the answer is { url } only (#394); no key is 409.',
         security: BEARER,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['draftId', 'url'], properties: { draftId: { type: 'string', format: 'uuid' }, url: { type: 'string', format: 'uri' } } } } } },
         responses: { ...json({ type: 'object', properties: { url: { type: 'string' }, sourceUrl: { type: 'string' } } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND, 415: BAD_REQUEST, 502: { description: 'Image host failed', content: errorContent() } }

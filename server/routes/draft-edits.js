@@ -14,6 +14,7 @@ import { takeFresh } from '../fresh-uploads.js'
 import { allowLongOf, checkLong } from '../long-posts.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notSealedLooking, preconditionHolds, staleResponse, usedImageUrls } from './drafts.js'
 import { storeRemoteImage } from './images.js'
+import { publicKeyOf, sealPost, sealsForCaller } from '../sealed-writes.js'
 
 /** True when the url is a private-store file under the caller's own folder that exists. */
 async function isOwnPrivateFile(uid, url) {
@@ -27,8 +28,9 @@ const IMAGE_NOT_FOUND = 'Image not found in this draft. Its posts and image urls
 // A write loses a round to any other write of the draft. Parallel image adds make at most 4 writes per post (#367).
 const attemptsFor = (posts) => Math.max(8, 4 * posts.length + 1)
 export const POST_NOT_FOUND = 'Post not found in this draft'
-// #394: on a locked draft these routes move and remove whole posts and images. Adding text or an image needs a seal (a later step).
-export const LOCKED_EDIT_ERROR = 'This draft is locked. Text and images are added to it in the browser.'
+// #394: on a locked draft these routes move and remove whole posts and images. An AI app or a token adds a post (sealed here)
+// and an image from a URL (the file sealed here); the browser adds both itself (a later step).
+export const LOCKED_EDIT_ERROR = 'This draft is locked. The browser writes it sealed; an AI app or API token adds text with add_post or update_post and images with add_image_from_url and a url.'
 const REMOVE_IMAGE_ARGS = 'Give url to remove one image, or post_id to remove every image of that post.'
 
 /** The draft as it was before an edit, on the Response of the route (only an in-process caller reads it; #405). */
@@ -87,7 +89,7 @@ export async function editPostsAs(session, id, plan, { expected = null, lockedTo
     if (draft.is_published) throw new HttpError(409, PUBLISHED_ERROR)
     if (draft.locked && !lockedToo) throw new HttpError(409, LOCKED_EDIT_ERROR)
     const posts = withMissingPostIds(draft.posts)
-    const planned = plan(posts, draft)
+    const planned = await plan(posts, draft)
     if (planned.error) throw new HttpError(planned.status, planned.error)
     // Same rule as PATCH /drafts/:id: a post that is not an object with an id is never written back.
     body400(planned.posts.every((post) => isObject(post) && typeof post.id === 'string'), 'each post must be an object with a string id')
@@ -133,20 +135,32 @@ export async function editPostsAs(session, id, plan, { expected = null, lockedTo
 
 /** POST /api/drafts/:id/posts { text, after_post_id?, post_id? }: adds one post, last or right after another. */
 async function addPost({ request, params }) {
+  const session = await requireUser(request)
   const body = await readJson(request)
   body400(isObject(body), 'Body must be a JSON object')
   validText(body.text, allowLongOf(body))
   body400(body.post_id === undefined || (typeof body.post_id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(body.post_id)), 'post_id must be 1 to 100 letters, digits, _ or -')
   body400(body.after_post_id === undefined || typeof body.after_post_id === 'string', 'after_post_id must be a string')
-  return editPosts(request, params.id, (posts) => {
+  return editPostsAs(session, params.id, async (posts, draft) => {
     const existing = body.post_id === undefined ? undefined : posts.find((post) => post.id === body.post_id)
+    if (draft.locked) {
+      // #394 PR B: the text is checked above (long-post rule) and sealed here; the server cannot compare it with a stored post.
+      if (!sealsForCaller(session)) return failure(LOCKED_EDIT_ERROR, 409)
+      if (existing) return failure('A post with this post_id already exists. This draft is locked, so its text cannot be compared: if you sent it before, it is saved; use update_post to change it.', 409)
+      if (body.post_id !== undefined && body.post_id.length > 64) return failure('post_id of a locked draft is 1 to 64 letters, digits, _ or -: send a shorter post_id, or none and the server picks one.', 400)
+      const id = body.post_id ?? crypto.randomUUID()
+      return place(posts, { id, ...(await sealPost(await publicKeyOf(session.uid), draft.id, id, body.text)), images: [] })
+    }
     if (existing) return existing.text === body.text ? { posts } : failure('A post with this post_id already exists with different text.', 409)
-    const post = { id: body.post_id ?? crypto.randomUUID(), text: body.text, images: [], embeddedTweet: null }
+    return place(posts, { id: body.post_id ?? crypto.randomUUID(), text: body.text, images: [], embeddedTweet: null })
+  }, { expected: ifMatchOf(request), lockedToo: true })
+
+  function place(posts, post) {
     if (body.after_post_id === undefined) return { posts: [...posts, post] }
     const index = posts.findIndex((p) => p.id === body.after_post_id)
     if (index < 0) return failure('after_post_id is not a post in this draft')
     return { posts: [...posts.slice(0, index + 1), post, ...posts.slice(index + 1)] }
-  })
+  }
 }
 
 /** DELETE /api/drafts/:id/posts/:postId: a draft keeps at least one post. Images only that post used are deleted, unless a saved version or another draft still uses them. */
@@ -241,18 +255,21 @@ async function addImage({ request, params }) {
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
   if (rows[0].is_published) throw new HttpError(409, PUBLISHED_ERROR)
-  if (rows[0].locked) throw new HttpError(409, LOCKED_EDIT_ERROR)
+  const { locked } = rows[0]
+  // #394 PR B: an app or a token gets the file sealed here; the browser writes its locked posts itself (sealed PATCH).
+  if (locked && !sealsForCaller(session)) throw new HttpError(409, LOCKED_EDIT_ERROR)
   const early = plan('pending')(withMissingPostIds(rows[0].posts))
   if (early.error) throw new HttpError(early.status, early.error)
   // #419: a file this process stored for the caller a moment ago (POST /images, the bytes path of the tool) is attached as it is:
   // nothing is fetched and nothing is deleted when the edit fails; the caller cleans that file up. Any other url is fetched.
   // A private file of the caller that another instance stored is attached the same way: a private url cannot be fetched anonymously.
-  const own = takeFresh(session.uid, body.url) || (await isOwnPrivateFile(session.uid, body.url))
-  const { url } = own ? { url: body.url } : await storeRemoteImage(session.uid, params.id, body.url)
+  // #394 PR B: a locked draft never takes an existing file (it may be plain): the url is always fetched and the file sealed.
+  const own = !locked && (takeFresh(session.uid, body.url) || (await isOwnPrivateFile(session.uid, body.url)))
+  const { url } = own ? { url: body.url } : await storeRemoteImage(session.uid, rows[0].id, body.url, { locked })
   const discard = () => (own ? Promise.resolve() : deleteBlobUrls([url]).catch(() => {}))
   let response
   try {
-    response = await editPosts(request, params.id, plan(url), { expected })
+    response = await editPosts(request, params.id, plan(url), { expected, lockedToo: locked })
   } catch (err) {
     await discard()
     throw err

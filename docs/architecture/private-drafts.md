@@ -1,8 +1,8 @@
 # Private drafts: the key and locked drafts
 
 Plan: [docs/plans/revisions-and-encryption.md](../plans/revisions-and-encryption.md) sections 3.2 C, 3.3, 3.5, 3.6.
-Step 1 (#393): the key. Step 2 (#394): the locked draft format on the server (this page), then sealed writes from AI apps
-and the browser editor (a second PR of #394).
+Step 1 (#393): the key. Step 2 (#394): the locked draft format on the server (PR 721), then sealed writes from AI apps
+and API tokens (the second PR of #394, this page). The browser editor for locked drafts is H18.
 
 ## The key (#393)
 The browser makes an ECDH P-256 key pair (`src/utils/privateKeys.js`). The server keeps the public key and two wraps of the
@@ -34,7 +34,12 @@ padded with spaces to a 64-byte step, so the size shows no more than the X lengt
 Places (the HKDF `info`), so a sealed value moved elsewhere does not open:
 - a post: `xt-post|<draft id>|<post id>`, value `{ text, embeddedTweet }`;
 - a title: `xt-title|<draft id>`, value the title text;
+- an image file: `xt-image|<draft id>|<file id>` (`sealBytes`, below);
 - a key proof: `xt-keyproof|<user id>`.
+
+An image file is sealed as bytes (`sealBytes` / `openBytes`): the raw ephemeral public key (65 bytes), the nonce (12 bytes),
+then the AES-256-GCM ciphertext with its tag. It is not padded, so the file size shows. The file id is the UUID that starts
+the file name (`<file id>.sealed`; the store may add a suffix after it). The browser finds the image type in the opened bytes.
 
 It is not bound to a revision: a restore copies an old ciphertext into a new revision and must still open.
 
@@ -45,24 +50,54 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
   "still used" image check and the admin counts keep working.
 - **The server never opens a sealed value.** It checks shapes only (`isSealed`), moves whole posts and copies ciphertext.
 - Only the browser (a signed-in session that is not viewing as) writes sealed values. Plain `text`, `title` or
-  `embeddedTweet` on a locked draft is 400; a sealed value on a normal draft is 400. The check is in the same `UPDATE` as
-  the write (`locked = <format of the body>`).
+  `embeddedTweet` from the browser on a locked draft is 400; a sealed value on a normal draft is 400. The check is in the
+  same `UPDATE` as the write (`locked = <format of the body>`). AI apps and API tokens send plain text instead, and the
+  server seals it ("Sealed writes", below).
 - A locked draft is created by the browser with `POST /drafts { locked: true, id, title?, posts }`: the browser picks the
   id because every seal is bound to it. It needs a key record (409 without one).
 - Reads: the browser gets the sealed title and posts. Every other caller (AI apps, API tokens, CI) gets only
   `{ id, locked: true, message, is_published, published_at, created_at, updated_at, version, post_count,
-  posts: [{ id, index, x_length, image_count }] }`, with the message "This draft is locked. Open it in the browser to read
-  it." (`structureOf`, an allowlist). Outlines and summaries use `x_length` and show no preview and no title.
+  posts: [{ id, index, x_length, image_count }] }`, with the message "This draft is locked. Open it in the browser to read it." followed by the same in Hebrew (`structureOf`, an allowlist). Outlines and summaries use `x_length` and show no preview and no title.
 - Work on ciphertext: move and remove a post, remove an image, publish, delete, and restore a revision. A restore into a
   locked draft takes only a state in the locked format (409 otherwise). Revisions store the ciphertext; `GET` of a
   revision gives the browser the sealed state with `diff: null` (the browser makes the diff), and other callers the
   structure. The list summary compares ciphertext, so "changed post 2" still shows, with no words.
 - Refused with 409 for a locked draft: duplicate (new ids would break every seal; the browser duplicates), export,
-  share links (and a share link read answers as gone), and adding text or images (`POST /drafts/:id/posts`,
-  `POST /drafts/:id/images`, `POST /images`, `POST /images/from-url`, upload links) until sealed writes ship. No plain
-  image file is ever stored for a locked draft.
+  share links (and a share link read answers as gone), image bytes (`POST /images`, the bytes path of
+  `add_image_from_url`) and upload links. No plain image file is ever stored for a locked draft. The browser adds no post
+  with `POST /drafts/:id/posts` (409): it writes sealed posts with `PATCH /drafts/:id`.
 - Replays: sending the same ciphertext again is a no-op. A text sealed again is a new ciphertext, so it makes one more
   revision even when the text is the same (accepted).
+
+## Sealed writes from AI apps and API tokens (#394, second PR; `server/sealed-writes.js`)
+Write-only (plan 3.2 C, way 2). An AI app (OAuth, MCP or REST), a personal API token or CI sends plain text; the server
+seals it at once to the user's stored public key with the same sealed box and keeps no copy. The plain text exists only in
+that request's memory: no log line, error, metric or answer holds it (the leak scan checks every table, answer, log line and
+stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only.
+- No query carries the plain text either: a database's parameter or slow-query log would keep it. For an app or a token the
+  route first reads the draft (a query with no text) and, when it is locked, goes straight to the seal. Only a user with a
+  key record can have a locked draft (it is created only with a key; keys are never deleted; `locked` never changes), so
+  the token and OAuth lookups load `hasKey` in the statement they already run, and for a user with no key the route skips
+  that read (no extra query). CI callers have no flag and always get the read. The leak scan keeps every query parameter
+  of these calls and checks them too.
+- A stored public key that is not a valid key is a 409 with nothing stored (text and images).
+- `POST /drafts { locked: true, title?, posts? }` (MCP `create_draft` with `locked: true`): the server picks the draft id,
+  seals the title (`''` for no title) and each post, and stores `xlen`. At most 200 posts (each costs one key agreement;
+  add more with `add_post`). Images, an `id` or a sealed value from the app are 400; no key record is 409.
+- `PATCH /drafts/:id/posts/:postId { text, embeddedTweet? }` (`update_post`): the server cannot read the post, so the text
+  replaces it whole: an omitted `embeddedTweet` is cleared, `embeddedTweet` alone is 400; images stay.
+- `POST /drafts/:id/posts` (`add_post`): a sealed new post. A `post_id` that exists is 409: the sealed text cannot be
+  compared, so a retry cannot be told from a different text.
+- `PATCH /drafts/:id { title }` (`update_draft`): a sealed title. Posts there are 400 (use the post routes).
+- The long-post rule (#719) runs on the plain text before sealing; the "already over 280, not longer" edit (#661) uses
+  the stored `xlen`.
+- `POST /images/from-url` and `POST /drafts/:id/images` (`add_image_from_url` with `url`): the fetched bytes are checked
+  (type, metadata removed), sealed with `sealBytes`, and only the sealed file is stored. The image URL in the post stays
+  plain. The source URL is stored nowhere and the answer for a locked draft leaves it out; the browser (H18) can seal it
+  inside the post, the server cannot (it cannot open the post to add it). For a locked draft the route always fetches the
+  URL; it never attaches a file the caller already has, which may be plain. A browser session gets a sealed file from
+  `POST /images/from-url` too; `POST /drafts/:id/images` is 409 for it on a locked draft, as it writes its posts sealed.
+- A sealed write makes a new revision even when the text is the same (a new seal is a new ciphertext).
 
 ## What this does not promise
 Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:
@@ -73,6 +108,10 @@ Limits of the key proof (#394, Opus review of PR 721), known and not fixed in th
 - A personal API token can read the wraps (`GET /keys/me`). Whoever holds the token can guess passphrases offline; the
   16-character minimum and the 600,000 PBKDF2 rounds slow that down, they do not stop it.
 
-Text that AI apps add (the second #394 PR) passes through the server once, and anyone with database access can replace
-the stored public key; tool texts must not claim more (plan 3.2 C). The shape of a locked draft still shows: post count,
+Text and images that AI apps and API tokens add pass through the server once, in plain form. At that moment a changed
+server could read them. Anyone with database access, the owner included, can replace the stored public key without
+changing any code; every later sealed write is then sealed to that key and can be read. A stolen session on an account
+with no key record can create the first record (above). So text added by AI apps is never covered by "cannot read"; the
+MCP tool texts say so (`SEALED_NOTE` in `server/mcp/tools.js`). The server instructions say nothing about locked drafts
+(they are at 1021 of their 1024 bytes), so they claim nothing either. The shape of a locked draft still shows: post count,
 order, ids, X length, image count and save times (plan 3.5).

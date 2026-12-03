@@ -44,6 +44,12 @@ const ALLOW_LONG = {
   type: 'boolean',
   description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them; X shows Show more and it needs Premium. Default false: such a post is refused.'
 }
+// #394 PR B: what a write to a locked draft gives, and what it does not (plan 3.2 C): said plainly, never more.
+const SEALED_NOTE = ' On a locked draft your text is sealed to the user\'s key at once, no plain copy kept; you cannot read it back, and the result has no post text. Whoever runs our database could swap that key.'
+const LOCKED = {
+  type: 'boolean',
+  description: 'true only when the user asks for a locked (private) draft; they turn on private drafts in the browser first. Write-only for you.' + SEALED_NOTE + ' Images: add_image_from_url with url.'
+}
 const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description: 'The draft version from get_draft. The change is refused if the draft changed since.' }
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
 const FORMATS = { type: 'string', enum: ['json', 'text', 'formatted'], default: 'json' }
@@ -108,14 +114,18 @@ const TOOLS = [
   {
     name: 'create_draft',
     description: 'Create a draft from posts you already wrote (omit posts for one empty post). Use it to save a thread you write for the user, then give the draft url. It publishes nothing; delete_draft undoes it.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS, allow_long: ALLOW_LONG } },
+    inputSchema: { type: 'object', properties: { title: TITLE, posts: POSTS, allow_long: ALLOW_LONG, locked: LOCKED } },
     run: async (args, { rest, origin }) =>
-      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts', 'allow_long'])), origin)
+      outlineResult(await rest('POST', '/drafts', pick(withPostIds(args), ['title', 'posts', 'allow_long', 'locked'])), origin)
   },
   {
     name: 'update_draft',
     description: 'Change the title and/or posts of one of your drafts. Omitted fields stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
-    inputSchema: { type: 'object', properties: { id: UUID, title: TITLE, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION }, required: ['id'] },
+    inputSchema: {
+      type: 'object',
+      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION },
+      required: ['id']
+    },
     run: async (args, { rest, origin }) => {
       // The draft before the write, so the result can show what changed (#405). Not a check: the PATCH checks.
       const read = await rest('GET', `/drafts/${enc(args.id)}`)
@@ -215,11 +225,11 @@ const TOOLS = [
       type: 'object',
       properties: {
         draftId: UUID,
-        url: { type: 'string', description: 'The public image address (http or https). Not needed with upload_link or data. An image attached in the chat cannot be sent here: with postId, call again with upload_link: true and no url; otherwise ask the user to open the editor link and add the image to the post.' },
+        url: { type: 'string', description: 'The public image address (http or https). On a locked draft only url works: the file is sealed to the user\'s key before it is stored. Not needed with upload_link or data. An image attached in the chat cannot be sent here: with postId, call again with upload_link: true and no url; otherwise ask the user to open the editor link and add the image to the post.' },
         data: { type: 'string', description: 'The image bytes as base64, at most 700,000 bytes (933,336 characters), instead of url. For our view and for scripts: a chat model cannot send the bytes, and an agent with file access (Claude Code) uses REST POST /images with the API token (curl --data-binary). Needs mime.' },
         mime: { type: 'string', enum: IMAGE_MIMES, description: 'With data: image/png, image/jpeg, image/webp or image/gif. Refused when the bytes are another type.' },
         upload_link: { type: 'boolean', description: 'With postId and no url: make a one-time link (30 minutes) where the user adds up to the free image slots of that post from any device. Use it for a picture that exists only in the chat. Give the link to the user; when they say it is done, call get_draft_outline.' },
-        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post).' },
+        postId: { type: 'string', description: 'Add the image to this post (at most 4 images per post). On a locked draft use postId: update_draft takes only a title there.' },
         position: { type: 'integer', minimum: 1, description: 'With postId: 1-based place in the post. Default: last.' },
         replace: { type: 'string', description: 'The url of an image of this draft. The new image takes its place in every post that uses it; the old file is deleted when no draft of yours uses it.' },
         version: { ...VERSION, description: 'With replace: the draft version from get_draft. The change is refused if the draft changed since.' }
@@ -328,7 +338,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: UUID,
-        text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' },
+        text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them, unless allow_long is true.' + SEALED_NOTE },
         allow_long: ALLOW_LONG,
         after_post_id: { type: 'string' },
         post_id: {
@@ -336,7 +346,7 @@ const TOOLS = [
           minLength: 1,
           maxLength: 100,
           pattern: '^[A-Za-z0-9_-]+$',
-          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict.'
+          description: 'Optional id you choose for the new post: letters, digits, _ and - only. Sending the same id and text again changes nothing; the same id with other text is a conflict (on a locked draft: 409 for any existing id).'
         }
       },
       required: ['id', 'text']
@@ -354,7 +364,7 @@ const TOOLS = [
         text: {
           type: 'string',
           maxLength: 4000,
-          description: 'At most 280 characters as X counts them, unless allow_long is true. A post that is already over 280 may be edited without it if the new text is not longer than the current one.'
+          description: 'At most 280 characters as X counts them, unless allow_long is true. A post that is already over 280 may be edited without it if the new text is not longer than the current one. On a locked draft send the whole post (no embeddedTweet clears it).' + SEALED_NOTE
         },
         allow_long: ALLOW_LONG,
         embeddedTweet: {

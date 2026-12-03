@@ -8,10 +8,12 @@ import { format } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../server/blob.js', () => ({
-  putBlob: vi.fn(),
+  putBlob: vi.fn(async (pathname) => ({ url: `https://blob.test/${pathname}` })),
   deleteBlobUrls: vi.fn(async () => {}),
   listBlobPrefix: vi.fn(async () => ({ files: [], truncated: false }))
 }))
+// #394 PR B: images from a URL are fetched by a fake; its bytes carry the locked marker (lockedCalls sets it).
+vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
 import { ROUTES, route } from '../../server/router.js'
 import { setQueryImpl } from '../../server/db.js'
@@ -21,7 +23,10 @@ import { callTool } from '../../server/mcp/tools.js'
 import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
 import { ADMIN_REST_ROUTES, ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { createApiToken } from '../../server/tokens.js'
-import { openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
+import { imageInfo, openBytes, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
+import { putBlob } from '../../server/blob.js'
+import { fetchRemoteImage } from '../../server/remote-image.js'
+import { makePng, pngChunk } from './helpers/images.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 // Tables where draft text may live. Each entry says why it is allowed; every other table must hold no piece.
@@ -74,6 +79,11 @@ let carol
 let carolKey
 let lockedDraft
 let carolMcp
+const sealedDrafts = [] // #394 PR B: the locked drafts an API token and an AI app made with plain text, sealed by the server
+// #394 PR B (security review of PR 722): every query parameter sent while apps and tokens write locked drafts. The plain text
+// must reach no query: a database's parameter or slow-query log would keep it. null when not capturing.
+let lockedParams = null
+let lockedParamsDone = []
 
 /** Every byte field as text, so a marker stored as bytes is found too. */
 const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
@@ -182,13 +192,14 @@ async function lockedCalls(viewAsCookie) {
   await rest('locked carol browser plain patch (400)', { method: 'PATCH', path, cookie: carolCookie, body: { title: `${LOCK_MARK} plain`, posts: [{ id: 'l1', text: `${LOCK_HE} plain` }] } })
   await rest('locked carol browser plain post (400)', { method: 'PATCH', path: `${path}/posts/l1`, cookie: carolCookie, body: { text: `${LOCK_MARK} plain` } })
   await rest('locked carol browser revision', { path: `${path}/revisions/1`, cookie: carolCookie })
-  // Her API token and her AI app: structure only.
+  // Her API token and her AI app: structure only. From here on every query parameter is kept and scanned (lockedParams).
+  lockedParams = []
   for (const [where, req] of [
     ['get', { path }], ['list', { path: '/drafts?published=false' }], ['summary', { path: '/drafts?published=false&view=summary' }], ['outline', { path: `${path}/outline` }],
     ['export (409)', { path: `${path}/export?format=text` }], ['duplicate (409)', { method: 'POST', path: `${path}/duplicate` }],
     ['share (409)', { method: 'POST', path: `${path}/share-tokens`, body: {} }], ['revisions', { path: `${path}/revisions` }], ['revision', { path: `${path}/revisions/1?against=current` }],
     ['plain patch (400)', { method: 'PATCH', path, body: { posts: [{ id: 'l1', text: `${LOCK_MARK} token` }] } }],
-    ['add post (409)', { method: 'POST', path: `${path}/posts`, body: { text: `${LOCK_HE} token` } }]
+    ['add post (sealed)', { method: 'POST', path: `${path}/posts`, body: { text: `${LOCK_HE} token` } }]
   ]) await rest(`locked carol token ${where}`, { ...req, headers: token })
   for (const [name, args] of [
     ['get_draft', { id }], ['get_draft_outline', { id }], ['list_drafts', { detail: 'full' }], ['export_draft', { id }], ['duplicate_draft', { id }],
@@ -199,11 +210,57 @@ async function lockedCalls(viewAsCookie) {
     if (name === 'restore_revision') args.version = (await db.pg.query('select version from drafts where id = $1', [id])).rows[0].version
     await mcpCall(`locked carol MCP ${name}`, carolMcp, 'tools/call', { name, arguments: args })
   }
+  await sealedWriteCalls(token)
+  lockedParamsDone = lockedParams
+  lockedParams = null
   // Everyone else: user B, the admin's own cookie and bearer, view-as.
   await rest('locked bob get', { path, cookie: bobCookie })
   await rest('locked admin own cookie get', { path, cookie: adminCookie, headers: ADMIN_WEB })
   await mcpCall('locked admin bearer MCP get_draft', adminMcp, 'tools/call', { name: 'get_draft', arguments: { id } })
   await rest('locked admin view-as list', { path: '/drafts?published=true', cookie: viewAsCookie, headers: ADMIN_WEB })
+}
+
+/**
+ * #394 PR B: every sealed-write path, with the locked marker in the plain text the token or the AI app sends: create, a post,
+ * a title, a new post, an image from a URL (the marker in the source URL and in the image bytes), and refusals (long, stale).
+ * The server seals each at once, so the marker must be absent from every table, log line, answer and stored file.
+ */
+async function sealedWriteCalls(token) {
+  fetchRemoteImage.mockImplementation(async () => ({ bytes: makePng([pngChunk('IDAT', [...Buffer.from(LOCK_MARK)])]) }))
+  const created = await rest('locked carol token sealed create', {
+    method: 'POST',
+    path: '/drafts',
+    headers: token,
+    body: { locked: true, title: `${LOCK_MARK} token title`, posts: [{ id: 't1', text: `${LOCK_HE} token create`, embeddedTweet: `https://x.com/fake_user/status/${LOCK_MARK}` }, { id: 't2', text: `${LOCK_MARK} two` }] }
+  })
+  const id = (await created.json()).draft.id
+  sealedDrafts.push(id)
+  const path = `/drafts/${id}`
+  for (const [where, req] of [
+    ['sealed post', { method: 'PATCH', path: `${path}/posts/t1`, body: { text: `${LOCK_MARK} token patch`, embeddedTweet: 'https://x.com/fake_user/status/394' } }],
+    ['sealed title', { method: 'PATCH', path, body: { title: `${LOCK_HE} token title` } }],
+    ['sealed add post', { method: 'POST', path: `${path}/posts`, body: { text: `${LOCK_MARK} token add`, after_post_id: 't1' } }],
+    ['sealed image from-url', { method: 'POST', path: '/images/from-url', body: { draftId: id, url: `https://example.com/${LOCK_MARK}.png` } }],
+    ['sealed image in a post', { method: 'POST', path: `${path}/images`, body: { url: `https://example.com/${LOCK_MARK}/b.png`, post_id: 't2' } }],
+    ['sealed long post (400)', { method: 'PATCH', path: `${path}/posts/t2`, body: { text: `${LOCK_MARK} ${'x'.repeat(300)}` } }],
+    ['sealed stale post (412)', { method: 'PATCH', path: `${path}/posts/t2`, headers: { 'if-match': '"99999"' }, body: { text: `${LOCK_HE} stale` } }],
+    ['sealed posts on update (400)', { method: 'PATCH', path, body: { title: `${LOCK_MARK} t`, posts: [{ id: 't1', text: `${LOCK_MARK} p` }] } }]
+  ]) await rest(`locked carol token ${where}`, { ...req, headers: { ...token, ...req.headers } })
+  const made = await mcpCall('locked carol MCP sealed create_draft', carolMcp, 'tools/call', {
+    name: 'create_draft',
+    arguments: { locked: true, title: `${LOCK_HE} app title`, posts: [{ text: `${LOCK_MARK} app one` }, { text: `${LOCK_HE} app two` }] }
+  })
+  const appId = JSON.parse((await made.json()).result.content[0].text).draft.id
+  sealedDrafts.push(appId)
+  const first = (await db.pg.query('select posts from drafts where id = $1', [appId])).rows[0].posts[0].id
+  for (const [name, args] of [
+    ['update_post', { id: appId, post_id: first, text: `${LOCK_HE} app patch`, embeddedTweet: 'https://x.com/fake_user/status/394' }],
+    ['add_post', { id: appId, text: `${LOCK_MARK} app add` }],
+    ['update_draft', { id: appId, title: `${LOCK_MARK} app title 2` }],
+    ['add_image_from_url', { draftId: appId, postId: first, url: `https://example.com/${LOCK_HE}.png` }],
+    ['add_image_from_url (upload only)', { draftId: appId, url: `https://example.com/${LOCK_MARK}/c.png` }],
+    ['update_post (long, refused)', { id: appId, post_id: first, text: `${LOCK_HE} ${'x'.repeat(300)}` }]
+  ]) await mcpCall(`locked carol MCP sealed ${name}`, carolMcp, 'tools/call', { name: name.split(' ')[0], arguments: args })
 }
 
 let db
@@ -305,6 +362,7 @@ beforeAll(async () => {
       failure.detail = `${EN} ${HE} failing row`
       throw failure
     }
+    if (lockedParams) lockedParams.push(JSON.stringify(params, asText))
     const result = await db.pg.query(text, params)
     return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
   })
@@ -659,19 +717,37 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
     expect(status('locked carol browser plain post (400)')).toBe(400)
     expect(status('locked carol token get')).toBe(200)
     expect(status('locked carol token plain patch (400)')).toBe(400)
-    for (const where of ['export (409)', 'duplicate (409)', 'share (409)', 'add post (409)']) expect(status(`locked carol token ${where}`), where).toBe(409)
+    for (const where of ['export (409)', 'duplicate (409)', 'share (409)']) expect(status(`locked carol token ${where}`), where).toBe(409)
     expect(status('locked bob get')).toBe(404)
-    for (const name of ['move_post', 'remove_post', 'restore_revision', 'publish_draft', 'get_draft']) {
+    for (const name of ['update_post', 'add_post', 'update_draft', 'move_post', 'remove_post', 'restore_revision', 'publish_draft', 'get_draft']) {
       expect(seen.find(([w]) => w === `locked carol MCP ${name}`)[1], name).not.toContain('"isError":true')
     }
-    for (const name of ['duplicate_draft', 'export_draft', 'update_post', 'add_post', 'update_draft']) {
+    for (const name of ['duplicate_draft', 'export_draft']) {
       expect(seen.find(([w]) => w === `locked carol MCP ${name}`)[1], name).toContain('"isError":true')
     }
+    // #394 PR B: the sealed writes answered as a write does, and the refusals as refusals.
+    expect(status('locked carol token add post (sealed)')).toBe(200)
+    expect(status('locked carol token sealed create')).toBe(201)
+    for (const where of ['sealed post', 'sealed title', 'sealed add post', 'sealed image in a post']) expect(status(`locked carol token ${where}`), where).toBe(200)
+    expect(status('locked carol token sealed image from-url')).toBe(201)
+    expect(status('locked carol token sealed long post (400)')).toBe(400)
+    expect(status('locked carol token sealed stale post (412)')).toBe(412)
+    expect(status('locked carol token sealed posts on update (400)')).toBe(400)
+    for (const name of ['create_draft', 'update_post', 'add_post', 'update_draft', 'add_image_from_url', 'add_image_from_url (upload only)']) {
+      expect(seen.find(([w]) => w === `locked carol MCP sealed ${name}`)[1], name).not.toContain('"isError":true')
+    }
+    expect(seen.find(([w]) => w === 'locked carol MCP sealed update_post (long, refused)')[1]).toContain('"isError":true')
   })
 
   it('no answer holds a piece of the locked marker: not the owner\'s browser, not an AI app, not anyone else', () => {
     expect(locked().length).toBeGreaterThan(30)
     expect(lockLeaksIn(seen)).toEqual([])
+  })
+
+  it('no query parameter holds a piece of the locked marker while apps and tokens write locked drafts (#394 PR B)', () => {
+    // create, update_post, update_draft (title), add_post, images from a URL, and the refused calls, over REST and MCP.
+    expect(lockedParamsDone.length).toBeGreaterThan(50)
+    expect(lockLeaksIn(lockedParamsDone.map((params, i) => [`query parameters ${i}`, params]))).toEqual([])
   })
 
   it('no log line holds a piece of the locked marker', () => {
@@ -698,12 +774,39 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
     expect(versions.length).toBeGreaterThan(3)
   })
 
+  it('the drafts a token and an AI app wrote in plain text hold every marker sealed: it opens with the key (#394 PR B, a control)', async () => {
+    expect(sealedDrafts).toHaveLength(2)
+    const opened = []
+    for (const id of sealedDrafts) {
+      const { rows } = await db.pg.query('select title, posts, locked from drafts where id = $1', [id])
+      expect(rows[0].locked).toBe(true)
+      expect(rows[0].posts.every((post) => post.text === undefined && post.embeddedTweet === undefined)).toBe(true)
+      opened.push(await openJson(carolKey.priv, titleInfo(id), JSON.parse(rows[0].title)))
+      for (const post of rows[0].posts) opened.push(await openJson(carolKey.priv, postInfo(id, post.id), post.sealed))
+    }
+    const text = JSON.stringify(opened)
+    for (const marker of [LOCK_MARK, LOCK_HE]) expect(text).toContain(marker)
+    for (const sent of ['token patch', 'token add', 'app patch', 'app add', 'app title 2']) expect(text, sent).toContain(sent)
+  })
+
+  it('every image file stored for a locked draft is sealed: no stored file holds a piece of the marker, and each opens (#394 PR B)', async () => {
+    const files = putBlob.mock.calls.filter(([pathname]) => sealedDrafts.some((id) => pathname.includes(id)))
+    expect(files).toHaveLength(4)
+    expect(lockLeaksIn(files.map(([pathname, bytes]) => [`stored file ${pathname}`, `${pathname}\n${Buffer.from(bytes).toString('latin1')}`]))).toEqual([])
+    for (const [pathname, bytes, options] of files) {
+      expect(options.contentType).toBe('application/octet-stream')
+      const [draftId, file] = pathname.split('/').slice(2)
+      expect(Buffer.from(await openBytes(carolKey.priv, imageInfo(draftId, file.split('.')[0]), bytes)).toString('latin1')).toContain(LOCK_MARK) // a control
+    }
+  })
+
   it('no answer but the browser\'s holds a ciphertext of the locked draft (AI apps, tokens and others get the structure)', async () => {
     const { rows } = await db.pg.query(
-      `select d.title, d.posts, (select jsonb_agg(v.body) from draft_post_versions v where v.draft_id = d.id) as bodies from drafts d where d.id = $1`,
-      [lockedDraft.id]
+      `select d.title, d.posts, (select jsonb_agg(v.body) from draft_post_versions v where v.draft_id = d.id) as bodies from drafts d where d.id = any($1::uuid[])`,
+      [[lockedDraft.id, ...sealedDrafts]]
     )
-    const ciphers = [JSON.parse(rows[0].title).c, ...[...rows[0].posts, ...rows[0].bodies].filter(Boolean).map((post) => post.sealed.c)].map((c) => c.slice(0, 24))
+    expect(rows).toHaveLength(3)
+    const ciphers = rows.flatMap((row) => [...(row.title ? [JSON.parse(row.title).c] : []), ...[...row.posts, ...row.bodies].filter(Boolean).map((post) => post.sealed.c)]).map((c) => c.slice(0, 24))
     const others = seen.filter((entry) => !browser(entry))
     const hits = others.flatMap(([where, text]) => ciphers.filter((c) => text.includes(c)).map(() => where))
     expect(hits).toEqual([])

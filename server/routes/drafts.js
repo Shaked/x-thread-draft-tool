@@ -14,10 +14,12 @@ import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
 import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
+import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
 const POST_TEXT_MAX = 280
+const MAX_SEALED_POSTS = 200
 const EMPTY_POST = () => ({ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null })
 
 export function isUuid(value) {
@@ -274,12 +276,38 @@ async function createLockedDraft(session, body) {
   if (!isUuid(body.id)) throw new HttpError(400, 'id must be a new draft id (a UUID) for a locked draft')
   const title = lockedTitle(body.title ?? null)
   const posts = lockedPosts(body.posts).map((post) => ({ images: [], ...post }))
+  return insertLocked(session, canonicalId(body.id), title, posts)
+}
+
+/**
+ * POST /api/drafts { locked: true, title?, posts? } from an AI app or an API token (#394 PR B): plain text, sealed here to
+ * the user's public key before anything is stored. The server picks the draft id; the long-post rule (#719) runs on the
+ * plain text first. Images are added later with POST /drafts/:id/images, which seals the file.
+ */
+async function createSealedDraft(session, body) {
+  if (body.id !== undefined) throw new HttpError(400, 'id is chosen by the server for a locked draft that an app creates')
+  const title = body.title === undefined ? '' : validTitle(body.title)
+  const plain = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
+  // Each post costs one key agreement to seal: a cap keeps one request from making the server seal without end.
+  if (plain.length > MAX_SEALED_POSTS) throw new HttpError(400, `A locked draft is created with at most ${MAX_SEALED_POSTS} posts; add more with add_post.`)
+  if (plain.some((post) => Array.isArray(post.images) && post.images.length > 0)) {
+    throw new HttpError(400, 'Images are added to a locked draft one by one with a URL (POST /drafts/:id/images, add_image_from_url).')
+  }
+  await checkPostsLong(session, body, plain)
+  const id = crypto.randomUUID()
+  const key = await publicKeyOf(session.uid)
+  const sealed = await Promise.all(plain.map(async (post) => ({ id: post.id, ...(await sealPost(key, id, post.id, post.text ?? '', post.embeddedTweet ?? null)), images: [] })))
+  return insertLocked(session, id, await sealTitle(key, id, title), lockedPosts(sealed))
+}
+
+/** One INSERT of a locked draft, made only when the user has a key; an id that exists is a 409. */
+async function insertLocked(session, id, title, posts) {
   const actor = actorOf(session)
   const { rows } = await query(
     `insert into drafts (id, user_id, title, posts, locked, last_actor_kind, last_actor_name)
      select $1, $2, $3, $4::jsonb, true, $5, $6 where exists (select 1 from user_keys where user_id = $2)
      on conflict (id) do nothing returning ${COLUMNS}`,
-    [canonicalId(body.id), session.uid, title, JSON.stringify(posts), actor.kind, actor.name]
+    [id, session.uid, title, JSON.stringify(posts), actor.kind, actor.name]
   )
   if (!rows[0]) {
     const { rows: keys } = await query('select 1 from user_keys where user_id = $1', [session.uid])
@@ -293,7 +321,7 @@ async function createDraft({ request }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
   if (body.locked !== undefined && typeof body.locked !== 'boolean') throw new HttpError(400, 'locked must be true or false')
-  if (body.locked === true) return createLockedDraft(session, body)
+  if (body.locked === true) return sealsForCaller(session) ? createSealedDraft(session, body) : createLockedDraft(session, body)
   if (bodyIsSealed(body, isBrowser(session))) throw new HttpError(400, 'This draft is not locked: send plain text.')
   if (body.id !== undefined) throw new HttpError(400, 'id is chosen by the server for a draft that is not locked')
   const title = body.title === undefined ? '' : validTitle(body.title)
@@ -396,6 +424,9 @@ async function updateDraft({ request, params }) {
   // the row's `locked` against it, so the check and the write are one statement.
   const sealed = bodyIsSealed(body, isBrowser(session))
   if (sealed) requireBrowserForSealed(session)
+  // #394 PR B: an app's plain text for a locked draft goes to the seal before any query that would carry it.
+  const lockedRow = sealed ? null : await lockedRowFor(session, params.id)
+  if (lockedRow) return sealedTitleWrite(session, lockedRow.id, body, tagOf(ifMatchOf(request)))
   const title = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
   const checked = body.posts === undefined ? null : sealed ? lockedPosts(body.posts) : validPosts(body.posts)
   if (checked && !sealed) await checkPostsLong(session, body, checked, () => storedTexts(session, params.id))
@@ -445,6 +476,40 @@ async function updateDraft({ request, params }) {
   )
 }
 
+/**
+ * The draft row when `session` is a caller whose plain text the server seals (an app or a token) and the draft is locked;
+ * else null. The query holds no text: a sealed write must run no query that carries the plain text (#394 PR B). A user with
+ * no key has no locked draft: no query at all (the query budget of update_post stays 2).
+ */
+async function lockedRowFor(session, id) {
+  if (!mayHaveLocked(session) || !isUuid(id)) return null
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
+  return rows[0]?.locked ? rows[0] : null
+}
+
+/**
+ * PATCH /api/drafts/:id { title } on a locked draft from an AI app or an API token (#394 PR B): the plain title is sealed
+ * here and written in one UPDATE that re-checks `locked` and the If-Match. Posts go through the post routes instead.
+ */
+async function sealedTitleWrite(session, id, body, tag) {
+  if (body.posts !== undefined) {
+    throw new HttpError(400, 'This draft is locked: change its posts with update_post, add_post, move_post and remove_post (or the post routes). Nothing was changed.')
+  }
+  const title = await sealTitle(await publicKeyOf(session.uid), id, validTitle(body.title))
+  const actor = actorOf(session)
+  const { rows } = await query(
+    `update drafts set title = $3, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
+      where id = $1 and user_id = $2 and locked and ($4::int is null or version = $4::int)
+     returning ${COLUMNS}`,
+    [id, session.uid, title, tag, actor.kind, actor.name]
+  )
+  if (rows[0]) return json({ draft: shownDraft(session, rows[0]) }, 200, etagHeaders(rows[0].version))
+  const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
+  if (!found[0]) throw notFound()
+  refuseFormat(found[0], true)
+  return staleResponse(session, found[0])
+}
+
 /** The 400 of a write in the wrong format (#394): plain text for a locked draft, or a sealed value for a draft that is not locked. */
 function refuseFormat(draft, sealed) {
   if (draft.locked && !sealed) throw new HttpError(400, 'This draft is locked: its text is sealed in the browser. Nothing was changed.')
@@ -465,6 +530,44 @@ async function checkLongText(session, params, text, tag) {
   if (!stored) return
   const current = xLength(typeof stored.text === 'string' ? stored.text : '')
   if (current <= POST_TEXT_MAX || sent > current) throw new HttpError(400, longPostMessage(sent))
+}
+
+// The post with id $3, and its index: the first post with the id is the one changed, as findIndex does.
+const POST = `(select e.p from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
+                 where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+
+/**
+ * PATCH /api/drafts/:id/posts/:postId on a locked draft from an AI app or an API token (#394 PR B). The server cannot read
+ * the post, so the text replaces the whole post: text and embedded tweet (omitted is cleared); images stay. The long-post
+ * rule (#719, #661) runs on the plain text before sealing, against the stored `xlen`. One UPDATE re-checks the rest.
+ */
+async function sealedPostWrite(session, draft, params, body, tag) {
+  if (body.text === undefined) throw new HttpError(400, 'This draft is locked: send the whole text of the post (and embeddedTweet, or it is cleared). Nothing was changed.')
+  if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
+  const stored = Array.isArray(draft.posts) ? draft.posts.find((post) => post?.id === params.postId) : undefined
+  if (!stored) throw new HttpError(404, 'Post not found in this draft')
+  const sent = xLength(body.text)
+  const current = Number.isInteger(stored.xlen) ? stored.xlen : 0
+  if (sent > POST_TEXT_MAX && !allowLongOf(body) && (current <= POST_TEXT_MAX || sent > current)) throw new HttpError(400, longPostMessage(sent))
+  const fields = await sealPost(await publicKeyOf(session.uid), draft.id, params.postId, body.text, body.embeddedTweet ?? null)
+  const actor = actorOf(session)
+  const { rows } = await query(
+    `update drafts
+        set posts = jsonb_set(posts, array[${INDEX}], ${POST} || $4::jsonb), version = version + 1, updated_at = now(),
+            last_actor_kind = $6, last_actor_name = $7
+      where id = $1 and user_id = $2 and not is_published and locked and ${POST} is not null and ($5::int is null or version = $5::int)
+     returning ${COLUMNS}`,
+    [draft.id, session.uid, params.postId, JSON.stringify(fields), tag, actor.kind, actor.name]
+  )
+  if (rows[0]) return json({ draft: shownDraft(session, rows[0]) }, 200, etagHeaders(rows[0].version))
+  // Changed in between: read again, so a 404, 409 or 412 answers as it would have.
+  const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [draft.id, session.uid])
+  if (!found[0]) throw notFound()
+  if (found[0].is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
+  if (!found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
+  return staleResponse(session, found[0])
 }
 
 /**
@@ -491,18 +594,15 @@ async function patchPostText({ request, params }) {
   }
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
+  const lockedRow = await lockedRowFor(session, params.id)
+  if (lockedRow) return sealedPostWrite(session, lockedRow, params, body, tag)
   if (keys.includes('text') && !allowed && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
   const actor = actorOf(session)
   // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
   // return NULL and erase the posts column).
   const patch = JSON.stringify(Object.fromEntries(changed.map((key) => [key, body[key]])))
 
-  // The post is found by its id and compared as JSON. The first post with the id is the one changed, as findIndex
-  // does. Retries: see writeOrAnswer.
-  const POST = `(select e.p from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
-                  where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
-  const INDEX = `(select (e.ord - 1)::text from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) with ordinality e(p, ord)
-                   where e.p->'id' = to_jsonb($3::text) order by e.ord limit 1)`
+  // The post is found by its id and compared as JSON (POST, INDEX). Retries: see writeOrAnswer.
   return writeOrAnswer(
     session,
     tag,

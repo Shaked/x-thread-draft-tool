@@ -68,7 +68,8 @@ export async function findUserByToken(token) {
   // The data-modifying CTE runs even though the final select does not read it.
   const { rows } = await query(
     `with t as (
-       select u.id, u.github_id, u.login, u.suspended_at, tk.id as token_id, tk.last_used_at
+       select u.id, u.github_id, u.login, u.suspended_at, tk.id as token_id, tk.last_used_at,
+              exists (select 1 from user_keys k where k.user_id = u.id) as has_key
          from api_tokens tk join users u on u.id = tk.user_id
         where tk.token_hash = $1 and ${activeSql('tk')}
           and tk.created_at > now() - interval '${MAX_EXPIRY_DAYS} days'
@@ -78,12 +79,12 @@ export async function findUserByToken(token) {
           and t.suspended_at is null
           and (t.last_used_at is null or t.last_used_at < now() - interval '5 minutes')
      )
-     select id, github_id, login, suspended_at, token_id, ${dataKeyColumns('t.id')} from t`,
+     select id, github_id, login, suspended_at, token_id, has_key, ${dataKeyColumns('t.id')} from t`,
     [hashToken(token)]
   )
   const row = rows[0]
   if (!row) return null
-  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token', suspended: row.suspended_at !== null, dataKeys: dataKeysOf(row) }
+  return { uid: row.id, gh: String(row.github_id), login: row.login, tokenId: row.token_id, via: 'token', suspended: row.suspended_at !== null, hasKey: row.has_key === true, dataKeys: dataKeysOf(row) }
 }
 
 /**
