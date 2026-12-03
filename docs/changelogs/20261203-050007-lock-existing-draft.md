@@ -5,7 +5,7 @@
 - After a lock, no readable copy of that draft stays in our database. The button in the editor comes next.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/726
 
 ## Technical details
 
