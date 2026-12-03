@@ -1,7 +1,8 @@
 // @vitest-environment node
 // Implements #273 Task H20 (issue #401): the locked-draft privacy sentences of docs/plans/revisions-and-encryption.md section 3.4
-// are in the app word for word (English and Hebrew); banned words appear nowhere in the app's and the MCP server's text; and
-// "cannot read" is said only on locked-draft screens. Reads source files only. No model, no network, no database.
+// are in the app word for word (English and Hebrew); banned words appear nowhere in the app's, the MCP server's, the API
+// description's and llms.txt text; and "cannot read" is said only on locked-draft screens and texts.
+// Reads source files only. No model, no network, no database.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +24,10 @@ function clientFiles(dir = ['src', 'server/mcp'], out = []) {
   }
   return out
 }
+
+// Texts an AI app or a user reads that are not under src/ or server/mcp/: the API description and llms.txt.
+const EXTRA_TEXT = ['server/share/views.js', 'server/openapi.js', 'public/llms.txt']
+const scanned = () => [...clientFiles(), ...EXTRA_TEXT]
 
 // What the app shows for a locked draft, in LockNotice.jsx. The source keeps the apostrophes escaped (\'), so undo that first.
 const lockNotice = read('src/components/LockNotice.jsx').replace(/\\'/g, "'")
@@ -76,47 +81,71 @@ describe('banned words in client-facing text (plan 3.4)', () => {
     /zero[\s-]?knowledge/i, /אפס ידע/,
     /military[\s-]?grade/i, /ברמה צבאית/,
     /nobody can ever/i, /אף אחד לא יוכל אף פעם/,
-    /100\s?%\s*(secure|safe|private|encrypt)/i, /100\s?%\s*(מאובטח|בטוח|פרטי|מוצפן)/
+    /100\s?%\s*(secure|safe|private|encrypt)/i, /100\s?%\s*(מאובטח|בטוח|פרטי|מוצפן)/,
+    /100\s?percent\s*(secure|safe|private|encrypt)/i, /(מאובטח|בטוח|פרטי|מוצפן)\S*\s*ב-?\s*100\s?%/
   ]
-  // "end-to-end" and its Hebrew form: allowed only in the lock notice, which keeps the locked-draft details.
+  // "end-to-end" and its Hebrew form: banned everywhere. The locked-draft lock notice does not use them.
   const END_TO_END = [/end[\s-]to[\s-]end/i, /מקצה לקצה/]
 
-  it('no file under src/ or server/mcp/ says a banned phrase', () => {
+  it('no scanned file says a banned phrase', () => {
     const hits = []
-    for (const file of clientFiles()) {
+    for (const file of scanned()) {
       const text = read(file)
       for (const word of BANNED) if (word.test(text)) hits.push(`${file}: ${word}`)
     }
     expect(hits).toEqual([])
   })
 
-  it('"end-to-end" (and the Hebrew form) appears only in the locked-draft lock text', () => {
-    const hits = clientFiles().filter((file) => END_TO_END.some((word) => word.test(read(file))) && file !== 'src/components/LockNotice.jsx')
+  it('"end-to-end" and "end to end" (and the Hebrew form) appear nowhere in the scanned files', () => {
+    const hits = scanned().filter((file) => END_TO_END.some((word) => word.test(read(file))))
     expect(hits).toEqual([])
   })
 })
 
 describe('"cannot read" is said only on locked-draft screens', () => {
-  const SAYS = /cannot read|can't read|לא יכול(?:ים|ות|ה)? לקרוא/i
-  const isComment = (line) => /^\s*(\/\/|\/\*|\*)/.test(line)
+  // English, plus the Hebrew house style: "לא יכולים לקרוא", "אי אפשר לקרוא", "לא ניתן לקרוא".
+  const SAYS = /cannot read|can't read|לא יכול(?:ים|ות|ה)? לקרוא|אי אפשר לקרוא|לא ניתן לקרוא/i
+  const isComment = (file, line) => /\.(js|jsx)$/.test(file) && /^\s*(\/\/|\/\*|\*)/.test(line)
+  const sayingLines = (file) => read(file).split('\n').filter((line) => SAYS.test(line) && !isComment(file, line))
+
   // Where "cannot read" may be said: a whole locked-draft module, or only the named line of a shared file.
   const ALLOWED = new Map([
     ['src/components/LockNotice.jsx', null],
     ['server/mcp/locked-text.js', null],
     ['server/mcp/state-line.js', null],
-    ['server/mcp/tools.js', /^const SEALED_NOTE = /],
-    ['server/mcp/prompts.js', /^\s*'If it says the draft is locked, /]
+    ['server/mcp/tools.js', (line) => /^const SEALED_NOTE = /.test(line)],
+    // The API spec's locked-draft write summaries: "so this text is not covered by cannot read" (the promise's name).
+    ['server/openapi.js', (line) => /(this text|this title) is not covered by cannot read/.test(line)]
   ])
+
+  /** prompts.js: "cannot read" may be said only inside the IF_LOCKED constant (English and Hebrew), and nowhere else in the file. */
+  function promptProblems() {
+    const text = read('server/mcp/prompts.js')
+    const start = text.indexOf('const IF_LOCKED =')
+    const end = text.indexOf('\nconst NO_DRAFT', start)
+    if (start < 0 || end < 0) return ['server/mcp/prompts.js: the IF_LOCKED block is not found']
+    const block = text.slice(start, end)
+    const problems = []
+    const inBlock = block.split('\n').filter((line) => SAYS.test(line)).length
+    if (sayingLines('server/mcp/prompts.js').length !== inBlock) {
+      problems.push('server/mcp/prompts.js: "cannot read" is said outside the IF_LOCKED constant')
+    }
+    if (!/cannot read/i.test(block)) problems.push('server/mcp/prompts.js: IF_LOCKED has no English "cannot read"')
+    if (!/אי אפשר לקרוא/.test(block)) problems.push('server/mcp/prompts.js: IF_LOCKED has no Hebrew "אי אפשר לקרוא"')
+    return problems
+  }
 
   it('only locked-draft texts say "cannot read" (English or Hebrew), and the lock notice does say it', () => {
     const hits = []
-    for (const file of clientFiles()) {
-      const lines = read(file).split('\n').filter((line) => SAYS.test(line) && !isComment(line))
+    for (const file of scanned()) {
+      if (file === 'server/mcp/prompts.js') continue
+      const lines = sayingLines(file)
       if (lines.length === 0) continue
       if (!ALLOWED.has(file)) { hits.push(file); continue }
       const only = ALLOWED.get(file)
-      if (only) for (const line of lines) if (!only.test(line)) hits.push(`${file}: ${line.trim().slice(0, 60)}`)
+      if (only) for (const line of lines) if (!only(line)) hits.push(`${file}: ${line.trim().slice(0, 60)}`)
     }
+    hits.push(...promptProblems())
     expect(hits).toEqual([])
     expect(lockNotice).toMatch(SAYS)
   })
