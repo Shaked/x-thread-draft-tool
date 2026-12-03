@@ -27,6 +27,7 @@ import Stack from '../ui/Stack'
 import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
 import UnlockDraft from '../components/UnlockDraft'
+import LockDraftButton from '../components/LockDraftButton'
 import LockNotice from '../components/LockNotice'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
@@ -550,6 +551,12 @@ function DraftEditorBody({ user }) {
     setDraft({ ...draft, posts: newPosts })
   }
 
+  // #400: before a lock or unlock, the pending edits are saved (no autosave waits), so the swap reads the newest version.
+  const flushForSwap = async () => {
+    clearTimeout(saveTimeoutRef.current)
+    return lastSavedRef.current === JSON.stringify(draftRef.current) || saveDraft(draftRef.current, true)
+  }
+
   const handlePublish = async () => {
     const confirmed = await ask({
       title: 'Publish this draft?',
@@ -636,6 +643,7 @@ function DraftEditorBody({ user }) {
             <ShareLinkButton draftId={id} locked={locked} draft={locked ? draft : null} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
+            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} />
             {!draft.is_published && (
               <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
                 Publish

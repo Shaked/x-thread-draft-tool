@@ -1,0 +1,92 @@
+import { useState } from 'react'
+import IconButton from '../ui/IconButton'
+import { useConfirm } from '../ui/Dialog'
+import { useToast } from '../ui/Toast'
+import { getUnlocked } from '../utils/privateKeySession'
+import { swapDraft } from '../utils/lockDraft'
+
+// #400: lock or unlock this draft with its whole history, in the page's language (English or Hebrew), like LockNotice.
+// The confirm texts are the issue's; the lock text also names the preview database copy that the lock cannot clear.
+export const LOCK_SWAP_TEXT = {
+  en: {
+    lock: 'Lock this draft',
+    unlock: 'Unlock this draft',
+    lockTitle: 'Lock this draft?',
+    lockBody: 'Your browser encrypts this draft and its whole history, images included. AI apps and the app\'s server will no longer be able to read it. Older copies of this draft may stay in our database provider\'s backups for up to 30 days. A test copy of our database made before you lock it may keep an older copy too.',
+    lockConfirm: 'Lock',
+    unlockTitle: 'Unlock this draft?',
+    unlockBody: 'AI apps and the app\'s server will be able to read this draft again.',
+    unlockConfirm: 'Unlock',
+    locked: 'Draft locked.',
+    unlocked: 'Draft unlocked.',
+    noKey: 'Turn on or unlock private drafts in Settings first. Nothing was changed.',
+    notSaved: 'Your latest edits are not saved yet. Nothing was changed. Try again.',
+    stale: 'This draft changed in another tab or app. Nothing was changed. Try again.',
+    refused: 'Nothing was changed. Reload the page and try again.',
+    uncertain: 'We could not tell whether this worked. Reload the page and check the draft.'
+  },
+  he: {
+    lock: 'נעילת הטיוטה',
+    unlock: 'ביטול נעילת הטיוטה',
+    lockTitle: 'לנעול את הטיוטה?',
+    lockBody: 'הדפדפן שלך מצפין את הטיוטה הזאת ואת כל ההיסטוריה שלה, כולל התמונות. אפליקציות AI והשרת של האפליקציה לא יוכלו לקרוא אותה יותר. עותקים ישנים של הטיוטה עשויים להישאר בגיבויים של ספק מסד הנתונים שלנו עד 30 יום. גם עותק בדיקה של מסד הנתונים שלנו שנוצר לפני הנעילה עשוי לשמור עותק ישן.',
+    lockConfirm: 'נעילה',
+    unlockTitle: 'לבטל את נעילת הטיוטה?',
+    unlockBody: 'אפליקציות AI והשרת של האפליקציה יוכלו לקרוא את הטיוטה הזאת שוב.',
+    unlockConfirm: 'ביטול נעילה',
+    locked: 'הטיוטה ננעלה.',
+    unlocked: 'נעילת הטיוטה בוטלה.',
+    noKey: 'קודם הפעילו או פתחו את הטיוטות הפרטיות בהגדרות. דבר לא השתנה.',
+    notSaved: 'השינויים האחרונים שלך עוד לא נשמרו. דבר לא השתנה. נסו שוב.',
+    stale: 'הטיוטה השתנתה בלשונית או באפליקציה אחרת. דבר לא השתנה. נסו שוב.',
+    refused: 'דבר לא השתנה. טענו את הדף מחדש ונסו שוב.',
+    uncertain: 'לא הצלחנו לדעת אם זה הצליח. טענו את הדף מחדש ובדקו את הטיוטה.'
+  }
+}
+
+const langOf = () => (typeof document !== 'undefined' && /^he\b/i.test(document.documentElement.lang || '') ? 'he' : 'en')
+
+/** The plain text for a failed swap: never the server's own text. */
+export function swapErrorText(err, text) {
+  if (err?.code === 'UNCERTAIN') return text.uncertain
+  return err?.status === 412 ? text.stale : text.refused
+}
+
+/**
+ * The editor's lock control. `flush()` saves pending edits first (false: not saved, nothing is done); `onSwapped()` reloads
+ * the editor in the new state. `off`: not shown (viewing as someone).
+ */
+export default function LockDraftButton({ draftId, locked, off = false, flush, onSwapped, lang = langOf() }) {
+  const ask = useConfirm()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const text = LOCK_SWAP_TEXT[lang] ?? LOCK_SWAP_TEXT.en
+
+  const run = async () => {
+    const key = getUnlocked()
+    if (!key) return toast({ message: text.noKey, tone: 'danger' })
+    const lock = !locked
+    const yes = await ask({
+      title: lock ? text.lockTitle : text.unlockTitle,
+      body: lock ? text.lockBody : text.unlockBody,
+      confirmLabel: lock ? text.lockConfirm : text.unlockConfirm,
+      tone: lock ? 'primary' : 'danger'
+    })
+    if (!yes) return undefined
+    setBusy(true)
+    try {
+      if (!(await flush())) return toast({ message: text.notSaved, tone: 'danger' })
+      await swapDraft(draftId, lock, key)
+      toast({ message: lock ? text.locked : text.unlocked, tone: 'success' })
+      await onSwapped()
+    } catch (err) {
+      toast({ message: swapErrorText(err, text), tone: 'danger' })
+    } finally {
+      setBusy(false)
+    }
+    return undefined
+  }
+
+  if (off) return null
+  return <IconButton icon="lock" label={locked ? text.unlock : text.lock} haspopup="dialog" loading={busy} onClick={run} />
+}

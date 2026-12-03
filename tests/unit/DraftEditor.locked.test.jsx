@@ -11,6 +11,7 @@ import { openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedB
 import { CurrentUserContext } from '../../src/utils/currentUser'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
+import { swapDraft } from '../../src/utils/lockDraft'
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn() },
@@ -26,6 +27,8 @@ vi.mock('../../src/components/ThreadComposer', () => ({
   ))
 }))
 vi.mock('../../src/components/ShareViewersPanel', () => ({ default: () => null }))
+// #400: the swap itself is tested against the server (tests/api/lock-draft.test.js); here only the editor around it.
+vi.mock('../../src/utils/lockDraft', () => ({ swapDraft: vi.fn(async () => ({})) }))
 
 const ID = 'aaaaaaaa-2222-4333-8444-bbbbbbbbbbbb'
 let key
@@ -147,6 +150,21 @@ describe('DraftEditor, locked draft', () => {
     await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     const body = draftsApi.update.mock.calls[0][1]
     expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'changed', embeddedTweet: null })
+  })
+
+  it('#400: "Lock this draft" on a normal draft locks it and the editor reopens it locked, from the key in this tab', async () => {
+    setUnlocked(key)
+    const plain = { id: ID, locked: false, version: 4, is_published: false, title: 'Plain title', posts: [{ id: 'p1', text: 'first secret', images: [] }] }
+    draftsApi.get.mockResolvedValueOnce(plain)
+    renderEditor()
+    await screen.findByDisplayValue('first secret')
+    fireEvent.click(screen.getByRole('button', { name: 'Lock this draft' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }))
+    await waitFor(() => expect(swapDraft).toHaveBeenCalledWith(ID, true, key))
+    // Reloaded: the server now sends the sealed draft, opened with the key; the lock control turns into "Unlock this draft".
+    expect(await screen.findByRole('button', { name: 'Unlock this draft' })).toBeTruthy()
+    expect(screen.getByDisplayValue('Secret title')).toBeTruthy()
+    expect(draftsApi.get).toHaveBeenCalledTimes(2)
   })
 
   it('a draft that does not open with the key shows an error, not ciphertext', async () => {
