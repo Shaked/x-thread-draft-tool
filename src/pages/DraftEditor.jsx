@@ -115,6 +115,11 @@ function DraftEditorBody({ user }) {
   const [historyOpen, setHistoryOpen] = useState(false)
   // #400: true while a lock or unlock runs: the editor takes no edit, since the reload after it replaces the draft.
   const [swapping, setSwapping] = useState(false)
+  const swappingRef = useRef(false)
+  const setSwap = busy => {
+    swappingRef.current = busy
+    setSwapping(busy)
+  }
   // A locked draft (#398): the sealed draft as the server sent it, until the key opens it. `sealsRef` holds the ciphertext the
   // server has, with what it opens to, so a save seals only the posts that changed. The unlocked key, from this tab's memory.
   const [sealedDraft, setSealedDraft] = useState(null)
@@ -427,18 +432,26 @@ function DraftEditorBody({ user }) {
     setClock(Date.now())
   }
 
+  // #400: an answer during a lock or unlock is dropped (the reload after it brings the draft); one in the other format (locked
+  // or unlocked in another tab, or this tab's swap answer was lost) reloads the editor instead of showing it.
+  const takeNewer = incoming => {
+    if (swappingRef.current) return undefined
+    if (isLockedDraft(incoming) !== lockedRef.current) return loadDraft()
+    return lockedRef.current ? openIncoming(incoming).then(opened => opened && showNewer(opened.draft, opened.seals)) : showNewer(incoming)
+  }
+
   // Checks for newer versions only while the page is visible, nothing is unsaved, and no save is in flight.
   const live = useDraftLive(id, {
     enabled: Boolean(draft) && Boolean(user) && !conflict && !loading,
     canCheck: () =>
+      !swappingRef.current &&
       savingCountRef.current === 0 &&
       !conflictRef.current &&
       !uploadsPending() &&
       draft !== null &&
       JSON.stringify(draft) === lastSavedRef.current,
     getVersion: () => versionRef.current,
-    onNewer: incoming =>
-      lockedRef.current ? openIncoming(incoming).then(opened => opened && showNewer(opened.draft, opened.seals)) : showNewer(incoming)
+    onNewer: takeNewer
   })
 
   // The highlight lasts 1.5 s; the "Updated ..." line is refreshed every 30 s.
@@ -674,7 +687,7 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwapping} />
+            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
             <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={swapping} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (
