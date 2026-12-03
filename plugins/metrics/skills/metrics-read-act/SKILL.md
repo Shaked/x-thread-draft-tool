@@ -106,6 +106,7 @@ Name exactly one cause, with its evidence, from this list:
 - Follow the project's own agent rules (for example `AGENTS.md`) for who diagnoses and who fixes. Without such rules,
   stop at the issue: a fix is a separate task.
 - Only money, secrets and product decisions go to the owner: post them as ## Blocked on you on the issue, say why, keep working;
+  a session the owner talks to also asks the question in chat with the question tool (the repository's rule on owner questions wins);
   the dispatcher or the owner adds the owner label.
 
 ## 5. Report

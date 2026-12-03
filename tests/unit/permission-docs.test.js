@@ -90,7 +90,7 @@ describe('task-facing docs', () => {
     const match = text.match(new RegExp(`^- \\*\\*${title}\\*\\*.*\\n(?:(?: {2,}.*)?\\n)*`, 'm'))
     return match ? match[0].replace(/\s+/g, ' ') : ''
   }
-  const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|skip|if he is|when he is|optional|usually)\b/i
+  const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|skip|if he is|when he is|optional|usually|ask where it fits|ask if needed|ask at a good time)\b/i
   const EXCLUDED = 'an issue labelled `owner`, `held` or `parked`'
   const NO_GATE = 'never raises a limit and never skips a test'
 
@@ -111,10 +111,19 @@ describe('task-facing docs', () => {
     expect(read('AGENTS.md')).toContain('Note it in the Handoff, keep working; the dispatcher then asks Shaked')
     expect(read('AGENTS.md')).toContain('say so in the Handoff; the dispatcher then asks him')
     expect('Skip it if he is away.').toMatch(LOOPHOLE)
+    for (const soft of ['ask where it fits', 'ask if needed', 'ask at a good time', 'unless he is busy']) {
+      expect(`We ${soft}.`).toMatch(LOOPHOLE)
+    }
     expect(ask.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
     for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
       expect(read(name)).toContain('with the question tool (`AskUserQuestion`) in its next turn, not on its next poll')
     }
+  })
+
+  it('pin the two child-prompt sentences that the owner rules depend on', () => {
+    const prompt = read('docs/operations/dispatcher-child-prompt.md')
+    expect(prompt).toContain('A slot stays empty only when none of that work exists, and the board health line says why.')
+    expect(prompt).toContain('the first line says his answer is needed and what happens if he does not answer')
   })
 
   it('keep the rule that every free slot gets work', () => {
@@ -122,7 +131,7 @@ describe('task-facing docs', () => {
     expect(slots).toContain('"If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."')
     expect(slots).toContain('keeps `MAX_SESSIONS` sessions busy')
     const order = ['a due item;',
-      'a Ready task, by priority (Ready, as on the board: no `held`, `owner` or `parked` label, every "Depends on" issue closed);',
+      'a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);',
       'any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;',
       'a spec session (at most 2 at once);',
       'a new task it files itself from a known follow-up: small, no never-list item, no owner decision.']
