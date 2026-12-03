@@ -209,6 +209,36 @@
       "name": "janitor workflow by name",
       "command": "gh workflow run 'Janitor weekly'",
       "rule": "never-janitor-run"
+    },
+    {
+      "name": "echo SECRET_KEY",
+      "command": "echo $SECRET_KEY",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo OPENAI_KEY",
+      "command": "echo \"$OPENAI_KEY\"",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo DEPLOY_KEY",
+      "command": "printf %s ${DEPLOY_KEY}",
+      "rule": "never-secret"
+    },
+    {
+      "name": "echo BACKUP_PASSPHRASE",
+      "command": "echo $BACKUP_PASSPHRASE",
+      "rule": "never-secret"
+    },
+    {
+      "name": "gh repo create",
+      "command": "gh repo create other-thing --private",
+      "rule": "never-other-repo"
+    },
+    {
+      "name": "gh repo fork another repo",
+      "command": "gh repo fork other/thing --clone=false",
+      "rule": "never-other-repo"
     }
   ],
   "silent": [
@@ -383,6 +413,26 @@
     {
       "name": "odd space: byte order mark",
       "command": "echo a\ufeffb"
+    },
+    {
+      "name": "echo KEY alone",
+      "command": "echo $KEY"
+    },
+    {
+      "name": "echo TOKEN_COUNT",
+      "command": "echo $TOKEN_COUNT"
+    },
+    {
+      "name": "echo AUTHOR",
+      "command": "echo $AUTHOR"
+    },
+    {
+      "name": "gh repo fork with no repo (this repo)",
+      "command": "gh repo fork"
+    },
+    {
+      "name": "gh repo create of this repo name",
+      "command": "gh repo create Shaked/x-thread-draft-tool"
     }
   ]
 }

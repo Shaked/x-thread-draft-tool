@@ -28,6 +28,19 @@ function cli(stdin, args = []) {
   return { code: r.status, out: r.stdout, err: r.stderr }
 }
 
+// True when `text` holds any 10 characters in a row of the secret: a part of it counts as a leak.
+const leaks = (text, secret) => Array.from({ length: secret.length - 9 }, (_, i) => secret.slice(i, i + 10)).some((w) => text.includes(w))
+
+describe('the leak check', () => {
+  it('catches the whole token, the first 30 characters and a middle part, and passes a clean log', () => {
+    const token = FAKES['{{GH_TOKEN}}']
+    expect(leaks(`log ${token}`, token)).toBe(true)
+    expect(leaks(`log ${token.slice(0, 30)}`, token)).toBe(true)
+    expect(leaks(`log ${token.slice(12, 24)}`, token)).toBe(true)
+    expect(leaks('{"hook":"permission-policy","decision":"deny","rule":"never-secret"}', token)).toBe(false)
+  })
+})
+
 describe('policy block', () => {
   it('ties each rule to its numbered item in section 3 of the doc, and the reason cites it', () => {
     const section3 = POLICY_TEXT.slice(POLICY_TEXT.indexOf('## 3. Never'), POLICY_TEXT.indexOf('## 4.'))
@@ -94,10 +107,9 @@ describe('the process', () => {
   it('never logs a secret that is in the command', () => {
     const r = cli(JSON.stringify(call(fill('echo {{GH_TOKEN}}'))))
     const token = FAKES['{{GH_TOKEN}}']
-    for (let i = 0; i + 30 <= token.length; i += 1) {
-      expect(r.err).not.toContain(token.slice(i, i + 30)) // not even a part
-      expect(r.out).not.toContain(token.slice(i, i + 30))
-    }
+    expect(leaks(r.err, token)).toBe(false)
+    expect(leaks(r.out, token)).toBe(false)
+    expect(Object.keys(JSON.parse(r.err.trim()))).toEqual(['hook', 'at', 'tool', 'decision', 'rule']) // nothing else is logged
   })
 
   it('stays silent on empty stdin and on input that is not JSON', () => {

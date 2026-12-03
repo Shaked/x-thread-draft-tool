@@ -245,8 +245,8 @@ function normalize(words) {
 // ---- the checks; a rule in the policy block names one with "check" ----
 
 // A variable whose whole name says it holds a secret: GITHUB_TOKEN, NODE_AUTH_TOKEN, XT_SMOKE_TOKEN_PRODUCTION, ANTHROPIC_API_KEY.
-// KEY_COUNT, NODE_AUTH and SECRET_COUNT_OK are not matched.
-const SECRET_NAME = /^(?:[A-Z0-9]+_)*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIALS?|PAT)(?:_(?:PRODUCTION|PREVIEW|STAGING|LOCAL|DEV|TEST|VALUE))?$/i
+// SECRET_KEY and DEPLOY_KEY match (a prefix is needed before _KEY). KEY, KEY_COUNT, NODE_AUTH, TOKEN_COUNT and SECRET_COUNT_OK do not.
+const SECRET_NAME = /^(?:(?:[A-Z0-9]+_)*(?:TOKEN|SECRET|PASSWORD|PASSWD|PASSPHRASE|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIALS?|PAT)|(?:[A-Z0-9]+_)+KEY)(?:_(?:PRODUCTION|PREVIEW|STAGING|LOCAL|DEV|TEST|VALUE))?$/i
 const SECRET_LITERAL = [
   /gh[pousr]_[A-Za-z0-9]{30,}/, /github_pat_[A-Za-z0-9_]{30,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-[A-Za-z0-9]{32,}/,
   /\bAKIA[0-9A-Z]{16}\b/, /xox[baprs]-[A-Za-z0-9-]{20,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /eyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/,
@@ -288,6 +288,12 @@ function ghApi(args) {
 }
 
 const GH_READS = new Set(['list', 'view', 'status', 'diff', 'checks', 'clone', 'download', 'watch', 'browse'])
+/** `gh repo create` always makes a new repository; `gh repo fork <repo>` copies another one. Both are writes outside this repository. */
+function makesOtherRepo(args, other) {
+  const name = args.slice(2).find((a) => !a.startsWith('-'))
+  return args[1] === 'create' ? name === undefined || other(name) : name !== undefined && other(name)
+}
+
 const unknown = (s) => /[$*{\uE000]/.test(s)
 
 export const CHECKS = {
@@ -316,6 +322,7 @@ export const CHECKS = {
         if (m) return other(`${m[1]}/${m[2]}`)
         return /^(user\/repos|orgs\/[^/]+\/repos)$/.test(endpoint) // creating a repository
       }
+      if (c.args[0] === 'repo' && (c.args[1] === 'create' || c.args[1] === 'fork')) return makesOtherRepo(c.args, other)
       if (GH_READS.has(c.args[1])) return false // list, view, clone and the like only read
       const i = c.args.findIndex((a) => a === '-R' || a === '--repo')
       const target = i !== -1 ? c.args[i + 1] : c.args.find((a) => /^--repo=/.test(a))?.slice(7) ?? c.env.GH_REPO

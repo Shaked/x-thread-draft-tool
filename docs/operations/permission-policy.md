@@ -130,6 +130,8 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
     { "policy": "3.10", "what": "git branch -D on a local branch", "why": "a local delete is not the remote branch the rule protects" },
     { "policy": "3.2", "what": "a janitor workflow started by its numeric id", "why": "the id does not say which workflow it is; the file name and the workflow name are checked" },
     { "policy": "3.8", "what": "a command piped or fed into a shell (echo '...' | bash, bash <<< '...', a heredoc into bash), node -p process.env, cp or tee of a .env file", "why": "the text is not a command until run; checking it would deny normal work" },
+    { "policy": "3.4", "what": "a pull request made from a clone of another repository (cd /tmp/other && gh pr create), an exported GH_REPO, GraphQL mutations", "why": "the target repository is not in the command text" },
+    { "policy": "3.8", "what": "sudo -E swallowing the next word, cd ~/.config/gh && cat hosts.yml", "why": "the hook reads one command at a time and does not follow directory changes or every wrapper option" },
     { "policy": "3.10", "what": "curl -X DELETE on the GitHub API with a token", "why": "the token comes from a variable the hook cannot read" }
   ]
 }
