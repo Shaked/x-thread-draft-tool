@@ -79,7 +79,7 @@ that request's memory: no log line, error, metric or answer holds it (the leak s
 stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only.
 - No query carries the plain text either: a database's parameter or slow-query log would keep it. For an app or a token the
   route first reads the draft (a query with no text) and, when it is locked, goes straight to the seal. Only a user with a
-  key record can have a locked draft (it is created only with a key; keys are never deleted; `locked` never changes), so
+  key record can have a locked draft (it is created or locked only with a key; keys are never deleted), so
   the token and OAuth lookups load `hasKey` in the statement they already run, and for a user with no key the route skips
   that read (no extra query). CI callers have no flag and always get the read. The leak scan keeps every query parameter
   of these calls and checks them too.
@@ -146,10 +146,53 @@ What it does not promise: whoever holds the whole link (the key included) reads 
   `GET /drafts/:id/revisions/:seq` of a locked draft answers the sealed state, `diff: null` and `against` (the seq the diff
   starts from); Compare reads that state too (or the current draft), opens both in the browser and diffs them with
   `src/utils/revisionDiff.js`. A restore answer and its 412 come sealed and are opened before use. Every revision of a locked
-  draft holds sealed posts only: a draft is created locked and `locked` never changes, and a restore into it takes only a
-  locked state.
+  draft holds sealed posts only: a draft is created locked, or locked whole with its history (#400, below), and a restore
+  into it takes only a locked state.
 - Not built here: duplicate of a locked draft. Share links are step 3 (#397, above).
 - Image URLs of a locked post must be https, or a file of this app's store (the local dev store is http).
+
+## Lock or unlock an existing draft, history included (#400; `server/routes/lock.js`, `src/utils/lockDraft.js`)
+Browser session only (a token, an AI app or view-as gets 403; another user's draft is 404). MCP: no tool, since locking needs
+the user's key, which only the browser has. This part is the server and the browser helper; the editor menu and its confirm
+come in the second part of #400.
+1. `GET /drafts/:id/rows` gives the draft and every kept history row as stored: `titles` (each revision that holds a title,
+   by `seq`) and `versions` (each post row by its history key and `seq`; `null` is a removed post). Server-key values are
+   opened for a normal draft; a locked draft comes sealed.
+2. The browser seals (lock) or opens (unlock) every title and post version, and every image file of the draft and its history.
+   Files go up first in the new format: `POST /images?draftId=<id>&for=lock&fileId=<file id>` (sealed bytes, to a draft that is
+   not locked yet) or `POST /images?draftId=<id>&for=unlock` (plain bytes, to a locked draft). A file that is gone (404) is left
+   out of that post, as a restore does.
+3. `POST /drafts/:id/lock` or `/unlock` with `{ title, posts, titles, versions }` and `If-Match` (428 without it). One transaction:
+   the row is read `for update`; a stale version is 412; the post ids in order, the title seqs and the `(key, seq)` set must be
+   exactly the stored ones, each removed row still removed and each post id the same (else 409); with
+   `app.revision_mode = 'rewrite'` (the history trigger writes nothing, so a draft with no history gets no plain revision 0)
+   every row is written and `locked` flips. **Last**, one statement counts every row of the draft in `drafts`,
+   `draft_revisions` and `draft_post_versions` that is not in the new format (after a lock: plain text and server-key `xenc1:`
+   values; after an unlock: sealed values). Any such row is a 409 and the transaction rolls back: a locked draft never keeps a
+   readable copy in our database. Image addresses must fit too: after a lock only sealed files of this draft, after an unlock no
+   sealed file (409).
+4. After the commit the server removes (from the folder as listed before the swap, so a file another tab uploads meanwhile stays), when no draft of this user still uses them (a duplicate may share a file, which is
+   then kept in its old form): the old files of the rows, and every other file in the draft's folder of the old format (after a
+   lock any file that is not sealed, also a plain file no row used; after an unlock any unused file, also a plain file that a
+   refused or interrupted unlock left next to the locked draft). A failure here is logged with no value and never undoes the
+   swap. A rolled-back swap deletes nothing.
+5. The browser deletes the files it uploaded only after a certain refusal (a 4xx answer, or a failure before the swap was
+   sent), and only files no draft uses. With no answer or a 5xx the swap may still commit with those files, so it keeps them
+   and says "We could not tell whether this worked. Reload the page and check the draft."; the next swap of the draft removes
+   any that stayed unused. After a lock the browser forgets the editor's offline copy (IndexedDB `draft-<id>`, `draft-<id>-mine`).
+
+The plain backup columns of the server-key migration (#391) do not exist on main, so there is nothing of them to clear; the last
+check covers any server-key value in the three draft tables. Old share links of the draft answer as gone while it is locked (as
+for any locked draft) and work again after an unlock. A write that read the draft before the lock and writes after it is
+refused: every plain write checks `not locked` or the version in its `UPDATE`, a restore checks that `locked` did not change,
+and a duplicate inserts its copy only while the source is not locked (`for share`, so it waits for a lock in progress).
+The plain text of an unlock passes through the server, as any normal draft's text does. Not swept: a plain file that a refused
+unlock left stays next to the locked draft until its next swap; deleting the draft removes only the files its rows use. The
+listing is one page of the user's folder (at most 1000 files across drafts): past that, an orphan of the draft can be missed.
+
+Copies the lock cannot clear: Neon's history (6 hours) and backups (30 days), and Neon preview branches. Checked on 2026-12-03
+with the Neon API: the stable preview branch was made from production data (`init_source: parent-data`, 2026-11-08) and is never
+deleted, so drafts that existed then are copied there. The confirm text of the second part names these copies.
 
 ## What this does not promise
 Limits of the key proof (#394, Opus review of PR 721), known and not fixed in this PR:

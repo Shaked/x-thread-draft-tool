@@ -39,7 +39,7 @@ export function notSealedLooking(value) {
   return value
 }
 
-function validTitle(title) {
+export function validTitle(title) {
   if (typeof title !== 'string' || title.length > 500) {
     throw new HttpError(400, 'title must be a string of at most 500 characters')
   }
@@ -51,7 +51,7 @@ const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
 // posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
 const LEGACY_POST_KEYS = new Set(['chars'])
 
-function validPosts(posts) {
+export function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
@@ -163,9 +163,12 @@ async function duplicateDraft({ request, params }) {
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
   const { rows } = await query(
-    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) values ($1, $2, $3::jsonb, $4, $5, $6) returning ${COLUMNS}`,
-    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED]
+    // #400: the source is locked again, waiting for a lock in progress: a lock after the read leaves no plain copy.
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label) select $1, $2, $3::jsonb, $4, $5, $6
+      where exists (select 1 from drafts where id = $7 and user_id = $1 and not locked for share) returning ${COLUMNS}`,
+    [session.uid, `${source.title || 'Untitled'} (copy)`, JSON.stringify(posts.length ? posts : [EMPTY_POST()]), actor.kind, actor.name, LABEL_COPIED, params.id]
   )
+  if (!rows[0]) throw new HttpError(409, 'This draft is locked. Duplicate it in the browser.')
   return json({ draft: rows[0] }, 201, etagHeaders(rows[0].version))
 }
 

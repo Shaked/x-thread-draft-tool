@@ -73,7 +73,7 @@ const validImage = (image) =>
   && typeof image.url === 'string' && image.url.length <= 2048 && (/^https:\/\/[^\s]+$/.test(image.url) || isBlobUrl(image.url))
 
 /** The stored title as the browser reads it: null for no title, else the sealed value. */
-function readTitle(stored) {
+export function readTitle(stored) {
   if (typeof stored !== 'string' || stored === '') return null
   try {
     const value = JSON.parse(stored)
