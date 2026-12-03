@@ -75,6 +75,24 @@ describe('compare requests', () => {
 const rev2 = { seq: 2, actor_name: 'Editor', actor_kind: 'user', created_at: new Date().toISOString(), label: null, summary: 'changed post 1' }
 const emptyDiff = { title: null, added: [], removed: [], moved: [], rewritten: [], edited: [] }
 
+describe('a Hebrew restore error (#734)', () => {
+  it('shows inside a dir="auto" element, so it lays out right-to-left', async () => {
+    const he = 'הנעילה או ביטול הנעילה של הטיוטה עדיין בתהליך. חכו שזה יסתיים ונסו שוב.'
+    draftsApi.get.mockResolvedValue({ title: '', posts: [] })
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [] }, diff: emptyDiff })
+    const onRestore = vi.fn().mockRejectedValueOnce(new Error(he))
+    draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
+    renderPanel({ onRestore })
+    await userEvent.click(await screen.findByText('Open'))
+    await userEvent.click(await screen.findByText('Restore this version'))
+    await userEvent.click(screen.getAllByText('Restore this version').at(-1))
+    const alert = await screen.findByRole('alert')
+    const text = screen.getByText(he)
+    expect(alert.contains(text)).toBe(true)
+    expect(text.closest('[dir="auto"]')).toBe(text)
+  })
+})
+
 describe('compare texts and labels', () => {
   const openCompare = async () => {
     draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
