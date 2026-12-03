@@ -228,4 +228,10 @@ describe('PrivacySettingsPage', { timeout: 40000 }, () => {
     expect(document.body.textContent).toMatch(/does not change your key/)
     expect(document.body.textContent).toMatch(/recovery code stays valid after you use it/)
   })
+
+  it('links to the public privacy page (#401)', async () => {
+    renderPage()
+    await screen.findByRole('button', { name: 'Turn on private drafts' })
+    expect(screen.getByRole('link', { name: 'How locked drafts are kept private' })).toHaveAttribute('href', '/privacy')
+  })
 })

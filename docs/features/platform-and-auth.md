@@ -31,3 +31,8 @@ The MCP connector also offers seven slash commands (prompts): `thread_from_notes
 
 - Step 1 (PR 1) adds only the browser module `src/utils/privateKeys.js`: an ECDH P-256 key pair, the private key kept as two AES-256-GCM wraps (passphrase via PBKDF2-SHA-256, 600,000 rounds; recovery code via HKDF-SHA-256), unlock into a non-extractable `CryptoKey`, change passphrase, recover, and a refusal ("Your key on our server was changed") when the server's public key differs from the one inside the wrap. Generated passphrases are 6 words from the EFF large list (`src/utils/wordlist.js`, CC BY 3.0 US); typed ones need 16 characters and must not be in `src/utils/commonPasswords.js`.
 - Nothing calls it yet: no table, route, page or MCP tool, and no draft is locked. Rollback: nothing to undo. PR 2 adds the migration, `GET` and `PUT /keys/me`, and the `/settings/privacy` page.
+
+## Privacy page (#401)
+- `/privacy` is public and needs no sign-in. It shows only the locked-draft sentences of plan 3.4, in English and Hebrew.
+- The sentences are the lock notice's own text (`LOCK_TEXT` in `src/components/LockNotice.jsx`); the page does not retype them.
+- Private drafts settings links to it. The normal-draft sentence and the "30 days" backup sentence are not on the page yet.
