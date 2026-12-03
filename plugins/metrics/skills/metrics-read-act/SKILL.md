@@ -105,7 +105,8 @@ Name exactly one cause, with its evidence, from this list:
 - Never change a limit, a margin or what is measured, and never skip, disable or quarantine a test, to make a number pass.
 - Follow the project's own agent rules (for example `AGENTS.md`) for who diagnoses and who fixes. Without such rules,
   stop at the issue: a fix is a separate task.
-- Only money, secrets and product decisions go to the owner: label the issue for the owner, say why, keep working.
+- Only money, secrets and product decisions go to the owner: post them as ## Blocked on you on the issue, say why, keep working;
+  the dispatcher or the owner adds the owner label.
 
 ## 5. Report
 Use the project's reply templates when the `reply-style` plugin or its templates are there: a status report, or an

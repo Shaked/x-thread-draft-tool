@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- The handoff template tells a session to post owner-only items as `## Blocked on you` on the task issue; the dispatcher or the owner adds the owner label.
+
 ## 0.3.1
 
 - The lint counts words of any script: a label description in Hebrew, Arabic or CJK counts its words like Latin ones (rule `bare-label`). Latin rules are unchanged.

@@ -8,13 +8,13 @@
     {
       "name": "reply-style",
       "source": "./plugins/reply-style",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "Reply templates for agents that report to a repository owner, with a lint and a Stop hook."
     },
     {
       "name": "metrics",
       "source": "./plugins/metrics",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Two skills for a central metrics service: join it with a repository, and read its summary and act on it."
     },
     {
