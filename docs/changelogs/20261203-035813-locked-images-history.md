@@ -6,6 +6,7 @@
 - On a phone the lock notice starts short; "Details" shows the full text.
 
 Area: Security
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/725
 
 ## Technical details
 
