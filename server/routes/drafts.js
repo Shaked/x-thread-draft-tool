@@ -396,6 +396,27 @@ async function updateDraft({ request, params }) {
 }
 
 /**
+ * #661: text over 280 as X counts it is accepted only when the stored post is already over 280 and the new text is
+ * not longer than it. One extra select, run only for such text (a normal edit does no extra query). A missing draft,
+ * post, a published draft or a stale tag fall through to the normal flow, so 404, 409 and 412 stay as they are.
+ * The read and the write are not one statement: a concurrent edit between them can let one growth past 280 through
+ * once, which the editor already allows.
+ */
+async function checkLongText(session, params, text, tag) {
+  const sent = xLength(text)
+  const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
+  if (!rows[0] || rows[0].is_published || (tag !== null && rows[0].version !== tag)) return
+  const draft = await openDraft(session, rows[0])
+  const stored = Array.isArray(draft.posts) ? draft.posts.find((post) => post.id === params.postId) : undefined
+  if (!stored) return
+  const current = xLength(typeof stored.text === 'string' ? stored.text : '')
+  if (current <= POST_TEXT_MAX) throw new HttpError(400, `text must be at most ${POST_TEXT_MAX} characters as X counts them (you sent ${sent}).`)
+  if (sent > current) {
+    throw new HttpError(400, `This post is already ${current} characters as X counts them. An edit can not make it longer (you sent ${sent}).`)
+  }
+}
+
+/**
  * PATCH /api/drafts/:id/posts/:postId: changes the text, the embedded tweet or both of one post, and returns the draft.
  * One UPDATE that re-checks its WHERE on the newest row (owner, not published, the post exists, a sent value
  * differs, the If-Match). Only the sent keys are written: the post is merged with a JSON patch, so its images and
@@ -408,8 +429,8 @@ async function patchPostText({ request, params }) {
   const keys = Object.keys(body)
   if (keys.some((key) => key !== 'text' && key !== 'embeddedTweet')) throw new HttpError(400, 'Only text and embeddedTweet can be changed here')
   if (!keys.length) throw new HttpError(400, 'Give text, embeddedTweet or both')
-  if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000 || xLength(body.text) > POST_TEXT_MAX)) {
-    throw new HttpError(400, `text must be a string of at most ${POST_TEXT_MAX} characters as X counts them`)
+  if (keys.includes('text') && (typeof body.text !== 'string' || body.text.length > 4000)) {
+    throw new HttpError(400, 'text must be a string of at most 4000 characters')
   }
   notSealedLooking(body.text)
   if (keys.includes('embeddedTweet') && body.embeddedTweet !== null && !isTweetUrl(body.embeddedTweet)) {
@@ -417,6 +438,7 @@ async function patchPostText({ request, params }) {
   }
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
+  if (keys.includes('text') && xLength(body.text) > POST_TEXT_MAX) await checkLongText(session, params, body.text, tag)
   const actor = actorOf(session)
   // One JSON patch with only the sent keys: JSON null stays a JSON null (a bare NULL parameter would make jsonb_set
   // return NULL and erase the posts column).
