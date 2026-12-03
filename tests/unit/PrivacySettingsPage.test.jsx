@@ -8,10 +8,11 @@ import { CurrentUserContext } from '../../src/utils/currentUser'
 import { ViewAsContext } from '../../src/utils/viewAs'
 import { getUnlocked, lock } from '../../src/utils/privateKeySession'
 import { makeKeys } from '../../src/utils/privateKeys'
+import { proofInfo, sealJson } from '../../src/utils/sealedBox'
 
 // Fake data only. The real crypto module runs (WebCrypto in Node); the server is mocked.
 vi.mock('../../src/utils/api', () => ({
-  keysApi: { get: vi.fn(), put: vi.fn() },
+  keysApi: { get: vi.fn(), put: vi.fn(), challenge: vi.fn() },
   authApi: { logout: vi.fn() }
 }))
 vi.mock('../../src/utils/draftCache', () => ({ clearCachedDrafts: vi.fn().mockResolvedValue(undefined) }))
@@ -22,6 +23,9 @@ const PASS = 'a perfectly unremarkable phrase'
 // can take seconds, so waits that cover it get an explicit time. Records the tests build beforehand use 1,000 iterations.
 const CRYPTO_WAIT = { timeout: 20000 }
 const IT = 1000
+ // #394: the server's challenge, sealed to the public key of the record in use; the page must send this value back as the proof.
+const PROOF = 'P'.repeat(43)
+const challengeFor = (publicKey) => keysApi.challenge.mockImplementation(async () => ({ challenge: await sealJson(publicKey, proofInfo(USER), { proof: PROOF }), expires_in: 300 }))
 const CODE_SHAPE = /^([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}$/
 
 function renderPage({ viewAs = null } = {}) {
@@ -137,8 +141,15 @@ describe('PrivacySettingsPage', { timeout: 40000 }, () => {
   it('recovers with the code and a new passphrase', async () => {
     const { record, recoveryCode } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
     keysApi.get.mockResolvedValue(record)
+    challengeFor(record.public_key)
     renderPage()
     await user.click(await screen.findByRole('button', { name: 'I forgot my passphrase' }))
+    // The recovery code box asks the browser not to fill, fix or capitalize it.
+    const box = screen.getByLabelText('Recovery code')
+    expect(box).toHaveAttribute('spellcheck', 'false')
+    expect(box).toHaveAttribute('autocomplete', 'off')
+    expect(box).toHaveAttribute('autocapitalize', 'off')
+    expect(screen.getByLabelText('New passphrase')).toHaveAttribute('autocomplete', 'new-password')
     await user.type(screen.getByLabelText('Recovery code'), recoveryCode.toLowerCase())
     await user.type(screen.getByLabelText('New passphrase'), 'my brand new long passphrase')
     await user.type(screen.getByLabelText('Repeat new passphrase'), 'my brand new long passphrase')
@@ -146,7 +157,51 @@ describe('PrivacySettingsPage', { timeout: 40000 }, () => {
     await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
     expect(keysApi.put).toHaveBeenCalledTimes(1)
     expect(keysApi.put.mock.calls[0][0].public_key).toEqual(record.public_key)
+    expect(keysApi.put.mock.calls[0][1]).toBe(PROOF) // the challenge, opened with the recovered key
     expect(JSON.stringify(keysApi.put.mock.calls[0][0])).not.toContain('my brand new')
+  })
+
+  it('changing the passphrase sends the proof opened with the unlocked key; a challenge for another key saves nothing', async () => {
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
+    const other = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
+    keysApi.get.mockResolvedValue(record)
+    challengeFor(other.record.public_key) // a challenge this key cannot open
+    renderPage()
+    expect(await screen.findByLabelText('Passphrase')).toHaveAttribute('autocomplete', 'current-password')
+    await user.type(screen.getByLabelText('Passphrase'), PASS)
+    await user.click(screen.getByRole('button', { name: 'Unlock' }))
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
+    const change = async () => {
+      await user.type(screen.getByLabelText('Current passphrase'), PASS)
+      await user.type(screen.getByLabelText('New passphrase'), 'my brand new long passphrase')
+      await user.type(screen.getByLabelText('Repeat new passphrase'), 'my brand new long passphrase')
+      await user.click(screen.getByRole('button', { name: 'Change passphrase' }))
+    }
+    await change()
+    expect(await screen.findByRole('alert', undefined, CRYPTO_WAIT)).toHaveTextContent('Your key did not open the check from our server.')
+    expect(keysApi.put).not.toHaveBeenCalled()
+    challengeFor(record.public_key)
+    for (const label of ['Current passphrase', 'New passphrase', 'Repeat new passphrase']) await user.clear(screen.getByLabelText(label))
+    await change()
+    await screen.findByText('Your passphrase is changed.', undefined, CRYPTO_WAIT)
+    expect(keysApi.put).toHaveBeenCalledTimes(1)
+    expect(keysApi.put.mock.calls[0][1]).toBe(PROOF)
+  })
+
+  it('after a 409 on Continue, "Start over" drops the new key and loads the one the server has', async () => {
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
+    keysApi.put.mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }))
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Turn on private drafts' }))
+    await screen.findByText(CODE_SHAPE, undefined, CRYPTO_WAIT)
+    await user.click(screen.getByLabelText('I saved it'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('alert', undefined, CRYPTO_WAIT)).toHaveTextContent('A different key already exists for your account.')
+    keysApi.get.mockResolvedValue(record)
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(await screen.findByRole('button', { name: 'Unlock' }, CRYPTO_WAIT)).toBeInTheDocument()
+    expect(screen.queryByText(CODE_SHAPE)).not.toBeInTheDocument()
+    expect(getUnlocked()).toBeNull()
   })
 
   it('refuses a weak or mismatched new passphrase before anything is saved', async () => {

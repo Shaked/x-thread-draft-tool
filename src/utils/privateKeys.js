@@ -5,6 +5,7 @@
 // Every function that wraps or unwraps takes the user id: it is part of the AES-GCM additional data,
 // so a wrap cannot be moved to another user or passed off as the other kind.
 import { WORDS } from './wordlist.js'
+import { openJson, proofInfo } from './sealedBox.js'
 
 // OWASP Password Storage Cheat Sheet figure for PBKDF2-HMAC-SHA-256, as stated in issue #393.
 export const DEFAULT_ITERATIONS = 600000
@@ -265,4 +266,18 @@ export async function recoverWithCode({ record, recoveryCode, newPassphrase, use
     privateKey: await importPrivate(jwk),
     publicJwk: publicOf(jwk)
   }
+}
+
+// #394: the server lets the wraps be replaced only with proof that this browser can open the key. It seals a random proof
+// to the public key (POST /keys/me/challenge); the unlocked private key opens it here, and the proof goes with the PUT.
+export async function keyProof({ privateKey, challenge, userId }) {
+  requireUser(userId)
+  let opened
+  try {
+    opened = await openJson(privateKey, proofInfo(userId), challenge)
+  } catch {
+    fail('PROOF_FAILED', 'Your key did not open the check from our server')
+  }
+  if (typeof opened?.proof !== 'string') fail('PROOF_FAILED', 'Your key did not open the check from our server')
+  return opened.proof
 }

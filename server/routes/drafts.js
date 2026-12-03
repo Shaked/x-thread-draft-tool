@@ -12,9 +12,10 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
+import { bodyIsSealed, lockedPosts, lockedTitle, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version'
+export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
 const POST_TEXT_MAX = 280
 const EMPTY_POST = () => ({ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null })
 
@@ -90,9 +91,9 @@ export const preconditionHolds = (expected, version) => expected === null || exp
 
 export const etagHeaders = (version) => ({ etag: `"${version}"` })
 
-/** A stale If-Match: nothing written. The current draft is in the answer, so the client needs no extra read. */
-export const staleResponse = (draft) =>
-  json({ error: 'The draft changed since you read it', version: draft.version, draft }, 412, etagHeaders(draft.version))
+/** A stale If-Match: nothing written. The current draft, as `session` may see it, is in the answer, so the client needs no extra read. */
+export const staleResponse = (session, draft) =>
+  json({ error: 'The draft changed since you read it', version: draft.version, draft: shownDraft(session, draft) }, 412, etagHeaders(draft.version))
 
 /**
  * The If-Match tag a write checks in its WHERE: null for no check (no header, or `*`), -1 for a tag
@@ -123,7 +124,7 @@ async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
       // A write may also return `previous` (#405). It stays off the JSON: only an in-process caller reads it.
       const { previous, ...written } = row
       const draft = await openDraft(session, written)
-      const response = json({ draft }, 200, etagHeaders(draft.version))
+      const response = json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
       if (previous) {
         const at = (field) => ({ userId: session.uid, draftId: draft.id, postId, field })
         const [text, embeddedTweet] = await readValues(session, [[previous.text, at('text')], [previous.embeddedTweet, at('embeddedTweet')]])
@@ -141,10 +142,12 @@ async function duplicateDraft({ request, params }) {
   const session = await requireUser(request)
   if (!isUuid(params.id)) throw notFound()
   const { rows: sourceRows } = await query(
-    `select title, posts from drafts where id = $1 and user_id = $2`,
+    `select title, posts, locked from drafts where id = $1 and user_id = $2`,
     [params.id, session.uid]
   )
   if (!sourceRows[0]) throw notFound()
+  // New draft and post ids would break every seal (#394): the browser duplicates a locked draft.
+  refuseLocked(sourceRows[0], 'This draft is locked. Duplicate it in the browser.')
   const source = await openDraft(session, { id: canonicalId(params.id), ...sourceRows[0] })
   const posts = Array.isArray(source.posts) ? source.posts.map((post) => ({ ...post, id: crypto.randomUUID() })) : []
   const actor = actorOf(session)
@@ -163,6 +166,7 @@ async function exportDraft({ request, url, params }) {
   const format = url.searchParams.get('format') ?? 'json'
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
+  refuseLocked(rows[0], 'This draft is locked. Export it in the browser.')
   const draft = await openDraft(session, rows[0])
   // Private images leave as signed links that live 10 minutes (#387): the bare private address opens for nobody.
   const posts = signPosts(Array.isArray(draft.posts) ? draft.posts : [], linkOrigin(request), session.uid)
@@ -247,15 +251,42 @@ async function listDrafts({ request, url }) {
   )
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
-  const drafts = await Promise.all(rows.map((row) => openDraft(session, row)))
+  const drafts = (await Promise.all(rows.map((row) => openDraft(session, row)))).map((row) => shownDraft(session, row))
   if (view === 'summary') return json({ drafts: drafts.map(summarize) })
-  return json({ drafts: drafts.map((row) => ({ ...row, posts: readablePosts(row.posts) })) })
+  return json({ drafts: drafts.map((row) => (row.locked ? row : { ...row, posts: readablePosts(row.posts) })) })
+}
+
+/**
+ * POST /api/drafts { locked: true, id, title?, posts } (#394): a locked draft, from the browser only. The browser picks the
+ * id, since every seal is bound to it. One INSERT, made only when the user has a key; an id that exists is a 409.
+ */
+async function createLockedDraft(session, body) {
+  requireBrowserForSealed(session)
+  if (!isUuid(body.id)) throw new HttpError(400, 'id must be a new draft id (a UUID) for a locked draft')
+  const title = lockedTitle(body.title ?? null)
+  const posts = lockedPosts(body.posts).map((post) => ({ images: [], ...post }))
+  const actor = actorOf(session)
+  const { rows } = await query(
+    `insert into drafts (id, user_id, title, posts, locked, last_actor_kind, last_actor_name)
+     select $1, $2, $3, $4::jsonb, true, $5, $6 where exists (select 1 from user_keys where user_id = $2)
+     on conflict (id) do nothing returning ${COLUMNS}`,
+    [canonicalId(body.id), session.uid, title, JSON.stringify(posts), actor.kind, actor.name]
+  )
+  if (!rows[0]) {
+    const { rows: keys } = await query('select 1 from user_keys where user_id = $1', [session.uid])
+    throw new HttpError(409, keys[0] ? 'A draft with this id already exists.' : 'Turn on private drafts first.')
+  }
+  return json({ draft: shownDraft(session, rows[0]) }, 201, etagHeaders(rows[0].version))
 }
 
 /** POST /api/drafts */
 async function createDraft({ request }) {
   const session = await requireUser(request)
   const body = requireObject(await readJson(request))
+  if (body.locked !== undefined && typeof body.locked !== 'boolean') throw new HttpError(400, 'locked must be true or false')
+  if (body.locked === true) return createLockedDraft(session, body)
+  if (bodyIsSealed(body)) throw new HttpError(400, 'This draft is not locked: send plain text.')
+  if (body.id !== undefined) throw new HttpError(400, 'id is chosen by the server for a draft that is not locked')
   const title = body.title === undefined ? '' : validTitle(body.title)
   const posts = body.posts === undefined ? [EMPTY_POST()] : validPosts(body.posts)
   const actor = actorOf(session)
@@ -277,7 +308,7 @@ function ifNoneMatchVersion(request) {
 }
 
 /** Every column but version, each null when the draft is unchanged: one statement, no posts back when unchanged. */
-const UNLESS_UNCHANGED = ['id', 'user_id', 'title', 'posts', 'is_published', 'published_at', 'created_at', 'updated_at']
+const UNLESS_UNCHANGED = ['id', 'user_id', 'title', 'posts', 'is_published', 'published_at', 'created_at', 'updated_at', 'locked']
   .map((column) => `case when version = $3::int then null else ${column} end as ${column}`)
   .join(', ')
 
@@ -298,6 +329,7 @@ async function getDraft({ request, params }) {
   const { unchanged, ...found } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
   const draft = await openDraft(session, found)
+  if (draft.locked) return json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
   const posts = readablePosts(draft.posts)
   return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
 }
@@ -309,7 +341,7 @@ async function getDraftOutline({ request, params }) {
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
   if (!rows[0]) throw notFound()
   if (session.viewAs) return json({ draft: redactForViewAs(session, 'outline', rows[0]) })
-  return json({ draft: outline(await openDraft(session, rows[0]), { withImages: true }) })
+  return json({ draft: outline(shownDraft(session, await openDraft(session, rows[0])), { withImages: true }) })
 }
 
 /**
@@ -334,7 +366,7 @@ const READABLE_POSTS = (expr) => `coalesce((select jsonb_agg(
 const MERGED_POSTS = `coalesce((select jsonb_agg(
     coalesce((select o.p from jsonb_array_elements(case when jsonb_typeof(drafts.posts) = 'array' then drafts.posts else '[]'::jsonb end) with ordinality as o(p, ord)
                where o.p->'id' = n.p->'id' order by o.ord limit 1),
-             '{"text":"","images":[],"embeddedTweet":null}'::jsonb) || n.p
+             case when drafts.locked then '{"images":[]}'::jsonb else '{"text":"","images":[],"embeddedTweet":null}'::jsonb end) || n.p
     order by n.ord)
   from jsonb_array_elements($4::jsonb) with ordinality as n(p, ord)), '[]'::jsonb)`
 
@@ -350,8 +382,12 @@ async function updateDraft({ request, params }) {
   if (body.title === undefined && body.posts === undefined) {
     throw new HttpError(400, 'Nothing to update')
   }
-  const title = body.title === undefined ? null : validTitle(body.title)
-  const posts = body.posts === undefined ? null : JSON.stringify(validPosts(body.posts))
+  // #394: a sealed body is written only to a locked draft, a plain one only to a draft that is not locked. The UPDATE checks
+  // the row's `locked` against it, so the check and the write are one statement.
+  const sealed = bodyIsSealed(body)
+  if (sealed) requireBrowserForSealed(session)
+  const title = body.title === undefined ? null : sealed ? lockedTitle(body.title) : validTitle(body.title)
+  const posts = body.posts === undefined ? null : JSON.stringify(sealed ? lockedPosts(body.posts) : validPosts(body.posts))
   const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
@@ -373,12 +409,13 @@ async function updateDraft({ request, params }) {
           where id = $1 and user_id = $2
             and not (($3::text is null or title = $3::text) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(MERGED_POSTS)}))
             and ($5::int is null or version = $5::int)
+            and locked = $8::boolean
           returning ${COLUMNS}`,
-          [params.id, session.uid, title, posts, tag, actor.kind, actor.name]
+          [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed]
         )
       ).rows[0],
     async (last) => {
-      // No write: not the owner, a replay, or a stale tag. This statement never writes.
+      // No write: not the owner, the other format, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(
         `select ${COLUMNS},
                 ($3::text is null or title = $3::text) as same_title,
@@ -388,11 +425,18 @@ async function updateDraft({ request, params }) {
       )
       if (!found[0]) throw notFound()
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
+      refuseFormat(stored, sealed)
       const draft = await openDraft(session, stored)
-      if (sameTitle && samePosts) return json({ draft }, 200, etagHeaders(draft.version))
-      return last ? staleResponse(draft) : undefined
+      if (sameTitle && samePosts) return json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
+      return last ? staleResponse(session, draft) : undefined
     }
   )
+}
+
+/** The 400 of a write in the wrong format (#394): plain text for a locked draft, or a sealed value for a draft that is not locked. */
+function refuseFormat(draft, sealed) {
+  if (draft.locked && !sealed) throw new HttpError(400, 'This draft is locked: its text is sealed in the browser. Nothing was changed.')
+  if (!draft.locked && sealed) throw new HttpError(400, 'This draft is not locked: send plain text.')
 }
 
 /**
@@ -405,7 +449,7 @@ async function updateDraft({ request, params }) {
 async function checkLongText(session, params, text, tag) {
   const sent = xLength(text)
   const { rows } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
-  if (!rows[0] || rows[0].is_published || (tag !== null && rows[0].version !== tag)) return
+  if (!rows[0] || rows[0].locked || rows[0].is_published || (tag !== null && rows[0].version !== tag)) return
   const draft = await openDraft(session, rows[0])
   const stored = Array.isArray(draft.posts) ? draft.posts.find((post) => post.id === params.postId) : undefined
   if (!stored) return
@@ -461,7 +505,7 @@ async function patchPostText({ request, params }) {
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
-          where id = $1 and user_id = $2 and not is_published
+          where id = $1 and user_id = $2 and not is_published and not locked
             and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(posts) = 'array' then posts else '[]'::jsonb end) e(p) where e.p->'id' = to_jsonb($3::text))
             and ${POST} is distinct from (${POST} || $4::jsonb)
             and ($5::int is null or version = $5::int)
@@ -481,12 +525,13 @@ async function patchPostText({ request, params }) {
       // No write: not the owner, published, no such post, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [params.id, session.uid])
       if (!found[0]) throw notFound()
+      refuseFormat(found[0], false)
       const draft = await openDraft(session, found[0])
       if (draft.is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
       const index = Array.isArray(draft.posts) ? draft.posts.findIndex((post) => post.id === params.postId) : -1
       if (index < 0) throw new HttpError(404, 'Post not found in this draft')
       if (keys.every((key) => draft.posts[index][key] === body[key])) return json({ draft }, 200, etagHeaders(draft.version))
-      return last ? staleResponse(draft) : undefined
+      return last ? staleResponse(session, draft) : undefined
     },
     { postId: params.postId }
   )
@@ -508,8 +553,8 @@ async function publishDraft({ request, params }) {
     const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
     if (!found[0]) throw notFound()
     const draft = await openDraft(session, found[0], q)
-    if (draft.is_published) return { response: json({ draft }, 200, etagHeaders(draft.version)), doomed: [] }
-    if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(draft), doomed: [] }
+    if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
+    if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
     const cleaned = draft.posts.map((post) => ({ ...post, images: [] }))
     const { rows } = await q(
@@ -524,7 +569,7 @@ async function publishDraft({ request, params }) {
         returning ${COLUMNS}`,
       [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
     )
-    return { response: json({ draft: await openDraft(session, rows[0], q) }, 200, etagHeaders(rows[0].version)), doomed }
+    return { response: json({ draft: shownDraft(session, await openDraft(session, rows[0], q)) }, 200, etagHeaders(rows[0].version)), doomed }
   })
   if (doomed.length) await deleteBlobUrls(doomed)
   return response
@@ -573,11 +618,15 @@ async function createShareToken({ request, params }) {
   const { rows } = await query(
     `insert into share_tokens (draft_id, created_by, one_time, expires_at)
      select $1::uuid, $2::uuid, $3::boolean, now() + ($4::integer * interval '1 second')
-      where exists (select 1 from drafts where id = $1::uuid and user_id = $2::uuid)
+      where exists (select 1 from drafts where id = $1::uuid and user_id = $2::uuid and not locked)
      returning token, expires_at, one_time`,
     [params.id, session.uid, oneTime, expiresIn]
   )
-  if (!rows[0]) throw notFound()
+  if (!rows[0]) {
+    const { rows: found } = await query('select locked from drafts where id = $1 and user_id = $2', [params.id, session.uid])
+    refuseLocked(found[0], 'This draft is locked. Share links for locked drafts are made in the browser.')
+    throw notFound()
+  }
   return json({ token: rows[0].token, expires_at: rows[0].expires_at, one_time: rows[0].one_time }, 201)
 }
 

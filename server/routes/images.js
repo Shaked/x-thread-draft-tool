@@ -78,8 +78,10 @@ async function uploadImageFromUrl({ request }) {
   const body = await readJson(request, 10_000)
   const draftId = typeof body?.draftId === 'string' ? body.draftId : ''
   if (!UUID_RE.test(draftId)) throw new HttpError(404, 'Draft not found')
-  const { rows } = await query('select 1 from drafts where id = $1 and user_id = $2', [draftId, session.uid])
+  const { rows } = await query('select locked from drafts where id = $1 and user_id = $2', [draftId, session.uid])
   if (!rows[0]) throw new HttpError(404, 'Draft not found')
+  // #394: a locked draft keeps no plain image file. Sealing the fetched bytes comes with sealed writes (a later step).
+  if (rows[0].locked) throw new HttpError(409, 'This draft is locked. Images are added to it in the browser.')
 
   return json(await storeRemoteImage(session.uid, draftId, body.url), 201)
 }

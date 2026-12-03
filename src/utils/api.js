@@ -263,9 +263,14 @@ export const keysApi = {
     }
   },
 
-  /** Creates the record once; later calls replace the wraps only (same public key). */
-  put(record) {
-    return request('/keys/me', { method: 'PUT', body: record })
+  /** Creates the record once; later calls replace the wraps only (same public key), with `proof` from keyProof (#394). */
+  put(record, proof) {
+    return request('/keys/me', { method: 'PUT', body: proof === undefined ? record : { ...record, proof } })
+  },
+
+  /** A proof sealed to the stored public key, for keyProof. */
+  challenge() {
+    return request('/keys/me/challenge', { method: 'POST' })
   }
 }
 
