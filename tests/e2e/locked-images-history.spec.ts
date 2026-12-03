@@ -64,7 +64,7 @@ async function unlockWith(page: Page, passphrase: string) {
   await page.getByRole('button', { name: 'Unlock' }).click()
 }
 
-// Every key and value of localStorage, sessionStorage and every IndexedDB store of the page, as one string.
+// Every key and value of localStorage, sessionStorage, every IndexedDB store and Cache Storage of the page, as one string.
 async function allStorage(page: Page) {
   return page.evaluate(async () => {
     const out: string[] = []
@@ -83,6 +83,15 @@ async function allStorage(page: Page) {
         out.push(info.name, name, JSON.stringify(entries))
       }
       db.close()
+    }
+    // Cache Storage too: every cached response's bytes, read as Latin-1 so binary image bytes keep their signature.
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name)
+      for (const req of await cache.keys()) {
+        const res = await cache.match(req)
+        const bytes = new Uint8Array(res ? await res.arrayBuffer() : new ArrayBuffer(0))
+        out.push(name, req.url, Array.from(bytes, (b) => String.fromCharCode(b)).join(''))
+      }
     }
     return out.join('\n')
   })
@@ -167,7 +176,8 @@ test('a locked draft: sealed image upload, show and download, then History list,
     expect(request.body.includes(Buffer.from('IHDR')), request.url).toBe(false)
     for (const marker of [CREATED, TYPED, TITLE]) expect(request.body.includes(Buffer.from(marker)), request.url).toBe(false)
   }
+  // No decrypted image either: no PNG signature, no IHDR chunk, no base64 PNG.
   const stored = await allStorage(page)
-  for (const marker of [CREATED, TYPED, TITLE]) expect(stored).not.toContain(marker)
+  for (const marker of [CREATED, TYPED, TITLE, PNG_SIGNATURE.toString('latin1'), 'IHDR', 'iVBOR']) expect(stored).not.toContain(marker)
   await context.close()
 })

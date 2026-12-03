@@ -83,9 +83,16 @@ function openOnce(draftId, postId, url) {
   return opened.get(key)
 }
 
-/** Forgets every opened file. */
+// Download addresses still alive: revoked after a delay (a revoke right after the click can drop the download in Safari and
+// Firefox), or when the editor closes.
+const downloads = new Set()
+const DOWNLOAD_REVOKE_MS = 1500
+
+/** Forgets every opened file and frees any download address still alive. */
 export function forgetOpenedImages() {
   opened.clear()
+  for (const href of downloads) URL.revokeObjectURL(href)
+  downloads.clear()
 }
 
 /** The opened image of a sealed file: `{ blob }` once open, `{ failed: true }` when it does not open, `{}` meanwhile. */
@@ -114,5 +121,8 @@ export function downloadImage(blob, name = 'image') {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(href)
+  downloads.add(href)
+  setTimeout(() => {
+    if (downloads.delete(href)) URL.revokeObjectURL(href)
+  }, DOWNLOAD_REVOKE_MS)
 }

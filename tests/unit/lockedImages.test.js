@@ -1,8 +1,8 @@
 // #398 part 2: the image files of a locked draft. The browser seals each file with a fresh key, bound to its draft, its post
 // and its file id; a file moved to another post or draft does not open. A file the server sealed (an image from a link) is
 // bound to its draft only and opens in any post of it. Fake data only.
-import { describe, expect, it } from 'vitest'
-import { fileIdOf, imageTypeOf, openImage, sealImage } from '../../src/utils/lockedImages.js'
+import { describe, expect, it, vi } from 'vitest'
+import { downloadImage, fileIdOf, forgetOpenedImages, imageTypeOf, openImage, sealImage } from '../../src/utils/lockedImages.js'
 import { imageInfo, sealBytes } from '../../src/utils/sealedBox.js'
 
 const DRAFT = 'aaaaaaaa-2222-4333-8444-bbbbbbbbbbbb'
@@ -78,5 +78,30 @@ describe('locked draft images', () => {
     const fileId = crypto.randomUUID()
     expect(fileIdOf(urlFor(DRAFT, fileId))).toBe(fileId)
     expect(fileIdOf('https://example.com/a.png')).toBeNull()
+  })
+
+  it('Download image keeps its address alive after the click and frees it after a delay, or when the editor closes', () => {
+    vi.useFakeTimers()
+    const create = vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:test-1')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    try {
+      downloadImage(new Blob([PNG], { type: 'image/png' }), 'image-1')
+      expect(click).toHaveBeenCalledTimes(1)
+      expect(revoke).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(revoke).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1000)
+      expect(revoke).toHaveBeenCalledWith('blob:test-1')
+      create.mockImplementation(() => 'blob:test-2')
+      downloadImage(new Blob([PNG], { type: 'image/png' }), 'image-2')
+      forgetOpenedImages()
+      expect(revoke).toHaveBeenCalledWith('blob:test-2')
+      vi.advanceTimersByTime(2000)
+      expect(revoke).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
   })
 })
