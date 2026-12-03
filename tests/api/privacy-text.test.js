@@ -25,7 +25,8 @@ function clientFiles(dir = ['src', 'server/mcp'], out = []) {
   return out
 }
 
-// Texts an AI app or a user reads that are not under src/ or server/mcp/: the API description and llms.txt.
+// Texts an AI app or a user reads that are not under src/ or server/mcp/: the share page's text (server/share/views.js),
+// the API description (server/openapi.js) and llms.txt (public/llms.txt).
 const EXTRA_TEXT = ['server/share/views.js', 'server/openapi.js', 'public/llms.txt']
 const scanned = () => [...clientFiles(), ...EXTRA_TEXT]
 
@@ -77,12 +78,14 @@ describe('locked-draft privacy sentences (plan section 3.4, issue #401)', () => 
 
 describe('banned words in client-facing text (plan 3.4)', () => {
   // Spellings and Hebrew forms too. "100 %" is a claim, not a bare number: CSS strings say "width: 100%" everywhere.
+  // "100 percent", "100-percent" and "100 אחוז" count only next to a claim word, the same rule as "100 %".
   const BANNED = [
     /zero[\s-]?knowledge/i, /אפס ידע/,
     /military[\s-]?grade/i, /ברמה צבאית/,
     /nobody can ever/i, /אף אחד לא יוכל אף פעם/,
     /100\s?%\s*(secure|safe|private|encrypt)/i, /100\s?%\s*(מאובטח|בטוח|פרטי|מוצפן)/,
-    /100\s?percent\s*(secure|safe|private|encrypt)/i, /(מאובטח|בטוח|פרטי|מוצפן)\S*\s*ב-?\s*100\s?%/
+    /100[\s-]?percent\s*(secure|safe|private|encrypt)/i, /100\s?אחוז\s*(מאובטח|בטוח|פרטי|מוצפן)/,
+    /(מאובטח|בטוח|פרטי|מוצפן)\S*\s*ב-?\s*100\s?%/, /(מאובטח|בטוח|פרטי|מוצפן)\S*\s*ב-?\s*100\s?אחוז/
   ]
   // "end-to-end" and its Hebrew form: banned everywhere. The locked-draft lock notice does not use them.
   const END_TO_END = [/end[\s-]to[\s-]end/i, /מקצה לקצה/]
@@ -103,10 +106,35 @@ describe('banned words in client-facing text (plan 3.4)', () => {
 })
 
 describe('"cannot read" is said only on locked-draft screens', () => {
-  // English, plus the Hebrew house style: "לא יכולים לקרוא", "אי אפשר לקרוא", "לא ניתן לקרוא".
-  const SAYS = /cannot read|can't read|לא יכול(?:ים|ות|ה)? לקרוא|אי אפשר לקרוא|לא ניתן לקרוא/i
-  const isComment = (file, line) => /\.(js|jsx)$/.test(file) && /^\s*(\/\/|\/\*|\*)/.test(line)
-  const sayingLines = (file) => read(file).split('\n').filter((line) => SAYS.test(line) && !isComment(file, line))
+  // English ("cannot read", "can not read", "can't read", "unable to read"), plus the Hebrew house style:
+  // "לא יכולים לקרוא", "אי אפשר לקרוא", "לא ניתן לקרוא".
+  const SAYS = /cannot read|can not read|can't read|unable to read|לא יכול(?:ים|ות|ה)? לקרוא|אי אפשר לקרוא|לא ניתן לקרוא/i
+  const SAYS_ALL = new RegExp(SAYS.source, 'gi')
+  const countSays = (line) => (line.match(SAYS_ALL) || []).length
+  // A comment line of a .js or .jsx file: a `//` line, or any line inside a block comment (`/* ... */`, JSDoc too).
+  // The block state is tracked, so a Markdown bullet ("* we cannot read ...") in a template string is not a comment.
+  function commentFlags(lines) {
+    let inBlock = false
+    return lines.map((line) => {
+      const t = line.trim()
+      if (inBlock) {
+        if (t.includes('*/')) inBlock = false
+        return true
+      }
+      if (t.startsWith('//')) return true
+      if (t.startsWith('/*')) {
+        inBlock = !t.includes('*/')
+        return true
+      }
+      return false
+    })
+  }
+  const isJs = (file) => /\.(js|jsx)$/.test(file)
+  const sayingLines = (file) => {
+    const lines = read(file).split('\n')
+    const flags = isJs(file) ? commentFlags(lines) : []
+    return lines.filter((line, i) => SAYS.test(line) && !flags[i])
+  }
 
   // Where "cannot read" may be said: a whole locked-draft module, or only the named line of a shared file.
   const ALLOWED = new Map([
@@ -115,7 +143,8 @@ describe('"cannot read" is said only on locked-draft screens', () => {
     ['server/mcp/state-line.js', null],
     ['server/mcp/tools.js', (line) => /^const SEALED_NOTE = /.test(line)],
     // The API spec's locked-draft write summaries: "so this text is not covered by cannot read" (the promise's name).
-    ['server/openapi.js', (line) => /(this text|this title) is not covered by cannot read/.test(line)]
+    // The line may say the saying phrase once: the allowed phrase plus a second claim on the same line fails.
+    ['server/openapi.js', (line) => /(this text|this title) is not covered by cannot read/.test(line) && countSays(line) === 1]
   ])
 
   /** prompts.js: "cannot read" may be said only inside the IF_LOCKED constant (English and Hebrew), and nowhere else in the file. */
@@ -126,7 +155,10 @@ describe('"cannot read" is said only on locked-draft screens', () => {
     if (start < 0 || end < 0) return ['server/mcp/prompts.js: the IF_LOCKED block is not found']
     const block = text.slice(start, end)
     const problems = []
-    const inBlock = block.split('\n').filter((line) => SAYS.test(line)).length
+    // The same comment filter as sayingLines, so a comment inside the block cannot hide a stray line elsewhere.
+    const blockLines = block.split('\n')
+    const blockFlags = commentFlags(blockLines)
+    const inBlock = blockLines.filter((line, i) => SAYS.test(line) && !blockFlags[i]).length
     if (sayingLines('server/mcp/prompts.js').length !== inBlock) {
       problems.push('server/mcp/prompts.js: "cannot read" is said outside the IF_LOCKED constant')
     }
