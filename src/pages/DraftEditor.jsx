@@ -546,7 +546,7 @@ function DraftEditorBody({ user }) {
         actions={
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
-            <ShareLinkButton draftId={id} />
+            <ShareLinkButton draftId={id} locked={draft.locked === true} />
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (

@@ -6,6 +6,11 @@ import Stack from '../ui/Stack'
 import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
 import PreviewFrame from '../components/PreviewFrame'
+import { renderHtml } from '../../server/share/render.js'
+import { decryptSnapshot, shareKeyFromHash } from '../utils/lockedShare'
+
+const NEEDS_KEY = 'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser.'
+const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link.'
 
 export default function XThreadPreviewPage() {
   const { token } = useParams()
@@ -19,15 +24,39 @@ export default function XThreadPreviewPage() {
       try {
         if (!token) throw new Error('Missing token')
 
-        const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=html`, {
+        // A link of a locked draft (#397) ends in #k=<key>. The key never leaves this page: only the token goes to the server, which
+        // answers the encrypted snapshot, and this page decrypts it. Without a key the HTML answer is 410 "This draft is private".
+        const key = shareKeyFromHash(window.location.hash)
+        const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=${key ? 'sealed' : 'html'}`, {
           method: 'GET',
           credentials: 'same-origin',
-          headers: { Accept: 'text/html' }
+          headers: { Accept: key ? 'application/json' : 'text/html' }
         })
 
         const text = await res.text()
         if (!res.ok) {
+          if (res.status === 410 && text.includes('This draft is private')) throw new Error(NEEDS_KEY)
           throw new Error(`Preview link failed (${res.status})`)
+        }
+
+        if (key) {
+          const sealed = JSON.parse(text)
+          let snapshot
+          try {
+            snapshot = await decryptSnapshot(key, sealed.snapshot)
+          } catch {
+            throw new Error(WRONG_KEY)
+          }
+          const html = renderHtml({
+            title: snapshot.title || '',
+            posts: snapshot.posts.map((post) => ({ id: post.id, text: post.text, images: [], embeddedTweet: post.embeddedTweet })),
+            author_name: sealed.author_name,
+            author_handle: sealed.author_handle,
+            author_avatar: sealed.author_avatar,
+            created_at: sealed.created_at
+          })
+          if (!cancelled) setHtml(html)
+          return
         }
 
         if (cancelled) return

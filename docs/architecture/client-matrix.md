@@ -50,6 +50,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Image counts (R9, plan 3.1) | skill, results | reads_resources | 2026-11-27 |
 | Locked draft: structure only (#394) | results | none | 2026-12-03 |
 | Locked draft: sealed writes (#394) | results | none | 2026-12-03 |
+| Locked draft: tool text, prompts and share links (#397) | results | none | 2026-12-03 |
 | Prompts (slash commands) | prompts | shows_prompts | 2026-11-26 |
 | Skill | skill | reads_resources | 2026-11-26 |
 | Thread view | view:thread | renders_ui_views | 2026-11-21 |
@@ -89,6 +90,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Image counts (R9, plan 3.1) | built: tests/api/draft-contract.test.js | not checked | not checked | not checked | not checked | not checked | not checked | not checked |
 | Locked draft: structure only (#394) | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js |
 | Locked draft: sealed writes (#394) | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js |
+| Locked draft: tool text, prompts and share links (#397) | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js |
 | Prompts (slash commands) | built: tests/api/mcp-prompts.test.js | not checked | not checked | not checked | no: owner saw no slash commands (#273) | built: tests/api/mcp-prompts.test.js | not checked | not checked |
 | Skill | built: tests/api/mcp-skills.test.js | not checked | not checked | not checked | not checked | built: tests/api/mcp-skills.test.js | not checked | not checked |
 | Thread view | built: tests/e2e/mcp-thread-view.spec.ts | built: tests/e2e/mcp-thread-view.spec.ts | not checked | built: tests/e2e/mcp-thread-view.spec.ts | not checked | not checked | not checked | not checked |
@@ -128,6 +130,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Image counts (R9, plan 3.1) | built: tests/api/draft-contract.test.js | not checked | not checked | not checked | not checked | not checked | not checked | not checked |
 | Locked draft: structure only (#394) | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js | built: tests/api/locked-drafts.test.js |
 | Locked draft: sealed writes (#394) | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js | built: tests/api/sealed-writes.test.js |
+| Locked draft: tool text, prompts and share links (#397) | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js | built: tests/api/locked-mcp-text.test.js |
 | Prompts (slash commands) | built: tests/api/mcp-prompts.test.js, tests/api/client-matrix.test.js | not checked | not checked | not checked | no: owner saw no slash commands (#273) | built: tests/api/mcp-prompts.test.js, tests/api/client-matrix.test.js | not checked | not checked |
 | Skill | built: tests/api/mcp-skills.test.js | not checked | not checked | not checked | not checked | built: tests/api/mcp-skills.test.js | not checked | not checked |
 | Thread view | built: tests/e2e/mcp-thread-view.spec.ts | built: tests/e2e/mcp-thread-view.spec.ts | not checked | built: tests/e2e/mcp-thread-view.spec.ts | not checked | not checked | not checked | not checked |

@@ -6,13 +6,34 @@ import { openDraft } from '../data-keys.js'
 import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
 import { linkOrigin, signPosts } from '../image-links.js'
-import { extractTokenAndFormat, htmlResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
+import { PRIVATE_LINK } from '../locked-drafts.js'
+import { extractTokenAndFormat, htmlResponse, jsonResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
 const EXPIRED_HTML = `<h1>Link expired or invalid</h1><p>${EXPIRED_TEXT}</p>`
 
 function gone(format) {
   return format === 'html' ? htmlResponse(EXPIRED_HTML, 410) : textResponse(`Link expired or invalid. ${EXPIRED_TEXT}`, 410)
+}
+
+/** 410 for the text and HTML answers of a locked draft's link: the draft is read only in a browser, with the key after the #. */
+function privateLink(format) {
+  return format === 'html' ? htmlResponse(`<h1>Private draft</h1><p>${PRIVATE_LINK}</p>`, 410) : textResponse(PRIVATE_LINK, 410)
+}
+
+/** The answer for a locked draft's link: the ciphertext, which the page decrypts with the key after the # of the link (the server cannot). */
+async function sealedAnswer({ request, row, draftId, snapshot, token }) {
+  const response = jsonResponse({
+    locked: true,
+    snapshot,
+    author_name: row.author_name || null,
+    author_handle: row.author_handle || null,
+    author_avatar: row.author_avatar || null,
+    created_at: row.created_at ? new Date(row.created_at).toISOString() : null
+  })
+  scheduleShareViewCleanup()
+  if (row.share_views === 'on') await recordView({ request, draftId, ownerId: row.user_id, token, format: 'html' })
+  return response
 }
 
 /**
@@ -29,6 +50,9 @@ async function getShare({ request, url, path }) {
     return format === 'html' ? htmlResponse('<h1>Invalid token</h1>', 400) : textResponse('Invalid token', 400)
   }
 
+  // A link of a locked draft (#397) holds an encrypted snapshot: only `?format=sealed` reads it. The text and HTML answers are
+  // 410 and do not use the link up (a one-time link stays good for the browser page).
+  const sealed = format === 'sealed'
   const consumed = await query(
     `update share_tokens
         set used = case when one_time then true else used end,
@@ -36,12 +60,22 @@ async function getShare({ request, url, path }) {
       where token = $1
         and coalesce(expires_at, created_at + interval '1 hour') > now()
         and (one_time = false or used = false)
+        and (snapshot is not null) = $2
         and not exists (select 1 from drafts d join users u on u.id = d.user_id
                          where d.id = share_tokens.draft_id and u.suspended_at is not null)
-      returning draft_id`,
-    [token]
+      returning draft_id, snapshot`,
+    [token, sealed]
   )
-  if (!consumed.rows[0]) return gone(format)
+  if (!consumed.rows[0]) {
+    if (sealed) return gone('html')
+    const { rows: locked } = await query(
+      `select 1 from share_tokens
+        where token = $1 and snapshot is not null
+          and coalesce(expires_at, created_at + interval '1 hour') > now() and (one_time = false or used = false)`,
+      [token]
+    )
+    return locked[0] ? privateLink(format) : gone(format)
+  }
 
   const { rows } = await query(
     `select d.user_id, d.title, d.posts, d.created_at,
@@ -51,13 +85,14 @@ async function getShare({ request, url, path }) {
             coalesce(u.ui_flags ->> 'share_views', 'off') as share_views
        from drafts d
        left join users u on u.id = d.user_id
-      where d.id = $1 and not d.locked`,
-    [consumed.rows[0].draft_id]
+      where d.id = $1 and d.locked = $2`,
+    [consumed.rows[0].draft_id, sealed]
   )
-  // A locked draft (#394) has no text the server can show: its share page comes with the browser editor (a later step).
   if (!rows[0]) return gone(format)
 
   const row = rows[0]
+  if (sealed) return sealedAnswer({ request, row, draftId: consumed.rows[0].draft_id, snapshot: consumed.rows[0].snapshot, token })
+
   // The owner's sealed values are opened with the owner's key, not the reader's (the reader has none). No statement unless one looks sealed.
   const opened = await openDraft({ uid: row.user_id }, { id: consumed.rows[0].draft_id, title: row.title, posts: row.posts })
   const payload = {

@@ -9,6 +9,11 @@ const LANGUAGE_RULE =
   'Keep Hebrew exactly as typed: no transliteration, no added niqqud, no direction characters. Tool names, ids and JSON stay ASCII.'
 const COUNTING_LINE =
   'Keep each post at most 280 characters as the app counts: each Hebrew letter and each vowel mark is 1, a simple emoji is 2.'
+// #397: these prompts read the draft's text, which a locked draft does not give. The prompt never reads data (D-12), so it tells the
+// model to check first and answer instead of reading (English, then Hebrew; the model answers in the user's language).
+const IF_LOCKED =
+  'If it says the draft is locked, do not call `get_draft` or `export_draft`: tell the user the draft is locked, so you cannot read it, and they can open it in the browser to read it; ' +
+  "you can still add a post or replace a post's text if they give you the text. Then stop. In Hebrew: הטיוטה הזאת נעולה, אי אפשר לקרוא אותה כאן. אפשר לפתוח אותה בדפדפן."
 const NO_DRAFT = 'If no draft is given, call `list_drafts` and ask the user which draft to use.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -49,7 +54,7 @@ const PROMPTS = [
     arguments: [draftArg, { name: 'max_chars', description: 'Optional: target length per post, 20 to 280.', required: false }],
     build: (v) => ({
       intro:
-        `${v.draftLine} Call \`get_draft_outline\` to see which posts are over the limit, then \`get_draft\` for their text, then propose shorter text for the posts that need it as before and after` +
+        `${v.draftLine} Call \`get_draft_outline\` to see which posts are over the limit. ${IF_LOCKED} Otherwise call \`get_draft\` for their text, then propose shorter text for the posts that need it as before and after` +
         `${v.max_chars ? `, each at most ${v.max_chars} characters` : ''}. ` +
         'Show the before and after of each post as block quotes, not a block of code. After the user agrees, call `update_post` once for each changed post, then say in one line what changed. Never call `update_draft` with posts.',
       values: [],
@@ -65,7 +70,7 @@ const PROMPTS = [
     arguments: [draftArg],
     build: (v) => ({
       intro:
-        `${v.draftLine} Call \`get_draft\` and \`export_draft\` with numbered true. List the problems with a fix for each: ` +
+        `${v.draftLine} Call \`get_draft_outline\` first. ${IF_LOCKED} Otherwise call \`get_draft\` and \`export_draft\` with numbered true. List the problems with a fix for each: ` +
         'length, empty or repeated posts, more than 4 images in a post, links, typos, mixed-direction text. ' +
         'Do not call `publish_draft` or `delete_draft` in this turn. Tell the user that publishing only marks the draft in this app and posts nothing to X/Twitter.',
       values: [],
@@ -81,7 +86,7 @@ const PROMPTS = [
     arguments: [draftArg, goalArg('what the hook should do, its tone or its language')],
     build: (v) => ({
       intro:
-        `${v.draftLine} Call \`get_draft\`, then offer three alternative first posts as a numbered list, each post as a block quote, not a block of code. ` +
+        `${v.draftLine} Call \`get_draft_outline\` first. ${IF_LOCKED} Otherwise call \`get_draft\`, then offer three alternative first posts as a numbered list, each post as a block quote, not a block of code. ` +
         'End with one question: which one to use. After the user picks one, call `update_post` on the first post with the version from `get_draft`.',
       values: [['Goal', v.goal]],
       fallback: NO_DRAFT
