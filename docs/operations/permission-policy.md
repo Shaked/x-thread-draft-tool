@@ -123,7 +123,7 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
   ],
   "notEnforced": [
     { "policy": "2 and 3.3", "what": "raising a limit or an npm audit gate, skipping a test", "why": "an edit that raises a number cannot be told apart from a safe edit without false denials; stays 'ask first'" },
-    { "policy": "3.14", "what": "send_later, send_message, fire_trigger, create_trigger", "why": "owner decision of 2026-12-02: no deny for them; the rule is for the session" },
+    { "policy": "3.14", "what": "not denied by the hook: send_later, send_message, fire_trigger, create_trigger", "why": "owner decision of 2026-12-02: no deny for them; the rule is for the session" },
     { "policy": "3.1, 3.11", "what": "#391, #165 and dated holds", "why": "depends on issue text, not on a command" },
     { "policy": "3.7, 3.9", "what": "deleting retention data, backups, image copies; spending money", "why": "no command shape tells these apart" },
     { "policy": "3.12", "what": "adding or changing the owner label", "why": "needs the request body; stays a rule for the session" },
