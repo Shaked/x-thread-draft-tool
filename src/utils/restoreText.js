@@ -2,7 +2,7 @@
 // English and Hebrew, picked by the page's language like LockDraftButton (#400).
 export const RESTORE_SWAP_TEXT = {
   en: 'This draft is being locked or unlocked. Wait for it to finish, then try again.',
-  he: 'הטיוטה ננעלת או מבטלת את נעילתה עכשיו. חכו שזה יסתיים ונסו שוב.'
+  he: 'הנעילה או ביטול הנעילה של הטיוטה עדיין בתהליך. חכו שזה יסתיים ונסו שוב.'
 }
 
 /** 'he' when the page's language is Hebrew, otherwise 'en'. */

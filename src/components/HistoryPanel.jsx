@@ -232,7 +232,7 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore, openState 
       <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} orientation="column" />
       {failure && (
         <Banner tone="danger" role="alert" actions={<Button variant="secondary" onClick={failure.retry === 'restore' ? sendRestore : load}>Try again</Button>}>
-          {failure.message}
+          <span dir="auto">{failure.message}</span>
         </Banner>
       )}
       {!data && !failure && <Skeleton lines={3} />}
