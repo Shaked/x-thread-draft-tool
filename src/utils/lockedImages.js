@@ -41,8 +41,13 @@ export async function sealImage(publicJwk, draftId, postId, bytes) {
  */
 export async function openImage(privateKey, draftId, postId, url, sealed) {
   const fileId = fileIdOf(url)
-  const bytes = await openBytes(privateKey, postImageInfo(draftId, postId, fileId), sealed)
-    .catch(() => openBytes(privateKey, imageInfo(draftId, fileId), sealed))
+  let bytes
+  try {
+    bytes = await openBytes(privateKey, postImageInfo(draftId, postId, fileId), sealed)
+  } catch {
+    // The error is not read: only the draft's place is tried next.
+    bytes = await openBytes(privateKey, imageInfo(draftId, fileId), sealed)
+  }
   const type = imageTypeOf(bytes)
   if (!type) throw new Error('This file is not an image')
   return new Blob([bytes], { type })
@@ -79,7 +84,7 @@ function openOnce(draftId, postId, url) {
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return openImage(privateKey, draftId, postId, url, new Uint8Array(await res.arrayBuffer()))
     })()
-    run.catch(() => opened.delete(key)) // a failure may be tried again later
+    run.then(null, () => { opened.delete(key) }) // a failure may be tried again later
     opened.set(key, run)
   }
   return opened.get(key)
