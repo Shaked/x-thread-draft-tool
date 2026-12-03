@@ -265,6 +265,29 @@ describe('unchanged fields keep their sealed string', () => {
     expect(row.posts[0].embeddedTweet).toBe('https://x.com/o/status/9')
   })
 
+  it('PATCH /drafts/:id on an old plain draft: the same title and posts write nothing; one changed post seals only that post', async () => {
+    const posts = [{ id: 'p', text: 'Plain one', images: [], embeddedTweet: 'https://x.com/o/status/1' }, { id: 'q', text: 'Plain two', images: [], embeddedTweet: null }]
+    const old = await db.insertDraft(alice.id, { title: 'Old title', posts })
+    const before = await rowOf(old.id)
+    expect((await call('PATCH', `/drafts/${old.id}`, { title: 'Old title', posts })).status).toBe(200)
+    expect(await rowOf(old.id)).toEqual(before)
+    await call('PATCH', `/drafts/${old.id}`, { title: 'Old title', posts: [posts[0], { ...posts[1], text: 'Plain two, edited' }] })
+    const row = await rowOf(old.id)
+    expect(row.title).toBe('Old title')
+    expect(row.posts[0]).toEqual(before.posts[0])
+    expect(row.posts[1].text).toMatch(SEALED_RE)
+  })
+
+  it('a blank embedded tweet is stored as null, so saving the draft as read back writes nothing', async () => {
+    const made = await bodyOf(await call('POST', '/drafts', { title: 'Blank', posts: [{ id: 'a', text: 'A', images: [], embeddedTweet: '  ' }] }))
+    const id = made.json.draft.id
+    expect((await rowOf(id)).posts[0].embeddedTweet).toBeNull()
+    const read = (await bodyOf(await call('GET', `/drafts/${id}`))).json.draft
+    const before = await rowOf(id)
+    expect((await call('PATCH', `/drafts/${id}`, { title: read.title, posts: read.posts.map(({ id: pid, text, images, embeddedTweet }) => ({ id: pid, text, images, embeddedTweet })) })).status).toBe(200)
+    expect(await rowOf(id)).toEqual(before)
+  })
+
   it('a draft with mixed old plain and sealed posts reads and edits', async () => {
     const old = await db.insertDraft(alice.id, { title: 'Mixed', posts: [{ id: 'p', text: 'Plain one', images: [], embeddedTweet: null }] })
     await call('POST', `/drafts/${old.id}/posts`, { text: 'Sealed two' })

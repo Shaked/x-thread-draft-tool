@@ -306,8 +306,10 @@ export async function sealDraft(keys, uid, draftId, { title, posts }, stored = [
           if (post === null || typeof post !== 'object' || typeof post.id !== 'string') return post
           const before = storedPost(post.id)
           const out = { ...post }
+          // A blank embed is stored as null: a read shows it as null, and a sealed blank would not compare equal in SQL.
+          if (typeof post.embeddedTweet === 'string' && /^\s*$/.test(post.embeddedTweet)) out.embeddedTweet = null
           for (const field of ['text', 'embeddedTweet']) {
-            if (typeof post[field] === 'string') out[field] = await sealedValue(keys, at(post.id, field), post[field], before.map((p) => p[field]))
+            if (typeof out[field] === 'string') out[field] = await sealedValue(keys, at(post.id, field), out[field], before.map((p) => p[field]))
           }
           return out
         })
@@ -316,12 +318,23 @@ export async function sealDraft(keys, uid, draftId, { title, posts }, stored = [
   return { title: sealedTitle, posts: sealedPosts }
 }
 
-/** Hex SHA-256 of each plain string field of a one-post patch, for draft_keep_patch (migration 021); null when not sealing. */
+const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex')
+
+/** Hex SHA-256 of a plain value, for draft_keep_value (migration 021): an old plain value equal to it is kept. Null when not sealing. */
+export const plainHash = (keys, value) => (keys && typeof value === 'string' ? sha256(value) : null)
+
+/** The same for each plain string field of a one-post patch, for draft_keep_patch; null when not sealing. */
 export function plainHashes(keys, patch) {
   if (!keys) return null
   const hashes = {}
   for (const field of ['text', 'embeddedTweet']) {
-    if (typeof patch[field] === 'string') hashes[field] = createHash('sha256').update(patch[field], 'utf8').digest('hex')
+    if (typeof patch[field] === 'string') hashes[field] = sha256(patch[field])
   }
   return hashes
+}
+
+/** { <post id>: plainHashes(post) } of a full save, for draft_keep_posts; null when not sealing. */
+export function postHashes(keys, posts) {
+  if (!keys || !Array.isArray(posts)) return null
+  return Object.fromEntries(posts.filter((post) => post && typeof post.id === 'string').map((post) => [post.id, plainHashes(keys, post)]))
 }

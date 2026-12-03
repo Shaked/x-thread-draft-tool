@@ -1,7 +1,7 @@
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
-import { canonicalId, openDraft, plainHashes, readValues, sealDraft, sealerFor } from '../data-keys.js'
+import { canonicalId, openDraft, plainHash, plainHashes, postHashes, readValues, sealDraft, sealerFor } from '../data-keys.js'
 import { looksSealed } from '../data-crypto.js'
 import { redactForViewAs } from '../view-as-redact.js'
 import { LABEL_COPIED, LABEL_PUBLISHED, actorOf } from '../revision-actor.js'
@@ -442,10 +442,14 @@ async function updateDraft({ request, params }) {
   const actor = actorOf(session)
   if (!isUuid(params.id)) throw notFound()
   // H13b: plain text is sealed before the write. In SQL, a field whose MAC is unchanged keeps its stored string
-  // (draft_keep_sealed, draft_keep_sealed_posts), so a replay still writes nothing and the trigger sees no change.
-  const toStore = sealed ? { title: sentTitle, posts: checked } : await sealDraft(await sealerFor(session), session.uid, canonicalId(params.id), { title: sentTitle, posts: checked })
+  // (draft_keep_value, draft_keep_posts), so a replay still writes nothing and the trigger sees no change.
+  // An old plain field is kept the same way, by a hash of the sent text (draft_keep_value, draft_keep_posts; migration 021).
+  const sealer = sealed ? null : await sealerFor(session)
+  const toStore = sealed ? { title: sentTitle, posts: checked } : await sealDraft(sealer, session.uid, canonicalId(params.id), { title: sentTitle, posts: checked })
   const title = toStore.title
   const posts = toStore.posts === null ? null : JSON.stringify(toStore.posts)
+  const titleHash = plainHash(sealer, sentTitle)
+  const hashes = JSON.stringify(postHashes(sealer, checked))
   const tag = tagOf(ifMatchOf(request))
 
   // Without a tag the UPDATE can skip the row because the body looked like a replay, then another
@@ -457,27 +461,27 @@ async function updateDraft({ request, params }) {
       (
         await query(
           `update drafts
-            set title = coalesce(draft_keep_sealed(title, $3), title),
-                posts = case when $4::jsonb is null then posts else draft_keep_sealed_posts(posts, ${MERGED_POSTS}) end,
+            set title = coalesce(draft_keep_value(title, $3, $9), title),
+                posts = case when $4::jsonb is null then posts else draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb) end,
                 version = version + 1,
                 updated_at = now(),
                 last_actor_kind = $6, last_actor_name = $7
           where id = $1 and user_id = $2
-            and not (($3::text is null or title = draft_keep_sealed(title, $3::text)) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_sealed_posts(posts, ${MERGED_POSTS})`)}))
+            and not (($3::text is null or title = draft_keep_value(title, $3::text, $9)) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb)`)}))
             and ($5::int is null or version = $5::int)
             and locked = $8::boolean
           returning ${COLUMNS}`,
-          [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed]
+          [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed, titleHash, hashes]
         )
       ).rows[0],
     async (last) => {
       // No write: not the owner, the other format, a replay, or a stale tag. This statement never writes.
       const { rows: found } = await query(
         `select ${COLUMNS},
-                ($3::text is null or title = draft_keep_sealed(title, $3::text)) as same_title,
-                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_sealed_posts(posts, ${MERGED_POSTS})`)}) as same_posts
+                ($3::text is null or title = draft_keep_value(title, $3::text, $5)) as same_title,
+                ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $6::jsonb)`)}) as same_posts
            from drafts where id = $1 and user_id = $2`,
-        [params.id, session.uid, title, posts]
+        [params.id, session.uid, title, posts, titleHash, hashes]
       )
       if (!found[0]) throw notFound()
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
