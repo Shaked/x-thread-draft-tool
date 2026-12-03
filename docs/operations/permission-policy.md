@@ -14,6 +14,10 @@ Source of the owner's rules: the dispatcher board (`#653`, section "Never"), rea
   reviews, CI) arrive as their own turns through the PR subscription. The session never polls and never sleeps.
 - A blocker goes in a comment on the task issue, headed `## Blocked on you`, in plain words. The turn ends with
   `BLOCKED <reason>`.
+- That comment alone does not reach the owner. The dispatcher asks him with the question tool (`AskUserQuestion`) in its next
+  turn, not on its next poll; a session the owner talks to asks him the same way itself (`AGENTS.md`, "Talking to Shaked").
+- The dispatcher keeps `MAX_SESSIONS` sessions busy: a free slot stays empty only when no work on the list in `AGENTS.md`
+  ("Use the whole queue") exists.
 - The owner decided on 2026-12-02 not to add deny rules for these four tools in `.claude/settings.json`. This file and the
   `AGENTS.md` mirror are the policy.
 

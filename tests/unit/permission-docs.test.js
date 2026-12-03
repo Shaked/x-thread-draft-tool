@@ -82,4 +82,44 @@ describe('task-facing docs', () => {
     expect(prompt).toContain('BLOCKED <reason>')
     expect(prompt).toContain('Never add the label owner')
   })
+
+  // Owner rules of 2026-12-03 (issue #731). A list item with its indented lines, found by its bold title.
+  const read = (name) => readFileSync(join(ROOT, name), 'utf8').replace(/\s+/g, ' ')
+  const rule = (title) => {
+    const text = readFileSync(join(ROOT, 'AGENTS.md'), 'utf8')
+    const match = text.match(new RegExp(`^- \\*\\*${title}\\*\\*.*\\n(?:(?: {2,}.*)?\\n)*`, 'm'))
+    return match ? match[0].replace(/\s+/g, ' ') : ''
+  }
+  const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|usually)\b/i
+
+  it('keep the rule that whatever waits for the owner is asked as a question in chat', () => {
+    const ask = rule('Whatever waits for Shaked is asked as a question in chat')
+    expect(ask).toContain('"If something waits for me, it should pop up an ask tool question, otherwise I don\'t know about it."')
+    expect(ask).toContain('`AskUserQuestion`')
+    expect(ask).toContain('one question per call')
+    expect(ask).toContain('his answer is needed and what happens if he does not answer')
+    expect(ask).toContain('posts `## Blocked on you` on its task issue and ends with `BLOCKED <reason>`')
+    expect(ask).toContain('in its next turn, not on its next poll')
+    expect(ask).toContain('is a record, not the ask. There is no exception.')
+    expect(ask.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+      expect(read(name)).toContain('with the question tool (`AskUserQuestion`) in its next turn, not on its next poll')
+    }
+  })
+
+  it('keep the rule that every free slot gets work', () => {
+    const slots = rule('Use the whole queue')
+    expect(slots).toContain('"If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."')
+    expect(slots).toContain('keeps `MAX_SESSIONS` sessions busy')
+    const order = ['a due item', 'a Ready task, by priority', 'an unheld task whose dependencies are met',
+      'a spec session (at most 2 at once)', 'a new task it files itself from a known follow-up']
+    const places = order.map((step, index) => slots.indexOf(`${index + 1}. ${step}`))
+    expect(places.every((place) => place > 0)).toBe(true)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(slots).toContain('A slot stays empty only when none of the five exists, and then the board health line says why.')
+    expect(slots.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+      expect(read(name)).toContain('keeps `MAX_SESSIONS` sessions busy')
+    }
+  })
 })

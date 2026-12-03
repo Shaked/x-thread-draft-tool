@@ -11,6 +11,14 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - The queue is the one open issue labelled `dispatch`. Epics are issues labelled `epic`; each task is a sub-issue labelled `task` with its full plan. There are no plan files.
 - One session does one task: claim, build, ship, post the Handoff comment, end. The CLAIM template is in the queue issue; the HANDOFF template is in the `reply-style` skill.
 - Record every decision Shaked makes in the epic, with the date. "continue" is not an approval.
+- **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). It fills a free slot in the turn it sees it, with the first of these that exists:
+  1. a due item;
+  2. a Ready task, by priority;
+  3. an unheld task whose dependencies are met;
+  4. a spec session (at most 2 at once);
+  5. a new task it files itself from a known follow-up: small, no never-list item, no owner decision.
+
+  A slot stays empty only when none of the five exists, and then the board health line says why. An item that waits for Shaked takes no slot and is never a reason to leave one empty.
 - An open issue labelled `cleanup` is an eligible task of the Daily cleanup review epic (#255): executor Opus, at most one per day, and the session never merges. Rules: `docs/operations/cleanup-review.md`.
 - An open issue labelled `weekly` is a task of the weekly improvement review: executor Opus, at most one per week; rules in `docs/operations/weekly-review.md`.
 
@@ -48,6 +56,11 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 
 ### Talking to Shaked
 - Reply format: see "Replies to Shaked" at the top of this file.
+- **Whatever waits for Shaked is asked as a question in chat** (Shaked, 2026-12-03: "If something waits for me, it should pop up an ask tool question, otherwise I don't know about it."). Every session, the dispatcher too:
+  - A session Shaked talks to asks with the question tool (`AskUserQuestion`) in the turn the item starts to wait, one question per call. The first line says that his answer is needed and what happens if he does not answer. If the tool is missing, the question opens the chat reply.
+  - A task session the dispatcher started cannot ask. It posts `## Blocked on you` on its task issue and ends with `BLOCKED <reason>`. The dispatcher asks him with the question tool in its next turn, not on its next poll.
+  - A board line, an issue or pull request comment, a label or a Telegram message is a record, not the ask. There is no exception.
+  - This rule adds no questions: what a session may decide alone, it still decides alone.
 - When you ask Shaked to try something on preview, add the label `try-preview` to the PR (he gets a Telegram message with the link if the label comes from his account; see the guide). When something only he can do exists, say so in the Handoff. Details: `docs/operations/telegram.md`.
 
 ## Never (task sessions)
