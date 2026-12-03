@@ -33,8 +33,9 @@ export default function ExportOptions({ draft }) {
     const totalPosts = posts.length
     let markdown = `# ${draft.title || 'Thread'}\n\n`
 
-    // Private images are written as embedded bytes (#387), so the file shows them without the app.
-    ;(await inlinePrivateImages(posts)).forEach((post, index) => {
+    // Private images are written as embedded bytes (#387), so the file shows them without the app. A locked draft's images
+    // are sealed files (#398): their bytes would not open, so they keep their address.
+    ;(draft.locked ? posts : await inlinePrivateImages(posts)).forEach((post, index) => {
       markdown += `## ${index + 1}/${totalPosts}\n\n`
       markdown += `${post.text}\n\n`
 

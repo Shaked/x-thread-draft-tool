@@ -19,6 +19,7 @@ import Section from '../ui/Section'
 import SegmentedControl from '../ui/SegmentedControl'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
+import { unlockMessage } from '../components/UnlockDraft'
 
 // Private drafts, step 1 (#393). Everything secret happens here in the browser (src/utils/privateKeys.js); the server gets
 // the public key and two wraps it cannot open. Turning this on locks nothing yet: locking drafts comes with #394.
@@ -28,14 +29,6 @@ const WEAK = {
   too_short: 'Use at least 16 characters.',
   too_repetitive: 'Use more different characters.',
   common: 'That passphrase is too common. Pick another one.'
-}
-
-const unlockMessage = (err, secret) => {
-  if (err?.code === 'KEY_MISMATCH') return 'Your key on our server was changed. Nothing was saved.'
-  if (err?.code === 'UNLOCK_FAILED') return `That ${secret} did not open your key.`
-  if (err?.code === 'BAD_RECOVERY_CODE') return 'That recovery code does not look right.'
-  if (err?.code === 'BAD_RECORD') return 'The key data on our server is damaged. Nothing was saved.'
-  return 'Something went wrong. Nothing was saved.'
 }
 
 const saveMessage = (err) =>
