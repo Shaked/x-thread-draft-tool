@@ -471,6 +471,7 @@ Revisions do not wait for the encryption decision; each task waits for the owner
 | H18 | #398 | Editor opens, saves and compares locked drafts | Sonnet 5.5 | Opus | L | H16, H9 |
 | H19 | #400 | Lock or unlock an existing draft (history too) | Opus 5.5 | Opus (second agent) | M | H16, H18 |
 | H20 | #402 | Privacy sentences in the app (EN and HE) | Haiku 5.5 | Opus | S | H1-Q2 and the tasks it needs |
+| H21 | #754 | Bring your own key: a key in the user's AWS or Google Cloud KMS wraps their user key; design in [issue #754](https://github.com/Shaked/x-thread-draft-tool/issues/754#issuecomment-7393374810) | Opus 5.5 (design) | Opus | M | H13 |
 
 Fallback for every task: if Haiku fails the same step twice, Sonnet does that step (AGENTS.md).
 PR body line of each: `Implements #273 Task H<n>`.
