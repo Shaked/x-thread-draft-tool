@@ -59,8 +59,15 @@ export async function uploadSealedImage(file, draftId, postId) {
   return imagesApi.uploadSealed(draftId, fileId, sealed)
 }
 
-// Opened files of this page: `<draft>|<post>|<url>` -> Promise<{ blob, src }>. Cleared when the editor closes.
+// Opened files of this page: `<draft>|<post>|<url>` -> Promise<Blob>, and each Blob's `blob:` address. Cleared when the editor closes.
 const opened = new Map()
+const addresses = new Map()
+
+// The `blob:` address of an opened image, made here from the Blob itself (never from a value that went through a promise).
+function addressOf(blob) {
+  if (!addresses.has(blob)) addresses.set(blob, URL.createObjectURL(blob))
+  return addresses.get(blob)
+}
 
 function openOnce(draftId, postId, url) {
   const key = `${draftId}|${postId}|${url}`
@@ -70,8 +77,7 @@ function openOnce(draftId, postId, url) {
       if (!privateKey) throw new Error('Locked')
       const res = await fetch(displayImageUrl(url), { credentials: 'same-origin' })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const blob = await openImage(privateKey, draftId, postId, url, new Uint8Array(await res.arrayBuffer()))
-      return { blob, src: URL.createObjectURL(blob) }
+      return openImage(privateKey, draftId, postId, url, new Uint8Array(await res.arrayBuffer()))
     })()
     run.catch(() => opened.delete(key)) // a failure may be tried again later
     opened.set(key, run)
@@ -81,7 +87,8 @@ function openOnce(draftId, postId, url) {
 
 /** Forgets every opened file and frees its `blob:` address. */
 export function forgetOpenedImages() {
-  for (const run of opened.values()) run.then(({ src }) => URL.revokeObjectURL(src), () => {})
+  for (const address of addresses.values()) URL.revokeObjectURL(address)
+  addresses.clear()
   opened.clear()
 }
 
@@ -93,12 +100,13 @@ export function useOpenedImage(draftId, postId, url) {
     if (!draftId || !url) return undefined
     let live = true
     openOnce(draftId, postId, url).then(
-      (value) => live && setState({ key, ...value }),
+      (blob) => live && blob instanceof Blob && setState({ key, blob }),
       () => live && setState({ key, failed: true })
     )
     return () => { live = false }
   }, [draftId, postId, url, key])
-  return state.key === key ? state : {}
+  if (state.key !== key) return {}
+  return state.blob ? { blob: state.blob, src: addressOf(state.blob) } : { failed: Boolean(state.failed) }
 }
 
 /** Saves an opened image as a plain file, for posting to X. */
