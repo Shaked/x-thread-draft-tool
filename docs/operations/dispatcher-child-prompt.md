@@ -29,7 +29,8 @@ Do-list:
 - Add one new changelog file docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md. Update the docs that CLAUDE.md names.
 - Merge origin/main into your branch. Never rebase.
 - Push with git push -u origin claude/<n>-<slug>. Retry network errors; never force-push.
-- Open the pull request with gh api -X POST repos/Shaked/x-thread-draft-tool/pulls. Use the headings of
+- Open the pull request with the GitHub MCP tool for pull requests (AGENTS.md). Use gh api -X POST
+  repos/Shaked/x-thread-draft-tool/pulls only if that tool is not connected. Use the headings of
   .github/pull_request_template.md. Include a "Not checked" list and a "Rollback" line. Use "Part of #<n>" and the
   Implements line from the issue. Do not write "Closes": the dispatcher closes the issue.
 - Read the checks once after the push. If they still run, end the turn. Later CI and review events wake the session
