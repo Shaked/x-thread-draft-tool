@@ -26,13 +26,14 @@ language sql immutable set search_path = pg_catalog, public as $$
 $$;
 
 -- Every post of a full save: a new post takes the stored string of `text` and `embeddedTweet` from the old post with the
--- same id when the text is the same. `hashes` is { <post id>: { text?, embeddedTweet? } } or null.
+-- same id when the text is the same. `hashes` is an array in the order of `new_posts` (one { text?, embeddedTweet? } per
+-- post, so two posts with the same id each keep their own hash), or null.
 create or replace function draft_keep_posts(old_posts jsonb, new_posts jsonb, hashes jsonb) returns jsonb
 language sql stable set search_path = pg_catalog, public as $$
   select case when jsonb_typeof(new_posts) is distinct from 'array' then new_posts else coalesce((
     select jsonb_agg(
              case when jsonb_typeof(n.value) <> 'object' then n.value
-                  else n.value || draft_keep_patch(o.value, n.value - 'id' - 'images', hashes->(n.value->>'id')) end
+                  else n.value || draft_keep_patch(o.value, n.value - 'id' - 'images', hashes->((n.ord - 1)::int)) end
              order by n.ord)
       from jsonb_array_elements(new_posts) with ordinality n(value, ord)
       left join lateral (

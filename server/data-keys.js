@@ -333,8 +333,8 @@ export function plainHashes(keys, patch) {
   return hashes
 }
 
-/** { <post id>: plainHashes(post) } of a full save, for draft_keep_posts; null when not sealing. */
+/** plainHashes of each post of a full save, in the order sent (MERGED_POSTS keeps it), for draft_keep_posts; null when not sealing. */
 export function postHashes(keys, posts) {
   if (!keys || !Array.isArray(posts)) return null
-  return Object.fromEntries(posts.filter((post) => post && typeof post.id === 'string').map((post) => [post.id, plainHashes(keys, post)]))
+  return posts.map((post) => (post && typeof post === 'object' ? plainHashes(keys, post) : null))
 }
