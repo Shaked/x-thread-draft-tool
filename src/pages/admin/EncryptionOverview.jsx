@@ -90,7 +90,7 @@ export default function EncryptionOverview() {
     <Section
       title="Encryption of stored drafts"
       headingLevel={2}
-      description={`Accounts on shadow: ${stats.modes.shadow}, no: ${stats.modes.no}, yes: ${stats.modes.yes}. Counts only; locked drafts are not counted.`}
+      description={`Accounts on shadow: ${stats.modes.shadow}, no: ${stats.modes.no}, yes: ${stats.modes.yes}. Counts only. Locked drafts are counted only for a plain copy kept from before they were locked.`}
     >
       <Stack gap={4}>
         {message && <Banner tone={message.tone} role={message.tone === 'danger' ? 'alert' : 'status'}>{message.text}</Banner>}

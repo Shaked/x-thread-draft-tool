@@ -103,6 +103,13 @@ describe('locked drafts and their plain copy (#767)', () => {
     expect(admin.total.locked_with_backup).toBe(after.total.locked_with_backup)
   })
 
+  it('a restored plain copy of a locked draft still counts: it is plain text on disk', async () => {
+    await run('apply')
+    await run('restore-plain')
+    await q('update drafts set locked = true where id = $1', [fixture.a1.id])
+    expect((await userEncryptionStats(alice.id)).tables.drafts.locked_with_backup).toBe(1)
+  })
+
   it('a locked draft without a plain copy adds nothing', async () => {
     expect((await userEncryptionStats(carol.id)).total.locked_with_backup).toBe(0)
   })

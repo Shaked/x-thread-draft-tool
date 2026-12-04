@@ -87,7 +87,7 @@ async function countsByUser(run, userId) {
     }
     const { rows: locked } = await run(
       `select ${OWNER[table]}::text as uid, count(*)::int as n ${LOCKED[table]}
-          and r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true'
+          and r.plain_backup is not null -- any copy, restored or not: it is still plain text on disk (as in lock.js and the job)
           and ($1::uuid is null or ${OWNER[table]} = $1::uuid) group by 1`,
       [userId ?? null]
     )
