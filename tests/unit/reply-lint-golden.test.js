@@ -13,7 +13,7 @@ const PROJECT_TEMPLATES = new URL('../../.claude/reply-style-templates/', import
 const JANITOR_TEMPLATES = new URL('../../plugins/task-janitor/skills/task-janitor/templates/', import.meta.url)
 const templateFiles = (dir) => readdirSync(dir).filter((n) => n.endsWith('.md'))
 const KIND_OF_TEMPLATE = { 'changelog-entry': 'changelog', 'telegram-message': 'telegram' }
-const options = (kind) => (kind === 'changelog' || kind === 'telegram' ? { kind } : { template: true })
+const options = (kind) => (kind === 'changelog' || kind === 'telegram' || kind === 'question' ? { kind } : { template: true })
 const WANT = {
   'status-report': {
     'bad-missing-heading': 'headings', 'bad-loose-label': ['loose-label', 'headings'], 'bad-wrong-order': 'headings',
@@ -32,12 +32,20 @@ const WANT = {
   },
   'janitor-summary': { 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-session-link': 'session-link' },
   // The status board (#499): its good fixture is the golden output of scripts/status-board.mjs (tests/unit/status-board.test.js).
-  'status-board': { 'bad-blocked-group': 'blocked', 'bad-waiting-you': 'waiting-human', 'bad-bare-label': 'bare-label', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link' }
+  'status-board': { 'bad-blocked-group': 'blocked', 'bad-waiting-you': 'waiting-human', 'bad-bare-label': 'bare-label', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link' },
+  // A question asked with the question tool (#797): the hook lints its text as kind question. bad-shaked-example is the question
+  // from #777 as Shaked sent it, on one line: it fails the first-lines rule, the "if nobody answers" rule and the length rules.
+  question: {
+    'bad-bare-label': 'bare-label', 'bad-jargon': 'jargon', 'bad-letter-options': 'option-letters', 'bad-long-question': 'long-question',
+    'bad-no-default': 'no-default', 'bad-option-effect': 'option-effect', 'bad-question-start': 'question-start',
+    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-start']
+  }
 }
+// `question` is not a template: its fixtures are the questions the question-tool hook lints (#797).
 const kinds = [...templateFiles(PLUGIN_TEMPLATES), ...templateFiles(PROJECT_TEMPLATES), ...templateFiles(JANITOR_TEMPLATES)].map((f) => {
   const name = f.replace(/\.md$/, '')
   return KIND_OF_TEMPLATE[name] || name
-})
+}).concat('question')
 const files = (kind) => readdirSync(new URL(`${kind}/`, GOLDEN)).filter((f) => f.endsWith('.md'))
 const text = (kind, file) => readFileSync(new URL(`${kind}/${file}`, GOLDEN), 'utf8')
 
