@@ -270,7 +270,8 @@ async function listDrafts({ request, url }) {
   if (shown !== rows) return json({ drafts: shown })
   const drafts = (await Promise.all(rows.map((row) => openDraft(session, row)))).map((row) => shownDraft(session, row))
   if (view === 'summary') return json({ drafts: drafts.map(summarize) })
-  return json({ drafts: drafts.map((row) => (row.locked ? row : { ...row, posts: readablePosts(row.posts) })) })
+  // Private images leave as signed links, as in GET /drafts/:id (#786): the bare private address opens for nobody.
+  return json({ drafts: drafts.map((row) => (row.locked ? row : { ...row, posts: signPosts(readablePosts(row.posts), linkOrigin(request), session.uid) })) })
 }
 
 /**

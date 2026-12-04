@@ -36,6 +36,17 @@ let impl = {
     const found = await (await import('@vercel/blob')).list({ prefix, limit, ...(isPrivate ? { token: privateToken() } : {}) })
     return { files: found.blobs.map((blob) => ({ url: blob.url, size: blob.size })), truncated: found.hasMore }
   },
+  // A private file's metadata as { contentType, size }, or null when it is not there. Reads no body (#786).
+  head: async (pathname) => {
+    const sdk = await import('@vercel/blob')
+    try {
+      const meta = await sdk.head(pathname, { token: privateToken() })
+      return { contentType: meta.contentType, size: meta.size }
+    } catch (error) {
+      if (error instanceof sdk.BlobNotFoundError) return null
+      throw error
+    }
+  },
   // A private file as { stream, contentType, size }, or null when it is not there.
   get: async (pathname) => {
     const result = await (await import('@vercel/blob')).get(pathname, { access: 'private', token: privateToken() })
@@ -59,16 +70,10 @@ export function putBlob(pathname, body, { contentType }) {
   return impl.put(pathname, body, { access: 'private', contentType, addRandomSuffix: true })
 }
 
-/** True when the private file exists. The response body is cancelled at once, so no connection stays open. */
+/** True when the private file exists. Uses the store's metadata call (`head`), so the file body is never downloaded (#786). */
 export async function privateBlobExists(key) {
-  const found = await getPrivateBlob(key)
-  if (!found) return false
-  try {
-    await found.stream?.cancel()
-  } catch {
-    // The file exists; a body that cannot be cancelled is already closed.
-  }
-  return true
+  if (typeof impl.head !== 'function') return false
+  return (await impl.head(key)) !== null
 }
 
 /** Reads one private file by its key (`drafts/<uid>/<draft>/<file>`): `{ stream, contentType, size }` or null. */
