@@ -36,8 +36,14 @@ const WANT = {
   incident: { 'bad-loose-label': ['loose-label', 'headings'], 'bad-emoji': 'emoji', 'bad-missing-heading': 'headings' },
   telegram: { 'bad-no-emoji-headline': 'shape', 'bad-empty-section': 'empty-section', 'bad-too-long': 'shape', 'bad-no-app-name': 'app-name' },
   changelog: { 'bad-label': 'internal-label', 'bad-area': 'shape', 'bad-no-title': 'shape', 'bad-failure-news': 'changelog-news' },
+  // A question asked with the question tool: the hooks lint it as kind question (same fixtures as the repository's copy).
+  question: {
+    'bad-bare-label': 'bare-label', 'bad-jargon': 'jargon', 'bad-letter-options': 'option-letters', 'bad-long-question': 'long-question',
+    'bad-no-default': 'no-default', 'bad-option-effect': 'option-effect', 'bad-question-start': 'question-start',
+    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-start']
+  },
 }
-const OPTIONS = { telegram: { kind: 'telegram' }, changelog: { kind: 'changelog' } }
+const OPTIONS = { telegram: { kind: 'telegram' }, changelog: { kind: 'changelog' }, question: { kind: 'question' } }
 
 const roots = []
 
@@ -65,7 +71,7 @@ function envWith(extra = {}) {
 const rules = (findings) => [...new Set(findings.map((f) => f.rule))].sort()
 const golden = (kind, file) => readFileSync(join(GOLDEN, kind, file), 'utf8')
 const SAM = loadConfig({
-  cwd: makeDir({ '.claude/agent-kit.json': { owner: 'Sam', repo: 'acme/sample-app', 'reply-style': { jargon: [{ term: 'head', plain: 'latest commit' }] } } }),
+  cwd: makeDir({ '.claude/agent-kit.json': { owner: 'Sam', repo: 'acme/sample-app', 'reply-style': { jargon: [{ term: 'head', plain: 'latest commit' }, { term: 'sha', plain: 'commit id' }] } } }),
   env: {},
 })
 const FAILING = { last_assistant_message: '**Done:** shipped.\n**Not done:** the prompt.' }
