@@ -18,7 +18,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { configureLint, dependencies, loadReplyLint, REPO, shortName, TRUSTED } from './janitor.mjs'
 import { CONFIG_ERROR, MANUAL_TESTS_ISSUE, OWNER } from './config.mjs'
-import { analyzeSessions, context, needs as sessionNeeds, quote, STALE_DAYS, validateSessions } from './session-janitor.mjs'
+import { analyzeSessions, context, needs as sessionNeeds, quote, STALE_DAYS, trusted, validateSessions } from './session-janitor.mjs'
 
 // The manual tests issue: its tests are listed as optional and never make the board red.
 export const MANUAL_TESTS = MANUAL_TESTS_ISSUE
@@ -464,7 +464,7 @@ const FAMILY = /\b(haiku|sonnet|opus|fable)\b/i
 const WHY = /^Executor:\s*(haiku|sonnet|opus|fable)\.\s*Why:\s*\S/im
 
 /** The model the rule gives an issue, or null when the comments needed to decide are not loaded. */
-function expectedModel(issue, loaded) {
+function expectedModel(issue, loaded, owner) {
   const labels = issue?.labels || []
   if (labels.includes('cleanup') || labels.includes('weekly')) return 'opus'
   const why = WHY.exec(issue?.body || '')
@@ -472,7 +472,8 @@ function expectedModel(issue, loaded) {
   if (!loaded) return null
   const model = why[1].toLowerCase()
   const named = new RegExp(`\\b${model}\\b`, 'i')
-  const decided = loaded.some((c) => (c.body || '').startsWith('[dispatcher] DECISION') && named.test(c.body))
+  // Only a trusted commenter (owner, member or collaborator) can decide; any other copy of the prefix is ignored.
+  const decided = trusted(loaded, owner).some((c) => (c.body || '').startsWith('[dispatcher] DECISION') && named.test(c.body))
   return decided ? model : 'haiku'
 }
 
@@ -486,9 +487,10 @@ export function dispatcherFlags(sessionsDoc, snapshot, { comments = {} } = {}) {
     for (const n of open) {
       const loaded = c.loaded(n)
       if (!loaded) continue
-      if (!c.claims.get(n) || c.claims.get(n).released) flags.push({ kind: 'no-claim', session: s.id, issue: n, text: `no live CLAIM on {#${n}}` })
+      const claim = c.claims.get(n)
+      if (!claim || claim.released || claim.session !== s.id) flags.push({ kind: 'no-claim', session: s.id, issue: n, text: `no live CLAIM on {#${n}}` })
       const family = FAMILY.exec(s.model || '')?.[1].toLowerCase() ?? null
-      const want = expectedModel(c.byNum.get(n), loaded)
+      const want = expectedModel(c.byNum.get(n), loaded, c.owner)
       if (family && want && family !== want) flags.push({ kind: 'model-mismatch', session: s.id, issue: n, text: `runs ${family}, the rule gives ${want} for {#${n}}` })
     }
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+
+- The status board flags a working session that runs on a model the rule does not give its issue, has no live claim of its own on the issue, or works on two open issues. A model other than the default needs an Executor line and a DECISION from a trusted commenter.
+
 ## 0.1.3
 
 - The skill reads comments and PR review threads with `gh api` REST (no retired GitHub MCP tool), and a session never adds the label `owner`: it posts `## Blocked on you`.
