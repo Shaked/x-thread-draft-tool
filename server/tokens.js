@@ -40,7 +40,7 @@ export async function createApiToken(userId, { name, expiresInDays = MAX_EXPIRY_
     [userId]
   )
   if (active.rows[0].n >= MAX_ACTIVE_PER_USER) {
-    throw new HttpError(409, `You can have at most ${MAX_ACTIVE_PER_USER} active API tokens`)
+    throw new HttpError(409, `You already have ${MAX_ACTIVE_PER_USER} active API tokens. Revoke one you no longer use, then create a new token.`)
   }
 
   const { token, hash, prefix } = generateToken()
