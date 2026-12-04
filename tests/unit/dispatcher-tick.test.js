@@ -398,6 +398,17 @@ describe('start and slots (plan)', () => {
     expect(done.state.slots.picks.map((p) => p.issue)).toEqual([910])
   })
 
+  it('skips an issue that an open pull request names as Implements or Part of, on any branch, by exact number', () => {
+    const issues = [task(81), task(817), task(818)]
+    const bodies = ['Implements #817 Task 1\n\nNot #81.', 'Part of #818']
+    const tick = decide({ state: base, issues, openBranches: ['feature/other-name'], openBodies: bodies, now: NOW })
+    expect(tick.state.slots.picks.map((p) => p.issue)).toEqual([81])
+    expect(reasonsOf(tick)).toMatch(/2 an open pull request/)
+    // "#81" is not busy because of a pull request for #817: only #817 and #818 are named.
+    const only817 = decide({ state: base, issues: [task(81)], openBodies: ['Implements #817 Task 1'], now: NOW })
+    expect(only817.state.slots.picks.map((p) => p.issue)).toEqual([81])
+  })
+
   it('picks a spec session for a non-tracker epic with no open task, at most two at once', () => {
     const issues = [{ number: 700, title: 'Epic: a new area', body: '', labels: ['epic'] }, { number: 154, title: 'Tracker', body: '', labels: ['epic'] }]
     const tick = decide({ state: base, issues, now: NOW })
@@ -517,10 +528,13 @@ describe('start and slots (plan)', () => {
       'written **yes**',
       'written_yes',
       'written `yes`',
-      "Shaked's \"yes\""
+      "Shaked's \"yes\"",
+      'written _yes_',
+      'written __yes__',
+      "Shaked's _yes_"
     ]
     // These must not skip: the words are not a written yes.
-    for (const line of ['written rules', 'the yes is written', 'yesterday written']) {
+    for (const line of ['written rules', 'the yes is written', 'yesterday written', 'written yesterday', "Shaked's yesterday"]) {
       const body = `${line}\n\n## Done when\nx\n## Files\ny`
       expect(decide({ state: base, issues: [task(972, { body })], now: NOW }).state.slots.picks, line).toHaveLength(1)
     }

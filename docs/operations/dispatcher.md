@@ -26,7 +26,7 @@ Then it reads the board, then prints the result:
 2. For each running item: its pull request and the check runs of its head commit (`gh api`, the session's own login).
 3. Optionally, the child session states, from `--sessions <file.json>` (a map `{"session_...": "idle" | "working" | "failed"}`
    that the dispatcher writes from its own `get_session` calls).
-4. The open issues (not pull requests) and the head branches of the open pull requests, for the picker in "Start and slots".
+4. The open issues (not pull requests), and the head branches and bodies of the open pull requests, for the picker in "Start and slots".
 
 It prints:
 
@@ -98,8 +98,10 @@ or Handoff text. Each step takes its candidates lowest number first:
   in a line (an answer, a yes, an owner, a Hebrew word) keeps it held. A held epic is never
   picked. The dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
 - Steps 2 and 3 leave out speed-gate issues: those are step 5. Step 2 needs the "Done when" and "Files" sections.
-- An open issue whose title or body gives a written yes in any form ("written yes", "written-yes", "written **yes**", "written \"yes\"", "Shaked's yes") is left
-  out of every step (a wrong hold costs nothing).
+- An open issue whose title or body gives a written yes in any form ("written yes", "written-yes", "written **yes**", "written _yes_", "written \"yes\"", "Shaked's yes", "Shaked's _yes_") is left
+  out of every step (a wrong hold costs nothing). "yesterday" is not a yes.
+- An open issue is busy, and gets no slot, when an open pull request has its branch named `claude/<n>-...` or its body says
+  "Implements #<n>" or "Part of #<n>" on any branch. The number must match exactly: a pull request for #817 does not make #81 busy.
 - An issue whose pull request merged in this tick, or is waiting for its Handoff, is not picked again.
 - Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked"), that no other open
   issue names, and that is neither held, parked nor needs a written yes. A spec session is a running entry of kind `spec`,
