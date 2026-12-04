@@ -35,7 +35,7 @@ The one access test is `tests/api/admin-access.test.js` (routes, MCP tools, bund
 
 ## The ten tools
 
-The admin connection sees the fourteen admin tools below. Nobody else sees any of them.
+The admin connection sees the fifteen admin tools below. Nobody else sees any of them.
 
 | Tool | Arguments | REST route |
 |---|---|---|
@@ -53,6 +53,7 @@ The admin connection sees the fourteen admin tools below. Nobody else sees any o
 | `admin_suspend_user` | `id`, `confirm_login` (the exact login, typed by you), `reason` (optional, 200 characters) | `POST /api/admin/users/:id/suspend` |
 | `admin_unsuspend_user` | `id`, `confirm_login` | `POST /api/admin/users/:id/unsuspend` |
 | `admin_delete_user` | `id`, `dry_run` (default true), `confirm_token`, `confirm_login` | `POST /api/admin/users/:id/delete` |
+| `admin_rewrap_user_keys` | `dry_run` (default true); counts only, never a key; audited (`rewrap_user_keys`) | `POST /api/admin/data-keys/rewrap` |
 
 The "Delivery and CI" section of `/admin/metrics` (#452) shows the summary numbers and the events table. The CI finding of the summary carries `ci`: median and p90 CI time and flaky retries, with last week's values. A flaky retry is a run that passed on attempt 2 or later, so a manual re-run of a green run counts too. The events table leaves out production errors.
 
@@ -111,6 +112,17 @@ What the server does, in order:
 - Only when the file list is empty, it deletes the user in one database transaction. Everything of the user goes with it (cascade), and a `done` audit row is written in the same transaction.
 - If a step fails, the user stays suspended and a `failed` audit row is written. Finish the job with a fresh dry run: the old `confirm_token` no longer works once the content has changed (409 "The content changed. Run the dry run again.").
 - While a delete runs (up to 15 minutes), `admin_unsuspend_user` answers 409.
+
+## How to rotate the draft master key (#756)
+
+Draft text is sealed with one key per user; each user key is wrapped by a master key (`DRAFT_MASTER_KEY_<n>`, a Vercel variable). Rotating re-wraps only the small user keys; no draft is re-encrypted. Only the owner makes, adds or removes a master value; the app never does.
+
+1. On your own computer run `openssl rand -base64 32`. Save the value in your password manager as "x-thread draft master key 2" for that environment. Never paste it in chat, an issue or the repository.
+2. Vercel: add `DRAFT_MASTER_KEY_2` (Sensitive on) for that environment. Keep `DRAFT_MASTER_KEY_1`.
+3. Deploy. New user keys are now wrapped under master 2.
+4. Admin → Encryption keys (`/admin/keys`): tap "Check what would move" (the dry run: counts only), then "Re-wrap N user keys". Or call `admin_rewrap_user_keys` with `dry_run` true, then false. It runs in batches of 500; a failed batch writes nothing and stops, and running it again is safe.
+5. When the page says `DRAFT_MASTER_KEY_1` wraps no user key (admin status `removable_masters`), delete `DRAFT_MASTER_KEY_1` in Vercel and deploy.
+6. Keep the old value in your password manager for at least 35 days, marked "retired": a database restore from before the rotation needs it.
 
 ## The audit log
 

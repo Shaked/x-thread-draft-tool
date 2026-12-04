@@ -68,6 +68,13 @@ export const adminApi = {
   stats() {
     return request('/admin/stats', { headers: { 'x-xt-admin': '1' } }).then((data) => data.stats)
   },
+  // Encryption keys (#756): the admin status lines, and the re-wrap of user keys (dry run first, then apply).
+  dataKeys() {
+    return request('/admin/status', { headers: { 'x-xt-admin': '1' } }).then((data) => data.data_keys)
+  },
+  rewrapKeys(dryRun) {
+    return adminWrite('/admin/data-keys/rewrap', { dry_run: dryRun })
+  },
   users({ q, status, cursor } = {}) {
     const params = new URLSearchParams()
     if (q) params.set('q', q)

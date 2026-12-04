@@ -8,6 +8,7 @@ import { listBlobPrefix } from '../blob.js'
 import { storedBytes } from '../image-ledger.js'
 import { deleteUser } from '../admin/delete-user.js'
 import { dataKeysStatus } from '../admin/data-keys-status.js'
+import { rewrapUserKeys } from '../admin/rewrap-keys.js'
 import { query, transaction } from '../db.js'
 import { VIEW_AS_SECONDS, clearViewAsCookie, openViewAs, sealViewAs, viewAsCookie, viewAsCookieValue } from '../admin/view-as.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
@@ -292,6 +293,9 @@ const endViewAs = async ({ admin, request }) => {
   return withCookies({ ok: true, ended }, [clearViewAsCookie()])
 }
 
+// Master rotation (#756): dry run (default) or apply; the same function for the web page and the admin_rewrap_user_keys tool.
+const rewrapKeys = async ({ admin, request }) => rewrapUserKeys(admin, await readOptionalJson(request))
+
 const stats = async () => json({ stats: await statsRow() })
 
 const audit = async ({ url }) => {
@@ -345,6 +349,7 @@ export const adminRoutes = [
   adminRoute('POST', '/admin/users/:id/suspend', suspendUser),
   adminRoute('POST', '/admin/users/:id/unsuspend', unsuspendUser),
   adminRoute('POST', '/admin/users/:id/delete', deleteUserRoute),
+  adminRoute('POST', '/admin/data-keys/rewrap', rewrapKeys),
   adminRoute('GET', '/admin/stats', stats),
   adminRoute('GET', '/admin/audit', audit),
   adminRoute('GET', '/admin/metrics', metrics),
