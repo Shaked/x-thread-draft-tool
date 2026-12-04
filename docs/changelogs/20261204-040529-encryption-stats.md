@@ -4,8 +4,7 @@
 - The admin sees the same counts for every account.
 - The admin can set each account's old-draft mode (keep a copy, skip, or delete the copy).
 - Each mode change asks the admin to type the account's login.
-- Plain copies that are still kept for locked drafts are counted too.
-- Only counts are shown, never your text.
+- Plain copies still kept for locked drafts are counted too. Only counts are shown, never your text.
 
 Area: Security
 Screenshot: not needed, counts and a select on two existing pages
