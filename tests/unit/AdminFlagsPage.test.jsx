@@ -74,6 +74,37 @@ describe('admin feature flags page', () => {
     expect(screen.getByRole('radio', { name: 'Rare UI (only you)' }).checked).toBe(true)
   })
 
+  it('sets the encryption flag of the account from the Old drafts section (#391)', async () => {
+    const state = { look: 'default', components: 'default', encryption: 'shadow' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        state[body.name] = body.value
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', state.look),
+            flag('components', state.components),
+            { name: 'encryption', value: state.encryption, values: ['shadow', 'no', 'yes'], default: 'shadow', meaning: 'What the job does with old drafts.' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect((await screen.findByRole('radio', { name: 'Keep a copy and check it (default)' })).checked).toBe(true)
+    expect(screen.getByText('What the job does with old drafts.')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Delete the plain copy' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Delete the plain copy' }).checked).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'encryption', value: 'yes' })
+    expect(screen.getByText(/deletes the plain copy of your old drafts/)).toBeInTheDocument()
+    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
   it('saves the Rare UI components apart from the look', async () => {
     vi.stubGlobal('fetch', flagsApi())
     const user = userEvent.setup()

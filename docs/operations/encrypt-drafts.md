@@ -27,7 +27,7 @@ rerun. Rows written after #389 are already sealed; this job covers the rest and 
 The log shows counts only: never draft text, a key, or a user id. Database errors are shown by code only.
 
 ## The `encryption` flag of an account
-Each account has the flag `encryption` (`ui_flags`, listed with the other flags in the admin area; default `shadow`). The job reads
+Each account has the flag `encryption` (`ui_flags`; default `shadow`). An admin sets their own from the admin flags page (section Old drafts), the `admin_set_flag` tool or `POST /admin/flags`. The job reads
 the owner's flag for every draft. Setting it for another user, and the stats pages, are task [#764](https://github.com/Shaked/x-thread-draft-tool/issues/764).
 
 | Value | The job | Plain copy (`plain_backup`) |

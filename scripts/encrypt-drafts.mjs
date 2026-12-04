@@ -5,7 +5,8 @@
 //   - seals every value that is still plain, with the owner's current user key (the `xenc1:` format of server/data-crypto.js);
 //   - re-seals every value sealed under an older key of its owner when a newer key is current;
 //   - reports counts per table: plain, current key, older key, unreadable. The goal is plain = 0 and older = 0.
-// Locked drafts (client-side sealed) and their history are never touched. Values that cannot be read stay as they are and are counted.
+// Locked drafts (sealed in the browser) and their history are never rewritten: no title, post or body of one changes. The only thing the job
+// does to them is delete their `plain_backup` copies when the owner's flag is `yes` (see below). Values that cannot be read stay as they are and are counted.
 // It never prints draft text, a key or an id of a user: counts only. Errors that come from the database are shown by code only.
 //
 // Modes (one at a time):

@@ -83,7 +83,12 @@ describe('the encryption flag of an account', () => {
   it('yes: the backup of a draft locked while the account was shadow is deleted too, and its text is not touched', async () => {
     await run('apply')
     await q('update drafts set locked = true where id = $1', [fixture.a1.id])
-    const lockedBefore = (await q('select title, posts from drafts where id = $1', [fixture.a1.id])).rows[0]
+    const lockedState = async () => ({
+      draft: (await q('select title, posts, version, updated_at from drafts where id = $1', [fixture.a1.id])).rows[0],
+      revisions: (await q('select seq, title from draft_revisions where draft_id = $1 order by seq', [fixture.a1.id])).rows,
+      versions: (await q('select post_id, seq, body from draft_post_versions where draft_id = $1 order by post_id, seq', [fixture.a1.id])).rows
+    })
+    const lockedBefore = await lockedState()
     const count = async (id) => (await q(`select (select count(*)::int from drafts where id = $1 and plain_backup is not null) +
         (select count(*)::int from draft_revisions where draft_id = $1 and plain_backup is not null) +
         (select count(*)::int from draft_post_versions where draft_id = $1 and plain_backup is not null) as n`, [id])).rows[0].n
@@ -96,7 +101,7 @@ describe('the encryption flag of an account', () => {
     expect(await count(fixture.a1.id)).toBe(0)
     expect(await count(fixture.a2.id)).toBe(0)
     expect(await count(fixture.b1.id)).toBeGreaterThan(0)
-    expect((await q('select title, posts from drafts where id = $1', [fixture.a1.id])).rows[0]).toEqual(lockedBefore)
+    expect(await lockedState()).toEqual(lockedBefore) // title, posts, history and version: byte for byte
     expect(report.tables.drafts.backups_cleared).toBeGreaterThan(0)
   })
 

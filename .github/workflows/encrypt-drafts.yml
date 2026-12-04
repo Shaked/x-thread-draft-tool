@@ -64,12 +64,10 @@ jobs:
 
       - name: Check the inputs
         env:
-          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
           BATCH: ${{ inputs.batch }}
           MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
-          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::The ${{ inputs.target }} environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
           case "$BATCH" in ''|*[!0-9]*) echo "::error::batch must be a whole number"; exit 1;; esac
           case "$MAX_BATCHES" in *[!0-9]*) echo "::error::max_batches must be a whole number or empty"; exit 1;; esac
 
@@ -83,6 +81,7 @@ jobs:
           MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
+          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::This environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
           args=("--$MODE" --batch "$BATCH")
           if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
           node scripts/encrypt-drafts.mjs "${args[@]}"
@@ -101,6 +100,7 @@ jobs:
           MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
+          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::This environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
           args=("--$MODE" --batch "$BATCH")
           if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
           node scripts/encrypt-drafts.mjs "${args[@]}"
