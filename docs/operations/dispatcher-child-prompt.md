@@ -29,6 +29,7 @@ Do-list:
 - Edit files on your branch only. Keep the change small.
 - Run npm ci once. Run npm run test:unit, npm run docs:refresh and npm run precommit:checks. Fix what fails.
 - Add one new changelog file docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md. Update the docs that CLAUDE.md names.
+- A change a person can see ships with its picture line in that changelog file: `Screens: /<route>` for a page (src/pages/, src/components/, src/ui/, src/styles/, server/mcp/ui/, server/share/, server/oauth/), `Screenshot: img/<name>.png`, or `Screenshot: not needed, <reason>` for other visible files. "not needed" is refused for a page. Rule: docs/operations/changelog.md, Screenshots.
 - Merge origin/main into your branch. Never rebase.
 - Push with git push -u origin claude/<issue number>-<slug>. Retry network errors; never force-push.
 - Open the pull request with gh api -X POST repos/Shaked/x-thread-draft-tool/pulls. Use gh api REST for every

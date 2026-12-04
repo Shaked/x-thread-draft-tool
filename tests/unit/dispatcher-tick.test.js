@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { checkResult, decide, ensureOwnerMarker, parseState, renderBody, renderTick, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
+import { checkResult, decide, ensureOwnerMarker, parseState, renderBody, renderTick, shouldWriteMarker, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
 
 const NOW = '2026-12-04T13:00Z'
 const MARKER = (name) => `<!-- dispatcher:${name}:begin -->\nold\n<!-- dispatcher:${name}:end -->`
@@ -369,6 +369,21 @@ describe('owner marker written by the tick', () => {
     writeFileSync(marker, 'old\n')
     ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: marker })
     expect(readFileSync(marker, 'utf8')).toBe('old\n')
+  })
+
+  it('writes the marker on a live run only', () => {
+    expect(shouldWriteMarker({})).toBe(true)
+    expect(shouldWriteMarker({ body: 'out.md' })).toBe(true)
+    expect(shouldWriteMarker({ snapshot: 'recorded.json' })).toBe(false)
+  })
+
+  it('a snapshot run leaves the marker path absent, a live run creates it', () => {
+    const env = { REPLY_STYLE_OWNER_MARKER: join(dir, 'tick-live-only', 'reply-style-owner') }
+    const replay = { snapshot: 'recorded.json' }
+    if (shouldWriteMarker(replay)) ensureOwnerMarker(env)
+    expect(existsSync(env.REPLY_STYLE_OWNER_MARKER)).toBe(false)
+    if (shouldWriteMarker({})) ensureOwnerMarker(env)
+    expect(existsSync(env.REPLY_STYLE_OWNER_MARKER)).toBe(true)
   })
 
   it('prints one warning line and does not throw when the marker cannot be written', () => {
