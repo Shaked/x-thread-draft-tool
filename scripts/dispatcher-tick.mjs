@@ -45,7 +45,7 @@ const HELD_LINES = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/gim
 // A Held line may hold only dates, #n references and these words (issue #776, review round 1). Any other word keeps the item held.
 const HELD_WORDS = new Set(['until', 'not', 'before', 'after', 'on', 'and', 'or', 'closes', 'closed', 'merged', 'is', 'when'])
 // A written yes in any form: written yes, written "yes", written ‘yes’, Shaked's yes, owner's yes. A false skip is safe.
-const NEEDS_YES = /\bwritten\s*["'‘’“”]?\s*yes\b|[\p{L}]+['’]s\s+yes\b/iu
+const NEEDS_YES = /\bwritten[\s\-_*`"'‘’“”]*yes\b|\p{L}+['’]s[\s*_`"'‘’“”]+yes\b/iu
 const READY = [/^#+\s*Done when\b/im, /^#+\s*Files\b/im]
 const DEPENDS = /Depends on:?([^\n]*)/gi
 const dependsOn = (body) => [...(body || '').matchAll(DEPENDS)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])))

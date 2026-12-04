@@ -98,7 +98,7 @@ or Handoff text. Each step takes its candidates lowest number first:
   in a line (an answer, a yes, an owner, a Hebrew word) keeps it held. A held epic is never
   picked. The dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
 - Steps 2 and 3 leave out speed-gate issues: those are step 5. Step 2 needs the "Done when" and "Files" sections.
-- An open issue whose title or body gives a written yes in any form ("written yes", "written \"yes\"", "Shaked's yes") is left
+- An open issue whose title or body gives a written yes in any form ("written yes", "written-yes", "written **yes**", "written \"yes\"", "Shaked's yes") is left
   out of every step (a wrong hold costs nothing).
 - An issue whose pull request merged in this tick, or is waiting for its Handoff, is not picked again.
 - Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked"), that no other open

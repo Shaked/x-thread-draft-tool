@@ -512,13 +512,25 @@ describe('start and slots (plan)', () => {
       'written "yes"',
       'written ‘yes’',
       "Shaked's yes",
-      "owner's yes"
+      "owner's yes",
+      'written-yes',
+      'written **yes**',
+      'written_yes',
+      'written `yes`',
+      "Shaked's \"yes\""
     ]
+    // These must not skip: the words are not a written yes.
+    for (const line of ['written rules', 'the yes is written', 'yesterday written']) {
+      const body = `${line}\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(972, { body })], now: NOW }).state.slots.picks, line).toHaveLength(1)
+    }
     for (const form of forms) {
       const body = `Starts only after ${form}.\n\n## Done when\nx\n## Files\ny`
       expect(decide({ state: base, issues: [task(970, { body })], now: NOW }).state.slots.picks, form).toEqual([])
     }
     const titled = task(971, { title: 'Needs a written yes from Shaked', body: '## Done when\nx\n## Files\ny' })
+    const hyphen = task(973, { title: 'Needs Written-Yes', body: '## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [hyphen], now: NOW }).state.slots.picks).toEqual([])
     expect(decide({ state: base, issues: [titled], now: NOW }).state.slots.picks).toEqual([])
   })
 
