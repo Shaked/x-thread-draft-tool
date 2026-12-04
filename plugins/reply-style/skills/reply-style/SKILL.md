@@ -29,9 +29,15 @@ owner question uses one template below, follows the hard rules, and passes the l
    scripts name, or the plugin folder's `scripts/reply-lint.mjs`.
    A session started with `REPLY_STYLE=owner` in its environment is also checked when the turn ends: the Stop hook
    returns the failing rules and you rewrite the reply.
+6b. A question with the question tool (`AskUserQuestion`) is linted before it is shown, when the owner's marker file is
+   present (dispatcher sessions only). The first two lines of the question say what the item is and what is wrong for the
+   owner, the question says "If nobody answers: ...", and every option says its cost or effect in 4 or more words. A
+   question over 400 characters, or an option over 200, is too long. Put the reasons in the question, not in the chat
+   text above it: a reply that restates its question is sent back once (the no-repeat check).
 7. The lint rules, by name, so that each one is on this list: `bare-label`, `option-letters`, `unchanged`, `blocked`,
    `waiting-human`, `long-line`, `emoji`, `slop`, `headings`, `loose-label`, `empty-details`, `tldr`, `steps`,
-   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`.
+   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`,
+   `question-start`, `option-effect`, `long-question`.
 
 ## Which template
 | You are writing | Template | Where it goes |
