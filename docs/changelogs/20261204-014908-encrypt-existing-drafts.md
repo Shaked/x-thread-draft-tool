@@ -5,6 +5,7 @@
 - Each account has a new setting for its old plain copy: keep and check it (default), skip the account, or delete it.
 
 Area: Security
+Screenshot: not needed, admin-only flags page gets one more radio section; the rest is a script
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/763
 
 ## Technical details
