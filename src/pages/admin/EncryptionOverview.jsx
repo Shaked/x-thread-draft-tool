@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ConfirmLoginDialog from '../../components/admin/ConfirmLoginDialog'
 import Banner from '../../ui/Banner'
 import Button from '../../ui/Button'
 import Section from '../../ui/Section'
@@ -16,14 +17,16 @@ const COLUMNS = [
   { key: 'current', label: 'Current key' },
   { key: 'older', label: 'Older key' },
   { key: 'plain', label: 'Plain' },
-  { key: 'with_backup', label: 'Plain copy' }
+  { key: 'with_backup', label: 'Plain copy' },
+  { key: 'locked_with_backup', label: 'Plain copy of locked' }
 ]
 const USER_COLUMNS = [
   { key: 'login', label: 'User' },
   { key: 'mode', label: 'Mode' },
   { key: 'encrypted', label: 'Encrypted' },
   { key: 'plain', label: 'Plain' },
-  { key: 'with_backup', label: 'Plain copy' }
+  { key: 'with_backup', label: 'Plain copy' },
+  { key: 'locked_with_backup', label: 'Plain copy of locked' }
 ]
 
 // Encryption at rest for every account (#764): the same as GET /api/admin/encryption and the admin_encryption_stats tool, and the
@@ -32,23 +35,35 @@ export default function EncryptionOverview() {
   const [state, setState] = useState({ state: 'loading' })
   const [message, setMessage] = useState(null)
   const [busy, setBusy] = useState(null) // the id of the user being saved
+  const [pending, setPending] = useState(null) // { user, value }: waiting for the typed login
+  const [dialogError, setDialogError] = useState(null)
 
   const load = () => adminApi.encryptionStats().then((stats) => setState({ state: 'ready', stats }), () => setState({ state: 'error' }))
   useEffect(() => {
     load()
   }, [])
 
+  // The select only opens the confirmation; the change goes out from its confirm button, with the typed login.
   const choose = (user, value) => {
-    setBusy(user.id)
+    if (value === user.mode) return
     setMessage(null)
+    setDialogError(null)
+    setPending({ user, value })
+  }
+
+  const confirm = (typed) => {
+    const { user, value } = pending
+    setBusy(user.id)
+    setDialogError(null)
     adminApi
-      .setUserEncryption(user.id, value)
-      .then(() => setMessage({ tone: 'success', text: `${user.login}: ${ENCRYPTION_MODE_LABELS[value]}.` }))
-      .catch((err) => setMessage({ tone: 'danger', text: err.message || 'The change was not saved.' }))
-      .finally(() => {
-        setBusy(null)
+      .setUserEncryption(user.id, value, typed)
+      .then(() => {
+        setPending(null)
+        setMessage({ tone: 'success', text: `${user.login}: ${ENCRYPTION_MODE_LABELS[value]}.` })
         load()
       })
+      .catch((err) => setDialogError(err.message || 'The change was not saved.'))
+      .finally(() => setBusy(null))
   }
 
   if (state.state === 'loading') return <Skeleton variant="card" lines={4} />
@@ -68,7 +83,8 @@ export default function EncryptionOverview() {
     mode: <Select value={user.mode} disabled={busy === user.id} onChange={(value) => choose(user, value)} options={ENCRYPTION_MODES.map((value) => ({ value, label: ENCRYPTION_MODE_LABELS[value] }))} />,
     encrypted: user.total.current + user.total.older,
     plain: user.total.plain,
-    with_backup: user.total.with_backup
+    with_backup: user.total.with_backup,
+    locked_with_backup: user.total.locked_with_backup
   }))
   return (
     <Section
@@ -81,8 +97,25 @@ export default function EncryptionOverview() {
         <Table caption="All accounts" columns={COLUMNS} rows={tableRows} />
         <Table caption="Per account" columns={USER_COLUMNS} rows={userRows} rowKey={(row) => row.id} />
         {stats.users_truncated && <Banner tone="info" role="status">Only the first {stats.users.length} accounts are listed. The totals above count every account.</Banner>}
-        <Banner tone="warning" role="none">Delete the plain copy: the next encryption run deletes the plain copy of that account&apos;s old drafts for good.</Banner>
+        <Banner tone="warning" role="none">Delete the plain copy: the next encryption run, or locking a draft, deletes the plain copy of that account&apos;s drafts for good. Every change asks you to type the login.</Banner>
       </Stack>
+      {pending && (
+        <ConfirmLoginDialog
+          title={`Set ${pending.user.login} to "${ENCRYPTION_MODE_LABELS[pending.value]}"?`}
+          description={
+            pending.value === 'yes'
+              ? `User id ${pending.user.id}. The next encryption run, or locking a draft, deletes the plain copy of this account's drafts for good. You cannot restore them from it.`
+              : `User id ${pending.user.id}. This changes what the encryption run does with the plain copy of this account's old drafts. Nothing is deleted by this change.`
+          }
+          user={pending.user}
+          confirmLabel="Save"
+          tone={pending.value === 'yes' ? 'danger' : 'primary'}
+          busy={busy === pending.user.id}
+          error={dialogError}
+          onConfirm={confirm}
+          onClose={() => setPending(null)}
+        />
+      )}
     </Section>
   )
 }

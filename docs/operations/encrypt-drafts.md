@@ -28,7 +28,7 @@ The log shows counts only: never draft text, a key, or a user id. Database error
 
 ## The `encryption` flag of an account
 Each account has the flag `encryption` (`ui_flags`; default `shadow`). An admin sets their own from the admin flags page (section Old drafts), the `admin_set_flag` tool or `POST /admin/flags`. The job reads
-the owner's flag for every draft. An admin sets another account's flag on the Encryption keys page, with `admin_set_user_encryption` or `POST /admin/users/:id/encryption` (audited). The same page, `admin_encryption_stats` and `GET /admin/encryption` show the counts per table, per user and in total; each user sees their own on the private drafts page (`GET /encryption`, `encryption_stats`) ([#764](https://github.com/Shaked/x-thread-draft-tool/issues/764)).
+the owner's flag for every draft. An admin sets another account's flag (typing its login to confirm) on the Encryption keys page, with `admin_set_user_encryption` or `POST /admin/users/:id/encryption` (audited). The same page, `admin_encryption_stats` and `GET /admin/encryption` show the counts per table, per user and in total; each user sees their own on the private drafts page (`GET /encryption`, `encryption_stats`) ([#764](https://github.com/Shaked/x-thread-draft-tool/issues/764)).
 
 | Value | The job | Plain copy (`plain_backup`) |
 |---|---|---|

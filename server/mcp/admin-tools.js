@@ -180,19 +180,20 @@ const ADMIN_TOOLS = [
   },
   {
     name: 'admin_set_user_encryption',
-    description: 'Set the encryption mode of one user: shadow (default; plain copy kept and checked), no (old content skipped) or yes (plain copy deleted). Audited; no confirm token.',
+    description: 'Set the encryption mode of one user: shadow (default; plain copy kept and checked), no (old content skipped) or yes (plain copy deleted permanently). Needs confirm_login, typed exactly. At most 30 an hour. Audited.',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', description: 'The user id (a UUID) from admin_list_users.' },
-        value: { type: 'string', enum: ENCRYPTION_MODES, description: 'shadow, no or yes.' }
+        value: { type: 'string', enum: ENCRYPTION_MODES, description: 'shadow, no or yes.' },
+        confirm_login: { type: 'string', description: 'The login of this user, typed exactly.' }
       },
-      required: ['id', 'value']
+      required: ['id', 'value', 'confirm_login']
     },
     run: (args, { rest }) =>
-      typeof args.id === 'string' && typeof args.value === 'string'
-        ? rest('POST', `/admin/users/${encodeURIComponent(args.id)}/encryption`, { value: args.value })
-        : json({ error: 'Give the user id (a UUID from admin_list_users) and value (shadow, no or yes).' }, 400)
+      typeof args.id === 'string' && typeof args.value === 'string' && typeof args.confirm_login === 'string'
+        ? rest('POST', `/admin/users/${encodeURIComponent(args.id)}/encryption`, { value: args.value, confirm_login: args.confirm_login })
+        : json({ error: 'Give the user id (a UUID from admin_list_users), value (shadow, no or yes) and confirm_login (the login, typed exactly).' }, 400)
   },
   {
     name: 'admin_suspend_user',
@@ -290,7 +291,7 @@ const ADMIN_META = {
   admin_list_flags: ['List feature flags', true, false, true, false],
   admin_set_flag: ['Set feature flag', false, false, true, false],
   admin_encryption_stats: ['Encryption statistics', true, false, true, false],
-  admin_set_user_encryption: ['Set user encryption mode', false, false, true, false],
+  admin_set_user_encryption: ['Set user encryption mode', false, true, true, false],
   admin_suspend_user: ['Suspend user', false, true, true, false],
   admin_unsuspend_user: ['Unsuspend user', false, false, true, false],
   admin_rewrap_user_keys: ['Re-wrap user keys', false, false, true, false],

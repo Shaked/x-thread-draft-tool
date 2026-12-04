@@ -113,8 +113,8 @@ export const adminApi = {
   encryptionStats() {
     return request('/admin/encryption', { headers: { 'x-xt-admin': '1' } })
   },
-  setUserEncryption(id, value) {
-    return adminWrite(`/admin/users/${encodeURIComponent(id)}/encryption`, { value }).then((data) => data.user)
+  setUserEncryption(id, value, confirmLogin) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/encryption`, { value, confirm_login: confirmLogin }).then((data) => data.user)
   },
   flags() {
     return request('/admin/flags', { headers: { 'x-xt-admin': '1' } }).then((data) => data.flags)

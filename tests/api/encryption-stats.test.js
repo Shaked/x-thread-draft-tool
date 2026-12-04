@@ -1,11 +1,12 @@
 // @vitest-environment node
 // #764: encryption stats for the admin (all users) and for each user, and the admin setting another account's `encryption` flag.
 // Fake data and a constant fake master only. The setup is in helpers/encrypt-drafts.js.
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { adminEncryptionStats, userEncryptionStats } from '../../server/encryption-stats.js'
-import { ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
-import { MARK, alice, bob, backupsOf, q, run, setFlag, t, useEncryptSetup } from './helpers/encrypt-drafts.js'
+import { ADMIN_LIMITS } from '../../server/admin/limits.js'
+import { ADMIN_TOOLS, listAdminTools } from '../../server/mcp/admin-tools.js'
+import { MARK, alice, bob, carol, fixture, backupsOf, q, run, setFlag, t, useEncryptSetup } from './helpers/encrypt-drafts.js'
 import { apiRequest } from './helpers/db.js'
 
 useEncryptSetup()
@@ -41,7 +42,7 @@ describe('counts', () => {
     expect(sum).toBe(stats.total.rows)
     const own = await userEncryptionStats(alice.id)
     expect(own.mode).toBe('shadow')
-    expect(own.tables.drafts).toEqual({ rows: 2, plain: 0, current: 2, older: 0, with_backup: 2 })
+    expect(own.tables.drafts).toEqual({ rows: 2, plain: 0, current: 2, older: 0, with_backup: 2, locked_with_backup: 0 })
   })
 
   it('a value sealed with an older key counts as older; a plain value in a sealed row makes it plain', async () => {
@@ -86,6 +87,27 @@ describe('review findings (#767)', () => {
   })
 })
 
+describe('locked drafts and their plain copy (#767)', () => {
+  it('a plain copy kept for a locked draft is counted in locked_with_backup, for the user and the admin', async () => {
+    await run('apply')
+    const before = await userEncryptionStats(alice.id)
+    expect(before.total.with_backup).toBeGreaterThan(0)
+    // Locking a draft of a shadow account keeps its plain copy (server/routes/lock.js).
+    await q('update drafts set locked = true where id = $1', [fixture.a1.id])
+    const after = await userEncryptionStats(alice.id)
+    expect(after.tables.drafts).toMatchObject({ rows: 1, with_backup: 1, locked_with_backup: 1 })
+    expect(after.total.locked_with_backup).toBeGreaterThan(0)
+    expect(after.total.with_backup + after.total.locked_with_backup).toBe(before.total.with_backup)
+    const admin = await adminEncryptionStats()
+    expect(admin.users.find((user) => user.login === 'alice').total.locked_with_backup).toBe(after.total.locked_with_backup)
+    expect(admin.total.locked_with_backup).toBe(after.total.locked_with_backup)
+  })
+
+  it('a locked draft without a plain copy adds nothing', async () => {
+    expect((await userEncryptionStats(carol.id)).total.locked_with_backup).toBe(0)
+  })
+})
+
 describe('REST', () => {
   it('a user reads own counts; signed out gets 401; the admin route is 404 for a user', async () => {
     expect((await route(apiRequest('/api/encryption'))).status).toBe(401)
@@ -99,7 +121,7 @@ describe('REST', () => {
     const all = await asAdmin('/api/admin/encryption')
     expect(all.status).toBe(200)
     expect((await all.json()).users.length).toBeGreaterThanOrEqual(3)
-    const set = await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'yes' } })
+    const set = await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'yes', confirm_login: 'bob' } })
     expect(set.status).toBe(200)
     expect((await set.json()).user).toMatchObject({ login: 'bob', mode: 'yes', changed: true })
     expect((await q("select ui_flags->>'encryption' as m from users where id = $1", [bob.id])).rows[0].m).toBe('yes')
@@ -109,16 +131,38 @@ describe('REST', () => {
     expect(audit[0].details).toMatchObject({ flag: 'encryption', from: 'shadow', to: 'yes' })
     expect(JSON.stringify(audit)).not.toContain(MARK)
     // The same value again changes nothing but still answers.
-    expect((await (await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'yes' } })).json()).user.changed).toBe(false)
+    expect((await (await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'yes', confirm_login: 'bob' } })).json()).user.changed).toBe(false)
   })
 
   it('refuses a bad value, a bad id and an unknown user; a normal user cannot set it', async () => {
-    expect((await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'maybe' } })).status).toBe(400)
-    expect((await asAdmin('/api/admin/users/not-a-uuid/encryption', { method: 'POST', body: { value: 'no' } })).status).toBe(404)
-    expect((await asAdmin('/api/admin/users/00000000-0000-0000-0000-000000000000/encryption', { method: 'POST', body: { value: 'no' } })).status).toBe(404)
-    const normal = await route(apiRequest(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', cookie: await t.cookieFor(alice), headers: HEADER, body: { value: 'no' } }))
+    expect((await asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body: { value: 'maybe', confirm_login: 'bob' } })).status).toBe(400)
+    expect((await asAdmin('/api/admin/users/not-a-uuid/encryption', { method: 'POST', body: { value: 'no', confirm_login: 'x' } })).status).toBe(404)
+    expect((await asAdmin('/api/admin/users/00000000-0000-0000-0000-000000000000/encryption', { method: 'POST', body: { value: 'no', confirm_login: 'x' } })).status).toBe(404)
+    const normal = await route(apiRequest(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', cookie: await t.cookieFor(alice), headers: HEADER, body: { value: 'no', confirm_login: 'bob' } }))
     expect(normal.status).toBe(404)
     expect((await q("select ui_flags->>'encryption' as m from users where id = $1", [bob.id])).rows[0].m).toBeNull()
+  })
+})
+
+describe('confirm and limit (#767)', () => {
+  const post = (body) => asAdmin(`/api/admin/users/${bob.id}/encryption`, { method: 'POST', body })
+  beforeEach(() => q('delete from admin_audit'))
+  const modeOfBob = async () => (await q("select ui_flags->>'encryption' as m from users where id = $1", [bob.id])).rows[0].m
+
+  it('refuses a missing or wrong confirm_login and changes nothing', async () => {
+    expect((await post({ value: 'yes' })).status).toBe(400)
+    expect((await post({ value: 'yes', confirm_login: 'BOB' })).status).toBe(400)
+    expect((await post({ value: 'yes', confirm_login: 'alice' })).status).toBe(400)
+    expect(await modeOfBob()).toBeNull()
+    expect((await q("select count(*)::int as n from admin_audit where action = 'set_user_encryption'")).rows[0].n).toBe(0)
+  })
+
+  it('stops at the hourly limit', async () => {
+    const limit = ADMIN_LIMITS.encryption.perHour
+    for (let i = 0; i < limit; i++) expect((await post({ value: i % 2 ? 'no' : 'shadow', confirm_login: 'bob' })).status).toBe(200)
+    const refused = await post({ value: 'yes', confirm_login: 'bob' })
+    expect(refused.status).toBe(429)
+    expect(await modeOfBob()).not.toBe('yes')
   })
 })
 
@@ -127,5 +171,18 @@ describe('MCP tools', () => {
     const names = ADMIN_TOOLS.map((tool) => tool.name)
     expect(names).toContain('admin_encryption_stats')
     expect(names).toContain('admin_set_user_encryption')
+    const tool = ADMIN_TOOLS.find((item) => item.name === 'admin_set_user_encryption')
+    expect(tool.inputSchema.required).toContain('confirm_login')
+  })
+
+  it('admin_set_user_encryption needs confirm_login and is marked destructive', async () => {
+    const tool = ADMIN_TOOLS.find((item) => item.name === 'admin_set_user_encryption')
+    const sent = []
+    const rest = async (...args) => sent.push(args)
+    expect((await tool.run({ id: bob.id, value: 'yes' }, { rest })).status).toBe(400)
+    await tool.run({ id: bob.id, value: 'yes', confirm_login: 'bob' }, { rest })
+    expect(sent[0][2]).toEqual({ value: 'yes', confirm_login: 'bob' })
+    const listed = listAdminTools().find((item) => item.name === 'admin_set_user_encryption')
+    expect(listed.annotations.destructiveHint).toBe(true)
   })
 })

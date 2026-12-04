@@ -3,7 +3,8 @@
 // The SQL reads only the shape of a stored value (the `xenc1:<key no>:` prefix). It never returns a value, a key or a backup: counts only.
 // A row counts once: `plain` when any of its values is plain, else `older` when any is sealed with a key that is not the user's
 // current one, else `current` when it holds sealed values. A row without text is only in `rows`. Locked drafts and their history are
-// sealed in the browser and are left out (as in scripts/encrypt-drafts.mjs).
+// sealed in the browser and are left out of those four counts (as in scripts/encrypt-drafts.mjs), but a plain copy kept for a locked draft
+// (shadow and no keep it when a draft is locked) is counted in `locked_with_backup`, so no plain copy goes unseen.
 import { query } from './db.js'
 import { SEALED_RE } from './data-crypto.js'
 
@@ -42,7 +43,14 @@ const ROW = { drafts: 'r.id::text', draft_revisions: "r.draft_id::text || ':' ||
 
 const TABLES = Object.keys(SOURCES)
 
-const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0 })
+const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0, locked_with_backup: 0 })
+
+// Rows of locked drafts (and their history) that still hold a live plain copy.
+const LOCKED = {
+  drafts: 'from drafts r where r.locked',
+  draft_revisions: 'from draft_revisions r join drafts d on d.id = r.draft_id where d.locked',
+  draft_post_versions: 'from draft_post_versions r join drafts d on d.id = r.draft_id where d.locked'
+}
 
 /** `{ [user id]: { drafts: counts, draft_revisions: counts, draft_post_versions: counts } }` for one user, or for every user with a row. */
 async function countsByUser(run, userId) {
@@ -74,7 +82,18 @@ async function countsByUser(run, userId) {
     )
     for (const row of rows) {
       const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
-      entry[table] = { rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup }
+      entry[table] = { ...entry[table], rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup }
+      found.set(row.uid, entry)
+    }
+    const { rows: locked } = await run(
+      `select ${OWNER[table]}::text as uid, count(*)::int as n ${LOCKED[table]}
+          and r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true'
+          and ($1::uuid is null or ${OWNER[table]} = $1::uuid) group by 1`,
+      [userId ?? null]
+    )
+    for (const row of locked) {
+      const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
+      entry[table] = { ...entry[table], locked_with_backup: row.n }
       found.set(row.uid, entry)
     }
   }

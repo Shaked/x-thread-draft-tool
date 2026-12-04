@@ -45,7 +45,7 @@ const REST_ROWS = {
   'GET /admin/flags': { url: '/admin/flags' },
   'POST /admin/flags': { url: '/admin/flags', body: {} },
   'GET /admin/encryption': { url: '/admin/encryption' },
-  'POST /admin/users/:id/encryption': { url: `/admin/users/${NIL}/encryption`, body: { value: 'no' }, adminStatus: 404, adminNot: 'Not found' },
+  'POST /admin/users/:id/encryption': { url: `/admin/users/${NIL}/encryption`, body: { value: 'no', confirm_login: 'nobody' }, adminStatus: 404, adminNot: 'Not found' },
   // No master key in this test: the dry run answers 409 "No master key is set".
   'POST /admin/data-keys/rewrap': { url: '/admin/data-keys/rewrap', body: {}, adminStatus: 409, adminNot: true },
   'POST /admin/view-as': { url: '/admin/view-as', body: {} },
@@ -72,7 +72,7 @@ const MCP_ROWS = {
   admin_list_flags: {},
   admin_set_flag: { flag: 'look', value: 'default' },
   admin_encryption_stats: {},
-  admin_set_user_encryption: { id: NIL, value: 'no' },
+  admin_set_user_encryption: { id: NIL, value: 'no', confirm_login: 'nobody' },
   admin_suspend_user: { id: NIL, confirm_login: 'nobody' },
   admin_unsuspend_user: { id: NIL, confirm_login: 'nobody' },
   admin_rewrap_user_keys: {},
