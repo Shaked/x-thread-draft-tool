@@ -4,7 +4,7 @@
 - A deploy with no such page keeps the text-only notice.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/814
 
 ## Technical details
 
