@@ -97,7 +97,7 @@ describe('checkScreenshots (#603)', () => {
 
   it('asks for a screenshot when a visible change adds an entry without one', () => {
     const findings = checkScreenshots(visible, () => '# Faster saves\n- A draft opens sooner.\n', () => 1000)
-    expect(findings).toEqual([`${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`])
+    expect(findings).toEqual([`${entry}: a visible change needs a "Screenshot:" line: ${link}, "Screens: /<route>" for a page, or "Screenshot: not needed, <reason>"`])
   })
 
   it('passes a visible change whose entry links img/<name>.png, plain or as a markdown image', () => {
@@ -120,7 +120,7 @@ describe('checkScreenshots (#603)', () => {
   it('asks for the line when only MCP tool text changes (#622)', () => {
     const mcp = `M\tserver/mcp/tools.js\n${added}`
     expect(checkScreenshots(mcp, () => '# Faster saves\n- A draft opens sooner.\n', () => 1000)).toEqual([
-      `${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`
+      `${entry}: a visible change needs a "Screenshot:" line: ${link}, "Screens: /<route>" for a page, or "Screenshot: not needed, <reason>"`
     ])
   })
 
@@ -157,8 +157,114 @@ describe('checkScreenshots (#603)', () => {
 
   it('counts a rename into src/ as a visible change', () => {
     expect(checkScreenshots(`R100\told/app.js\tsrc/app.js\n${added}`, () => '# Faster saves\n', () => null)).toEqual([
-      `${entry}: a visible change needs a "Screenshot:" line: ${link}, or "Screenshot: not needed, <reason>"`
+      `${entry}: a visible change needs a "Screenshot:" line: ${link}, "Screens: /<route>" for a page, or "Screenshot: not needed, <reason>"`
     ])
+  })
+})
+
+describe('checkScreenshots for pages and server text (#805)', () => {
+  const entry = 'docs/changelogs/20261204-120000-privacy.md'
+  const link = 'img/20261204-120000-privacy.png'
+  const added = `A\t${entry}\n`
+  const readFor = (line) => (path) => (path === entry ? `# Privacy page\n- A new privacy page.\n\n## Technical details\n\n${line}\n` : null)
+  const none = () => null
+  const need = `${entry}: a visible change needs a "Screenshot:" line: ${link}, "Screens: /<route>" for a page, or "Screenshot: not needed, <reason>"`
+
+  it('refuses "not needed" when a change touches a page in src/pages/, src/components/ or server/mcp/ui/', () => {
+    for (const page of ['src/pages/Privacy.jsx', 'src/components/Chip.jsx', 'server/mcp/ui/thread.js']) {
+      expect(checkScreenshots(`M\t${page}\n${added}`, readFor('Screenshot: not needed, no visible change'), none)).toEqual([
+        `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+      ])
+    }
+  })
+
+  it('keeps "not needed, <reason>" for other visible files: src/ outside the pages, MCP tool text and server/tokens.js', () => {
+    for (const file of ['src/lib/format.js', 'server/mcp/tools.js', 'server/tokens.js']) {
+      expect(checkScreenshots(`M\t${file}\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+    }
+  })
+
+  it('accepts a page entry that names its route, and refuses a route that is not a path', () => {
+    expect(checkScreenshots(`M\tsrc/pages/Privacy.jsx\n${added}`, readFor('Screens: /settings/privacy'), none)).toEqual([])
+    expect(checkScreenshots(`M\tsrc/pages/Privacy.jsx\n${added}`, readFor('Screens: settings/privacy'), none)).toEqual([
+      `${entry}: the "Screens:" line names a page by its path, such as /settings/privacy`
+    ])
+  })
+
+  it('asks for a picture line when a change touches server/tokens.js, a server message a person reads', () => {
+    expect(checkScreenshots(`M\tserver/tokens.js\n${added}`, () => '# Token limit\n- A clearer limit message.\n', none)).toEqual([need])
+  })
+
+  it('does not count a server file outside the visible list, so a Screens line there is not needed', () => {
+    expect(checkScreenshots(`M\tserver/api/x.js\n${added}`, readFor('Screens: /settings/privacy'), none)).toEqual([])
+  })
+
+  it('refuses "not needed" when a change touches server/share/, the public share page', () => {
+    expect(checkScreenshots(`M\tserver/share/render.js\n${added}`, readFor('Screenshot: not needed, HTML only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('refuses "not needed" when a change touches src/ui/, which changes every page', () => {
+    expect(checkScreenshots(`M\tsrc/ui/Button.jsx\n${added}`, readFor('Screenshot: not needed, style only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('refuses "not needed" when a change touches src/styles/, which changes every page', () => {
+    expect(checkScreenshots(`M\tsrc/styles/tokens.css\n${added}`, readFor('Screenshot: not needed, colour only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('asks for a picture line when a change touches server/remote-image.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/remote-image.js\n${added}`, () => '# Image limit\n- A clearer image message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/suspension.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/suspension.js\n${added}`, () => '# Suspension\n- A clearer suspension message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches a file under server/routes/, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/routes/drafts.js\n${added}`, () => '# Draft error\n- A clearer draft message.\n', none)).toEqual([need])
+  })
+
+  it('keeps "not needed, <reason>" for a server text file, which is not a page', () => {
+    for (const file of ['server/remote-image.js', 'server/suspension.js', 'server/routes/drafts.js']) {
+      expect(checkScreenshots(`M\t${file}\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+    }
+  })
+
+  it('refuses "not needed" for server/oauth/consent.js, the consent page a person opens', () => {
+    expect(checkScreenshots(`M\tserver/oauth/consent.js\n${added}`, readFor('Screenshot: not needed, server HTML only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('asks for a picture line when a change touches server/image-safety.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/image-safety.js\n${added}`, () => '# Image blocked\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/image-safety.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('asks for a picture line when a change touches server/locked-drafts.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/locked-drafts.js\n${added}`, () => '# Draft locked\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/locked-drafts.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('asks for a picture line when a change touches server/data-keys.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/data-keys.js\n${added}`, () => '# Key missing\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/data-keys.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('refuses a Screens route that is not a plain path: a protocol-relative //host, a ../ segment, a dot or upper case', () => {
+    const screens = (route) => checkScreenshots(`M\tsrc/pages/Privacy.jsx\n${added}`, readFor(`Screens: ${route}`), none)
+    const refused = [`${entry}: the "Screens:" line names a page by its path, such as /settings/privacy`]
+    expect(screens('//evil.com')).toEqual(refused)
+    expect(screens('/../x')).toEqual(refused)
+    expect(screens('/settings/Privacy')).toEqual(refused)
+    expect(screens('/a.b')).toEqual(refused)
+    expect(screens('/settings/privacy')).toEqual([])
+    expect(screens('/admin/users-2')).toEqual([])
   })
 })
 
