@@ -62,6 +62,8 @@ BLOCKED <reason>
 
 ## Notes for the dispatcher
 
+- The dispatcher's rules (start and slots, models, merge and close, the Handoff, the wake-up) are in
+  [`dispatcher.md`](./dispatcher.md). This file keeps the prompt and the notes that the prompt depends on.
 - The owner label is added by the dispatcher or by Shaked, never by the session. A session that needs the owner posts
   `## Blocked on you` on the issue and ends with `BLOCKED <reason>`.
 - Task sessions do not schedule wake-ups. Pull request events arrive as their own turns.

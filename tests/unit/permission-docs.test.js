@@ -93,6 +93,14 @@ describe('task-facing docs', () => {
   const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|skip|if he is|when he is|optional|usually|ask where it fits|ask if needed|ask at a good time)\b/i
   const EXCLUDED = 'an issue labelled `owner`, `held` or `parked`'
   const NO_GATE = 'never raises a limit and never skips a test'
+  // One `## ` section of docs/operations/dispatcher.md, with its whitespace collapsed.
+  const dispatcherSection = (heading) => {
+    const text = readFileSync(join(ROOT, 'docs/operations/dispatcher.md'), 'utf8')
+    const start = text.indexOf(`## ${heading}\n`)
+    if (start === -1) throw new Error(`no "## ${heading}" section in docs/operations/dispatcher.md`)
+    const end = text.indexOf('\n## ', start + 1)
+    return text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ')
+  }
 
   it('keep the rule that whatever waits for the owner is asked as a question in chat', () => {
     const ask = rule('Whatever waits for Shaked is asked as a question in chat')
@@ -127,7 +135,7 @@ describe('task-facing docs', () => {
   })
 
   it('keep the rule that every free slot gets work', () => {
-    const slots = rule('Use the whole queue')
+    const slots = `${rule('Use the whole queue')} ${dispatcherSection('Start and slots')}`
     expect(slots).toContain('"If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."')
     expect(slots).toContain('keeps `MAX_SESSIONS` sessions busy')
     const order = ['a due item;',
@@ -148,6 +156,35 @@ describe('task-facing docs', () => {
     expect(slots.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
     for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
       expect(read(name)).toContain('keeps `MAX_SESSIONS` sessions busy')
+    }
+  })
+})
+
+// The three files a dispatched session reads must agree on the merge, send_later and executor rules (#775).
+describe('the dispatcher docs agree', () => {
+  const DISPATCH_DOCS = ['AGENTS.md', 'docs/operations/dispatcher.md', 'docs/operations/dispatcher-child-prompt.md']
+  const flat = (name) => readFileSync(join(ROOT, name), 'utf8').replace(/\s+/g, ' ')
+
+  it('say that a session the dispatcher starts never merges', () => {
+    expect(flat('AGENTS.md')).toContain('A session the dispatcher starts never merges')
+    expect(flat('docs/operations/dispatcher.md')).toContain('A session the dispatcher starts never merges')
+    expect(flat('docs/operations/dispatcher-child-prompt.md')).toContain('Never merge a pull request.')
+  })
+
+  it('say that a task session never uses send_later', () => {
+    for (const name of DISPATCH_DOCS) {
+      expect(flat(name), name).toMatch(/never uses? `?send_later`?/i)
+    }
+  })
+
+  it('name Haiku as the executor of every task, and no other executor except in the cleanup and weekly epics', () => {
+    for (const name of ['AGENTS.md', 'docs/operations/dispatcher.md']) {
+      expect(flat(name), name).toContain('Haiku executes every task')
+    }
+    for (const name of DISPATCH_DOCS) {
+      for (const line of readFileSync(join(ROOT, name), 'utf8').split('\n')) {
+        if (/\bexecutor\b[^.\n]{0,20}\b(Opus|Sonnet)\b/i.test(line)) expect(line, name).toMatch(/cleanup|weekly/i)
+      }
     }
   })
 })

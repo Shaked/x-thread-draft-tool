@@ -22,6 +22,8 @@ Source of the owner's rules: the dispatcher board (`#653`, section "Never"), rea
 - The owner decided on 2026-12-02 not to add deny rules for these four tools in `.claude/settings.json`. This file and the
   `AGENTS.md` mirror are the policy.
 
+- The dispatcher's rules (start and slots, models, merge and close, the wake-up) are in [`dispatcher.md`](./dispatcher.md).
+
 ## 1. Allowed without asking
 
 - Reading the repository, its docs, its CI results and its issues. `gh api` GET calls, and `gh api` search.
