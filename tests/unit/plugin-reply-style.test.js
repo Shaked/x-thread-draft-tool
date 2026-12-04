@@ -32,7 +32,7 @@ const WANT = {
   'owner-action': { 'bad-loose-label': ['loose-label', 'headings'], 'bad-steps-count': 'steps', 'bad-slop': 'slop' },
   incident: { 'bad-loose-label': ['loose-label', 'headings'], 'bad-emoji': 'emoji', 'bad-missing-heading': 'headings' },
   telegram: { 'bad-no-emoji-headline': 'shape', 'bad-empty-section': 'empty-section', 'bad-too-long': 'shape', 'bad-no-app-name': 'app-name' },
-  changelog: { 'bad-label': 'internal-label', 'bad-area': 'shape', 'bad-no-title': 'shape' },
+  changelog: { 'bad-label': 'internal-label', 'bad-area': 'shape', 'bad-no-title': 'shape', 'bad-failure-news': 'changelog-news' },
 }
 const OPTIONS = { telegram: { kind: 'telegram' }, changelog: { kind: 'changelog' } }
 
@@ -126,7 +126,7 @@ describe('config', () => {
       owner: 'the owner',
       ownerLogin: '',
       repo: '',
-      replyStyle: { humans: ['you', 'your', 'the owner'], allowLines: [], maxLineLength: 160, changelogAreas: [], extraTemplates: {}, writingSkills: [] },
+      replyStyle: { humans: ['you', 'your', 'the owner'], allowLines: [], maxLineLength: 160, changelogAreas: [], changelogJargon: [], extraTemplates: {}, writingSkills: [] },
     })
   })
 
@@ -184,6 +184,20 @@ describe('config', () => {
     expect(lint(body('Docs'), { kind: 'changelog' }, docs)).toEqual([])
     expect(lint(body('Editor'), { kind: 'changelog' }, DEFAULT_CONFIG)).toEqual([])
     expect(rules(lint(body('AI apps'), { kind: 'changelog' }, DEFAULT_CONFIG))).toEqual(['shape'])
+  })
+
+  it('changelogJargon: the title and first line may not use a listed word or name a failure; later lines and details may', () => {
+    const body = (title, first, second = 'Other.') => `# ${title}\n- ${first}\n- ${second}\nArea: Docs\nLink: https://github.com/acme/sample-app/pull/34\n\n## Technical details\n\n503 on Preview.\n`
+    const jargon = loadConfig({ cwd: makeDir({ '.claude/agent-kit.json': { 'reply-style': { changelogJargon: ['master key', 'Preview'] } } }), env: {} })
+    const run = (text, config) => lint(text, { kind: 'changelog' }, config)
+    expect(rules(run(body('Faster saves', 'The master key is new.'), jargon))).toEqual(['changelog-news'])
+    expect(rules(run(body('Master key saves', 'A draft opens sooner.'), jargon))).toEqual(['changelog-news'])
+    expect(rules(run(body('Faster saves', 'A preview of drafts.'), jargon))).toEqual([])
+    expect(rules(run(body('Faster saves', 'Writes on Preview are quick.'), jargon))).toEqual(['changelog-news'])
+    expect(rules(run(body('Faster saves', 'A draft opens sooner.', 'The master key is new.'), jargon))).toEqual([])
+    expect(rules(run(body('Faster saves', 'Writes failed with 503.'), DEFAULT_CONFIG))).toEqual(['changelog-news'])
+    expect(rules(run(body('Faster saves', 'Writes work now. An error is gone.'), DEFAULT_CONFIG))).toEqual(['changelog-news'])
+    expect(rules(run(body('Faster saves', 'The master key is new.'), DEFAULT_CONFIG))).toEqual([])
   })
 
   it('a broken file throws ConfigError naming the key or the file', () => {

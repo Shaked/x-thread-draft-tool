@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- The changelog lint has a rule `changelog-news`: the title and the first line must not name a failure (a 4xx or 5xx code, "failed", "fails", "error", "broken", "crash") and must not use a word from the new setting `reply-style.changelogJargon`.
+
 ## 0.3.2
 
 - The handoff template tells a session to post owner-only items as `## Blocked on you` on the task issue; the dispatcher or the owner adds the owner label.
