@@ -1,4 +1,4 @@
-# A bad master key before the switch no longer blocks saving
+# Drafts still save when the master key value is bad before the switch
 
 - If the master key value is not a valid key and encryption has never turned on, drafts save as plain text, as with no key.
 - Admin status shows "off (bad master value)" and names the setting, never its value.
