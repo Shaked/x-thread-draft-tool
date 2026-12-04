@@ -11,7 +11,7 @@
 // get_session calls. A snapshot holds {now, body, comments, pulls, checks, sessions}. See docs/operations/dispatcher.md.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { markerPath } from '../plugins/reply-style/scripts/owner-marker.mjs'
@@ -314,9 +314,13 @@ export function fetchInput(state) {
 export function ensureOwnerMarker(env = process.env) {
   try {
     const path = markerPath(env)
-    if (existsSync(path)) return
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, `written by scripts/dispatcher-tick.mjs ${new Date().toISOString()}\n`)
+    try {
+      // 'wx' creates the file only when it is missing; an existing marker is kept, with no check-then-write gap.
+      writeFileSync(path, `written by scripts/dispatcher-tick.mjs ${new Date().toISOString()}\n`, { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
   } catch (error) {
     process.stderr.write(`dispatcher-tick WARNING: owner marker not written: ${error.message}\n`)
   }
