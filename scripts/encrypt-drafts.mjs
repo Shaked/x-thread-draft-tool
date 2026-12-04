@@ -492,6 +492,25 @@ function sealedEverywhere(now, item) {
   return fine(now.title, 'title') && posts.every((post) => !post || typeof post !== 'object' || POST_FIELDS.every((field) => fine(post[field], field)))
 }
 
+/**
+ * Locked drafts are never rewritten (their text is sealed in the browser), but an account set to `yes` keeps no plain copy of
+ * them either: a backup made while the account was `shadow` is deleted here. Only the backup column changes.
+ */
+async function clearLockedBackups(db, report) {
+  await db.transaction(async (q) => {
+    await q("set local lock_timeout = '5s'")
+    await q("set local app.revision_mode = 'rewrite'")
+    const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+    const cleared = async (sql) => (await q(sql)).rows.length
+    report.tables.draft_revisions.backups_cleared += await cleared(
+      `update draft_revisions r set plain_backup = null from drafts d where d.id = r.draft_id and r.plain_backup is not null and ${yes} returning r.draft_id`)
+    report.tables.draft_post_versions.backups_cleared += await cleared(
+      `update draft_post_versions v set plain_backup = null from drafts d where d.id = v.draft_id and v.plain_backup is not null and ${yes} returning v.draft_id`)
+    report.tables.drafts.backups_cleared += await cleared(
+      `update drafts d set plain_backup = null where d.plain_backup is not null and ${yes} returning d.id`)
+  })
+}
+
 async function apply(db, options, report) {
   const state = await prepareApply(db, options.env)
   await eachBatch(db, options, async (ids) => {
@@ -509,6 +528,7 @@ async function apply(db, options, report) {
     }
     return !report.stopped
   })
+  if (!report.stopped) await clearLockedBackups(db, report)
 }
 
 // ---- Verify ------------------------------------------------------------------------------------------------------

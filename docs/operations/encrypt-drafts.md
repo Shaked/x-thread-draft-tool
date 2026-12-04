@@ -13,7 +13,7 @@ rerun. Rows written after #389 are already sealed; this job covers the rest and 
 
 - A plain value is sealed with its owner's current (highest `key_no`) user key. A user with plain values and no key gets key 1.
 - A value sealed with an older key of its owner is opened and sealed again with the current key.
-- Skipped: locked drafts and their history (sealed in the browser), a blank embedded tweet, values that are not text.
+- Skipped: locked drafts and their history (sealed in the browser; for a `yes` account only their backup copies are deleted, nothing else changes), a blank embedded tweet, values that are not text.
 - Unreadable: a value whose key is missing or does not open stays as it is and is counted as `unreadable`.
 
 ## The four modes

@@ -80,6 +80,26 @@ describe('the encryption flag of an account', () => {
     expect((await q('select title from drafts where id = $1', [fixture.a1.id])).rows[0].title).toBe(sealed.drafts.find((row) => row.id === fixture.a1.id).title)
   })
 
+  it('yes: the backup of a draft locked while the account was shadow is deleted too, and its text is not touched', async () => {
+    await run('apply')
+    await q('update drafts set locked = true where id = $1', [fixture.a1.id])
+    const lockedBefore = (await q('select title, posts from drafts where id = $1', [fixture.a1.id])).rows[0]
+    const count = async (id) => (await q(`select (select count(*)::int from drafts where id = $1 and plain_backup is not null) +
+        (select count(*)::int from draft_revisions where draft_id = $1 and plain_backup is not null) +
+        (select count(*)::int from draft_post_versions where draft_id = $1 and plain_backup is not null) as n`, [id])).rows[0].n
+    expect(await count(fixture.a1.id)).toBeGreaterThan(0)
+    // Another account that stays shadow keeps its backups, locked or not.
+    await q('update drafts set locked = true where id = $1', [fixture.b1.id])
+    await setFlag(alice, 'yes')
+    const report = await run('apply')
+    expect(report.stopped).toBeNull()
+    expect(await count(fixture.a1.id)).toBe(0)
+    expect(await count(fixture.a2.id)).toBe(0)
+    expect(await count(fixture.b1.id)).toBeGreaterThan(0)
+    expect((await q('select title, posts from drafts where id = $1', [fixture.a1.id])).rows[0]).toEqual(lockedBefore)
+    expect(report.tables.drafts.backups_cleared).toBeGreaterThan(0)
+  })
+
   it('yes: a backup that does not open to its sealed value is kept and counted', async () => {
     await run('apply')
     await q(`update drafts set plain_backup = jsonb_set(plain_backup, '{title}', '"tampered-text"') where id = $1`, [fixture.a1.id])
