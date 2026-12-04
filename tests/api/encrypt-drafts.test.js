@@ -17,6 +17,7 @@ let db
 let alice
 let bob
 let carol
+let fixture
 
 const q = (text, params) => t.pg.query(text, params)
 const adapter = (pg) => ({ query: (text, params) => pg.query(text, params), transaction: (fn) => pg.transaction((tx) => fn((text, params) => tx.query(text, params))) })
@@ -55,7 +56,8 @@ async function seed() {
   // A locked draft holds client-sealed text: the job never touches it.
   const locked = await t.insertDraft(carol.id, { title: 'locked-title-not-ours', posts: [post('l', 'locked-text-not-ours')] })
   await q('update drafts set locked = true where id = $1', [locked.id])
-  return { a1, a2, b1, locked }
+  fixture = { a1, a2, b1, locked }
+  return fixture
 }
 
 beforeAll(async () => {
@@ -72,6 +74,7 @@ describe('dry run', () => {
     const before = await dump(true)
     const report = await run('dry-run', { batch: 2 })
     expect(await dump(true)).toEqual(before)
+    expect(report.tables.drafts.rows_to_change).toBe(4) // every unlocked draft still holds plain text
     expect(report.tables.drafts.plain).toBeGreaterThan(0)
     expect(report.tables.draft_revisions.plain).toBeGreaterThan(0)
     expect(report.tables.draft_post_versions.plain).toBeGreaterThan(0)
@@ -107,7 +110,7 @@ describe('apply and verify', () => {
       expect(table.unreadable).toBe(0)
       expect(table.current).toBeGreaterThan(0)
     }
-    expect(looksSealed(after.drafts.find((row) => row.id === (before.drafts[0].id)).title)).toBe(true)
+    expect(looksSealed(after.drafts.find((row) => row.id === fixture.a1.id).title)).toBe(true)
     // The history trigger wrote nothing: same revision and version rows, and no version bump.
     expect(after.revisions).toHaveLength(before.revisions.length)
     expect(after.versions).toHaveLength(before.versions.length)
@@ -204,6 +207,26 @@ describe('restore-plain', () => {
     expect(again.stopped).toBeNull()
     expect((await plainCounts()).drafts.plain).toBe(0)
     expect((await run('verify')).tables.drafts.backup_equal).toBeGreaterThan(0)
+  })
+
+  it('an edit after the apply stays out of restore even when a key rotation re-seals the row', async () => {
+    await run('apply')
+    const id = fixture.a1.id
+    const { masters } = await loadMasters(ENV)
+    // The edit: a new sealed title from the app, then a newer key for the owner.
+    const { rows: keyRows } = await q('select key_no, master_no, wrapped from user_data_keys where user_id = $1', [alice.id])
+    const keys = await openUserKey(masters, { ...keyRows[0], userId: alice.id })
+    const edited = await realSeal(keys, { userId: alice.id, draftId: id, postId: '', field: 'title' }, 'edited after apply')
+    await q(`update drafts set title = $2, version = version + 1 where id = $1`, [id, edited])
+    const wrapped = await wrapUserKey(masters.get(1), { userId: alice.id, keyNo: 2 }, new Uint8Array(32).fill(6))
+    await q('insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, 2, 1, $2)', [alice.id, wrapped])
+    await run('apply')
+    const restored = await run('restore-plain')
+    expect(restored.tables.drafts.changed_since_apply).toBeGreaterThanOrEqual(1)
+    const now = (await q('select title from drafts where id = $1', [id])).rows[0].title
+    expect(looksSealed(now)).toBe(true) // the edit was not replaced by the old plain title
+    const keys2 = await openUserKey(masters, { userId: alice.id, key_no: 2, master_no: 1, wrapped })
+    expect(await openSealed(keys2, { userId: alice.id, draftId: id, postId: '', field: 'title' }, now)).toBe('edited after apply')
   })
 
   it('does not undo an edit made after the apply, and counts it', async () => {

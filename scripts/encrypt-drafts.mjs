@@ -221,21 +221,21 @@ async function planBatch(batch, users, { write, deps }) {
     const tally = zero()
     const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
     const posts = Array.isArray(row.posts) ? await Promise.all(row.posts.map((item) => conv.post(item, draftId, tally, user, uid))) : row.posts
-    plan.drafts.push({ row, draftId, uid, tally, next: { title, posts }, changed: canon([title, posts]) !== canon([row.title, row.posts]) })
+    plan.drafts.push({ row, draftId, uid, tally, next: { title, posts }, changed: write ? canon([title, posts]) !== canon([row.title, row.posts]) : tally.plain + tally.older > 0 })
     note(uid, tally)
   }
   for (const row of batch.revisions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
     const tally = zero()
     const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, users.get(uid))
-    plan.draft_revisions.push({ row, draftId, uid, tally, next: { title }, changed: title !== row.title })
+    plan.draft_revisions.push({ row, draftId, uid, tally, next: { title }, changed: write ? title !== row.title : tally.plain + tally.older > 0 })
     note(uid, tally)
   }
   for (const row of batch.versions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
     const tally = zero()
     const body = await conv.post(row.body, draftId, tally, users.get(uid), uid)
-    plan.draft_post_versions.push({ row, draftId, uid, tally, next: { body }, changed: canon(body) !== canon(row.body) })
+    plan.draft_post_versions.push({ row, draftId, uid, tally, next: { body }, changed: write ? canon(body) !== canon(row.body) : tally.plain + tally.older > 0 })
     note(uid, tally)
   }
   for (const table of TABLES) {
@@ -292,10 +292,11 @@ async function prepareApply(db, env) {
   return { masters: loaded.masters, active: loaded.active }
 }
 
-/** The new backup of a row: its plain originals when it had plain values, else the old backup keeps pointing at the row as written now. */
-const backupSql = (md5Sql, fresh) =>
+/** The new backup of a row: its plain originals when it had plain values; else the old backup follows the row only if the row was still as the job wrote it (an edit keeps it out of restore). */
+const backupSql = (md5Sql, oldMd5Sql, fresh) =>
   `plain_backup = case when ${fresh} is not null then ${fresh} || jsonb_build_object('sealed_md5', ${md5Sql})
                        when plain_backup is not null and plain_backup->>'restored' is distinct from 'true'
+                            and ${oldMd5Sql} = plain_backup->>'sealed_md5'
                          then plain_backup || jsonb_build_object('sealed_md5', ${md5Sql})
                        else plain_backup end`
 
@@ -317,7 +318,7 @@ async function writeRows(q, plan, result) {
     const job = writable(item, result, 'drafts')
     if (!job) continue
     await q(
-      `update drafts set title = $2::text, posts = $3::jsonb, ${backupSql("md5($2::text || ($3::jsonb)::text)", '$4::jsonb')} where id = $1`,
+      `update drafts set title = $2::text, posts = $3::jsonb, ${backupSql("md5($2::text || ($3::jsonb)::text)", 'md5(title || posts::text)', '$4::jsonb')} where id = $1`,
       [item.row.id, item.next.title, JSON.stringify(item.next.posts), job.fresh ? JSON.stringify({ title: item.row.title, posts: item.row.posts }) : null]
     )
     written.drafts.push(item)
@@ -326,7 +327,7 @@ async function writeRows(q, plan, result) {
     const job = writable(item, result, 'draft_revisions')
     if (!job) continue
     await q(
-      `update draft_revisions set title = $3::text, ${backupSql('md5($3::text)', '$4::jsonb')} where draft_id = $1 and seq = $2`,
+      `update draft_revisions set title = $3::text, ${backupSql('md5($3::text)', 'md5(title)', '$4::jsonb')} where draft_id = $1 and seq = $2`,
       [item.row.draft_id, item.row.seq, item.next.title, job.fresh ? JSON.stringify({ title: item.row.title }) : null]
     )
     written.draft_revisions.push(item)
@@ -335,7 +336,7 @@ async function writeRows(q, plan, result) {
     const job = writable(item, result, 'draft_post_versions')
     if (!job) continue
     await q(
-      `update draft_post_versions set body = $4::jsonb, ${backupSql('md5(($4::jsonb)::text)', '$5::jsonb')} where draft_id = $1 and post_id = $2 and seq = $3`,
+      `update draft_post_versions set body = $4::jsonb, ${backupSql('md5(($4::jsonb)::text)', 'md5(body::text)', '$5::jsonb')} where draft_id = $1 and post_id = $2 and seq = $3`,
       [item.row.draft_id, item.row.post_id, item.row.seq, JSON.stringify(item.next.body), job.fresh ? JSON.stringify({ body: item.row.body }) : null]
     )
     written.draft_post_versions.push(item)
