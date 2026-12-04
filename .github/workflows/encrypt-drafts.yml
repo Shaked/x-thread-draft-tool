@@ -1,13 +1,16 @@
 name: Encrypt drafts
 
-# E273 task H14 (#391), changed by #771: counts only. The job itself runs in the app (admin Keys page, POST /api/admin/encryption/job,
-# admin_encrypt_drafts), with the master keys that live only in Vercel (docs/operations/encrypt-drafts.md). This workflow keeps the
-# dry run: scripts/encrypt-drafts.mjs --dry-run against one environment's database. It changes nothing and needs no master key.
-# No DRAFT_MASTER_KEY_* secret is read here; the owner can delete any that are still set in the GitHub environments.
+# E273 task H14 (#391). Runs scripts/encrypt-drafts.mjs against one environment: Preview first, then Production.
+# Manual only. The job seals every plain draft value, re-seals values of an older key, and reports counts (never text).
+# Modes: dry-run (counts only), apply (batches, reversible), verify, restore-plain (roll back). What happens to the plain copy
+# follows each account's `encryption` flag: shadow (keep and check), no (skip), yes (delete) (docs/operations/encrypt-drafts.md).
 #
-# Each environment (GitHub environments `preview` and `production`) holds its own secret, set by the owner:
-#   DATABASE_URL_UNPOOLED   direct Neon connection of that environment's database
-# The job checks out the default branch, so a pull request never runs with this secret.
+# Each environment (GitHub environments `preview` and `production`) holds its own secrets, set by the owner:
+#   DATABASE_URL_UNPOOLED   direct Neon connection of that environment's database (only the steps that run the job get it)
+#   DRAFT_MASTER_KEY_1 ...  the master keys of that environment (only the apply and verify step gets them)
+# Production should have required reviewers and a main-only branch policy on its environment (owner step), so an apply there waits for an approval.
+# The job checks out the default branch, so a pull request never runs with these secrets. The migration that adds the backup
+# columns (022) runs with the deployment of that environment, before this job is started.
 
 on:
   workflow_dispatch:
@@ -17,6 +20,11 @@ on:
         type: choice
         options: [preview, production]
         default: preview
+      mode:
+        description: 'dry-run counts only; apply seals in batches; verify decrypts everything; restore-plain rolls back'
+        type: choice
+        options: [dry-run, apply, verify, restore-plain]
+        default: dry-run
       batch:
         description: 'Drafts per batch (1 to 1000)'
         type: string
@@ -35,7 +43,7 @@ concurrency:
 
 jobs:
   encrypt:
-    name: dry-run on ${{ inputs.target }}
+    name: ${{ inputs.mode }} on ${{ inputs.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ${{ inputs.target }}
@@ -64,15 +72,36 @@ jobs:
           case "$BATCH" in ''|*[!0-9]*) echo "::error::batch must be a whole number"; exit 1;; esac
           case "$MAX_BATCHES" in *[!0-9]*) echo "::error::max_batches must be a whole number or empty"; exit 1;; esac
 
-      # The dry run opens no key: it gets the database address only.
-      - name: Dry run (counts only in the log)
+      # dry-run and restore-plain open no key: they get the database address only.
+      - name: Run the job without master keys (counts only in the log)
+        if: inputs.mode == 'dry-run' || inputs.mode == 'restore-plain'
         env:
           DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          MODE: ${{ inputs.mode }}
           BATCH: ${{ inputs.batch }}
           MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
           [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::This environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
-          args=(--dry-run --batch "$BATCH")
+          args=("--$MODE" --batch "$BATCH")
+          if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
+          node scripts/encrypt-drafts.mjs "${args[@]}"
+
+      # apply and verify open the user keys, so only they get the master keys.
+      - name: Run the job with master keys (counts only in the log)
+        if: inputs.mode == 'apply' || inputs.mode == 'verify'
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          DRAFT_MASTER_KEY_1: ${{ secrets.DRAFT_MASTER_KEY_1 }}
+          DRAFT_MASTER_KEY_2: ${{ secrets.DRAFT_MASTER_KEY_2 }}
+          DRAFT_MASTER_KEY_3: ${{ secrets.DRAFT_MASTER_KEY_3 }}
+          DRAFT_MASTER_KEY_4: ${{ secrets.DRAFT_MASTER_KEY_4 }}
+          MODE: ${{ inputs.mode }}
+          BATCH: ${{ inputs.batch }}
+          MAX_BATCHES: ${{ inputs.max_batches }}
+        run: |
+          set -euo pipefail
+          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::This environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
+          args=("--$MODE" --batch "$BATCH")
           if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
           node scripts/encrypt-drafts.mjs "${args[@]}"

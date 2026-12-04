@@ -1,6 +1,6 @@
-// Encrypt existing drafts, command line (E273 task H14, #391). The job itself lives in server/encrypt-job.js (#771), which the
-// admin route also calls, so both give the same counts. Modes, the account flag and the safety rules are described there.
-// The usual way to run it is in the app (docs/operations/encrypt-drafts.md); this CLI stays for local runs and dry runs.
+// Encrypt existing drafts, command line (E273 task H14, #391). The job itself lives in server/encrypt-job.js (#771), so the
+// in-app job can share it and give the same counts. Modes, the account flag and the safety rules are described there.
+// Run it through the GitHub Actions workflow `Encrypt drafts` (docs/operations/encrypt-drafts.md).
 //
 // Environment: DATABASE_URL_UNPOOLED (or DATABASE_URL); for --apply and --verify the master keys DRAFT_MASTER_KEY_1, 2, ...
 // Exit codes: 0 done; 1 the job could not run (usage, no key, no cutover, database error); 2 stopped on a mismatch or a blocked row.

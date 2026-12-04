@@ -1,8 +1,6 @@
 # Encrypt existing drafts (runbook)
 
-One reusable job, `server/encrypt-job.js` (E273 task H14, [#391](https://github.com/Shaked/x-thread-draft-tool/issues/391)).
-Since [#771](https://github.com/Shaked/x-thread-draft-tool/issues/771) it runs inside the app, with the master keys of the deployment.
-Master keys live only in Vercel; nothing key-related is stored in GitHub. `scripts/encrypt-drafts.mjs` is the same job on the command line.
+One reusable job, `server/encrypt-job.js` with the command line `scripts/encrypt-drafts.mjs` (E273 task H14, [#391](https://github.com/Shaked/x-thread-draft-tool/issues/391)).
 It makes every stored draft value sealed with the server key (`xenc1:`, see `server/data-crypto.js`), and keeps doing so on every
 rerun. Rows written after #389 are already sealed; this job covers the rest and any later gap.
 
@@ -19,8 +17,6 @@ rerun. Rows written after #389 are already sealed; this job covers the rest and 
 - Unreadable: a value whose key is missing or does not open stays as it is and is counted as `unreadable`.
 
 ## The four modes
-In the app the modes are `dry-run`, `apply`, `verify` and `restore-plain`; on the command line they are flags.
-
 | Mode | What it does | Changes data |
 |---|---|---|
 | `--dry-run` (default) | Counts per table: `plain`, `current`, `older`, `unreadable`, `rows_to_change`. | No |
@@ -55,42 +51,16 @@ the owner's flag for every draft. An admin sets another account's flag (typing i
 - Locking a draft clears its backup copies in the same transaction only when the account's `encryption` flag is `yes`.
 - Deleting a user removes the rows and their backups.
 
-## Where to run it
-- Web: Admin → Encryption keys (`/admin/keys`), section "Encrypt existing drafts".
-- REST: `POST /api/admin/encryption/job` with `{ mode, batch, offset, confirm_login }` (admin web session and `x-xt-admin: 1`).
-- MCP: `admin_encrypt_drafts` (the same route; `destructiveHint: true`).
-
-Rules of one call:
-- One call is one step: at most `batch` unlocked drafts (1 to 100, default 100), starting `offset` drafts in (id order).
-  The answer has the counts, `next_offset`, `unlocked_drafts` and `work_left`. Call again with `offset` = `next_offset`
-  while `work_left` is true. No background process runs.
-- An apply step past the last unlocked draft clears one batch of locked-draft backups of `yes` accounts.
-- `dry-run` (the default) and `verify` write nothing and need no login. A dry run step gives the same counts as the CLI
-  (`--batch N --max-batches 1` from the same place).
-- `apply` and `restore-plain` need `confirm_login`: your own login, typed. It is checked inside a transaction that holds your
-  user row, with the hourly limit (120 of these calls an hour, `ADMIN_LIMITS.encryptJob`).
-- Each `apply` or `restore-plain` call writes one audit row, `encrypt_drafts`: `started`, then `done` or `failed`, with counts only.
-- Answers, logs and audit rows hold counts only: never draft text, a key, an id of another user or backup content.
-- Drafts created, deleted or locked between calls can shift the offset by a few drafts. The last verify and a dry run from
-  offset 0 show anything left; run another apply pass from 0 if so (a rerun is a no-op for sealed rows).
-
 ## Run order
-1. Deploy the version that has migration 022 to the environment (the build runs the migrations). Sealing must be on
-   (the cutover): `apply` refuses before it.
-2. Dry run from offset 0 to the end. Read the counts.
-3. Apply one small step (step size 1 or 10). Then verify from offset 0 to the end.
-4. Apply from offset 0 until `work_left` is false. Then verify again. Expect `plain=0`, `older=0`, `unreadable=0`,
-   `failed_to_open=0`, `backup_differs=0`.
-5. Preview first, then Production. An apply on Production is the owner's call. Run the deployed smoke test after.
-6. Rolling back: `restore-plain` from offset 0 until `work_left` is false.
+1. Deploy the version that has migration 022 to the environment (the build runs the migrations).
+2. Actions, `Encrypt drafts`, "Run workflow": target `preview`, mode `dry-run`. Read the counts in the job summary.
+3. Same target, mode `apply`, batch `100`, max batches `1` or `2` first. Then `verify`. Then `apply` again with no limit and `verify` again. Expect `plain=0`, `older=0`, `unreadable=0`, `failed_to_open=0`, `backup_differs=0`.
+4. Repeat steps 2 and 3 for target `production`. Run the deployed smoke test after.
+5. Rolling back: mode `restore-plain` with the same target.
 
-Secrets: the master keys `DRAFT_MASTER_KEY_1` (and higher numbers when rotated) are Vercel variables of each environment, and
-nowhere else. The app checks them against the fingerprints the database stores before any write.
+Secrets, set by the owner on each GitHub environment (`preview`, `production`): `DATABASE_URL_UNPOOLED` and the master keys `DRAFT_MASTER_KEY_1` (and 2 to 4 when rotated). `apply` and `verify` need the masters; `apply` also needs the database cutover (`data_key_masters.sealing_on_since` set) and refuses to run before it. Give `production` required reviewers, so an apply waits for approval.
 
-The GitHub Actions workflow `Encrypt drafts` now runs the dry run only (counts, no master key). It needs only
-`DATABASE_URL_UNPOOLED` on the GitHub environment. Any `DRAFT_MASTER_KEY_*` secret still set there is unused; the owner can delete it.
-
-Run it locally: `DATABASE_URL_UNPOOLED=... node scripts/encrypt-drafts.mjs --dry-run`.
+Run it locally the same way: `DATABASE_URL_UNPOOLED=... node scripts/encrypt-drafts.mjs --dry-run`.
 
 ## Other columns
 Every run lists the text columns outside the sealed set. `user text still plain` names columns that hold text people wrote
@@ -104,5 +74,3 @@ The owner decided on #391 that the flag governs it: only an account set to `yes`
 `tests/api/encrypt-drafts.test.js` (PGlite, fake data): dry run changes nothing; apply then verify passes; a forced mismatch rolls its
 batch back; a second apply is a no-op; restore gives the exact old rows and spares later edits; an old key is re-sealed;
 admin delete works on encrypted rows. `tests/api/lock-draft.test.js` checks that locking clears the backups.
-`tests/api/encrypt-drafts-in-app.test.js`: the in-app steps give the CLI counts, the typed login, the limit, one audit row per
-write call, counts only (leak checks), and 404 for anyone but the admin on REST and MCP.
