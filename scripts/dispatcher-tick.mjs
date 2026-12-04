@@ -30,7 +30,7 @@ const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
 // Before the tag: spaces, quote marks (>), emphasis (*, _), backticks, tildes, hashes, invisible characters (\p{Cf}) and combining marks (\p{Mn}, e.g. U+034F),
 // the Hangul fillers U+115F, U+1160, U+3164, the halfwidth filler U+FFA0 and the braille blank U+2800, a "- " bullet, and an HTML tag (up to 40 characters).
 // Inside the brackets, spaces and invisible characters are allowed. Each alternative is one character or one short tag, so the pattern is linear.
-const GROKBOT_PREFIX = /^(?:[\s>*_`~#\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]|-[ \t]|<[^>]{0,40}>)*\[[\s\p{Cf}]*grokbot[\s\p{Cf}]*\]/iu
+const GROKBOT_PREFIX = /^(?:[\s>*_`~#\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]|-[ \t]|<[^>]{0,40}>)*\[[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*grokbot[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*\]/iu
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 

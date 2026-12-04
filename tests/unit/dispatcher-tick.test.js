@@ -224,7 +224,8 @@ describe('decide', () => {
   })
 
   it('ignores invisible characters and spaces inside the brackets of a [grokbot] tag', () => {
-    for (const tag of ['[\u200Bgrokbot] hi', '[grokbot\u2060] hi', '[\u00AD grokbot \uFEFF] hi']) {
+    for (const tag of ['[\u200Bgrokbot] hi', '[grokbot\u2060] hi', '[\u00AD grokbot \uFEFF] hi',
+      '[\u3164grokbot] hi', '[\u034Fgrokbot] hi', '[\uFFA0grokbot] hi', '[\u2800grokbot] hi']) {
       const body = `${tag}\nMAX_SESSIONS: 5\nSTOP: no`
       const tick = decide({ state: parseState(BODY), comments: [{ id: 94, user: 'Shaked', body }], now: NOW })
       expect(tick.state).toMatchObject({ max: 2, stop: false })
