@@ -59,7 +59,7 @@
 
 `update_draft` ממזג כל ציוץ שנשלח לתוך הציוץ השמור עם אותו `id`: שדה שהשמטתם (`text`, `images`, `embeddedTweet`) נשמר. כדי לנקות שולחים `images: []` או `embeddedTweet: null`. ציוץ עם `id` חדש נוסף עם ערכי ברירת מחדל ריקים. ציוץ שלא נשלח במערך נמחק, וסדר המערך הוא סדר הציוצים (#660).
 
-ציוץ מעל 280 תווים, לפי הספירה של X, נשמר על ידי `create_draft`, `update_draft`, `add_post` ו-`update_post` רק עם `allow_long: true`, ורק אחרי שהמשתמש הסכים (X מציג Show more ודורש Premium). בלעדי הפרמטר הכלי עונה `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` `update_post` עדיין מקבל ציוץ שכבר מעל 280, אם הטקסט החדש לא ארוך ממנו.
+ציוץ מעל 280 תווים, לפי הספירה של X, נשמר על ידי `create_draft`, `update_draft`, `add_post` ו-`update_post` רק עם `allow_long: true`, ורק אחרי שהמשתמש הסכים (X מציג Show more ודורש Premium). בלי `allow_long: true` הכלי עונה `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` `update_post` עדיין מקבל ציוץ שכבר מעל 280, אם הטקסט החדש לא ארוך ממנו.
 
 ## ציוץ מוטמע בציוץ אחד
 

@@ -1,6 +1,6 @@
-# AI apps can fix a long post and read the fix back
+# The Hebrew guide for AI apps now explains long posts
 
-- An AI app can fix a small typo in a post that is already over 280 characters, and the app shows the fixed text when it reads the draft.
+- A test now checks that an AI app reads back the fixed text of a long post, the way the app shows it.
 - The Hebrew MCP guide now explains long posts the same way as the English guide.
 
 Area: AI apps
