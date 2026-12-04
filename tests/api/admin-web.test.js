@@ -99,6 +99,8 @@ const CASES = [
   ['GET', '/admin/flags'],
   ['POST', '/admin/flags', {}],
   ['POST', '/admin/data-keys/rewrap', {}],
+  ['GET', '/admin/encryption'],
+  ['POST', `/admin/users/${NIL}/encryption`, {}],
   ['POST', '/admin/view-as', {}],
   ['DELETE', '/admin/view-as'],
   ['POST', `/admin/users/${NIL}/suspend`, {}],

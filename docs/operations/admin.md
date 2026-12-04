@@ -49,7 +49,9 @@ The admin connection sees the fifteen admin tools below. Nobody else sees any of
 | `admin_metrics_summary` | `window` (`24h` or `7d`; default `24h`), `repo` (a listed repo; default the app repo) | `GET /api/admin/metrics/summary` |
 | `admin_metrics_events` | `source`, `kind`, `status`, `name`, `since` (ISO time), `limit` (1 to 100, default 50) | `GET /api/admin/metrics/events` |
 | `admin_list_flags` | none | `GET /api/admin/flags` |
-| `admin_set_flag` | `flag` (`look` or `components`), `value` (`default` or `rare`); own view only, audited, no confirm token | `POST /api/admin/flags` |
+| `admin_set_flag` | `flag` (`look`, `components`, `share_views` or `encryption`), `value` (one the flag allows); this account only, audited, no confirm token | `POST /api/admin/flags` |
+| `admin_encryption_stats` | none; counts only (per table: plain, sealed with the current key, sealed with an older key, with a plain backup; per user and in total, with each account's mode) | `GET /api/admin/encryption` |
+| `admin_set_user_encryption` | `id` (user UUID), `value` (`shadow`, `no` or `yes`); no confirm token; audited (`set_user_encryption`, with the old and the new value) | `POST /api/admin/users/:id/encryption` |
 | `admin_suspend_user` | `id`, `confirm_login` (the exact login, typed by you), `reason` (optional, 200 characters) | `POST /api/admin/users/:id/suspend` |
 | `admin_unsuspend_user` | `id`, `confirm_login` | `POST /api/admin/users/:id/unsuspend` |
 | `admin_delete_user` | `id`, `dry_run` (default true), `confirm_token`, `confirm_login` | `POST /api/admin/users/:id/delete` |

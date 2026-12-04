@@ -1,0 +1,111 @@
+// Encryption at rest, as counts (E273 task H14 follow-up, #764). For one user or for every user: how many rows of each table that holds
+// draft text are plain, sealed with the user's current key, sealed with another key, and how many hold a live plain backup (migration 022).
+// The SQL reads only the shape of a stored value (the `xenc1:<key no>:` prefix). It never returns a value, a key or a backup: counts only.
+// A row counts once: `plain` when any of its values is plain, else `older` when any is sealed with a key that is not the user's
+// current one, else `current` when it holds sealed values. A row without text is only in `rows`. Locked drafts and their history are
+// sealed in the browser and are left out (as in scripts/encrypt-drafts.mjs).
+import { query } from './db.js'
+
+export const ENCRYPTION_MODES = ['shadow', 'no', 'yes']
+
+const SEALED = "'^xenc1:[1-9][0-9]{0,5}:'"
+const jsonString = (value, key) => `case when jsonb_typeof(${value}->'${key}') = 'string' then ${value}->>'${key}' end`
+const blank = (text) => `case when btrim(${text}) = '' then null else ${text} end`
+
+// Each source gives one row per stored row: `uid`, `backup` and a lateral list `vals` of its text values.
+const SOURCES = {
+  drafts: `
+    from drafts r
+    cross join lateral (
+      select r.title as val
+      union all select ${jsonString('p', 'text')} from jsonb_array_elements(case when jsonb_typeof(r.posts) = 'array' then r.posts else '[]'::jsonb end) p
+      union all select ${blank(jsonString('p', 'embeddedTweet'))} from jsonb_array_elements(case when jsonb_typeof(r.posts) = 'array' then r.posts else '[]'::jsonb end) p
+    ) v
+    where not r.locked`,
+  draft_revisions: `
+    from draft_revisions r join drafts d on d.id = r.draft_id
+    cross join lateral (select r.title as val) v
+    where not d.locked and r.title is not null`,
+  draft_post_versions: `
+    from draft_post_versions r join drafts d on d.id = r.draft_id
+    cross join lateral (
+      select ${jsonString('r.body', 'text')} as val
+      union all select ${blank(jsonString('r.body', 'embeddedTweet'))}
+    ) v
+    where not d.locked and r.body is not null`
+}
+const OWNER = { drafts: 'r.user_id', draft_revisions: 'd.user_id', draft_post_versions: 'd.user_id' }
+const ROW = { drafts: 'r.id::text', draft_revisions: "r.draft_id::text || ':' || r.seq::text", draft_post_versions: "r.draft_id::text || ':' || r.post_id::text || ':' || r.seq::text" }
+
+export const TABLES = Object.keys(SOURCES)
+
+const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0 })
+
+/** `{ [user id]: { drafts: counts, draft_revisions: counts, draft_post_versions: counts } }` for one user, or for every user with a row. */
+async function countsByUser(run, userId) {
+  const found = new Map()
+  for (const table of TABLES) {
+    const { rows } = await run(
+      `with keys as (select user_id, max(key_no) as current_no from user_data_keys group by user_id),
+            vals as (
+              select ${OWNER[table]} as uid, ${ROW[table]} as row_id,
+                     (r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true') as backup,
+                     v.val, case when v.val ~ ${SEALED} then split_part(v.val, ':', 2)::int end as key_no
+                ${SOURCES[table]} and ($1::uuid is null or ${OWNER[table]} = $1::uuid)
+            ),
+            per_row as (
+              select uid, row_id, bool_or(backup) as backup,
+                     count(*) filter (where val is not null and key_no is null) as n_plain,
+                     count(*) filter (where key_no is not null and key_no is distinct from k.current_no) as n_older,
+                     count(*) filter (where key_no is not null and key_no = k.current_no) as n_current
+                from vals left join keys k on k.user_id = vals.uid
+               group by uid, row_id
+            )
+       select uid::text as uid, count(*)::int as rows,
+              (count(*) filter (where n_plain > 0))::int as plain,
+              (count(*) filter (where n_plain = 0 and n_older > 0))::int as older,
+              (count(*) filter (where n_plain = 0 and n_older = 0 and n_current > 0))::int as current,
+              (count(*) filter (where backup))::int as with_backup
+         from per_row group by uid`,
+      [userId ?? null]
+    )
+    for (const row of rows) {
+      const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
+      entry[table] = { rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup }
+      found.set(row.uid, entry)
+    }
+  }
+  return found
+}
+
+const addCounts = (a, b) => Object.fromEntries(Object.keys(a).map((key) => [key, a[key] + b[key]]))
+const zeroTables = () => Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
+const totalOf = (tables) => TABLES.reduce((sum, name) => addCounts(sum, tables[name]), emptyCounts())
+
+const MODE_SQL = "case when ui_flags->>'encryption' in ('shadow', 'no', 'yes') then ui_flags->>'encryption' else 'shadow' end"
+
+/** One account's own counts: `{ mode, tables, total }`. Counts only. */
+export async function userEncryptionStats(userId, run = query) {
+  const [{ rows }, counts] = await Promise.all([run(`select ${MODE_SQL} as mode from users where id = $1`, [userId]), countsByUser(run, userId)])
+  const tables = counts.get(String(userId).toLowerCase()) ?? zeroTables()
+  return { mode: rows[0]?.mode ?? 'shadow', tables, total: totalOf(tables) }
+}
+
+const MAX_USERS = 500
+
+/** Every account: `{ total, tables, users: [{ id, login, mode, tables, total }], users_truncated }`. Counts only. */
+export async function adminEncryptionStats(run = query) {
+  const [{ rows: users }, counts] = await Promise.all([
+    run(`select id::text as id, login, ${MODE_SQL} as mode from users order by created_at, id limit ${MAX_USERS + 1}`),
+    countsByUser(run, null)
+  ])
+  const listed = users.slice(0, MAX_USERS).map((user) => {
+    const tables = counts.get(user.id) ?? zeroTables()
+    return { id: user.id, login: user.login, mode: user.mode, tables, total: totalOf(tables) }
+  })
+  const tables = zeroTables()
+  const modes = { shadow: 0, no: 0, yes: 0 }
+  for (const userTables of counts.values()) for (const name of TABLES) tables[name] = addCounts(tables[name], userTables[name])
+  for (const user of listed) modes[user.mode]++
+  return { modes, tables, total: totalOf(tables), users: listed, users_truncated: users.length > MAX_USERS }
+}

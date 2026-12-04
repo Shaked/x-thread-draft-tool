@@ -1,0 +1,13 @@
+# See how your drafts are encrypted
+
+- The private drafts page now shows how many of your drafts are encrypted, how many are still plain, and how many keep a plain copy.
+- The admin sees the same counts for every account, and can set each account's old-draft mode (keep a copy, skip, or delete the copy).
+- Only counts are shown, never your text.
+
+Area: Security
+Screenshot: not needed, counts and a select on two existing pages
+Link: https://github.com/Shaked/x-thread-draft-tool/issues/764
+
+## Technical details
+
+`server/encryption-stats.js`; `GET /encryption`, `GET /admin/encryption`, `POST /admin/users/:id/encryption`; tools `encryption_stats`, `admin_encryption_stats`, `admin_set_user_encryption`. Discovery stats and floors were re-recorded with `--refresh-stats` because tools were added.
