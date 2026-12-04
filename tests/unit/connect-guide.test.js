@@ -92,6 +92,11 @@ describe('connect guide (docs/agents/mcp.md and mcp.he.md)', () => {
     expect(HE).toContain('](./mcp.md)')
   })
 
+  it('states the X counting rules in both languages: 280 per post, a link 23, an emoji 2, a letter 1', () => {
+    expect(EN).toMatch(/280 per post, as in the app: a URL counts 23, an emoji counts 2, Hebrew and Latin letters count 1\./)
+    expect(HE).toMatch(/עד 280 תווים: קישור נספר כ-23 תווים, אימוג'י נספר כ-2, ואות בעברית או באנגלית נספרת כתו אחד\./)
+  })
+
   it('has the Hebrew disconnect and troubleshooting sections', () => {
     expect(section(HE, '## ניתוק')).not.toBeNull()
     expect(section(HE, '## פתרון תקלות')).not.toBeNull()
