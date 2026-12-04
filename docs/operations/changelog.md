@@ -63,12 +63,13 @@ and fails a pull request that changes or deletes an existing entry.
 A pull request that changes a visible file adds one picture line to each entry it adds (#603, #805). Visible files:
 `src/`, `server/mcp/*.js` (tool text AI clients see), `server/share/` (the public share page), and the server files that
 show text to a person, listed as `SERVER_TEXT` in `scripts/changelog-check.mjs`: `server/tokens.js`,
-`server/remote-image.js`, `server/suspension.js` and everything under `server/routes/`. Backend, test, doc and config
-changes need no line. A new server file that shows text to a person joins `SERVER_TEXT`, with a test.
+`server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`
+and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server file that shows
+text to a person joins `SERVER_TEXT`, with a test.
 
-- A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. A page is
-  `src/pages/`, `src/components/`, `src/ui/`, `src/styles/`, `server/mcp/ui/` or `server/share/`. "not needed" is refused for
-  these. The picture of that page is taken by CI, not by the task session (#805, task 2). Until that job lands, a page
+- A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
+  path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. A page is `src/pages/`, `src/components/`,
+  `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these. The picture of that page is taken by CI, not by the task session (#805, task 2). Until that job lands, a page
   entry gets no picture and the live notice sends text only.
 - Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
 - Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.

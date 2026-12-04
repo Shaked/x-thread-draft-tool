@@ -234,6 +234,38 @@ describe('checkScreenshots for pages and server text (#805)', () => {
       expect(checkScreenshots(`M\t${file}\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
     }
   })
+
+  it('refuses "not needed" for server/oauth/consent.js, the consent page a person opens', () => {
+    expect(checkScreenshots(`M\tserver/oauth/consent.js\n${added}`, readFor('Screenshot: not needed, server HTML only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('asks for a picture line when a change touches server/image-safety.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/image-safety.js\n${added}`, () => '# Image blocked\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/image-safety.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('asks for a picture line when a change touches server/locked-drafts.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/locked-drafts.js\n${added}`, () => '# Draft locked\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/locked-drafts.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('asks for a picture line when a change touches server/data-keys.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/data-keys.js\n${added}`, () => '# Key missing\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/data-keys.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('refuses a Screens route that is not a plain path: a protocol-relative //host, a ../ segment, a dot or upper case', () => {
+    const screens = (route) => checkScreenshots(`M\tsrc/pages/Privacy.jsx\n${added}`, readFor(`Screens: ${route}`), none)
+    const refused = [`${entry}: the "Screens:" line names a page by its path, such as /settings/privacy`]
+    expect(screens('//evil.com')).toEqual(refused)
+    expect(screens('/../x')).toEqual(refused)
+    expect(screens('/settings/Privacy')).toEqual(refused)
+    expect(screens('/a.b')).toEqual(refused)
+    expect(screens('/settings/privacy')).toEqual([])
+    expect(screens('/admin/users-2')).toEqual([])
+  })
 })
 
 describe('changedBatches and checkChanges with a moved entry', () => {

@@ -57,11 +57,22 @@ const SHOT_DIR = 'docs/changelogs/img/'
 const SHOT_MAX = 200 * 1024 // at most 200 KB
 
 // Pages a person opens (#805). A change here cannot say "not needed": the entry names its page with `Screens: /<route>`.
-// server/share/ is the public share page (full HTML); src/ui/ and src/styles/ change every page.
-const PAGE_DIRS = ['src/pages/', 'src/components/', 'src/ui/', 'src/styles/', 'server/mcp/ui/', 'server/share/']
-// Server files whose text a person reads in the app (#805): an error string reaches the page through src/utils/api.js.
+// server/share/ is the public share page (full HTML); server/oauth/ builds the consent page a person opens (#805);
+// src/ui/ and src/styles/ change every page.
+const PAGE_DIRS = ['src/pages/', 'src/components/', 'src/ui/', 'src/styles/', 'server/mcp/ui/', 'server/share/', 'server/oauth/']
+// Server files whose text a person reads in the app (#805): an error string reaches the page through src/utils/api.js as data.error.
 // An entry ending in "/" matches every file under that folder; any other entry matches that one file.
-const SERVER_TEXT = ['server/tokens.js', 'server/remote-image.js', 'server/suspension.js', 'server/routes/']
+const SERVER_TEXT = [
+  'server/tokens.js',
+  'server/remote-image.js',
+  'server/suspension.js',
+  'server/image-safety.js',
+  'server/locked-drafts.js',
+  'server/data-keys.js',
+  'server/routes/'
+]
+// A `Screens:` route: one path starting with a single "/" (no "//", no "." or "..", no spaces), lower case (#805).
+const SCREENS_ROUTE = /^\/(?!\/)[a-z0-9/_-]*$/
 const isServerText = (path) => SERVER_TEXT.some((entry) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry))
 const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || PAGE_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || isServerText(path)
 const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
@@ -89,7 +100,7 @@ function entryScreenshotFindings(path, text, pageChange, sizeOf) {
   const name = path.slice(DIR.length, -3)
   const shot = (/^Screenshot: (.*)$/m.exec(text)?.[1] || '').trim()
   const screens = (/^Screens: (.*)$/m.exec(text)?.[1] || '').trim()
-  if (!shot && screens) return /^\/\S*$/.test(screens) ? [] : [`${path}: the "Screens:" line names a page by its path, such as /settings/privacy`]
+  if (!shot && screens) return SCREENS_ROUTE.test(screens) ? [] :[`${path}: the "Screens:" line names a page by its path, such as /settings/privacy`]
   if (/^not needed\b/.test(shot)) {
     if (!/^not needed, \S/.test(shot)) return [`${path}: "Screenshot: not needed" needs a reason after the comma`]
     return pageChange ? [`${path}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`] : []
