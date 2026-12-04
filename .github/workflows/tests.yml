@@ -179,45 +179,31 @@ jobs:
         run: |
           echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
 
+      # Keyed on the shell-only install, so browsers cached by the older full-Chromium install are not restored.
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
-          restore-keys: |
-            playwright-${{ runner.os }}-
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
 
-      # No --with-deps: the runner already has every Chromium library. --with-deps ran apt-get and
-      # installed fonts on every run (slow on slow mirror days, #216, #262, #268).
+      # Only the headless shell: every E2E project runs headless (playwright.config.ts sets no channel and no
+      # headed mode), so the full browser is never used. No --with-deps: the runner already has every Chromium
+      # library. --with-deps ran apt-get and installed fonts on every run (slow on slow mirror days, #216, #262, #268).
       - name: Install Playwright browsers
-        run: npx playwright install chromium
+        run: npx playwright install chromium --only-shell
 
       - name: Run E2E tests
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
-      - name: Upload Playwright report
+      - name: Upload E2E artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ matrix.shard }}
-          path: playwright-report
-          retention-days: 14
-          if-no-files-found: ignore
-
-      - name: Upload UI audit screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ui-audit-${{ matrix.shard }}
-          path: test-results/ui-audit
-          retention-days: 14
-
-      - name: Upload e2e screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: e2e-screens-${{ matrix.shard }}
-          path: test-results/screens
+          name: e2e-artifacts-${{ matrix.shard }}
+          path: |
+            playwright-report
+            test-results/ui-audit
+            test-results/screens
           retention-days: 14
           if-no-files-found: ignore
 
