@@ -2,8 +2,9 @@
 // E273 task H14 (#391), part 2 of 2: the encryption flag of an account, restore-plain and re-sealing under a newer key.
 // The setup is in helpers/encrypt-drafts.js. Fake data and a constant fake master only.
 import { describe, expect, it } from 'vitest'
-import { loadMasters, looksSealed, open as openSealed, openUserKey, seal as realSeal, wrapUserKey } from '../../server/data-crypto.js'
-import { MARK, ENV, alice, bob, backupsOf, dump, fixture, plainCounts, q, run, setFlag, useEncryptSetup } from './helpers/encrypt-drafts.js'
+import { fingerprintOf, loadMasters, looksSealed, open as openSealed, openUserKey, seal as realSeal, wrapUserKey } from '../../server/data-crypto.js'
+import { runJob } from '../../scripts/encrypt-drafts.mjs'
+import { MARK, ENV, db, alice, bob, backupsOf, dump, fixture, plainCounts, q, run, setFlag, useEncryptSetup } from './helpers/encrypt-drafts.js'
 
 useEncryptSetup()
 
@@ -180,6 +181,22 @@ describe('restore-plain', () => {
     const restored = await run('restore-plain')
     expect(restored.tables.drafts.changed_since_apply).toBe(1)
     expect((await q('select title from drafts where id = $1', [a1.id])).rows[0].title).toBe('edited after')
+  })
+})
+
+describe('a key whose master is not here', () => {
+  it('counts its values as unreadable, not as current', async () => {
+    await run('apply')
+    const masterTwo = Buffer.alloc(32, 22)
+    await q('insert into data_key_masters (master_no, fingerprint) values (2, $1)', [fingerprintOf(new Uint8Array(masterTwo))])
+    const only2 = { DRAFT_MASTER_KEY_2: masterTwo.toString('base64') }
+    const report = await runJob(db, { mode: 'apply', env: only2 })
+    expect(report.tables.drafts.current).toBe(0)
+    expect(report.tables.drafts.unreadable).toBeGreaterThan(0)
+    expect(report.tables.draft_revisions.unreadable).toBeGreaterThan(0)
+    const check = await runJob(db, { mode: 'verify', env: only2 })
+    expect(check.tables.drafts.unreadable).toBe(check.tables.drafts.failed_to_open)
+    expect(check.tables.drafts.current).toBe(0)
   })
 })
 

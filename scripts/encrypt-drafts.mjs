@@ -108,6 +108,7 @@ async function loadUsers(q, uids, masters) {
 }
 
 async function openAll(user, uid, masters) {
+  user.opened = true
   user.keys = new Map()
   for (const row of user.rows) {
     try {
@@ -130,6 +131,11 @@ function converter({ write, deps }) {
     if (typeof stored !== 'string') return stored
     if (looksSealed(stored)) {
       const no = keyNoOf(stored)
+      // Keys were opened for this user (apply, verify) and this one is not among them: its master is not here or it does not open.
+      if (user.opened && !user.keys.has(no) && no <= user.currentNo) {
+        tally.unreadable++
+        return stored
+      }
       if (no === user.currentNo) {
         tally.current++
         return stored
