@@ -160,6 +160,113 @@ describe('apply and verify', () => {
     await expect(runJob(db, { mode: 'apply', env: { DRAFT_MASTER_KEY_1: Buffer.alloc(32, 9).toString('base64') } })).rejects.toThrow(/does not match/)
     expect((await plainCounts()).drafts.current).toBe(0)
   })
+
+  it('refuses a master the database does not store', async () => {
+    await q('delete from data_key_masters')
+    await q(`insert into data_key_masters (master_no, fingerprint, sealing_on_since) values (2, 'aaaaaaaaaaaaaaaa', now())`)
+    await expect(run('apply')).rejects.toThrow(/DRAFT_MASTER_KEY_1 is not stored in this database/)
+    expect((await plainCounts()).drafts.current).toBe(0)
+  })
+
+  it('refuses an environment that lacks the newest stored master', async () => {
+    await q(`insert into data_key_masters (master_no, fingerprint) values (2, 'bbbbbbbbbbbbbbbb')`)
+    await expect(run('apply')).rejects.toThrow(/DRAFT_MASTER_KEY_2 is the newest master this database stores/)
+    expect((await plainCounts()).drafts.current).toBe(0)
+  })
+})
+
+const setFlag = (user, value) => q(`update users set ui_flags = jsonb_build_object('encryption', $2::text) where id = $1`, [user.id, value])
+const backupsOf = async (user) =>
+  (await q(
+    `select (select count(*)::int from drafts where user_id = $1 and plain_backup is not null) as drafts,
+            (select count(*)::int from draft_revisions r join drafts d on d.id = r.draft_id where d.user_id = $1 and r.plain_backup is not null) as revisions,
+            (select count(*)::int from draft_post_versions v join drafts d on d.id = v.draft_id where d.user_id = $1 and v.plain_backup is not null) as versions`,
+    [user.id]
+  )).rows[0]
+
+describe('the encryption flag of an account', () => {
+  it('no: the job skips the account, counts its rows, and seals the others', async () => {
+    await setFlag(bob, 'no')
+    const dry = await run('dry-run')
+    expect(dry.tables.drafts.skipped_rows).toBe(2)
+    expect(dry.tables.draft_post_versions.skipped_rows).toBeGreaterThan(0)
+    const bobBefore = (await q('select title, posts from drafts where user_id = $1 order by id', [bob.id])).rows
+    const report = await run('apply')
+    expect(report.stopped).toBeNull()
+    expect((await q('select title, posts from drafts where user_id = $1 order by id', [bob.id])).rows).toEqual(bobBefore)
+    expect(await backupsOf(bob)).toEqual({ drafts: 0, revisions: 0, versions: 0 })
+    expect((await q('select count(*)::int as n from user_data_keys where user_id = $1', [bob.id])).rows[0].n).toBe(0)
+    expect(looksSealed((await q('select title from drafts where id = $1', [fixture.a1.id])).rows[0].title)).toBe(true)
+    // Back to the default: the next run seals it.
+    await q(`update users set ui_flags = '{}'::jsonb where id = $1`, [bob.id])
+    await run('apply')
+    expect(looksSealed((await q('select title from drafts where id = $1', [fixture.b1.id])).rows[0].title)).toBe(true)
+    expect((await backupsOf(bob)).drafts).toBe(2)
+  })
+
+  it('shadow (the default): the plain copy stays, and every run checks the sealed value opens to it', async () => {
+    const report = await run('apply')
+    expect(report.tables.drafts.skipped_rows).toBe(0)
+    expect((await backupsOf(alice)).drafts).toBe(2)
+    // The next run checks each backup against its sealed value.
+    const again = await run('apply')
+    expect(again.tables.drafts.backup_equal).toBe(4)
+    expect(again.tables.drafts.backup_differs).toBe(0)
+    expect(again.stopped).toBeNull()
+    // A backup that no longer matches is counted, never shown, and the job stops.
+    await q(`update drafts set plain_backup = jsonb_set(plain_backup, '{title}', '"tampered-text"') where id = $1`, [fixture.a1.id])
+    const bad = await run('apply')
+    expect(bad.tables.drafts.backup_differs).toBe(1)
+    expect(bad.stopped).toMatch(/does not open to its plain backup/)
+    expect(JSON.stringify(bad)).not.toContain('tampered-text')
+    expect((await run('verify')).tables.drafts.backup_differs).toBe(1)
+    expect((await backupsOf(alice)).drafts).toBe(2) // nothing was deleted
+  })
+
+  it('yes: the account is sealed and keeps no plain copy; other accounts keep theirs', async () => {
+    await setFlag(alice, 'yes')
+    const report = await run('apply', { batch: 2 })
+    expect(report.stopped).toBeNull()
+    expect(await backupsOf(alice)).toEqual({ drafts: 0, revisions: 0, versions: 0 })
+    expect((await backupsOf(bob)).drafts).toBe(2)
+    const all = JSON.stringify([
+      (await q('select title, posts from drafts where user_id = $1', [alice.id])).rows,
+      (await q('select r.title from draft_revisions r join drafts d on d.id = r.draft_id where d.user_id = $1', [alice.id])).rows,
+      (await q('select v.body from draft_post_versions v join drafts d on d.id = v.draft_id where d.user_id = $1', [alice.id])).rows
+    ])
+    expect(all).not.toContain(MARK)
+    for (const table of Object.values((await run('verify')).tables)) expect(table.failed_to_open).toBe(0)
+    expect((await plainCounts()).drafts.plain).toBe(0)
+  })
+
+  it('yes after shadow: the next run checks, then deletes the plain copy', async () => {
+    await run('apply')
+    expect((await backupsOf(alice)).drafts).toBe(2)
+    await setFlag(alice, 'yes')
+    const report = await run('apply')
+    expect(report.tables.drafts.backup_equal).toBeGreaterThan(0)
+    expect(report.tables.drafts.backups_cleared).toBe(2)
+    expect(report.tables.draft_revisions.backups_cleared).toBeGreaterThan(0)
+    expect(report.tables.draft_post_versions.backups_cleared).toBeGreaterThan(0)
+    expect(await backupsOf(alice)).toEqual({ drafts: 0, revisions: 0, versions: 0 })
+    expect((await backupsOf(bob)).drafts).toBe(2)
+    // Nothing of alice's is restorable any more, and nothing was changed by the attempt.
+    const sealed = await dump()
+    const restored = await run('restore-plain')
+    expect(restored.tables.drafts.restored).toBe(2) // bob's only
+    expect((await q('select title from drafts where id = $1', [fixture.a1.id])).rows[0].title).toBe(sealed.drafts.find((row) => row.id === fixture.a1.id).title)
+  })
+
+  it('yes: a backup that does not open to its sealed value is kept and counted', async () => {
+    await run('apply')
+    await q(`update drafts set plain_backup = jsonb_set(plain_backup, '{title}', '"tampered-text"') where id = $1`, [fixture.a1.id])
+    await setFlag(alice, 'yes')
+    const report = await run('apply')
+    expect(report.tables.drafts.backup_differs).toBe(1)
+    expect(report.stopped).toBeTruthy()
+    expect((await backupsOf(alice)).drafts).toBe(1) // the draft with the bad backup keeps it; the other one is cleared
+    expect(JSON.stringify(report)).not.toContain('tampered-text')
+  })
 })
 
 describe('a forced mismatch', () => {

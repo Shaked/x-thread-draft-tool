@@ -2,13 +2,13 @@ name: Encrypt drafts
 
 # E273 task H14 (#391). Runs scripts/encrypt-drafts.mjs against one environment: Preview first, then Production.
 # Manual only. The job seals every plain draft value, re-seals values of an older key, and reports counts (never text).
-# Modes: dry-run (counts only), apply (batches, reversible), verify, restore-plain (roll back). Clearing the plain backup is
-# NOT a mode of this job: it needs the owner's written yes on #391 and 30 days (docs/operations/encrypt-drafts.md).
+# Modes: dry-run (counts only), apply (batches, reversible), verify, restore-plain (roll back). What happens to the plain copy
+# follows each account's `encryption` flag: shadow (keep and check), no (skip), yes (delete) (docs/operations/encrypt-drafts.md).
 #
 # Each environment (GitHub environments `preview` and `production`) holds its own secrets, set by the owner:
-#   DATABASE_URL_UNPOOLED   direct Neon connection of that environment's database
-#   DRAFT_MASTER_KEY_1 ...  the master keys of that environment (only apply and verify read them)
-# Production should have required reviewers on its environment, so an apply there waits for an approval.
+#   DATABASE_URL_UNPOOLED   direct Neon connection of that environment's database (only the steps that run the job get it)
+#   DRAFT_MASTER_KEY_1 ...  the master keys of that environment (only the apply and verify step gets them)
+# Production should have required reviewers and a main-only branch policy on its environment (owner step), so an apply there waits for an approval.
 # The job checks out the default branch, so a pull request never runs with these secrets. The migration that adds the backup
 # columns (022) runs with the deployment of that environment, before this job is started.
 
@@ -46,15 +46,6 @@ jobs:
     name: ${{ inputs.mode }} on ${{ inputs.target }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.target }}
-    env:
-      DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
-      DRAFT_MASTER_KEY_1: ${{ secrets.DRAFT_MASTER_KEY_1 }}
-      DRAFT_MASTER_KEY_2: ${{ secrets.DRAFT_MASTER_KEY_2 }}
-      DRAFT_MASTER_KEY_3: ${{ secrets.DRAFT_MASTER_KEY_3 }}
-      DRAFT_MASTER_KEY_4: ${{ secrets.DRAFT_MASTER_KEY_4 }}
-      MODE: ${{ inputs.mode }}
-      BATCH: ${{ inputs.batch }}
-      MAX_BATCHES: ${{ inputs.max_batches }}
     steps:
       - name: Check out the default branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -68,17 +59,46 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies (no install scripts)
+        run: npm ci --ignore-scripts
 
       - name: Check the inputs
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          BATCH: ${{ inputs.batch }}
+          MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
           [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::The ${{ inputs.target }} environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
           case "$BATCH" in ''|*[!0-9]*) echo "::error::batch must be a whole number"; exit 1;; esac
           case "$MAX_BATCHES" in *[!0-9]*) echo "::error::max_batches must be a whole number or empty"; exit 1;; esac
 
-      - name: Run the job (counts only in the log)
+      # dry-run and restore-plain open no key: they get the database address only.
+      - name: Run the job without master keys (counts only in the log)
+        if: inputs.mode == 'dry-run' || inputs.mode == 'restore-plain'
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          MODE: ${{ inputs.mode }}
+          BATCH: ${{ inputs.batch }}
+          MAX_BATCHES: ${{ inputs.max_batches }}
+        run: |
+          set -euo pipefail
+          args=("--$MODE" --batch "$BATCH")
+          if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
+          node scripts/encrypt-drafts.mjs "${args[@]}"
+
+      # apply and verify open the user keys, so only they get the master keys.
+      - name: Run the job with master keys (counts only in the log)
+        if: inputs.mode == 'apply' || inputs.mode == 'verify'
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          DRAFT_MASTER_KEY_1: ${{ secrets.DRAFT_MASTER_KEY_1 }}
+          DRAFT_MASTER_KEY_2: ${{ secrets.DRAFT_MASTER_KEY_2 }}
+          DRAFT_MASTER_KEY_3: ${{ secrets.DRAFT_MASTER_KEY_3 }}
+          DRAFT_MASTER_KEY_4: ${{ secrets.DRAFT_MASTER_KEY_4 }}
+          MODE: ${{ inputs.mode }}
+          BATCH: ${{ inputs.batch }}
+          MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
           args=("--$MODE" --batch "$BATCH")

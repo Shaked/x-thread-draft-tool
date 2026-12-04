@@ -15,14 +15,18 @@
 //                      `set local app.revision_mode = 'rewrite'` (the history trigger writes nothing), then reads every changed row of the
 //                      batch back and decrypts it. Any difference rolls the batch back and stops the job (exit 2). Rows that are
 //                      already sealed under the current key are skipped, so a rerun is a no-op. Needs DRAFT_MASTER_KEY_<n> and
-//                      the database cutover (sealing on): it refuses to run before that.
+//                      the database cutover (sealing on); it refuses to run before that, or when a master set here is not stored in
+//                      the database (or differs), or when the newest master set is not the newest the database stores.
 //   --verify           decrypts every sealed value, and compares each row that has a backup with its backup; prints counts.
 //   --restore-plain    rolls back: writes the backup back into the live columns. A row that was edited after the apply (its stored
 //                      value no longer matches what the job wrote) is not restored and is counted, so no edit is ever lost.
 //                      Needs no key. The backup stays in place (it is marked `restored`); a later --apply may replace it.
 //
-// NOT in this job: clearing `plain_backup`. That runs only after the owner writes "clear the plain backup" on #391, and not before
-// 30 days have passed (Neon keeps its own backups for 30 days: plan section 3.5).
+// The plain copy and the account flag `encryption` (server/admin/flags.js, read per draft owner; default shadow):
+//   shadow  seal and keep the plain copy; every --apply and --verify checks that the sealed value opens to it.
+//   no      skip the account: its rows stay as they are (counted as skipped_rows).
+//   yes     seal, read every row back, and keep no plain copy: an older backup is deleted. Locking a draft deletes it too.
+// A backup is deleted only for a `yes` account (here and in server/routes/lock.js). The job never deletes one otherwise.
 //
 // Environment: DATABASE_URL_UNPOOLED (or DATABASE_URL); for --apply the master keys DRAFT_MASTER_KEY_1, 2, ...
 // Run it through the GitHub Actions workflow `Encrypt drafts` (docs/operations/encrypt-drafts.md): Preview first, then Production.
@@ -39,6 +43,7 @@ import { userKeyRow } from '../server/data-keys.js'
 export const TABLES = ['drafts', 'draft_revisions', 'draft_post_versions']
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 const POST_FIELDS = ['text', 'embeddedTweet']
+const ENCRYPTION_MODES = ['no', 'shadow', 'yes']
 
 /** A job that cannot run as asked (exit 1). The message never holds a value. */
 export class UsageError extends Error {}
@@ -69,7 +74,7 @@ export function clientDb(client) {
 // ---- Small helpers -----------------------------------------------------------------------------------------------
 
 const zero = () => ({ plain: 0, current: 0, older: 0, unreadable: 0 })
-const stats = () => ({ rows: 0, rows_to_change: 0, blocked_rows: 0, ...zero() })
+const stats = () => ({ rows: 0, rows_to_change: 0, blocked_rows: 0, skipped_rows: 0, ...zero(), with_backup: 0, backup_equal: 0, backup_differs: 0, changed_since_apply: 0, backups_cleared: 0 })
 const canon = (value) =>
   JSON.stringify(value, (_key, item) =>
     item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : item
@@ -86,8 +91,11 @@ const isLive = (backup) => Boolean(backup) && backup.restored !== true
  * number (0: the user has no key). Keys are opened only when `masters` is given; a key that does not open is left out (its values count as unreadable).
  */
 async function loadUsers(q, uids, masters) {
-  const users = new Map(uids.map((uid) => [uid, { currentNo: 0, keys: new Map(), current: undefined, rows: [] }]))
+  const users = new Map(uids.map((uid) => [uid, { currentNo: 0, keys: new Map(), current: undefined, rows: [], mode: 'shadow' }]))
   if (uids.length === 0) return users
+  // The account's `encryption` flag (server/admin/flags.js): no, shadow (default) or yes. Any other stored value reads as shadow.
+  const { rows: flags } = await q("select id, ui_flags->>'encryption' as mode from users where id = any($1::uuid[])", [uids])
+  for (const row of flags) if (ENCRYPTION_MODES.includes(row.mode)) users.get(id(row.id)).mode = row.mode
   const { rows } = await q('select user_id, key_no, master_no, wrapped from user_data_keys where user_id = any($1::uuid[]) order by user_id, key_no', [uids])
   for (const row of rows) {
     const user = users.get(id(row.user_id))
@@ -196,52 +204,66 @@ const plainPosts = (posts, draftId, user, uid, deps) => (Array.isArray(posts) ? 
 async function readBatch(q, ids, { lock }) {
   const forUpdate = lock ? 'for update' : ''
   const { rows: drafts } = await q(
-    `select id, user_id, title, posts, plain_backup from drafts where id = any($1::uuid[]) and not locked order by id ${forUpdate}`,
+    `select id, user_id, title, posts, plain_backup, md5(title || posts::text) as row_md5 from drafts where id = any($1::uuid[]) and not locked order by id ${forUpdate}`,
     [ids]
   )
   const found = drafts.map((row) => row.id)
-  const { rows: revisions } = await q('select draft_id, seq, title, plain_backup from draft_revisions where draft_id = any($1::uuid[]) and title is not null', [found])
+  const { rows: revisions } = await q('select draft_id, seq, title, plain_backup, md5(title) as row_md5 from draft_revisions where draft_id = any($1::uuid[]) and title is not null', [found])
   const { rows: versions } = await q(
-    'select draft_id, post_id, seq, body, plain_backup from draft_post_versions where draft_id = any($1::uuid[]) and body is not null',
+    'select draft_id, post_id, seq, body, plain_backup, md5(body::text) as row_md5 from draft_post_versions where draft_id = any($1::uuid[]) and body is not null',
     [found]
   )
   return { drafts, revisions, versions }
 }
 
-/** The classification (and, with `write`, the new values) of every row of a batch. No statement runs here. */
+/**
+ * The classification (and, with `write`, the new values) of every row of a batch. No statement runs here. A row of an account whose
+ * `encryption` flag is `no` is skipped: it is counted in `skipped_rows` and nothing else.
+ */
 async function planBatch(batch, users, { write, deps }) {
   const conv = converter({ write, deps })
   const owner = new Map(batch.drafts.map((row) => [id(row.id), id(row.user_id)]))
   const plan = { drafts: [], draft_revisions: [], draft_post_versions: [], tally: { drafts: stats(), draft_revisions: stats(), draft_post_versions: stats() }, plainByUser: new Map() }
-  const note = (uid, tally) => plan.plainByUser.set(uid, (plan.plainByUser.get(uid) ?? 0) + tally.plain)
+  const todo = (tally) => tally.plain + tally.older > 0
+  const entry = async (table, row, draftId, uid, convert) => {
+    const user = users.get(uid)
+    const tally = zero()
+    if (user.mode === 'no') {
+      plan[table].push({ row, draftId, uid, mode: user.mode, tally, changed: false, skipped: true })
+      return
+    }
+    const { next, changed } = await convert(user, tally)
+    plan[table].push({ row, draftId, uid, mode: user.mode, tally, next, changed })
+    plan.plainByUser.set(uid, (plan.plainByUser.get(uid) ?? 0) + tally.plain)
+  }
 
   for (const row of batch.drafts) {
     const [draftId, uid] = [id(row.id), id(row.user_id)]
-    const user = users.get(uid)
-    const tally = zero()
-    const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
-    const posts = Array.isArray(row.posts) ? await Promise.all(row.posts.map((item) => conv.post(item, draftId, tally, user, uid))) : row.posts
-    plan.drafts.push({ row, draftId, uid, tally, next: { title, posts }, changed: write ? canon([title, posts]) !== canon([row.title, row.posts]) : tally.plain + tally.older > 0 })
-    note(uid, tally)
+    await entry('drafts', row, draftId, uid, async (user, tally) => {
+      const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
+      const posts = Array.isArray(row.posts) ? await Promise.all(row.posts.map((item) => conv.post(item, draftId, tally, user, uid))) : row.posts
+      return { next: { title, posts }, changed: write ? canon([title, posts]) !== canon([row.title, row.posts]) : todo(tally) }
+    })
   }
   for (const row of batch.revisions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
-    const tally = zero()
-    const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, users.get(uid))
-    plan.draft_revisions.push({ row, draftId, uid, tally, next: { title }, changed: write ? title !== row.title : tally.plain + tally.older > 0 })
-    note(uid, tally)
+    await entry('draft_revisions', row, draftId, uid, async (user, tally) => {
+      const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
+      return { next: { title }, changed: write ? title !== row.title : todo(tally) }
+    })
   }
   for (const row of batch.versions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
-    const tally = zero()
-    const body = await conv.post(row.body, draftId, tally, users.get(uid), uid)
-    plan.draft_post_versions.push({ row, draftId, uid, tally, next: { body }, changed: write ? canon(body) !== canon(row.body) : tally.plain + tally.older > 0 })
-    note(uid, tally)
+    await entry('draft_post_versions', row, draftId, uid, async (user, tally) => {
+      const body = await conv.post(row.body, draftId, tally, user, uid)
+      return { next: { body }, changed: write ? canon(body) !== canon(row.body) : todo(tally) }
+    })
   }
   for (const table of TABLES) {
     for (const item of plan[table]) {
       const total = plan.tally[table]
       total.rows++
+      if (item.skipped) total.skipped_rows++
       for (const kind of Object.keys(zero())) total[kind] += item.tally[kind]
       if (item.changed) total.rows_to_change++
     }
@@ -285,10 +307,15 @@ async function prepareApply(db, env) {
   if (loaded.active === null) throw new UsageError('DRAFT_MASTER_KEY_1 is not set: --apply needs the master keys')
   const { rows } = await db.query('select master_no, fingerprint, sealing_on_since from data_key_masters order by master_no')
   if (!rows.some((row) => row.sealing_on_since !== null)) throw new UsageError('Sealing is not on in this database yet (no cutover): new writes are still plain, so encrypting old rows now would be undone')
-  for (const row of rows) {
-    const master = loaded.masters.get(row.master_no)
-    if (master && master.fingerprint !== row.fingerprint) throw new UsageError(`DRAFT_MASTER_KEY_${row.master_no} does not match the key this database was set up with`)
+  // Every master in the environment must be one this database stores, with the same fingerprint, and the environment's newest
+  // master must be the newest the database stores: a job with a stale or foreign key set would seal under the wrong master.
+  const stored = new Map(rows.map((row) => [row.master_no, row.fingerprint]))
+  for (const master of loaded.masters.values()) {
+    if (!stored.has(master.no)) throw new UsageError(`DRAFT_MASTER_KEY_${master.no} is not stored in this database: it is not a key this database was set up with`)
+    if (stored.get(master.no) !== master.fingerprint) throw new UsageError(`DRAFT_MASTER_KEY_${master.no} does not match the key this database was set up with`)
   }
+  const newest = Math.max(...stored.keys())
+  if (loaded.active !== newest) throw new UsageError(`DRAFT_MASTER_KEY_${newest} is the newest master this database stores, but it is not the newest one set here`)
   return { masters: loaded.masters, active: loaded.active }
 }
 
@@ -303,7 +330,8 @@ const backupSql = (md5Sql, oldMd5Sql, fresh) =>
 /** A row to write, or null: unchanged, or blocked (a live backup and plain values again: nothing is overwritten). */
 function writable(item, result, table) {
   if (!item.changed) return null
-  const fresh = item.tally.plain > 0
+  // An account set to `yes` keeps no plain copy: its originals live only in this transaction, which rolls back if a row does not read back.
+  const fresh = item.tally.plain > 0 && item.mode !== 'yes'
   if (fresh && isLive(item.row.plain_backup)) {
     result[table].blocked_rows++
     return null
@@ -385,19 +413,72 @@ async function ensureKeys(q, plan, users, state) {
   }
 }
 
+/**
+ * Every row of the batch that has a live backup: the decrypted stored value must equal the backup (both in plain form). Counts go
+ * to `counts[table]`; resolves to the set of draft ids with a row that differs. `accept(user)` picks the accounts that are checked.
+ */
+async function checkBackups(batch, users, deps, counts, accept) {
+  const differing = new Set()
+  const one = async (table, row, uid, draftId, liveForm, backupForm) => {
+    if (!isLive(row.plain_backup) || !accept(users.get(uid))) return
+    counts[table].with_backup++
+    if (row.row_md5 !== row.plain_backup.sealed_md5) {
+      counts[table].changed_since_apply++ // edited since the job wrote it: the backup is out of date, not wrong
+      return
+    }
+    if (canon(await liveForm()) === canon(await backupForm())) counts[table].backup_equal++
+    else {
+      counts[table].backup_differs++
+      differing.add(draftId)
+    }
+  }
+  const owner = new Map(batch.drafts.map((row) => [id(row.id), id(row.user_id)]))
+  for (const row of batch.drafts) {
+    const [draftId, uid] = [id(row.id), id(row.user_id)]
+    const form = async (title, posts) => [await plainValue(title, { userId: uid, draftId, postId: '', field: 'title' }, users.get(uid), deps), await plainPosts(posts, draftId, users.get(uid), uid, deps)]
+    await one('drafts', row, uid, draftId, () => form(row.title, row.posts), () => form(row.plain_backup.title, row.plain_backup.posts))
+  }
+  for (const row of batch.revisions) {
+    const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
+    const where = { userId: uid, draftId, postId: '', field: 'title' }
+    await one('draft_revisions', row, uid, draftId, () => plainValue(row.title, where, users.get(uid), deps), () => plainValue(row.plain_backup.title, where, users.get(uid), deps))
+  }
+  for (const row of batch.versions) {
+    const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
+    await one('draft_post_versions', row, uid, draftId, () => plainPost(row.body, draftId, users.get(uid), uid, deps), () => plainPost(row.plain_backup.body, draftId, users.get(uid), uid, deps))
+  }
+  return differing
+}
+
+/**
+ * Accounts set to `yes` keep no plain copy: after the read-back passed, their backups are deleted. A draft with a backup that does
+ * not open to its sealed value keeps all its backups (counted as `backup_differs`). The only place this job deletes a backup.
+ */
+async function clearBackups(q, batch, users, differing, result) {
+  const draftIds = batch.drafts.filter((row) => users.get(id(row.user_id)).mode === 'yes' && !differing.has(id(row.id))).map((row) => row.id)
+  if (draftIds.length === 0) return
+  const cleared = async (sql) => (await q(sql, [draftIds])).rows.length
+  result.drafts.backups_cleared += await cleared('update drafts set plain_backup = null where id = any($1::uuid[]) and plain_backup is not null returning id')
+  result.draft_revisions.backups_cleared += await cleared('update draft_revisions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+  result.draft_post_versions.backups_cleared += await cleared('update draft_post_versions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+}
+
 function applyBatch(db, ids, state, deps) {
   return db.transaction(async (q) => {
     await q("set local lock_timeout = '5s'")
     await q("set local app.revision_mode = 'rewrite'") // the history trigger writes nothing while rows are rewritten
     const batch = await readBatch(q, ids, { lock: true })
     const users = await loadUsers(q, [...new Set(batch.drafts.map((row) => id(row.user_id)))], state.masters)
+    // Rows that already have a backup (shadow and yes accounts): the sealed value must open to it, before anything is written.
+    const result = { drafts: stats(), draft_revisions: stats(), draft_post_versions: stats() }
+    const differing = await checkBackups(batch, users, deps, result, (user) => user.mode !== 'no')
     await ensureKeys(q, await planBatch(batch, users, { write: false, deps }), users, state)
     const plan = await planBatch(batch, users, { write: true, deps })
-    const result = { drafts: stats(), draft_revisions: stats(), draft_post_versions: stats() }
     for (const table of TABLES) add(result[table], plan.tally[table])
     const written = await writeRows(q, plan, result)
     const bad = await readBack(q, ids, written, users, deps)
     if (bad > 0) throw new BatchMismatch(`${bad} of ${TABLES.reduce((n, table) => n + written[table].length, 0)} rows of this batch did not read back the same; the batch was rolled back`)
+    await clearBackups(q, batch, users, differing, result)
     return result
   })
 }
@@ -419,6 +500,7 @@ async function apply(db, options, report) {
       for (const table of TABLES) add(report.tables[table], result[table])
       report.batches++
       if (TABLES.some((table) => result[table].blocked_rows > 0)) report.stopped = 'blocked rows: a row has a live backup and plain values again'
+      else if (TABLES.some((table) => result[table].backup_differs > 0)) report.stopped = 'a sealed value does not open to its plain backup (counts in backup_differs)'
     } catch (error) {
       if (!(error instanceof BatchMismatch)) throw error
       report.stopped = error.message
@@ -433,7 +515,7 @@ async function apply(db, options, report) {
 
 async function verify(db, options, report) {
   const { masters } = await prepareVerify(db, options.env)
-  for (const table of TABLES) Object.assign(report.tables[table], { opened_ok: 0, failed_to_open: 0, with_backup: 0, backup_equal: 0, backup_differs: 0, changed_since_apply: 0 })
+  for (const table of TABLES) Object.assign(report.tables[table], { opened_ok: 0, failed_to_open: 0 })
   const { deps } = options
   await eachBatch(db, options, async (ids) => {
     const batch = await readBatch(db.query, ids, { lock: false })
@@ -471,37 +553,7 @@ async function verify(db, options, report) {
     }
     for (const row of batch.versions) await checkPost('draft_post_versions', row.body, id(row.draft_id), owner.get(id(row.draft_id)), users.get(owner.get(id(row.draft_id))))
 
-    // Every row with a backup: the decrypted live value must equal the backup (both read in plain form).
-    const compare = async (table, row, liveMd5Sql, liveForm, backupForm) => {
-      if (!row.plain_backup || row.plain_backup.restored === true) return
-      const counts = report.tables[table]
-      counts.with_backup++
-      const { rows } = await db.query(liveMd5Sql.text, liveMd5Sql.params)
-      if (rows[0]?.md5 !== row.plain_backup.sealed_md5) {
-        counts.changed_since_apply++
-        return
-      }
-      const equal = canon(await liveForm()) === canon(await backupForm())
-      counts[equal ? 'backup_equal' : 'backup_differs']++
-    }
-    for (const row of batch.drafts) {
-      const [draftId, uid] = [id(row.id), id(row.user_id)]
-      const user = users.get(uid)
-      const form = async (title, posts) => [await plainValue(title, { userId: uid, draftId, postId: '', field: 'title' }, user, deps), await plainPosts(posts, draftId, user, uid, deps)]
-      await compare('drafts', row, { text: 'select md5(title || posts::text) as md5 from drafts where id = $1', params: [row.id] },
-        () => form(row.title, row.posts), () => form(row.plain_backup.title, row.plain_backup.posts))
-    }
-    for (const row of batch.revisions) {
-      const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
-      const where = { userId: uid, draftId, postId: '', field: 'title' }
-      await compare('draft_revisions', row, { text: 'select md5(title) as md5 from draft_revisions where draft_id = $1 and seq = $2', params: [row.draft_id, row.seq] },
-        () => plainValue(row.title, where, users.get(uid), deps), () => plainValue(row.plain_backup.title, where, users.get(uid), deps))
-    }
-    for (const row of batch.versions) {
-      const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
-      await compare('draft_post_versions', row, { text: 'select md5(body::text) as md5 from draft_post_versions where draft_id = $1 and post_id = $2 and seq = $3', params: [row.draft_id, row.post_id, row.seq] },
-        () => plainPost(row.body, draftId, users.get(uid), uid, deps), () => plainPost(row.plain_backup.body, draftId, users.get(uid), uid, deps))
-    }
+    await checkBackups(batch, users, deps, report.tables, () => true)
   })
 }
 
@@ -551,12 +603,14 @@ async function restore(db, options, report) {
 
 const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body'])
 // Columns that hold text a person typed (not draft text) and are stored plain. A follow-up task decides what to seal.
-const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'api_tokens.name', 'oauth_clients.client_name', 'users.name'])
+const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name'])
+// Text an admin wrote about an account or an action (not text of the account's owner).
+const ADMIN_TEXT_COLUMNS = new Set(['users.suspended_reason', 'admin_audit.details'])
 // Text or jsonb columns that hold no user text: identifiers, hashes, key material, counters, labels the app writes itself.
 const NOT_USER_TEXT = new Set([
-  'admin_audit.action', 'admin_audit.actor_login', 'admin_audit.details', 'admin_audit.outcome', 'admin_audit.target_login', 'api_tokens.created_via',
+  'admin_audit.action', 'admin_audit.actor_login', 'admin_audit.outcome', 'admin_audit.target_login', 'api_tokens.created_via',
   'api_tokens.token_hash', 'api_tokens.token_prefix', 'data_key_masters.fingerprint', 'draft_post_versions.post_id', 'draft_revisions.actor_kind',
-  'draft_revisions.actor_name', 'draft_revisions.post_order', 'drafts.last_actor_kind', 'drafts.last_actor_name', 'image_files.url', 'image_upload_links.post_id',
+  'draft_revisions.post_order', 'drafts.last_actor_kind', 'image_files.url', 'image_upload_links.post_id',
   'image_upload_links.token_hash', 'metrics_alert_state.kind', 'metrics_daily.buckets', 'metrics_daily.caller', 'metrics_daily.op', 'metrics_daily.route',
   'metrics_hourly.buckets', 'metrics_hourly.caller', 'metrics_hourly.op', 'metrics_hourly.route', 'oauth_clients.client_id', 'oauth_clients.kind',
   'oauth_clients.redirect_uris', 'oauth_codes.code_challenge', 'oauth_codes.code_hash', 'oauth_codes.redirect_uri', 'oauth_grants.admin_pending_hash',
@@ -564,12 +618,12 @@ const NOT_USER_TEXT = new Set([
   'ops_daily.source', 'ops_daily.status', 'ops_events.attrs', 'ops_events.id', 'ops_events.kind', 'ops_events.link', 'ops_events.name', 'ops_events.source',
   'ops_events.status', 'revoked_sessions.jti', 'schema_migrations.name', 'share_link_views.country', 'share_link_views.dedupe_key', 'share_link_views.format',
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',
-  'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login', 'users.suspended_reason',
+  'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
   'users.ui_flags'
 ])
 
 /**
- * Text, jsonb and array columns outside the sealed set. `user_text_unsealed` holds user-written text (with the number of non-empty
+ * Text, jsonb and array columns outside the sealed set. `user_text_unsealed` holds user-written text and `admin_text_unsealed` text an admin wrote (each with the number of non-empty
  * values, never a value); `unclassified` are columns this job does not know yet: a new one means a follow-up task must decide.
  */
 export async function otherColumns(query) {
@@ -578,13 +632,14 @@ export async function otherColumns(query) {
        join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
       where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`
   )
-  const out = { user_text_unsealed: [], unclassified: [] }
+  const out = { user_text_unsealed: [], admin_text_unsealed: [], unclassified: [] }
   for (const { table_name: table, column_name: column } of rows) {
     const name = `${table}.${column}`
     if (SEALED_COLUMNS.has(name) || column === 'plain_backup' || NOT_USER_TEXT.has(name)) continue
-    if (USER_TEXT_COLUMNS.has(name)) {
+    const group = USER_TEXT_COLUMNS.has(name) ? out.user_text_unsealed : ADMIN_TEXT_COLUMNS.has(name) ? out.admin_text_unsealed : null
+    if (group) {
       const { rows: counted } = await query(`select count(*) filter (where "${column}" is not null and "${column}"::text <> '') as n from "${table}"`)
-      out.user_text_unsealed.push({ column: name, non_empty_values: Number(counted[0].n) })
+      group.push({ column: name, non_empty_values: Number(counted[0].n) })
     } else out.unclassified.push(name)
   }
   return out
@@ -636,6 +691,7 @@ export function formatReport(report) {
   const lines = [`mode: ${report.mode}`, `batches: ${report.batches} (size ${report.batch_size}), rolled back: ${report.rolled_back_batches}`, `locked drafts skipped: ${report.locked_drafts_skipped}`]
   for (const [table, counts] of Object.entries(report.tables)) lines.push(`${table}: ${Object.entries(counts).map(([key, value]) => `${key}=${value}`).join(' ')}`)
   for (const item of report.other_columns?.user_text_unsealed ?? []) lines.push(`user text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
+  for (const item of report.other_columns?.admin_text_unsealed ?? []) lines.push(`admin text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
   for (const name of report.other_columns?.unclassified ?? []) lines.push(`unclassified text column: ${name}`)
   if (report.stopped) lines.push(`STOPPED: ${report.stopped}`)
   return lines

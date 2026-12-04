@@ -26,13 +26,29 @@ rerun. Rows written after #389 are already sealed; this job covers the rest and 
 
 The log shows counts only: never draft text, a key, or a user id. Database errors are shown by code only.
 
+## The `encryption` flag of an account
+Each account has the flag `encryption` (`ui_flags`, listed with the other flags in the admin area; default `shadow`). The job reads
+the owner's flag for every draft. Setting it for another user, and the stats pages, are task [#764](https://github.com/Shaked/x-thread-draft-tool/issues/764).
+
+| Value | The job | Plain copy (`plain_backup`) |
+|---|---|---|
+| `shadow` (default) | Seals the account's drafts. On every `--apply` and `--verify` it checks that each sealed value opens to its backup. | Kept |
+| `no` | Skips the account (counted as `skipped_rows`). Its old drafts stay plain. | Untouched |
+| `yes` | Seals the account's drafts and reads every row back. | Not written; any older one is deleted after the read-back passes |
+
+- New saves are sealed in every mode (#389); the flag only governs old drafts and the plain copy.
+- A sealed value that does not open to its backup is counted as `backup_differs` (never shown). A job run with such a row stops (exit 2);
+  for a `yes` account that draft keeps its backups until someone looks.
+- Deleting a backup happens only for a `yes` account: in the job (above) and when that account locks a draft. `shadow` and `no` keep
+  the copy when a draft is locked.
+
 ## How the backup works
 - Migration `022_plain_backup.sql` adds `plain_backup jsonb` to the three tables. Nothing in the app reads it.
 - `--apply` writes the plain originals of a row into `plain_backup`, with `sealed_md5` (an MD5 of the sealed value it wrote).
 - `--restore-plain` restores a row only if its stored value still has that `sealed_md5`. A row edited after the apply is not restored (it keeps the user's edit) and is counted as `changed_since_apply`.
 - A restored backup stays in place, marked `restored`. A later `--apply` may replace it.
 - A row with a live backup that holds plain values again blocks: the job stops and counts it as `blocked_rows` (exit 2). Look at it by hand; nothing is overwritten.
-- Locking a draft clears its backup copies in the same transaction, so a locked draft keeps no readable copy.
+- Locking a draft clears its backup copies in the same transaction only when the account's `encryption` flag is `yes`.
 - Deleting a user removes the rows and their backups.
 
 ## Run order
@@ -48,12 +64,11 @@ Run it locally the same way: `DATABASE_URL_UNPOOLED=... node scripts/encrypt-dra
 
 ## Other columns
 Every run lists the text columns outside the sealed set. `user text still plain` names columns that hold text people wrote
-(revision labels, API token names, app names, user display names) with a count of non-empty values. `unclassified text column`
+(revision labels, actor names, API token names, app names, user display names). `admin text still plain` names text an admin wrote (suspension reasons, audit details) with a count of non-empty values. `unclassified text column`
 names a column this job does not know: a follow-up task decides whether it needs sealing and adds it to the lists in the script.
 
-## Not part of this job: clearing the backup
-Removing `plain_backup` (deleting data) needs the owner's separate written yes on #391 ("clear the plain backup"), and not before
-30 days after the Production apply (Neon keeps its own backups for 30 days: plan section 3.5). No session does it alone.
+## Clearing the backup
+The owner decided on #391 that the flag governs it: only an account set to `yes` loses its plain copy. No account is set to `yes` by this change; setting a flag is an admin action.
 
 ## Tests
 `tests/api/encrypt-drafts.test.js` (PGlite, fake data): dry run changes nothing; apply then verify passes; a forced mismatch rolls its

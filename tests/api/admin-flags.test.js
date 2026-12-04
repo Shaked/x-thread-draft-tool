@@ -55,14 +55,15 @@ describe('who may use the flags', () => {
 })
 
 describe('the admin over REST', () => {
-  it('lists both flags with value, allowed values, default and meaning', async () => {
+  it('lists every flag with value, allowed values, default and meaning', async () => {
     const res = await web('GET', adminCookie)
     expect(res.status).toBe(200)
     const { flags } = await res.json()
     expect(flags.map((f) => [f.name, f.value, f.values, f.default])).toEqual([
       ['look', 'default', ['default', 'rare'], 'default'],
       ['components', 'default', ['default', 'rare'], 'default'],
-      ['share_views', 'off', ['off', 'on'], 'off']
+      ['share_views', 'off', ['off', 'on'], 'off'],
+      ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow']
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })
