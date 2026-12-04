@@ -50,7 +50,7 @@ describe('the Screens route pattern (#805), shared by the check, the picture job
   it('accepts one plain path and refuses protocol-relative, dot, upper case and empty routes', () => {
     expect(SCREENS_ROUTE.test('/settings/privacy')).toBe(true)
     expect(SCREENS_ROUTE.test('/')).toBe(true)
-    for (const bad of ['//evil.com', '/../x', '/a.b', '/Settings', '', 'settings/privacy', '/a b']) {
+    for (const bad of ['//evil.com', '/../x', '/a.b', '/Settings', '', 'settings/privacy', '/a b', '/settings//privacy']) {
       expect(SCREENS_ROUTE.test(bad)).toBe(false)
     }
   })
@@ -124,6 +124,12 @@ describe('the picture job and the notice are wired without a secret and off the 
     expect(tests).not.toMatch(/needs: changelog-screens/)
   })
 
+  it("gives the picture job a read-only token: it runs the pull request's own code", () => {
+    const block = tests.slice(tests.indexOf('\n  changelog-screens:'), tests.indexOf('\n  screens:'))
+    expect(block).toMatch(/^ {4}permissions:\n {6}contents: read$/m)
+    expect(block).not.toMatch(/write|pull-requests|id-token/)
+  })
+
   it('never reads a secret in the picture job', () => {
     const block = tests.slice(tests.indexOf('\n  changelog-screens:'), tests.indexOf('\n  screens:'))
     expect(block).not.toMatch(/secrets\./)
@@ -136,6 +142,7 @@ describe('the picture job and the notice are wired without a secret and off the 
     expect(fetchAt).toBeLessThan(liveAt)
     expect(smoke.slice(fetchAt, liveAt)).toMatch(/continue-on-error: true/)
     expect(smoke).toMatch(/^ {6}actions: read$/m)
+    expect(smoke).toMatch(/^ {6}pull-requests: read$/m)
   })
 })
 
