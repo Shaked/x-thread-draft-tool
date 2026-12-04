@@ -4,7 +4,7 @@
 - The automated checks for that page now run in three smaller files, so the slowest one stays under its time limit.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/795
 
 ## Technical details
 
