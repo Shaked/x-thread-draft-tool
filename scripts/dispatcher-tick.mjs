@@ -41,10 +41,11 @@ const NOT_BEFORE = new Map([[165, '2026-12-17']])
 // Trackers and epics the board never picks (board #653, "Trackers and epics, never picked").
 const TRACKERS = new Set([154, 156, 210, 273, 407, 497, 516, 640, 653])
 const SPEC_CAP = 2
-const HELD_LINE = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/im
+const HELD_LINES = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/gim
 // A Held line may hold only dates, #n references and these words (issue #776, review round 1). Any other word keeps the item held.
 const HELD_WORDS = new Set(['until', 'not', 'before', 'after', 'on', 'and', 'or', 'closes', 'closed', 'merged', 'is', 'when'])
-const NEEDS_YES = /\bwritten yes\b/i
+// A written yes in any form: written yes, written "yes", written ‘yes’, Shaked's yes, owner's yes. A false skip is safe.
+const NEEDS_YES = /\bwritten\s*["'‘’“”]?\s*yes\b|[\p{L}]+['’]s\s+yes\b/iu
 const READY = [/^#+\s*Done when\b/im, /^#+\s*Files\b/im]
 const DEPENDS = /Depends on:?([^\n]*)/gi
 const dependsOn = (body) => [...(body || '').matchAll(DEPENDS)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])))
@@ -178,18 +179,27 @@ function tickEntry(entry, { pulls, checks, sessions }, next, events, actions) {
   return item
 }
 
-/** Pure: null when a held item is due (its Held line holds only dates and #n, the dates have passed and the #n are closed), else why not. */
-function heldDue(issue, today, openNumbers) {
-  const match = HELD_LINE.exec(issue.body || '')
-  if (!match) return 'no Held line'
-  const text = match[1].toLowerCase()
+/** Pure: null when one Held line is due (only dates, #n and allowed words; the dates have passed; the #n are closed), else why not. */
+function heldLineReason(text, today, openNumbers) {
   const dates = [...text.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0])
   const refs = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
-  const words = text.replace(/\d{4}-\d{2}-\d{2}|#\d+/g, ' ').match(/[a-z]+/g) || []
+  // Any letter word that is not an allowed word blocks, in any script (Hebrew included).
+  const words = text.replace(/\d{4}-\d{2}-\d{2}|#\d+/g, ' ').match(/\p{L}+/gu) || []
   if (words.some((word) => !HELD_WORDS.has(word))) return 'Held line says more than dates and dependencies'
   if (dates.length === 0 && refs.length === 0) return 'Held line has no date or dependency'
   if (dates.some((date) => date > today)) return 'Held date not reached'
   if (refs.some((n) => openNumbers.has(n))) return 'a Held dependency still open'
+  return null
+}
+
+/** Pure: null when every Held line of the issue is due, else the first reason one is not. */
+function heldDue(issue, today, openNumbers) {
+  const lines = [...(issue.body || '').matchAll(HELD_LINES)]
+  if (lines.length === 0) return 'no Held line'
+  for (const [, text] of lines) {
+    const why = heldLineReason(text.toLowerCase(), today, openNumbers)
+    if (why) return why
+  }
   return null
 }
 
@@ -198,7 +208,7 @@ function heldDue(issue, today, openNumbers) {
  * requests) and `openBranches` the head branches of the open pull requests. Each step takes its candidates lowest number
  * first. A slot left empty gets one reason: every step checked and why it found nothing.
  */
-export function plan({ state, issues = [], openBranches = [], now }) {
+export function plan({ state, issues = [], openBranches = [], openPulls = [], now }) {
   const today = now.slice(0, 10)
   const free = Math.max(0, state.max - state.running.length)
   const slotOf = (k) => state.running.length + k + 1
@@ -208,12 +218,13 @@ export function plan({ state, issues = [], openBranches = [], now }) {
   const has = (issue, label) => issue.labels.includes(label)
   const speedGate = (issue) => /speed gate/i.test(issue.title || '')
   const isTask = (issue) => has(issue, 'task') && !speedGate(issue)
-  const openNumbers = new Set(issues.map((issue) => issue.number))
+  // Open issues and open pull requests: a reference to either one is still open.
+  const openNumbers = new Set([...issues.map((issue) => issue.number), ...openPulls])
   const unmet = (issue) => dependsOn(issue.body).some((n) => n !== issue.number && openNumbers.has(n))
   const busy = (issue) => openBranches.some((branch) => new RegExp(`^claude/${issue.number}(-|$)`).test(branch))
   const gate = (issue) => {
     if (unmet(issue)) return 'a Depends on issue still open'
-    return NEEDS_YES.test(issue.body || '') ? 'needs a written yes' : null
+    return NEEDS_YES.test(`${issue.title || ''}\n${issue.body || ''}`) ? 'needs a written yes' : null
   }
   const taskBlock = (issue) => {
     if (has(issue, 'held')) return 'held'
@@ -358,7 +369,7 @@ function askQuestions(next, now, events, actions) {
  * Pure: the events and actions of one tick. `pulls[branch]` is {number, merged, closed, head_sha} or absent,
  * `checks[sha]` is [{status, conclusion}], `sessions[session]` is a session state. The input state is not changed.
  */
-export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, issues = [], openBranches = [], now }) {
+export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, issues = [], openBranches = [], openPulls = [], now }) {
   const next = structuredClone(state)
   const events = []
   const actions = []
@@ -366,7 +377,7 @@ export function decide({ state, comments = [], pulls = {}, checks = {}, sessions
   const input = { pulls, checks, sessions }
   const running = state.running.map((entry) => tickEntry(entry, input, next, events, actions))
   next.running = running.filter(Boolean)
-  const result = plan({ state: next, issues, openBranches, now })
+  const result = plan({ state: next, issues, openBranches, openPulls, now })
   next.slots = { free: result.free, picks: result.picks, empty: result.empty }
   fillSlots(next, result, events, actions)
   askSlots(next, result, issues)
@@ -488,8 +499,10 @@ export function fetchInput(state) {
   const issues = ghPages(`repos/${REPO}/issues?state=open`)
     .filter((issue) => !issue.pull_request)
     .map((issue) => ({ number: issue.number, title: issue.title || '', body: issue.body || '', labels: (issue.labels || []).map((label) => label.name) }))
-  const openBranches = ghPages(`repos/${REPO}/pulls?state=open`).map((pr) => pr.head.ref)
-  return { comments, pulls, checks, issues, openBranches }
+  const openPullRows = ghPages(`repos/${REPO}/pulls?state=open`)
+  const openBranches = openPullRows.map((pr) => pr.head.ref)
+  const openPulls = openPullRows.map((pr) => pr.number)
+  return { comments, pulls, checks, issues, openBranches, openPulls }
 }
 
 /**
@@ -544,6 +557,7 @@ function main(argv) {
     checks: input.checks,
     issues: input.issues || [],
     openBranches: input.openBranches || [],
+    openPulls: input.openPulls || [],
     sessions,
     now
   })

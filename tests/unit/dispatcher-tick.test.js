@@ -484,6 +484,44 @@ describe('start and slots (plan)', () => {
     expect(one.actions.join('\n')).toMatch(/PICK slot 1: #700 .*kind: "spec"/)
   })
 
+  it('does not pick a held issue whose Held line has a non-ASCII word that is not a date', () => {
+    const heldPick = (line) => decide({
+      state: base,
+      issues: [task(951, { labels: ['task', 'held'], body: `${line}\n\n## Done when\nx\n## Files\ny` })],
+      now: NOW
+    }).state.slots.picks
+    expect(heldPick('Held: until 2026-12-01 עד ששקד יאשר')).toEqual([])
+    expect(heldPick('Held: 2026-12-01 (שקד)')).toEqual([])
+    expect(heldPick('Held: until 2026-12-01')).toHaveLength(1)
+  })
+
+  it('blocks a Held line or a Depends on that names an open pull request', () => {
+    const held = task(990, { labels: ['task', 'held'], body: 'Held: until #812 merged\n\n## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [held], openPulls: [812], now: NOW }).state.slots.picks).toEqual([])
+    const dependent = task(991, { body: 'Depends on #812.\n\n## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [dependent], openPulls: [812], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('picks a held issue only when every Held line is due', () => {
+    const body = 'Held: until 2026-12-01\nHeld: owner decides\n\n## Done when\nx\n## Files\ny'
+    expect(decide({ state: base, issues: [task(995, { labels: ['task', 'held'], body })], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('skips an issue whose title or body gives a written yes in any form', () => {
+    const forms = [
+      'written "yes"',
+      'written ‘yes’',
+      "Shaked's yes",
+      "owner's yes"
+    ]
+    for (const form of forms) {
+      const body = `Starts only after ${form}.\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(970, { body })], now: NOW }).state.slots.picks, form).toEqual([])
+    }
+    const titled = task(971, { title: 'Needs a written yes from Shaked', body: '## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [titled], now: NOW }).state.slots.picks).toEqual([])
+  })
+
   it('gives each free slot one health line, with its pick or its reason', () => {
     const tick = decide({ state: base, issues: [task(391)], now: NOW })
     const out = renderBody(BODY, tick.state, NOW)

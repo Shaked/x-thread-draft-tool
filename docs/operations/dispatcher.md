@@ -93,11 +93,13 @@ The tick reads these steps from the open issues (`plan` in `scripts/dispatcher-t
 or Handoff text. Each step takes its candidates lowest number first:
 
 - Step 1: an open issue labelled `held` whose `Held` line holds only dates, `#n` references and the words "until", "not",
-  "before", "after", "on", "and", "or", "closes", "closed", "merged", "is" and "when". It is due when its dates have passed
-  and its `#n` issues are closed. Any other word in the line (an answer, a yes, an owner) keeps it held. A held epic is never
+  "before", "after", "on", "and", "or", "closes", "closed", "merged", "is" and "when", in every `Held` line of the body (any
+  script). It is due when all its dates have passed and its `#n` issues (issues or pull requests) are closed. Any other word
+  in a line (an answer, a yes, an owner, a Hebrew word) keeps it held. A held epic is never
   picked. The dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
 - Steps 2 and 3 leave out speed-gate issues: those are step 5. Step 2 needs the "Done when" and "Files" sections.
-- An open issue whose body says "written yes" anywhere is left out of every step (a wrong hold costs nothing).
+- An open issue whose title or body gives a written yes in any form ("written yes", "written \"yes\"", "Shaked's yes") is left
+  out of every step (a wrong hold costs nothing).
 - An issue whose pull request merged in this tick, or is waiting for its Handoff, is not picked again.
 - Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked"), that no other open
   issue names, and that is neither held, parked nor needs a written yes. A spec session is a running entry of kind `spec`,
