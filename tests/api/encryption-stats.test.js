@@ -73,6 +73,12 @@ describe('review findings (#767)', () => {
     expect((await userEncryptionStats(alice.id)).tables.drafts).toMatchObject({ plain: 2, current: 0 })
   })
 
+  it('an embed of only tabs and newlines is blank, like in the job', async () => {
+    await run('apply')
+    await q(`update drafts set posts = (select jsonb_agg(jsonb_set(p, '{embeddedTweet}', to_jsonb(E'\\t\\n'::text))) from jsonb_array_elements(posts) p) where user_id = $1`, [alice.id])
+    expect((await userEncryptionStats(alice.id)).tables.drafts.plain).toBe(0)
+  })
+
   it('the mode totals count every account, listed or not', async () => {
     await setFlag(bob, 'yes')
     const stats = await adminEncryptionStats()

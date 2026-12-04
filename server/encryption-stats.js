@@ -12,7 +12,8 @@ export const ENCRYPTION_MODES = ['shadow', 'no', 'yes']
 // The full envelope the reader accepts (looksSealed), so plain text that only starts with `xenc1:1:` stays plain.
 const SEALED = `'${SEALED_RE.source}'`
 const jsonString = (value, key) => `case when jsonb_typeof(${value}->'${key}') = 'string' then ${value}->>'${key}' end`
-const blank = (text) => `case when btrim(${text}) = '' then null else ${text} end`
+// Blank like the job (scripts/encrypt-drafts.mjs: /^\s*$/): any whitespace, not only spaces.
+const blank = (text) => `case when ${text} ~ '^\\s*$' then null else ${text} end`
 
 // Each source gives one row per stored row: `uid`, `backup` and a lateral list `vals` of its text values.
 const SOURCES = {
