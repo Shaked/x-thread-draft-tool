@@ -11,8 +11,8 @@
 //       Prints the board in the template. --since is the time of the last board (default: 24 hours before --today).
 //
 // buildBoard() and formatBoard() are pure: the tests run them on golden fixtures.
-// dispatcherFlags() flags the working sessions: no live CLAIM on the issue, two open issues, and a model that is not
-// the one the project's model rule gives the issue (the rule is in the project's dispatcher page, "Models").
+// dispatcherFlags() flags the working sessions: two open issues, and a model that is not the one the project's model
+// rule gives the issue (the rule is in the project's dispatcher page, "Models"). No CLAIM is expected any more.
 
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -498,8 +498,6 @@ export function dispatcherFlags(sessionsDoc, snapshot, { comments = {} } = {}) {
     for (const n of open) {
       const loaded = c.loaded(n)
       if (!loaded) continue
-      const claim = c.claims.get(n)
-      if (!claim || claim.released || claim.session !== s.id) flags.push({ kind: 'no-claim', session: s.id, issue: n, text: `no live CLAIM on {#${n}}` })
       const family = FAMILY.exec(s.model || '')?.[1].toLowerCase() ?? null
       const want = expectedModel(c.byNum.get(n), loaded, c.owner)
       if (family && want && family !== want) flags.push({ kind: 'model-mismatch', session: s.id, issue: n, text: `runs ${family}, the rule gives ${want} for {#${n}}` })

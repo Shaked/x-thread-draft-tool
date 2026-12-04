@@ -1,5 +1,6 @@
 // @vitest-environment node
-// Issue #778: the status board flags working sessions with no live CLAIM, two open issues, or a model the rule does not give.
+// Issue #778: the status board flags working sessions with two open issues, or a model the rule does not give.
+// Issue #818: no CLAIM is posted any more, so a working session with no CLAIM is not flagged.
 import { describe, it, expect } from 'vitest'
 import { buildBoard, dispatcherFlags, formatBoard } from '../../plugins/task-janitor/scripts/status-board.mjs'
 
@@ -62,9 +63,11 @@ const flags = dispatcherFlags(sessions, snapshot, {})
 const pick = (kind) => flags.filter((f) => f.kind === kind).map((f) => [f.session, f.issue]).sort()
 
 describe('dispatcher flags', () => {
-  it('no-claim: a working session on an issue with no CLAIM that names it', () => {
-    // Issues 102 and 103 both name session_TWO in their CLAIM; 101 has no claim, 111 names another session.
-    expect(pick('no-claim')).toEqual([['session_NOCLAIM', 101], ['session_STOLEN', 111]])
+  it('a working session with no CLAIM on its issue is quiet (issue #818: no CLAIM is posted any more)', () => {
+    // 101 has no CLAIM at all; 111 has a CLAIM that names another session. Neither is flagged, and no flag has that kind.
+    expect(flags.filter((f) => f.session === 'session_NOCLAIM')).toEqual([])
+    expect(flags.filter((f) => f.session === 'session_STOLEN')).toEqual([])
+    expect(flags.some((f) => f.kind === 'no-claim')).toBe(false)
   })
 
   it('two-issues: a working session that matches two open issues', () => {

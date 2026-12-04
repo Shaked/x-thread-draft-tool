@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- The status board no longer flags a working session for having no `CLAIM` on its issue: no session posts one any more (the dispatcher's "Running now" table records who works on what, the owner, 2026-12-04: "Drop it"). The model and two-issues flags are unchanged.
+- The `CLAIM` checks (the heartbeat, the orphan claim, the matcher) still read `CLAIM` comments written before that date, and their messages no longer ask for a new one. An orphan session says to link it by the `#NNN` in its title.
+
 ## 0.1.4
 
 - The status board flags a working session that runs on a model the rule does not give its issue, has no live claim of its own on the issue, or works on two open issues. A model other than the default needs an Executor line and an owner decision line from a trusted commenter. A validator session is not flagged.

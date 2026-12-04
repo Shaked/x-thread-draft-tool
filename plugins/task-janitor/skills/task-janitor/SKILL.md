@@ -81,8 +81,9 @@ before you post. The script output passes the lint on its own: each issue gets i
 
 ## Pass 2: sessions matched with issues
 `session-janitor.mjs` matches Claude Code sessions with issues: by the `#NNN` in the
-session title, by `CLAIM session <id>` comments, and by a session id in a HANDOFF. A CLAIM, HANDOFF or RELEASE counts
-only from the owner, a member or a collaborator. It is read-only, offline and has no model. A script cannot call the
+session title, by `CLAIM session <id>` comments written before 2026-12-04 (no session posts one any more; the
+dispatcher's "Running now" table on the board is the record), and by a session id in a HANDOFF. A CLAIM, HANDOFF or RELEASE
+counts only from the owner, a member or a collaborator. It is read-only, offline and has no model. A script cannot call the
 session tools, so you hand it the sessions as a file.
 
 1. Dump the sessions into `sessions.json` (shape: [`sessions.schema.json`](sessions.schema.json); example:
@@ -120,7 +121,7 @@ session tools, so you hand it the sessions as a file.
 | `no-handoff` | Session completed or review-ready, no HANDOFF, no open PR | Ask the session to post it; load the comments first when they are missing |
 | `stuck` | Session failed or disconnected, or waits for input | Resume, or decide what it asked (quoted, tokens masked) |
 | `nudge-merge` | Review-ready for more than 2 hours with an open PR | Nudge to merge; red checks and open Codex threads are flagged |
-| `orphan-session` | No issue matches a session in scope (a session with no `pipeline` or `epic-<n>` tag is never listed) | Link it with a CLAIM, or archive it once completed |
+| `orphan-session` | No issue matches a session in scope (a session with no `pipeline` or `epic-<n>` tag is never listed) | Link it to its issue by a `#NNN` in its title, or archive it once completed |
 | `orphan-claim` | A CLAIM with no RELEASE whose session is archived, failed, or not in the dump | Watchdog: check it with `get_session`, then resume, restart or release |
 | `duplicate-session` | Two or more sessions match one open issue | Keep the one in the live CLAIM |
 | `duplicate-issue` | Pass 1 finds a duplicate pair | Pass 1's fix; `dispatcher` when a session works on either issue |

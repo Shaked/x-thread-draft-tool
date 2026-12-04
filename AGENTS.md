@@ -9,7 +9,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 ## Working in this repo
 ### Where the work is
 - The queue is the one open issue labelled `dispatch`. Epics are issues labelled `epic`; each task is a sub-issue labelled `task` with its full plan. There are no plan files.
-- One session does one task: claim, build, ship, post the Handoff comment, end. The CLAIM template is in the queue issue; the HANDOFF template is in the `reply-style` skill.
+- One session does one task: build, ship, the dispatcher posts the Handoff, end. A task session posts no CLAIM comment: the "Running now" table on the board (#653) records who works on what (Shaked, 2026-12-04: "Drop it"). The HANDOFF template is in the `reply-style` skill.
 - Record every decision Shaked makes in the epic, with the date. "continue" is not an approval.
 - **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). The order in which it fills a free slot, and what it never fills a slot with, is in [`docs/operations/dispatcher.md`](docs/operations/dispatcher.md) ("Start and slots").
 - An open issue labelled `cleanup` is an eligible task of the Daily cleanup review epic (#255): executor Opus, at most one per day, and the session never merges. Rules: `docs/operations/cleanup-review.md`.

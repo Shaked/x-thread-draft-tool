@@ -192,7 +192,7 @@ function checkStuck(c, s, issue) {
 function checkOrphan(c, s) {
   const n = titleIssue(s.title)
   const named = n !== null ? `; its title names ${ref(n)}` : '; no issue number in its title, no CLAIM or HANDOFF names it'
-  c.add('orphan-session', [s.id], null, `${state(s)}${named}.`, 'Read it: link it to its issue with a CLAIM, or archive it once it is completed.')
+  c.add('orphan-session', [s.id], null, `${state(s)}${named}.`, 'Read it: link it to its issue by a `#NNN` in its title, or archive it once it is completed.')
 }
 
 /** A finished session on an open issue: done (close it) or no HANDOFF (ask for it). */

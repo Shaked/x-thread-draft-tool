@@ -24,9 +24,6 @@ You need to do 4 things (below).
 - [#412 Export button issue](https://github.com/example/repo/pull/412) merged 2026-11-26 10:00 UTC for [#312 export button issue](https://github.com/example/repo/issues/312), checked.
 
 ## Details
-### Dispatcher flags (working sessions)
-- `session_works`: no live CLAIM on [#307](https://github.com/example/repo/issues/307).
-
 ### Needs you
 | Ticket | PR | Session | Owner needed? | Next step | Who |
 |---|---|---|---|---|---|
