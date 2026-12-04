@@ -17,7 +17,7 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { configureLint, dependencies, loadReplyLint, REPO, shortName, TRUSTED } from './janitor.mjs'
-import { CONFIG_ERROR, MANUAL_TESTS_ISSUE, OWNER } from './config.mjs'
+import { CONFIG_ERROR, escapeRegExp, MANUAL_TESTS_ISSUE, OWNER } from './config.mjs'
 import { analyzeSessions, context, needs as sessionNeeds, quote, STALE_DAYS, trusted, validateSessions } from './session-janitor.mjs'
 
 // The manual tests issue: its tests are listed as optional and never make the board red.
@@ -464,14 +464,15 @@ function details(board) {
 // never guessed at. A validator session (title `Validate #<n> PR <m>`) is not flagged: its review is not an executor.
 const FAMILY = /\b(haiku|sonnet|opus|fable)\b/i
 const WHY = /^Executor:\s*(haiku|sonnet|opus|fable)\.\s*Why:\s*\S/im
-const OWNER_DECISION = /^Owner decision, \d{4}-\d{2}-\d{2} \([^)\n]+\): (haiku|sonnet|opus|fable)\b/i
+// The first line of an owner decision: the date, then the owner's name in brackets (the repository owner), then the model.
+const ownerDecision = (owner) => new RegExp(`^Owner decision, \\d{4}-\\d{2}-\\d{2} \\(${escapeRegExp(owner)}\\): (haiku|sonnet|opus|fable)\\b`, 'i')
 const VALIDATOR = /^Validate #\d+ PR \d+\b/
 
 /** True when a loaded comment is the owner's own decision about a model: trusted, not a dispatcher post, and first line names the model. */
-const allows = (c, model) => {
+const allows = (c, model, owner) => {
   const body = String(c.body || '')
   if (body.startsWith('[dispatcher]') || FOOTER.test(body)) return false
-  const named = OWNER_DECISION.exec(body.split('\n')[0])
+  const named = ownerDecision(owner).exec(body.split('\n')[0])
   return Boolean(named) && named[1].toLowerCase() === model
 }
 
@@ -484,7 +485,7 @@ function expectedModel(issue, loaded, owner) {
   if (!loaded) return null
   const model = why[1].toLowerCase()
   // Only a trusted commenter (owner, member or collaborator) can decide, and only with the owner decision line.
-  return trusted(loaded, owner).some((c) => allows(c, model)) ? model : 'haiku'
+  return trusted(loaded, owner).some((c) => allows(c, model, owner)) ? model : 'haiku'
 }
 
 /** Pure: the flags of the working sessions, in session order. Each flag is { kind, session, issue, text }. */

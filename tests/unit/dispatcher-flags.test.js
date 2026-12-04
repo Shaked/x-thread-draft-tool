@@ -22,7 +22,8 @@ const sessions = doc([
   session('session_STOLEN', '#111 claim names another session', 'claude-haiku-5-5'),
   session('session_FAKE', '#110 dispatcher decision as owner', 'claude-opus-5-5'),
   session('session_NOTOPUS', '#112 owner says haiku, not opus', 'claude-opus-5-5'),
-  session('session_VALID', 'Validate #105 PR 811', 'claude-opus-5-5')
+  session('session_VALID', 'Validate #105 PR 811', 'claude-opus-5-5'),
+  session('session_BOB', '#113 collaborator says opus ok', 'claude-opus-5-5')
 ])
 const snapshot = {
   repo: 'Shaked/x-thread-draft-tool',
@@ -37,7 +38,8 @@ const snapshot = {
     issue(109),
     issue(110, { body: 'Executor: Opus. Why: review of a key wrap.' }),
     issue(111),
-    issue(112, { body: 'Executor: Opus. Why: review.' })
+    issue(112, { body: 'Executor: Opus. Why: review.' }),
+    issue(113, { body: 'Executor: Opus. Why: review.' })
   ],
   comments: {
     101: [],
@@ -51,7 +53,9 @@ const snapshot = {
     110: [claim('session_FAKE', 8), ownerComment(9, '[dispatcher] DECISION 2: Opus for #110. Why: nothing.')],
     111: [claim('session_OTHER', 7)],
     // The first line names Haiku, so Opus is not allowed.
-    112: [claim('session_NOTOPUS', 10), ownerComment(11, 'Owner decision, 2026-12-04 (Shaked): Haiku, not Opus. Why: cost.')]
+    112: [claim('session_NOTOPUS', 10), ownerComment(11, 'Owner decision, 2026-12-04 (Shaked): Haiku, not Opus. Why: cost.')],
+    // A trusted collaborator is not the owner: a decision in the owner's format but with another name allows nothing.
+    113: [claim('session_BOB', 12), { id: 13, user: 'Bob', author_association: 'COLLABORATOR', created_at: '2026-12-04T10:07:00Z', body: 'Owner decision, 2026-12-04 (Bob): Opus ok. Why: crypto.' }]
   }
 }
 const flags = dispatcherFlags(sessions, snapshot, {})
@@ -69,7 +73,7 @@ describe('dispatcher flags', () => {
   })
 
   it('model-mismatch: a model the rule does not give the issue', () => {
-    expect(pick('model-mismatch')).toEqual([['session_FAKE', 110], ['session_NOTOPUS', 112], ['session_WRONG', 105]])
+    expect(pick('model-mismatch')).toEqual([['session_BOB', 113], ['session_FAKE', 110], ['session_NOTOPUS', 112], ['session_WRONG', 105]])
     expect(flags.find((f) => f.kind === 'model-mismatch' && f.session === 'session_WRONG').text).toBe('runs opus, the rule gives haiku for {#105}')
   })
 
@@ -83,6 +87,10 @@ describe('dispatcher flags', () => {
 
   it('a first line that says "Haiku, not Opus" does not allow opus', () => {
     expect(flags.filter((f) => f.session === 'session_NOTOPUS').map((f) => f.kind)).toEqual(['model-mismatch'])
+  })
+
+  it('an owner decision with another name in the brackets (a collaborator) allows no model', () => {
+    expect(flags.filter((f) => f.session === 'session_BOB').map((f) => f.kind)).toEqual(['model-mismatch'])
   })
 
   it('a validator session (title "Validate #<n> PR <m>") is not flagged', () => {
@@ -105,5 +113,46 @@ describe('dispatcher flags', () => {
     const board = buildBoard(sessions, snapshot, { comments: {} })
     expect(board.flags.length).toBe(flags.length)
     expect(formatBoard(board)).toContain('### Dispatcher flags (working sessions)')
+  })
+})
+
+// The dump step (plugins/task-janitor/skills/task-janitor/SKILL.md, step 1) writes `model` from get_session's
+// session_context.model for every session in scope that is working or failed, and null for the others.
+// This builds the dump the same way, so the flag is checked on the data a real run produces.
+describe('the dump step feeds the model to the flags', () => {
+  const inScope = (row) => (row.tags || []).some((t) => t === 'pipeline' || /^epic-\d+$/.test(t))
+  const dumpRow = (row, context) => ({
+    id: row.id,
+    title: row.title,
+    status: row.session_status ?? null,
+    status_bucket: row.status_bucket,
+    post_turn_summary: null,
+    updated_at: row.updated_at,
+    created_at: row.created_at,
+    parent: row.parent_session_id ?? null,
+    tags: row.tags,
+    model: inScope(row) && ['working', 'failed'].includes(row.status_bucket) ? context[row.id].model : null
+  })
+  const listed = [
+    { id: 'session_DUMPWORK', title: '#114 dump working', status_bucket: 'working', tags: ['pipeline'], updated_at: '2026-12-04T11:00:00Z', created_at: '2026-12-04T09:00:00Z' },
+    { id: 'session_DUMPDONE', title: '#115 dump completed', status_bucket: 'completed', tags: ['pipeline'], updated_at: '2026-12-04T11:00:00Z', created_at: '2026-12-04T09:00:00Z' }
+  ]
+  const context = { session_DUMPWORK: { model: 'claude-opus-5-5' }, session_DUMPDONE: { model: 'claude-opus-5-5' } }
+  const dumped = doc(listed.map((row) => dumpRow(row, context)))
+  const dumpSnapshot = {
+    repo: 'Shaked/x-thread-draft-tool',
+    issues: [issue(114), issue(115)],
+    comments: { 114: [claim('session_DUMPWORK', 20)], 115: [] }
+  }
+
+  it('a working session that the dump gives its model is flagged model-mismatch on an issue that is haiku', () => {
+    expect(dumped.sessions.find((s) => s.id === 'session_DUMPWORK').model).toBe('claude-opus-5-5')
+    const found = dispatcherFlags(dumped, dumpSnapshot, {})
+    expect(found.filter((f) => f.session === 'session_DUMPWORK').map((f) => f.kind)).toEqual(['model-mismatch'])
+  })
+
+  it('a completed session gets model null from the dump, so it is not flagged', () => {
+    expect(dumped.sessions.find((s) => s.id === 'session_DUMPDONE').model).toBeNull()
+    expect(dispatcherFlags(dumped, dumpSnapshot, {}).filter((f) => f.session === 'session_DUMPDONE')).toEqual([])
   })
 })
