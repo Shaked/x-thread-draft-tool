@@ -89,10 +89,43 @@ anything on the never-list. Filling a slot never raises a limit and never skips 
 
 ## Models
 
-The dispatcher starts each task session with the executor and validator that `AGENTS.md` ("Models") names: Haiku
-executes every task, and the task names its validator. Opus judges every pull request before a merge. The exceptions
-(`cleanup` and `weekly` issues, executor Opus) are listed in `AGENTS.md` ("Where the work is"). The CLAIM comment names
-the model (`model Haiku`).
+The model is checked against the rule, not against the `Executor:` line of the issue (that line is written by the
+dispatcher too, so it proves nothing). The rule is in `AGENTS.md` ("Models"): Haiku executes every task unless a dated
+decision by Shaked allows another model for that kind of task. The exceptions (`cleanup` and `weekly` issues, executor
+Opus) are listed in `AGENTS.md` ("Where the work is"). Opus judges every pull request before a merge.
+
+For each task, in this order:
+
+1. Post `CLAIM` on the task issue, with the session id and `model <Model>` on its first line.
+2. Start the session with the first prompt from `docs/operations/dispatcher-child-prompt.md`, on the model of the rule.
+3. Record the session link and the model in the "Running now" table of #653.
+
+A different executor needs two things: a line in the issue body, `Executor: <Model>. Why: <reason>`, and an owner
+decision comment on the issue whose first line reads `Owner decision, YYYY-MM-DD (Shaked): <Model> ...`, naming the same
+model. With only one of them, the model is Haiku. A `[dispatcher] DECISION` comment is a record only: the dispatcher posts
+as the owner, so such a comment never allows a model.
+
+The status board (`plugins/task-janitor/scripts/status-board.mjs`, the function `dispatcherFlags`, shown under "Dispatcher
+flags" in its Details) flags, for each working session:
+
+- a model that is not the one the rule gives its issue (`model-mismatch`);
+- no live `CLAIM` on its open issue (`no-claim`);
+- two open issues (`two-issues`).
+
+Its unit test is `tests/unit/dispatcher-flags.test.js`, one fixture for each flag. An issue whose comments are not loaded
+is skipped, not guessed. A validator session (see "Where validators run") is not flagged.
+
+### Where validators run
+
+Opus validation runs in its own session, not as an agent inside the dispatcher. Why: an Opus agent started inside the
+dispatcher keeps its whole review in the dispatcher's context, so that context grows with every review and the dispatcher
+is restarted more often. A session of its own keeps the review out of it. The cost: one more session per review, and the
+dispatcher waits for its result before it merges. This was chosen in #778's review update (2026-12-04); Opus validates the
+pull request that makes this change.
+
+A validator session names itself with its title, `Validate #<n> PR <m>`. The status board skips such a session in
+"Dispatcher flags", because its issue number is the one it reviews, not the one it executes. Any other session that
+names an issue in its title is still checked.
 
 ## Merge and close
 
@@ -129,6 +162,9 @@ asks Shaked in chat with the question tool, one question with the steps above.
 
 ## Testing
 
+- `npm run test:unit` runs `tests/unit/dispatcher-flags.test.js`: one fixture for each status-board flag (no live CLAIM,
+  two open issues, a model the rule does not give), and the cases that must stay quiet (a named DECISION, cleanup on Opus,
+  comments not loaded, a session that is not working).
 - `npm run test:unit` runs `tests/unit/dispatcher-tick.test.js`: the state parser, the events and actions of a tick (a
   merged item, a new push, a check result reported once, an idle child, a stop, an owner question asked once, an answer),
   the rendered sections, the round trip of the state block, and the fixed wake-up text.
