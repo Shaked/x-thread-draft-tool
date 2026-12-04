@@ -4,7 +4,7 @@
 - Other visible changes can still say "not needed", with a reason.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/808
 
 ## Technical details
 
