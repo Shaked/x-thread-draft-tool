@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.8
+
+- The question lint (kind `question`) has three rules. `fill-in-label` refuses a form label at a line start (`Item:`, `Context:`, `Risk:`, `Question:`, `Options:`, `Your answer is needed`, `What is wrong`). `question-mark` refuses a question whose first sentence does not end with `?`. `question-link` refuses an issue or PR number, or a link, inside the question: the link goes in the chat line before it.
+- The question goldens are rewritten to pass the new rules. `good-2` is the rewrite of the CLAIM question, `bad-claim-question` the question as it was first posted.
+- The reply-style skill has an "Owner questions" section with three good and three bad questions in full. The hook's refusal message points to it. A test checks that the section's text is the fixture text and that each example gets its verdict.
+- The dispatcher page lists the five kinds of choice that go to the owner. Everything else is a `[dispatcher] DECISION` comment, not a question. A test pins the list.
+
 ## 0.3.7
 
 - The lint has a rule `follow-up-issue`: a reply line that says "follow-up" and "none started" with no issue link fails. Every follow-up becomes an issue, so the dispatcher's picker can read it (the dispatcher's start rules are in the repository's dispatcher page).

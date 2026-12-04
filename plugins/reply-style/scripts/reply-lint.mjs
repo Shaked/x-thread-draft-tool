@@ -32,7 +32,10 @@
 //                     `Option "<label>": <description>` line per option. Word rules on all of it, plus question-start (two
 //                     lines of 4 or more words, the first not a label), option-effect (each option says what happens: 4 or
 //                     more words and a verb of effect), long-question (question over 400 characters, option over 200), and
-//                     no-default (the question says what happens if nobody answers). The hooks build this text.
+//                     no-default (the question says what happens if nobody answers), question-mark (the first sentence is a
+//                     question, ending with "?"), fill-in-label (no form label such as "Item:", "Context:" or "Your answer is
+//                     needed" at a line start) and question-link (no issue or pull request number or link in the question).
+//                     The hooks build this text.
 // Fenced code blocks and `inline code` are not checked. A line matching reply-style.allowLines is not checked.
 //
 // Settings: the pure lint takes its config as the third argument (from loadConfig in config.mjs); only main reads a file.
@@ -48,7 +51,8 @@ export const HEADINGS = ['TL;DR', 'What you need to do', 'Waiting for', 'Blocked
 export const RULES = [
   'bare-label', 'option-letters', 'unchanged', 'blocked', 'waiting-human', 'long-line', 'emoji', 'slop', 'headings', 'loose-label',
   'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section',
-  'changelog-news', 'jargon', 'no-default', 'question-start', 'option-effect', 'long-question', 'follow-up-issue'
+  'changelog-news', 'jargon', 'no-default', 'question-start', 'option-effect', 'long-question', 'follow-up-issue',
+  'fill-in-label', 'question-mark', 'question-link'
 ]
 
 // A session link has the shape the commit attribution uses: https://claude.ai/code/session_<id>. Opening it is not checked.
@@ -277,6 +281,10 @@ const QUESTION_LIMIT = 400
 const OPTION_LIMIT = 200
 const NO_DEFAULT = /\bif (?:nobody|no one|you (?:do not|don['’]?t)) answers?\b/i
 const LEADING_LABEL = /^(?:#\d+|PR \d+|[A-Z]\d+)(?!\w)/
+// A form label at a line start: the question is written as a note, not filled into a form.
+const FILL_IN = /^(?:(?:Item|Context|Risk|Question|Options|Recommendation|Background|Where to answer|Decision):|(?:Your answer is needed|What is wrong|What is decided)\b)/i
+// An issue or pull request number, or a link to one: the link goes in the chat line before the question, not in it.
+const ITEM_REF = /#\d+|\bPRs?\s*\d+|https?:\/\/|\/(?:issues|pull)\/\d+/i
 
 /** A question for the owner (kind question): its first two lines say what the item is and what is wrong, and what happens if nobody answers. */
 function checkAskedQuestion(prose, add) {
@@ -293,6 +301,13 @@ function checkAskedQuestion(prose, add) {
     add(first.n, 'long-question', `the question is over ${QUESTION_LIMIT} characters: cut it to what he needs to decide`)
   }
   if (!NO_DEFAULT.test(asked.map(({ text }) => text).join(' '))) add(first.n, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
+  if (asked.length && !/\?$/.test(first.text.split(/(?<=[.?!])\s/)[0])) {
+    add(first.n, 'question-mark', 'the first sentence is the question: write it as a question, ending with "?"')
+  }
+  for (const { text, n } of asked) {
+    if (FILL_IN.test(text)) add(n, 'fill-in-label', 'write the question as sentences, not a form: no "Item:", "Context:" or "Your answer is needed" line')
+    if (ITEM_REF.test(text)) add(n, 'question-link', 'no issue or PR number or link in the question: put the link in the chat line before it')
+  }
   if (!options.length) add(first.n, 'option-effect', 'list the options, one Option "label": description line each')
   for (const o of options) {
     if (o.description.length > OPTION_LIMIT) add(o.n, 'long-question', `option "${o.label}" is over ${OPTION_LIMIT} characters`)

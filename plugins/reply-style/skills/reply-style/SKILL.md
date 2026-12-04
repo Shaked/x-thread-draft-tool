@@ -31,13 +31,15 @@ owner question uses one template below, follows the hard rules, and passes the l
    returns the failing rules and you rewrite the reply.
 6b. A question with the question tool (`AskUserQuestion`) is linted before it is shown, when the owner's marker file is
    present (dispatcher sessions only). The first two lines of the question say what the item is and what is wrong for the
-   owner, the question says "If nobody answers: ...", and every option says its cost or effect in 4 or more words. A
-   question over 400 characters, or an option over 200, is too long. Put the reasons in the question, not in the chat
-   text above it: a reply that restates its question is sent back once (the no-repeat check).
+   owner. Its first sentence is the question and ends with "?". No form label opens a line (`Item:`, `Context:`, `Risk:`,
+   `Your answer is needed`, `What is wrong`). No issue or PR number and no link is in it. The question says "If nobody
+   answers: ...", and every option says its cost or effect in 4 or more words. A question over 400 characters, or an option
+   over 200, is too long. The "Owner questions" section below has six examples. Put the reasons in the question, not in the
+   chat text above it: a reply that restates its question is sent back once (the no-repeat check).
 7. The lint rules, by name, so that each one is on this list: `bare-label`, `option-letters`, `unchanged`, `blocked`,
    `waiting-human`, `long-line`, `emoji`, `slop`, `headings`, `loose-label`, `empty-details`, `tldr`, `steps`,
    `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`,
-   `question-start`, `option-effect`, `long-question`, `follow-up-issue`.
+   `question-start`, `option-effect`, `long-question`, `follow-up-issue`, `fill-in-label`, `question-mark`, `question-link`.
 
 ## Which template
 | You are writing | Template | Where it goes |
@@ -63,6 +65,78 @@ parts of the `owner-question` template as `###` subheadings.
 - **A reminder of a question already posted:** give its name, the decision in one line, the exact
   reply words, the default, and a link to the full question. Do not restate every option.
 - **On GitHub:** end the comment with the footer the project asks for, when it asks for one.
+
+## Owner questions
+
+A question for the owner is asked with the question tool. Write it as a note from a colleague, not as a form. The first
+sentence is the question, and it ends with "?". The next line says what is at stake. The last part says what happens if
+nobody answers, and every option says what it does in 4 or more words. The question has no issue or PR number and no link:
+the link goes in the chat line before it. The hook checks these rules (`question-mark`, `fill-in-label`, `question-link`,
+`no-default`, `option-effect`, `question-start`, `long-question`) and refuses a question that breaks one.
+
+Six examples follow, each the exact text the hook lints. Three are good. Three are bad, and each says the rules it breaks.
+
+### Good 1: the encryption stats
+
+```text
+Should the encryption stats ship while one number is still missing?
+After the drafts are restored to plain text, an unencrypted backup copy can stay on disk, and no stats page counts it.
+The rest of the stats are right. If you don't answer, it stays unmerged.
+Option "Add the count, then merge (Recommended)": one more fix and review.
+Option "Merge now": the missing count becomes a follow-up task.
+```
+
+### Good 2: the CLAIM comment
+
+```text
+Should each task still post an "I'm working on this" comment on its issue?
+None has since 2026-12-03, and the board already lists every running task, so the new check warns about almost all of them.
+If you don't answer, nothing changes and the warnings continue.
+Option "Drop it (Recommended)": the board stays the record of who works on what; the warnings stop.
+Option "Keep it": every task posts the comment when it starts; the check stays.
+```
+
+### Good 3: an upload limit
+
+```text
+Should the upload limit rise from 5 MB to 10 MB?
+Larger images take longer to upload, and the storage cost rises with each one.
+If you don't answer, the limit stays at 5 MB.
+Option "Keep 5 MB (Recommended)": uploads stay fast, and large images are refused.
+Option "Raise to 10 MB": larger images upload, and the storage cost rises.
+```
+
+### Bad 1: the CLAIM comment as first posted
+
+```text
+Your answer is needed; if you don't answer, the board keeps flagging almost every running task as having no CLAIM comment.
+Item: the CLAIM comment, an "I'm working on this" note a task posts on its issue at start (PR 811, #34).
+What is wrong for you: no task has posted one since 2026-12-03, because the board table already shows each running session, so the new check flags nearly all of them.
+Keep the CLAIM comment or drop it?
+```
+
+It breaks `fill-in-label` (three form labels), `question-mark` (the first sentence is a statement), `question-link` (PR and issue numbers), and the length and option rules. Its options are missing.
+
+### Bad 2: the question as it was first sent, on one line
+
+```text
+I need your answer for PR 767 (#12 encryption stats for admin and users). Until you answer, it stays open and unmerged, and nothing else waits on it. Both fix rounds are used up. Opus found one gap left: after a restore-plain run, an unlocked draft keeps its old plain copy on disk, and no count on the settings page, the admin page, REST or MCP shows it. What should I do?
+Option "One extra round (Recommended)": The child adds a restored_backup count on every surface, with tests. Opus checks it again, then I merge.
+```
+
+It breaks `question-mark` (the first sentence is a statement), `question-link` (PR and issue numbers), `question-start` (one line only), `no-default`, and the length and label rules.
+
+### Bad 3: no default
+
+```text
+Should the encryption stats ship while one number is still missing?
+After the drafts are restored to plain text, an unencrypted backup copy can stay on disk, and no stats page counts it.
+The rest of the stats are right.
+Option "Add the count, then merge (Recommended)": one more fix and review.
+Option "Merge now": the missing count becomes a follow-up task.
+```
+
+It breaks `no-default`: nothing says what happens if nobody answers.
 
 ## The fixed headings
 Every reply template has these `##` headings, with these names and in this order. Kinds add their own

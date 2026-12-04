@@ -172,6 +172,23 @@ names an issue in its title is still checked.
 
 ## Owner questions
 
+### What goes to Shaked
+
+The dispatcher asks Shaked only about these five kinds of choice:
+
+- Money: anything that costs money or raises spend.
+- Secrets and tokens: creating, rotating, reading or printing one.
+- Deleting data: retention data, backups, image copies or branches.
+- What users see or can do: a change to what a user sees, reads or is allowed to do in the product.
+- Dated decisions: anything Shaked's dated decisions reserve (`AGENTS.md`, "Never"), such as #391 and #165.
+
+Everything else is the dispatcher's to decide: comments, check rules, fix rounds, and models within the rules in `AGENTS.md`.
+It posts each such choice as a `[dispatcher] DECISION` comment that Shaked can reverse, and it does not ask. A question
+that does go to Shaked is written as the reply-style skill says (`.claude/skills/reply-style/SKILL.md`, "Owner questions"):
+the first sentence is the question, and it has no issue or PR number in it.
+
+### How a question is put and recorded
+
 A question is an entry of `questions` in the state block: `text`, `facts`, `open` and, once asked, `asked` and
 `asked_facts`. The tick prints `ASK` when a question is open, has no answer and was not asked with its current `facts`.
 So a question is put to Shaked once, and again only when its facts change. An `ANSWER #n: <option>` line from Shaked

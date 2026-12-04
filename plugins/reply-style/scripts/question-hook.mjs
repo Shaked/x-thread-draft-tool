@@ -57,8 +57,10 @@ export function main(env = process.env, read = () => readFileSync(0, 'utf8')) {
   const result = decide(input, config)
   if (!result) return 0
   process.stderr.write(
-    'Your question to the owner breaks the reply-style rules, so it was not shown. Rewrite it (the reply-style skill, "Before you send"): ' +
-      'the first two lines say what the item is and what is wrong, "If nobody answers: ..." says the default, and every option says its cost or effect.\n' +
+    'Your question to the owner breaks the reply-style rules, so it was not shown. Rewrite it as a note, not a form: ' +
+      'the first sentence is the question and ends with "?", no "Item:" or "Context:" line, no issue or PR number or link, ' +
+      '"If nobody answers: ..." says the default, and every option says its cost or effect. ' +
+      'Six examples (three good, three bad) are in the reply-style skill, section "Owner questions".\n' +
       `${result.lines.join('\n')}\n`
   )
   return 2

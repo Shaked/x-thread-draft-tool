@@ -198,3 +198,23 @@ describe('the dispatcher docs agree', () => {
     }
   })
 })
+
+// The dispatcher asks Shaked only about the kinds of choice listed in docs/operations/dispatcher.md (#817). A test pins them.
+describe('the dispatcher asks Shaked only about the listed kinds (#817)', () => {
+  const text = readFileSync(join(ROOT, 'docs/operations/dispatcher.md'), 'utf8')
+  const start = text.indexOf('### What goes to Shaked\n')
+  const rest = text.slice(start + 1)
+  const block = start === -1 ? '' : text.slice(start, start + 1 + rest.search(/\n#{2,3} /))
+
+  it('lists exactly these five kinds, in this order', () => {
+    expect(start).toBeGreaterThan(-1)
+    const kinds = block.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2).split(':')[0])
+    expect(kinds).toEqual(['Money', 'Secrets and tokens', 'Deleting data', 'What users see or can do', 'Dated decisions'])
+  })
+
+  it('says that everything else is decided by the dispatcher, posted as a reversible DECISION, and not asked', () => {
+    const flat = block.replace(/\s+/g, ' ')
+    expect(flat).toContain('Everything else is the dispatcher\'s to decide')
+    expect(flat).toContain('`[dispatcher] DECISION` comment that Shaked can reverse, and it does not ask')
+  })
+})
