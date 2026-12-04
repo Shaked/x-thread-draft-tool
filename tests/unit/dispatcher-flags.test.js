@@ -1,0 +1,83 @@
+// @vitest-environment node
+// Issue #778: the status board flags working sessions with no live CLAIM, two open issues, or a model the rule does not give.
+import { describe, it, expect } from 'vitest'
+import { buildBoard, dispatcherFlags, formatBoard } from '../../plugins/task-janitor/scripts/status-board.mjs'
+
+const claim = (session, id) => ({ id, user: 'Shaked', author_association: 'OWNER', created_at: '2026-12-04T10:00:00Z', body: `CLAIM session ${session}\nmodel Haiku` })
+const issue = (number, extra = {}) => ({ number, title: `Task ${number}`, body: '', state: 'open', labels: [], html_url: `https://github.com/Shaked/x-thread-draft-tool/issues/${number}`, ...extra })
+const session = (id, title, model, bucket = 'working') => ({ id, title, model, status_bucket: bucket, tags: ['pipeline'], updated_at: '2026-12-04T11:00:00Z', created_at: '2026-12-04T09:00:00Z' })
+const doc = (sessions) => ({ read_at: '2026-12-04T12:00:00Z', pages: 1, source: 'mine', has_more: false, sessions })
+
+// One fixture per flag, plus the cases that must stay quiet.
+const sessions = doc([
+  session('session_NOCLAIM', '#101 no claim', 'claude-haiku-5-5'),
+  session('session_TWO', '#102 two issues', 'claude-haiku-5-5'),
+  session('session_WRONG', '#105 wrong model', 'claude-opus-5-5'),
+  session('session_DECIDED', '#106 decided opus', 'claude-opus-5-5'),
+  session('session_CLEANUP', '#108 cleanup on opus', 'claude-opus-5-5'),
+  session('session_UNLOADED', '#107 comments not loaded', 'claude-opus-5-5'),
+  session('session_DONE', '#109 done', 'claude-opus-5-5', 'completed')
+])
+const snapshot = {
+  repo: 'Shaked/x-thread-draft-tool',
+  issues: [
+    issue(101),
+    issue(102),
+    issue(103),
+    issue(105),
+    issue(106, { body: 'Executor: Opus. Why: crypto review of the key wrap.' }),
+    issue(107),
+    issue(108, { labels: ['cleanup'] }),
+    issue(109)
+  ],
+  comments: {
+    101: [],
+    102: [claim('session_TWO', 1)],
+    103: [claim('session_TWO', 2)],
+    105: [claim('session_WRONG', 3)],
+    106: [claim('session_DECIDED', 4), { id: 5, user: 'Shaked', author_association: 'OWNER', created_at: '2026-12-04T10:05:00Z', body: '[dispatcher] DECISION 1: Opus builds #106. Why: crypto. Starts after 2026-12-04 12:00 UTC.' }],
+    108: [claim('session_CLEANUP', 6)],
+    109: []
+  }
+}
+const flags = dispatcherFlags(sessions, snapshot, {})
+const pick = (kind) => flags.filter((f) => f.kind === kind).map((f) => [f.session, f.issue]).sort()
+
+describe('dispatcher flags', () => {
+  it('no-claim: a working session on an issue with no CLAIM', () => {
+    // Issues 102 and 103 both name session_TWO in their CLAIM, so only 101 has no live claim.
+    expect(pick('no-claim')).toEqual([['session_NOCLAIM', 101]])
+  })
+
+  it('two-issues: a working session that matches two open issues', () => {
+    expect(pick('two-issues')).toEqual([['session_TWO', 102]])
+    expect(flags.find((f) => f.kind === 'two-issues').text).toBe('works on {#102} and {#103}')
+  })
+
+  it('model-mismatch: opus on an issue the rule gives to haiku', () => {
+    expect(pick('model-mismatch')).toEqual([['session_WRONG', 105]])
+    expect(flags.find((f) => f.kind === 'model-mismatch').text).toBe('runs opus, the rule gives haiku for {#105}')
+  })
+
+  it('a different model with an Executor line and a DECISION comment is not flagged', () => {
+    expect(flags.filter((f) => f.session === 'session_DECIDED')).toEqual([])
+  })
+
+  it('cleanup issues run on opus, so opus is not flagged there', () => {
+    expect(flags.filter((f) => f.session === 'session_CLEANUP')).toEqual([])
+  })
+
+  it('an issue whose comments are not loaded is skipped, never guessed', () => {
+    expect(flags.filter((f) => f.session === 'session_UNLOADED')).toEqual([])
+  })
+
+  it('a session that is not working is not flagged', () => {
+    expect(flags.filter((f) => f.session === 'session_DONE')).toEqual([])
+  })
+
+  it('the board carries the flags and prints them under Details', () => {
+    const board = buildBoard(sessions, snapshot, { comments: {} })
+    expect(board.flags.length).toBe(flags.length)
+    expect(formatBoard(board)).toContain('### Dispatcher flags (working sessions)')
+  })
+})
