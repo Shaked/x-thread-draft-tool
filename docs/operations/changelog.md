@@ -60,16 +60,24 @@ and fails a pull request that changes or deletes an existing entry.
 
 ## Screenshots
 
-A pull request that changes `src/`, `server/mcp/ui/` (a page a person sees) or `server/mcp/*.js` (tool text AI clients see) adds one screenshot to each entry it adds
-(#603). Backend, test, doc and config changes need none.
+A pull request that changes a visible file adds one picture line to each entry it adds (#603, #805). Visible files:
+`src/`, `server/mcp/*.js` (tool text AI clients see), `server/share/` (the public share page), and the server files that
+show text to a person, listed as `SERVER_TEXT` in `scripts/changelog-check.mjs`: `server/tokens.js`,
+`server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`
+and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server file that shows
+text to a person joins `SERVER_TEXT`, with a test.
 
-- Put the line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.
+- A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
+  path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. A page is `src/pages/`, `src/components/`,
+  `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these. The picture of that page is taken by CI, not by the task session (#805, task 2). Until that job lands, a page
+  entry gets no picture and the live notice sends text only.
+- Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
+- Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.
   The path is relative to the entry's folder. Any other link (`docs/changelogs/img/...`, a URL, a `../` path) fails the check.
 - The PNG is at most 200 KB (exactly 200 KB passes), at device scale 2, from the pull request's own build. Take it with the
   `ui-debug` skill's script: `node scripts/ui-shot.mjs --user admin --routes <page> --widths 390 --scale 2 --out test-results/ui-shot`.
   It writes `test-results/ui-shot/<route>-390-light-en.png`: `/` becomes `home`, `/admin/users` becomes `admin-users`.
   Copy that file to `docs/changelogs/img/<same name>.png`. It needs the built app and the local API (see the skill).
-- A visible change that needs no picture says `Screenshot: not needed, <reason>` on that line instead. A bare `not needed` fails.
 - `scripts/changelog-check.mjs` checks this and prints the missing or broken line, file or size.
 
 ## Old entries

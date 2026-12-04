@@ -9,10 +9,13 @@ import { ConfigError, loadConfig } from './config.mjs'
 import { DEFAULT_CONFIG, lint } from './reply-lint.mjs'
 import { optedIn } from './owner-marker.mjs'
 
+/** True for an entry that is an object; null, a string or a number is a malformed entry and is let through. */
+const isEntry = (value) => value !== null && typeof value === 'object'
+
 /** The text the lint reads for one question: its text, then one `Option "label": description` line per option. */
 export function questionText(question) {
   const lines = [String(question?.question ?? '').trim()]
-  const options = Array.isArray(question?.options) ? question.options : []
+  const options = Array.isArray(question?.options) ? question.options.filter(isEntry) : []
   for (const option of options) {
     lines.push(`Option "${String(option?.label ?? '').trim()}": ${String(option?.description ?? '').trim()}`)
   }
@@ -26,6 +29,7 @@ export function decide(input, config = DEFAULT_CONFIG) {
   if (!Array.isArray(questions)) return null
   const lines = []
   questions.forEach((question, i) => {
+    if (!isEntry(question)) return // a malformed entry is let through (fail open)
     for (const f of lint(questionText(question), { kind: 'question' }, config)) {
       lines.push(`question ${i + 1}, line ${f.line}: ${f.rule}: ${f.message}`)
     }
