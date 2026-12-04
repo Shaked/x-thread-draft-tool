@@ -45,7 +45,8 @@ const HELD_LINES = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/gim
 // A Held line may hold only dates, #n references and these words (issue #776, review round 1). Any other word keeps the item held.
 const HELD_WORDS = new Set(['until', 'not', 'before', 'after', 'on', 'and', 'or', 'closes', 'closed', 'merged', 'is', 'when'])
 // A written yes in any form: written yes, written "yes", written ‘yes’, Shaked's yes, owner's yes. A false skip is safe.
-const NEEDS_YES = /\bwritten[\s\-_*`"'‘’“”]*yes\b|\p{L}+['’]s[\s*_`"'‘’“”]+yes\b/iu
+// The word yes ends where a letter or digit follows, so "yesterday" is not a yes, but "_yes_" (underscore or asterisk) is.
+const NEEDS_YES = /\bwritten[\s\-_*`"'‘’“”]*yes(?![\p{L}\p{N}])|\p{L}+['’]s[\s*_`"'‘’“”]+yes(?![\p{L}\p{N}])/iu
 const READY = [/^#+\s*Done when\b/im, /^#+\s*Files\b/im]
 const DEPENDS = /Depends on:?([^\n]*)/gi
 const dependsOn = (body) => [...(body || '').matchAll(DEPENDS)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])))
@@ -205,10 +206,10 @@ function heldDue(issue, today, openNumbers) {
 
 /**
  * Pure: the start plan of the free slots, by the five steps of "Start and slots". `issues` are the open issues (no pull
- * requests) and `openBranches` the head branches of the open pull requests. Each step takes its candidates lowest number
- * first. A slot left empty gets one reason: every step checked and why it found nothing.
+ * requests), `openBranches` the head branches of the open pull requests and `openBodies` their bodies. Each step takes its
+ * candidates lowest number first. A slot left empty gets one reason: every step checked and why it found nothing.
  */
-export function plan({ state, issues = [], openBranches = [], openPulls = [], now }) {
+export function plan({ state, issues = [], openBranches = [], openBodies = [], openPulls = [], now }) {
   const today = now.slice(0, 10)
   const free = Math.max(0, state.max - state.running.length)
   const slotOf = (k) => state.running.length + k + 1
@@ -221,7 +222,9 @@ export function plan({ state, issues = [], openBranches = [], openPulls = [], no
   // Open issues and open pull requests: a reference to either one is still open.
   const openNumbers = new Set([...issues.map((issue) => issue.number), ...openPulls])
   const unmet = (issue) => dependsOn(issue.body).some((n) => n !== issue.number && openNumbers.has(n))
+  // An open pull request on any branch counts when its body says "Implements #n" or "Part of #n" (the exact number).
   const busy = (issue) => openBranches.some((branch) => new RegExp(`^claude/${issue.number}(-|$)`).test(branch))
+    || openBodies.some((body) => new RegExp(`\\b(?:Implements|Part of) #${issue.number}(?!\\d)`).test(body))
   const gate = (issue) => {
     if (unmet(issue)) return 'a Depends on issue still open'
     return NEEDS_YES.test(`${issue.title || ''}\n${issue.body || ''}`) ? 'needs a written yes' : null
@@ -229,7 +232,6 @@ export function plan({ state, issues = [], openBranches = [], openPulls = [], no
   const taskBlock = (issue) => {
     if (has(issue, 'held')) return 'held'
     if (has(issue, 'parked')) return 'parked'
-    if (busy(issue)) return 'an open pull request'
     return gate(issue)
   }
   const closedUnmerged = new Set((state.closed_unmerged || []).map((entry) => entry.issue))
@@ -240,7 +242,9 @@ export function plan({ state, issues = [], openBranches = [], openPulls = [], no
     if (closedUnmerged.has(issue.number)) return 'its pull request closed without a merge: Shaked decides before it starts again'
     if (NEVER_PICK.has(issue.number)) return NEVER_PICK.get(issue.number)
     if (NOT_BEFORE.has(issue.number) && today < NOT_BEFORE.get(issue.number)) return `not before ${NOT_BEFORE.get(issue.number)}`
-    return has(issue, 'owner') ? 'labelled owner' : null
+    if (has(issue, 'owner')) return 'labelled owner'
+    // Every step: an issue that an open pull request already works on is never started again (Codex review, PR 825).
+    return busy(issue) ? 'an open pull request' : null
   }
   // A spec session is a running entry of kind spec, or a running entry whose issue is still an open epic.
   const openEpics = new Set(issues.filter((issue) => issue.labels.includes('epic')).map((issue) => issue.number))
@@ -369,7 +373,7 @@ function askQuestions(next, now, events, actions) {
  * Pure: the events and actions of one tick. `pulls[branch]` is {number, merged, closed, head_sha} or absent,
  * `checks[sha]` is [{status, conclusion}], `sessions[session]` is a session state. The input state is not changed.
  */
-export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, issues = [], openBranches = [], openPulls = [], now }) {
+export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, issues = [], openBranches = [], openBodies = [], openPulls = [], now }) {
   const next = structuredClone(state)
   const events = []
   const actions = []
@@ -377,7 +381,7 @@ export function decide({ state, comments = [], pulls = {}, checks = {}, sessions
   const input = { pulls, checks, sessions }
   const running = state.running.map((entry) => tickEntry(entry, input, next, events, actions))
   next.running = running.filter(Boolean)
-  const result = plan({ state: next, issues, openBranches, openPulls, now })
+  const result = plan({ state: next, issues, openBranches, openBodies, openPulls, now })
   next.slots = { free: result.free, picks: result.picks, empty: result.empty }
   fillSlots(next, result, events, actions)
   askSlots(next, result, issues)
@@ -501,8 +505,9 @@ export function fetchInput(state) {
     .map((issue) => ({ number: issue.number, title: issue.title || '', body: issue.body || '', labels: (issue.labels || []).map((label) => label.name) }))
   const openPullRows = ghPages(`repos/${REPO}/pulls?state=open`)
   const openBranches = openPullRows.map((pr) => pr.head.ref)
+  const openBodies = openPullRows.map((pr) => pr.body || '')
   const openPulls = openPullRows.map((pr) => pr.number)
-  return { comments, pulls, checks, issues, openBranches, openPulls }
+  return { comments, pulls, checks, issues, openBranches, openBodies, openPulls }
 }
 
 /**
@@ -557,6 +562,7 @@ function main(argv) {
     checks: input.checks,
     issues: input.issues || [],
     openBranches: input.openBranches || [],
+    openBodies: input.openBodies || [],
     openPulls: input.openPulls || [],
     sessions,
     now
