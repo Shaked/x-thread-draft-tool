@@ -30,7 +30,10 @@ const LEFT_OVER = {
   true: `select (select count(*) from drafts d where d.id = $1 and (not d.locked or not (d.title = '' or ${SEALED_TITLE('d.title')})
                    or exists (select 1 from ${POSTS('d.posts')} e(p) where not ${LOCKED_POST('e.p')})))
               + (select count(*) from draft_revisions where draft_id = $1 and title <> '' and not ${SEALED_TITLE('title')})
-              + (select count(*) from draft_post_versions where draft_id = $1 and body is not null and not ${LOCKED_POST('body')}) as wrong`,
+              + (select count(*) from draft_post_versions where draft_id = $1 and body is not null and not ${LOCKED_POST('body')})
+              + (select count(*) from drafts where id = $1 and plain_backup is not null)
+              + (select count(*) from draft_revisions where draft_id = $1 and plain_backup is not null)
+              + (select count(*) from draft_post_versions where draft_id = $1 and plain_backup is not null) as wrong`,
   false: `select (select count(*) from drafts d where d.id = $1 and (d.locked or ${SEALED_TITLE('d.title')}
                     or exists (select 1 from ${POSTS('d.posts')} e(p) where jsonb_typeof(e.p) = 'object' and e.p ? 'sealed')))
                + (select count(*) from draft_revisions where draft_id = $1 and ${SEALED_TITLE('title')})
@@ -165,7 +168,8 @@ function swap(lock) {
       // The history trigger writes nothing in this mode: a swap is no edit, and no plain revision 0 (plan 3.7).
       await q("set local app.revision_mode = 'rewrite'")
       const { rows: written } = await q(
-        `update drafts set title = $3, posts = $4::jsonb, locked = $5, version = version + 1, updated_at = now()
+        `update drafts set title = $3, posts = $4::jsonb, locked = $5, version = version + 1, updated_at = now(),
+                plain_backup = case when $5 then null else plain_backup end
           where id = $1 and user_id = $2 returning ${COLUMNS}`,
         [params.id, session.uid, upload.title, JSON.stringify(upload.posts), lock]
       )
@@ -174,6 +178,11 @@ function swap(lock) {
       await q(`update draft_post_versions v set body = u.body from jsonb_to_recordset($2::jsonb) as u(key text, seq int, body jsonb)
                 where v.draft_id = $1 and v.post_id = u.key and v.seq = u.seq and u.body is not null`,
       [params.id, JSON.stringify(upload.versions.filter((row) => row.body !== null))])
+      // The plain copies of the encryption job (#391) go with the swap: a locked draft keeps no readable copy.
+      if (lock) {
+        await q('update draft_revisions set plain_backup = null where draft_id = $1 and plain_backup is not null', [params.id])
+        await q('update draft_post_versions set plain_backup = null where draft_id = $1 and plain_backup is not null', [params.id])
+      }
       // Last: no row of this draft may still hold a value of the other format, or the whole swap is undone.
       const { rows: left } = await q(LEFT_OVER[lock], [params.id])
       if (Number(left[0].wrong) !== 0) throw new HttpError(409, lock ? NOT_CLEARED : MISMATCH)

@@ -44,6 +44,24 @@ describe('lock an existing draft (#400)', () => {
     expect(Buffer.from(await openBytes(key.privateKey, postImageInfo(id, 'a', fileIdOf(sealedUrl)), bytes))).toEqual(Buffer.from(plainBytes))
   })
 
+  it('locking clears the plain backup copies of the encryption job (#391) in all three tables', async () => {
+    const { id } = await plainDraftWithHistory()
+    const copy = JSON.stringify({ title: `${MARK} backup`, posts: [{ id: 'a', text: `${MARK_HE} backup` }] })
+    await db.pg.query('update drafts set plain_backup = $2::jsonb where id = $1', [id, copy])
+    await db.pg.query('update draft_revisions set plain_backup = $2::jsonb where draft_id = $1', [id, copy])
+    await db.pg.query('update draft_post_versions set plain_backup = $2::jsonb where draft_id = $1', [id, copy])
+    expect(await allTables()).toContain(MARK_HE) // a control
+
+    await swapDraft(id, true, key)
+    const left = await db.pg.query(
+      `select (select count(*)::int from drafts where plain_backup is not null) as drafts,
+              (select count(*)::int from draft_revisions where plain_backup is not null) as revisions,
+              (select count(*)::int from draft_post_versions where plain_backup is not null) as versions`
+    )
+    expect(left.rows[0]).toEqual({ drafts: 0, revisions: 0, versions: 0 })
+    expect(await allTables()).not.toContain(MARK_HE)
+  })
+
   it('unlock gives back the exact texts and history, and plain image files; the sealed files are deleted', async () => {
     const { id } = await plainDraftWithHistory()
     const before = await history(id)
