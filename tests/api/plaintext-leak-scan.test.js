@@ -76,6 +76,8 @@ const LOCK_MARK = `SEALEDTXT-${randomTag()}` // no 6-character piece in common w
 const LOCK_HE = `נעול-${randomTag()}`
 const LOCK_PIECES = [LOCK_MARK, LOCK_HE].flatMap((marker) => Array.from({ length: marker.length - 5 }, (_, i) => marker.slice(i, i + 6)))
 const lockLeaksIn = (entries) => entries.flatMap(([where, text]) => LOCK_PIECES.filter((piece) => text.includes(piece)).map((piece) => `${where}: "${piece}"`))
+// A stored file is read both ways: latin1 finds ASCII, UTF-8 finds Hebrew and emoji (a plain UTF-8 string is not found as latin1).
+const storedTexts = (pathname, bytes) => ['latin1', 'utf8'].map((encoding) => [`stored file ${pathname} (${encoding})`, `${pathname}\n${Buffer.from(bytes).toString(encoding)}`])
 // #400: a plain draft with history, then locked in the browser. Its own marker: before the lock it is plain (in the owner's
 // answers and the draft tables); after the lock no table, answer, log line, query parameter or stored file may hold it.
 const SWAP_MARK = `SWAPLOCK-${randomTag()}`
@@ -875,7 +877,9 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
   it('every image file stored for a locked draft is sealed: no stored file holds a piece of the marker, and each opens (#394 PR B)', async () => {
     const files = putBlob.mock.calls.filter(([pathname]) => sealedDrafts.some((id) => pathname.includes(id)))
     expect(files).toHaveLength(4)
-    expect(lockLeaksIn(files.map(([pathname, bytes]) => [`stored file ${pathname}`, `${pathname}\n${Buffer.from(bytes).toString('latin1')}`]))).toEqual([])
+    expect(lockLeaksIn(files.flatMap(([pathname, bytes]) => storedTexts(pathname, bytes)))).toEqual([])
+    // the scan itself: a Hebrew marker planted in a stored file is found (the UTF-8 read), so the check above can see one
+    expect(lockLeaksIn(storedTexts('planted/hebrew.png', Buffer.from(`${LOCK_HE} planted`, 'utf8'))).length).toBeGreaterThan(0)
     for (const [pathname, bytes, options] of files) {
       expect(options.contentType).toBe('application/octet-stream')
       const [draftId, file] = pathname.split('/').slice(2)
@@ -936,6 +940,6 @@ describe('plaintext leak scan: an existing draft locked in the browser (#400)', 
     const stored = putBlob.mock.calls.filter(([pathname]) => pathname.includes(swapDraftId) && !deletedUrls.includes(`${SWAP_STORE}${pathname}`))
     expect(stored.length).toBe(1)
     expect(stored[0][0].endsWith('.sealed')).toBe(true)
-    expect(swapLeaksIn(stored.map(([pathname, bytes]) => [`stored file ${pathname}`, Buffer.from(bytes).toString('latin1')]))).toEqual([])
+    expect(swapLeaksIn(stored.flatMap(([pathname, bytes]) => storedTexts(pathname, bytes)))).toEqual([])
   })
 })
