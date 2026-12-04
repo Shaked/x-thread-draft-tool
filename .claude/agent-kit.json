@@ -20,6 +20,14 @@
       "Security",
       "Docs"
     ],
+    "changelogJargon": [
+      "master key",
+      "Preview",
+      "503",
+      "sha",
+      "endpoint",
+      "migration"
+    ],
     "extraTemplates": {
       "changelog-entry": ".claude/reply-style-templates/changelog-entry.md",
       "telegram-message": ".claude/reply-style-templates/telegram-message.md"

@@ -31,7 +31,7 @@ owner question uses one template below, follows the hard rules, and passes the l
    returns the failing rules and you rewrite the reply.
 7. The lint rules, by name, so that each one is on this list: `bare-label`, `option-letters`, `unchanged`, `blocked`,
    `waiting-human`, `long-line`, `emoji`, `slop`, `headings`, `loose-label`, `empty-details`, `tldr`, `steps`,
-   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `jargon`, `no-default`.
+   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`.
 
 ## Which template
 | You are writing | Template | Where it goes |

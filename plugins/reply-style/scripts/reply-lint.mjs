@@ -24,6 +24,8 @@
 //   evidence        the Done section says "checked" or "not checked"
 //   --kind=changelog: a "# " title, then 1 to 5 lines; no label and no code span anywhere (shape, internal-label);
 //                     the Area line is one of reply-style.changelogAreas, or one word when that list is empty.
+//                     changelog-news: the title and the first line name no failure (a 4xx/5xx code, failed, error, broken, crash)
+//                     and no word of reply-style.changelogJargon.
 //   --kind=telegram:  line 1 is the emoji, the app name in bold, " · " and the headline; at most 5 lines (shape).
 //                     `--app=<name>` also requires that exact name.
 // Fenced code blocks and `inline code` are not checked. A line matching reply-style.allowLines is not checked.
@@ -41,7 +43,7 @@ export const HEADINGS = ['TL;DR', 'What you need to do', 'Waiting for', 'Blocked
 export const RULES = [
   'bare-label', 'option-letters', 'unchanged', 'blocked', 'waiting-human', 'long-line', 'emoji', 'slop', 'headings', 'loose-label',
   'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section',
-  'jargon', 'no-default'
+  'changelog-news', 'jargon', 'no-default'
 ]
 
 // A session link has the shape the commit attribution uses: https://claude.ai/code/session_<id>. Opening it is not checked.
@@ -84,8 +86,14 @@ function ruleSet(config) {
     areas: rs.changelogAreas,
     // Exact case and whole words: "PASS" is flagged, "pass" is not.
     jargon: rs.jargon.map(({ term, plain }) => ({ re: new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRe(term)}(?![\\p{L}\\p{N}_])`, 'u'), term, plain })),
+    // The changelog news check (rule changelog-news) uses this list: its words are whole words, any case when lowercase.
+    changelogJargon: rs.changelogJargon.map(jargonPattern),
   }
 }
+
+/** A jargon entry as a whole-word pattern: an all-lowercase entry matches in any case, one with a capital matches as written ("Preview"). */
+const jargonPattern = (word) => new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRe(word)}(?![\\p{L}\\p{N}_])`, word === word.toLowerCase() ? 'iu' : 'u')
+const FAILURE_AS_NEWS = /(?<![\p{L}\p{N}_])(?:[45]\d\d|failed|fails|errors?|broken|crash(?:es|ed)?)(?![\p{L}\p{N}_])/iu
 
 /** Word count of a description, labels and punctuation left out. A word is letters or digits of any script (Hebrew, Arabic, CJK). */
 function words(text) {
@@ -232,6 +240,20 @@ function checkIdentity(first, add, app) {
   else if (app && identity[1] !== app) add(1, 'app-name', `the app name in bold must be "${app}"`)
 }
 
+/**
+ * The news of a changelog entry is its title and its first line (the lines the app shows first). Each must say what a person can now do
+ * or see: no failure as the news (an HTTP status code, "failed", "error", "broken", "crash") and no word from reply-style.changelogJargon.
+ */
+function checkChangelogNews(body, add, rules) {
+  const first = body.slice(1).find(({ text }) => !/^(Area|Link|Screenshot):/.test(text.trim()))
+  for (const { n, text } of [body[0], first].filter(Boolean)) {
+    const failure = FAILURE_AS_NEWS.exec(text)
+    if (failure) add(n, 'changelog-news', `"${failure[0]}" makes the old failure the news. Say what a person can now do or see`)
+    const word = rules.changelogJargon.map((re) => re.exec(text)).find(Boolean)
+    if (word) add(n, 'changelog-news', `"${word[0]}" means nothing to a person. Say what a person can now do or see`)
+  }
+}
+
 /** Shape of a changelog entry or a Telegram message (the two kinds that are not replies). */
 function checkShape(lines, kind, add, app, rules) {
   const body = lines.filter(({ text }) => text.trim())
@@ -239,6 +261,7 @@ function checkShape(lines, kind, add, app, rules) {
   if (kind === 'changelog') {
     if (!/^# \S/.test(first)) add(1, 'shape', 'start with one "# " title that says what changed for a person')
     const fields = (name) => body.filter(({ text }) => text.trim().startsWith(`${name}:`))
+    checkChangelogNews(body, add, rules)
     const text = body.slice(1).filter(({ text }) => !/^(Area|Link):/.test(text.trim()))
     if (text.length < 1 || text.length > 5) add(1, 'shape', 'write 1 to 5 short lines under the title')
     const area = fields('Area')

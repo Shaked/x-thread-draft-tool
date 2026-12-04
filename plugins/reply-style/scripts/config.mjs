@@ -93,6 +93,7 @@ function replyStyleSection(rs, owner, file) {
     allowLines: checkAllowLines(rs.allowLines === undefined ? [] : stringList(rs.allowLines, 'reply-style.allowLines', file), file),
     maxLineLength: checkMaxLineLength(rs.maxLineLength, file),
     changelogAreas: rs.changelogAreas === undefined ? [] : stringList(rs.changelogAreas, 'reply-style.changelogAreas', file),
+    changelogJargon: rs.changelogJargon === undefined ? [] : stringList(rs.changelogJargon, 'reply-style.changelogJargon', file),
     extraTemplates: checkExtraTemplates(rs.extraTemplates, file),
     writingSkills: rs.writingSkills === undefined ? [] : stringList(rs.writingSkills, 'reply-style.writingSkills', file),
     jargon: rs.jargon === undefined ? [] : checkJargon(rs.jargon, file),
