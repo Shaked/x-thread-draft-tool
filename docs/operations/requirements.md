@@ -6,13 +6,13 @@ issue labelled `task` when a row fades or has no check. A session never lowers a
 request that Shaked reads.
 
 Rows with check `none` are reported as findings every week until a check exists or Shaked removes the requirement.
-Rows with no number (`not counted`) are not findings; their check is named.
+Rows with no number (`not counted`) are not findings; their check is named. A retired row (a `retired` field in the JSON block) is never measured and never a finding; its id is not reused.
 
 | ID | Requirement | Dated source | Enforced by | Number | Floor | Why this floor |
 |---|---|---|---|---|---|---|
 | R1 | Visible change has a Screenshot line, a `Screens: /<route>` line, or "not needed, reason" off a page | [#628](https://github.com/Shaked/x-thread-draft-tool/issues/628), rule in [changelog.md](./changelog.md) | `scripts/changelog-check.mjs` | visible merges without the line | at most 0 | The fade [#805](https://github.com/Shaked/x-thread-draft-tool/issues/805) describes; any miss is a finding. |
 | R2 | Every merge adds one changelog file | [AGENTS.md, Shipping, 2026-11-10](https://github.com/Shaked/x-thread-draft-tool/commit/75951ead); no quote of Shaked's words found | `.github/workflows/changelog-check.yml` | merges without a changelog file | at most 0 | AGENTS.md makes it part of every PR. |
-| R3 | Every task posts CLAIM before its HANDOFF | [#154](https://github.com/Shaked/x-thread-draft-tool/issues/154), updated 2026-12-04 with Shaked's yes (no quote of his words found) | none | HANDOFF comments on issues with no CLAIM | at most 0 | [#806](https://github.com/Shaked/x-thread-draft-tool/issues/806) counted no CLAIM comments since 2026-12-03. |
+| R3 | Every task posts CLAIM before its HANDOFF (retired 2026-12-04, Shaked dropped the CLAIM comment) | [#154](https://github.com/Shaked/x-thread-draft-tool/issues/154), updated 2026-12-04 with Shaked's yes (no quote of his words found) | none | not counted | none | Retired, not counted: [decision note](https://github.com/Shaked/x-thread-draft-tool/issues/778#issuecomment-7426191136); [#818](https://github.com/Shaked/x-thread-draft-tool/issues/818) removed it from the rules and the board. The id R3 is not reused. |
 | R4 | A follow-up in a HANDOFF is filed as an issue and linked | [dispatcher.md, Start and slots, step 5, 2026-12-04](https://github.com/Shaked/x-thread-draft-tool/commit/715d89a6); no quote of Shaked's words found | none | follow-up lines with no `#n` link | at most 0 | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776) found at least 5 such lines. |
 | R5 | Owner comments start with TL;DR (reply-style) | [#777](https://github.com/Shaked/x-thread-draft-tool/issues/777), Shaked, 2026-12-04 | `.github/workflows/reply-lint-comments.yml` | agent comments that fail the reply-style lint | at most 0 | One such comment is the repeat Shaked complained about. |
 | R6 | A session that needs Shaked asks with the question tool | [#653](https://github.com/Shaked/x-thread-draft-tool/issues/653), Shaked, 2026-12-03 | none | not counted | none | The question tool call is not visible in GitHub. |
@@ -29,7 +29,7 @@ Rows with no number (`not counted`) are not findings; their check is named.
 - R7 (2026-12-04, [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776)): "Claude is not fully using its queue limits. It should work in parallel all the time within its boundaries."
 - Goal of this list (2026-12-04, [#806](https://github.com/Shaked/x-thread-draft-tool/issues/806)): "many things missing or are behind faded a way which are part of our requirements."
 
-Rows R2, R3, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no dated words of his were found for them (checked #806,
+Rows R2, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no dated words of his were found for them (checked #806,
 #653, #154 and AGENTS.md on 2026-12-04).
 
 <!-- requirements:begin -->
@@ -60,12 +60,13 @@ Rows R2, R3, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no date
     {
       "id": "R3",
       "short": "CLAIM before every HANDOFF",
-      "requirement": "Every task session posts its CLAIM comment on the task issue before its HANDOFF.",
+      "requirement": "Retired 2026-12-04: task sessions no longer post a CLAIM comment, because Shaked dropped it. The id R3 is not reused.",
       "source": { "rule": "#154, Rules for the dispatcher (updated 2026-12-04 with Shaked's yes, #774)", "quote": null, "who": null, "date": "2026-12-04", "url": "https://github.com/Shaked/x-thread-draft-tool/issues/154" },
       "enforcedBy": "none",
-      "measure": "claimsMissing",
-      "floor": { "max": 0 },
-      "floorReason": "#154 requires a CLAIM on each task; a HANDOFF with no claim on its issue is a missing claim."
+      "measure": null,
+      "floor": null,
+      "retired": { "date": "2026-12-04", "why": "Shaked dropped the CLAIM comment", "url": "https://github.com/Shaked/x-thread-draft-tool/issues/778#issuecomment-7426191136" },
+      "floorReason": "Retired: no floor and no finding. Shaked dropped the CLAIM comment on 2026-12-04, and AGENTS.md no longer asks for it."
     },
     {
       "id": "R4",

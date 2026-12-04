@@ -43,6 +43,7 @@ describe('requirements file', () => {
       `<!-- requirements:begin -->\n\`\`\`json\n${JSON.stringify({ requirements: [{ id: 'R1', short: 'a short name', requirement: 'x', ...row }] })}\n\`\`\`\n<!-- requirements:end -->`
     expect(() => parseRequirements(bad({ enforcedBy: '', measure: null, floorReason: 'a reason' }))).toThrow(/no enforcedBy/)
     expect(() => parseRequirements(bad({ enforcedBy: 'none', measure: 'screenshotsMissing', floor: null, floorReason: 'a reason' }))).toThrow(/no floor/)
+    expect(() => parseRequirements(bad({ enforcedBy: 'none', measure: 'changelogMissing', floor: { max: 0 }, floorReason: 'a reason', retired: { date: '2026-12-04' } }))).toThrow(/retired/)
   })
 })
 
@@ -58,10 +59,12 @@ describe('passing fixture', () => {
     for (const r of Object.values(rows).filter((x) => x.measure)) expect(r.fading, r.id).toBe(false)
   })
 
-  it('rows with check "none" are findings every week, even when they pass', () => {
-    expect(rows.R3.noCheck).toBe(true)
-    expect(rows.R3.finding).toBe(true)
-    expect(findingsOf(Object.values(rows)).map((r) => r.id)).toEqual(['R3', 'R4', 'R6', 'R8', 'R10'])
+  it('rows with check "none" are findings every week, even when they pass; a retired row is not', () => {
+    expect(rows.R4.noCheck).toBe(true)
+    expect(rows.R4.finding).toBe(true)
+    expect(rows.R3.status).toBe('retired')
+    expect(rows.R3.finding).toBe(false)
+    expect(findingsOf(Object.values(rows)).map((r) => r.id)).toEqual(['R4', 'R6', 'R8', 'R10'])
   })
 })
 
@@ -72,7 +75,6 @@ describe('fading fixture', () => {
   it('counts each miss the fixture was built with', () => {
     expect(MEASURES.screenshotsMissing(data)).toBe(1) // PR 910 changes src/ and has no screenshot line
     expect(MEASURES.changelogMissing(data)).toBe(1) // PR 911 adds no changelog file
-    expect(MEASURES.claimsMissing(data)).toBe(1) // HANDOFF 920 has no CLAIM on its issue; 921 has one
     expect(MEASURES.followUpsWithoutIssue(data)).toBe(1) // "none started" has no issue link; "No follow-ups." is not counted
     expect(MEASURES.ownerFormFailing(data)).toBe(2) // handoffs 920 and 921 break the reply-style template (the lint, #806 fix round 3)
     expect(MEASURES.underfullBoardLines(data)).toBe(1) // 3 of 5 with no reason; the body's 5 of 5 is full
@@ -80,7 +82,7 @@ describe('fading fixture', () => {
   })
 
   it('marks the fading measured rows as fading', () => {
-    for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R7', 'R8']) expect(rows[id].fading, id).toBe(true)
+    for (const id of ['R1', 'R2', 'R4', 'R5', 'R7', 'R8']) expect(rows[id].fading, id).toBe(true)
   })
 
   it('does not mark a row fading when it has no number', () => {
@@ -102,7 +104,7 @@ describe('fading fixture', () => {
 
   it('names up to ten examples per fading row, each with a link', () => {
     const found = examples(fixture('fading.json'))
-    for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R7', 'R8']) {
+    for (const id of ['R1', 'R2', 'R4', 'R5', 'R7', 'R8']) {
       expect(found[id], id).toBeDefined()
       expect(found[id].total).toBeGreaterThan(0)
       for (const line of found[id].lines) expect(line).toMatch(/\]\(https:\/\/github\.com\//)
@@ -261,13 +263,10 @@ describe('fetch when the last pass is older than the window (#806 fix round 2)',
     expect(comments).toContain(`since=${new Date(now.getTime() - 7 * 86400000).toISOString()}`)
   })
 
-  it('reads the CLAIMs of each handoff issue directly, so an old claim still counts', () => {
+  it('a handoff with no CLAIM is not a finding: R3 is retired, so no CLAIM comment is read', () => {
     const handoffGh = (path) => {
-      if (path.startsWith('issues/comments') || path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
-        return [{ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/77', user: { login: 'claude' }, created_at: '2026-12-03T10:00:00Z', html_url: '', body: 'HANDOFF 77 (old claim) - done\n\n## TL;DR\nDone.' }]
-      }
-      if (path === 'repos/Shaked/x-thread-draft-tool/issues/77/comments?per_page=100&page=1') {
-        return [{ body: 'CLAIM session session_01OLD | branch claude/77 | model Haiku' }]
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
+        return [{ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/77', user: { login: 'claude' }, created_at: '2026-12-03T10:00:00Z', html_url: '', body: 'HANDOFF 77 (no claim) - done\n\n## TL;DR\nDone.' }]
       }
       if (path.startsWith('search/issues?')) return { items: [] }
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
@@ -275,8 +274,12 @@ describe('fetch when the last pass is older than the window (#806 fix round 2)',
       throw new Error(`unexpected path ${path}`)
     }
     const data = fetchData({ now, gh: handoffGh })
-    expect(data.claimIssues).toEqual([77])
-    expect(MEASURES.claimsMissing(data)).toBe(0)
+    expect(data.claimIssues).toBeUndefined()
+    const rows = byId(evaluate(requirements, data))
+    expect(rows.R3.status).toBe('retired')
+    expect(rows.R3.finding).toBe(false)
+    expect(findingsOf(Object.values(rows)).map((r) => r.id)).not.toContain('R3')
+    expect(examples(data).R3).toBeUndefined()
   })
 })
 
