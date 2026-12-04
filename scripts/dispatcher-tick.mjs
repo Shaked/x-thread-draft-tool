@@ -232,7 +232,6 @@ export function plan({ state, issues = [], openBranches = [], openBodies = [], o
   const taskBlock = (issue) => {
     if (has(issue, 'held')) return 'held'
     if (has(issue, 'parked')) return 'parked'
-    if (busy(issue)) return 'an open pull request'
     return gate(issue)
   }
   const closedUnmerged = new Set((state.closed_unmerged || []).map((entry) => entry.issue))
@@ -243,7 +242,9 @@ export function plan({ state, issues = [], openBranches = [], openBodies = [], o
     if (closedUnmerged.has(issue.number)) return 'its pull request closed without a merge: Shaked decides before it starts again'
     if (NEVER_PICK.has(issue.number)) return NEVER_PICK.get(issue.number)
     if (NOT_BEFORE.has(issue.number) && today < NOT_BEFORE.get(issue.number)) return `not before ${NOT_BEFORE.get(issue.number)}`
-    return has(issue, 'owner') ? 'labelled owner' : null
+    if (has(issue, 'owner')) return 'labelled owner'
+    // Every step: an issue that an open pull request already works on is never started again (Codex review, PR 825).
+    return busy(issue) ? 'an open pull request' : null
   }
   // A spec session is a running entry of kind spec, or a running entry whose issue is still an open epic.
   const openEpics = new Set(issues.filter((issue) => issue.labels.includes('epic')).map((issue) => issue.number))

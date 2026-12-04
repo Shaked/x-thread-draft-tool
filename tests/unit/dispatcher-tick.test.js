@@ -409,6 +409,16 @@ describe('start and slots (plan)', () => {
     expect(only817.state.slots.picks.map((p) => p.issue)).toEqual([81])
   })
 
+  it('applies the open-pull-request skip to every step, including a due held task and a spec epic', () => {
+    const held = task(900, { labels: ['task', 'held'], body: 'Held until 2026-12-01.\n\n## Done when\nx\n## Files\ny' })
+    const epic = task(901, { labels: ['epic'], body: 'Spec.' })
+    expect(decide({ state: base, issues: [held, epic], now: NOW }).state.slots.picks.map((p) => p.issue)).toEqual([900, 901])
+    const named = decide({ state: base, issues: [held, epic], openBodies: ['Implements #900 Task 1', 'Part of #901'], now: NOW })
+    expect(named.state.slots.picks).toEqual([])
+    expect(reasonsOf(named)).toMatch(/step 1 due item: none \(1 an open pull request\)/)
+    expect(reasonsOf(named)).toMatch(/step 4 spec session: none \(1 an open pull request\)/)
+  })
+
   it('picks a spec session for a non-tracker epic with no open task, at most two at once', () => {
     const issues = [{ number: 700, title: 'Epic: a new area', body: '', labels: ['epic'] }, { number: 154, title: 'Tracker', body: '', labels: ['epic'] }]
     const tick = decide({ state: base, issues, now: NOW })
