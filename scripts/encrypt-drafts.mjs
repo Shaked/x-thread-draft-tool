@@ -518,15 +518,37 @@ async function clearLockedBackups(db, options, report) {
     )
     if (rows.length === 0) return
     const ids = rows.map((row) => row.id)
+    let total = 0
     await db.transaction(async (q) => {
       await q("set local lock_timeout = '5s'")
       await q("set local app.revision_mode = 'rewrite'")
-      const cleared = async (sql) => (await q(sql, [ids])).rows.length
-      report.tables.draft_revisions.backups_cleared += await cleared('update draft_revisions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
-      report.tables.draft_post_versions.backups_cleared += await cleared('update draft_post_versions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
-      report.tables.drafts.backups_cleared += await cleared('update drafts set plain_backup = null where id = any($1::uuid[]) and plain_backup is not null returning id')
+      // Check again inside the transaction: the draft is still locked and its owner's flag is still `yes` (a switch back to
+      // `shadow` since the select above keeps the backups). The rows stay locked until the commit.
+      const still = (await q(`select d.id from drafts d where d.id = any($1::uuid[]) and ${yes} order by d.id for update of d`, [ids])).rows.map((row) => row.id)
+      if (still.length === 0) return
+      const cleared = async (sql) => (await q(sql, [still])).rows.length
+      const revisions = await cleared('update draft_revisions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+      const versions = await cleared('update draft_post_versions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+      const drafts = await cleared('update drafts set plain_backup = null where id = any($1::uuid[]) and plain_backup is not null returning id')
+      report.tables.draft_revisions.backups_cleared += revisions
+      report.tables.draft_post_versions.backups_cleared += versions
+      report.tables.drafts.backups_cleared += drafts
+      total = revisions + versions + drafts
     })
     report.batches++
+    // A batch that clears nothing would select the same drafts again: stop, so the pass can never loop forever.
+    if (total === 0) return
+  }
+}
+
+/** Dry run: how many locked-draft backups an apply would clear (rows with a backup, of locked drafts of `yes` accounts). */
+async function countLockedBackups(db) {
+  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  const n = async (sql) => Number((await db.query(sql)).rows[0].n)
+  return {
+    drafts: await n(`select count(*) as n from drafts d where ${yes} and d.plain_backup is not null`),
+    draft_revisions: await n(`select count(*) as n from draft_revisions r join drafts d on d.id = r.draft_id where ${yes} and r.plain_backup is not null`),
+    draft_post_versions: await n(`select count(*) as n from draft_post_versions v join drafts d on d.id = v.draft_id where ${yes} and v.plain_backup is not null`)
   }
 }
 
@@ -699,7 +721,10 @@ export async function runJob(db, { mode = 'dry-run', batch = 100, maxBatches = I
     locked_drafts_skipped: Number((await db.query('select count(*) as n from drafts where locked')).rows[0].n),
     tables: { drafts: stats(), draft_revisions: stats(), draft_post_versions: stats() }
   }
-  if (mode === 'dry-run') await dryRun(db, options, report)
+  if (mode === 'dry-run') {
+    await dryRun(db, options, report)
+    report.locked_backups_to_clear = await countLockedBackups(db)
+  }
   if (mode === 'apply') await apply(db, options, report)
   if (mode === 'verify') await verify(db, options, report)
   if (mode === 'restore-plain') await restore(db, options, report)
@@ -728,6 +753,7 @@ export function parseArgs(argv) {
 /** The report as lines of counts for a log and the job summary. */
 export function formatReport(report) {
   const lines = [`mode: ${report.mode}`, `batches: ${report.batches} (size ${report.batch_size}), rolled back: ${report.rolled_back_batches}`, `locked drafts skipped: ${report.locked_drafts_skipped}`]
+  if (report.locked_backups_to_clear) lines.push(`locked-draft backups an apply would clear: ${Object.entries(report.locked_backups_to_clear).map(([key, value]) => `${key}=${value}`).join(' ')}`)
   for (const [table, counts] of Object.entries(report.tables)) lines.push(`${table}: ${Object.entries(counts).map(([key, value]) => `${key}=${value}`).join(' ')}`)
   for (const item of report.other_columns?.user_text_unsealed ?? []) lines.push(`user text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
   for (const item of report.other_columns?.admin_text_unsealed ?? []) lines.push(`admin text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
