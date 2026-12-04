@@ -154,6 +154,7 @@ export default function PrivacySettingsPage() {
   const startOver = () => run(async () => {
     setPending(null)
     setConflict(false)
+    setSuggestion(generatePassphrase()) // #787: the dropped key's suggested passphrase is not kept either
     clearSecrets()
     try {
       setRecord(await keysApi.get())
