@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.5
+
+- Hooks for owner questions, for the dispatcher only (a session with the owner's marker file; task sessions are not checked). Both fail open.
+- A `PreToolUse` hook on the question tool (`AskUserQuestion`) lints each question and its options before it is shown (`scripts/question-hook.mjs`). A failing question exits 2 with the failing rules, so the session rewrites it.
+- The lint has a kind `question`, with three rules: `question-start` (two lines of 4 or more words, the first not a label), `option-effect` (each option says its cost or effect in 4 or more words) and `long-question` (a question over 400 characters, an option over 200). `no-default` checks the question text for "If nobody answers".
+- A Stop hook (`scripts/no-repeat-stop.mjs`) sends a reply back once when its text restates a question asked with the question tool in the same turn ("no repeat"). One-line replies and `PUSHED`/`BLOCKED` last lines are exempt.
+- The marker file is `REPLY_STYLE_OWNER_MARKER` when set, else `~/.claude/reply-style-owner`; the dispatcher's tick script writes it.
+
 ## 0.3.4
 
 - The comment lint checks a comment that starts with `[dispatcher]`: the template rules when it has a `## ` heading, the word rules otherwise.
