@@ -105,6 +105,16 @@ describe('decide', () => {
     expect(kinds(second)).not.toContain('GREEN')
   })
 
+  it('frees the slot of an item whose PR closed without a merge, and reports it once', () => {
+    const state = { ...noQuestions, running: [entry] }
+    const pulls = { [entry.branch]: { number: 901, merged: false, closed: true, head_sha: 'ccccccc3' } }
+    const tick = decide({ state, pulls, now: NOW })
+    expect(tick.state.running).toEqual([])
+    expect(tick.state.closed_unmerged).toEqual([{ issue: 770, pr: 901 }])
+    expect(kinds(tick)).toEqual(['CLOSED', 'FILL'])
+    expect(kinds(decide({ state: tick.state, pulls: {}, now: NOW }))).not.toContain('CLOSED')
+  })
+
   it('reports an idle child once and starts nothing while STOP is yes', () => {
     const state = { ...noQuestions, stop: true, running: [entry] }
     const tick = decide({ state, sessions: { session_01AAA: 'idle' }, now: NOW })

@@ -74,7 +74,7 @@ function applyComments(next, comments, events, actions) {
   }
 }
 
-/** Ticks one running item. Returns the item to keep running, or null when its pull request merged. */
+/** Ticks one running item. Returns the item to keep running, or null when its PR merged or closed (the slot is free). */
 function tickEntry(entry, { pulls, checks, sessions }, next, events, actions) {
   const item = { ...entry }
   const ref = `#${entry.issue}`
@@ -86,9 +86,12 @@ function tickEntry(entry, { pulls, checks, sessions }, next, events, actions) {
     return null
   }
   if (pr && pr.closed) {
+    next.closed_unmerged = [...(next.closed_unmerged || []), { issue: entry.issue, pr: pr.number }]
     events.push({ kind: 'CLOSED', ref, text: `PR #${pr.number} closed without a merge` })
-    actions.push(`${ref}: its PR closed without a merge. Keep the slot; ask Shaked before a new session takes it.`)
-  } else if (pr) {
+    actions.push(`${ref}: its PR closed without a merge, so its slot is free. Ask Shaked before the item is started again.`)
+    return null
+  }
+  if (pr) {
     if (entry.sha && entry.sha !== pr.head_sha) {
       events.push({ kind: 'NEW', ref, text: `new push ${pr.head_sha.slice(0, 7)}` })
     }

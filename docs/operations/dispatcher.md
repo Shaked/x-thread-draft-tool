@@ -28,7 +28,7 @@ It prints:
 
 - `EVENT` lines. `SHAKED` is an instruction line from Shaked's login (not a dispatcher post, not a comment that ends with
   the Claude Code footer). `NEW` is a new push, `GREEN` or `RED` the checks of a head commit once they are done, `DONE` a
-  merged pull request, `CLOSED` a pull request closed without a merge, `IDLE` an idle or failed child, `ASK` an owner
+  merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept in `closed_unmerged` until Shaked decides), `IDLE` an idle or failed child, `ASK` an owner
   question to put to Shaked now, and `FILL` the number of free slots.
 - `ACTIONS` lines: what to do in this turn, one per event.
 - The last line: the fixed wake-up text.
