@@ -173,6 +173,20 @@ export function examples(data) {
 const cell = (text) => String(text).replace(/\|/g, '/').replace(/\n/g, ' ')
 const floorText = (r) => (r.measure === null ? 'none' : 'max' in r.floor ? `at most ${r.floor.max}` : `at least ${r.floor.min}`)
 
+const mergeLine = (m) => {
+  const pr = (m.message.match(/^Merge pull request #(\d+)/) || [])[1]
+  const link = pr ? `[#${pr} merged pull request](${PULL_LINK(pr)})` : `\`${m.sha.slice(0, 7)}\``
+  return `- ${link} on ${m.date.slice(0, 10)}`
+}
+
+/** Merges since the last pass: after the close of the last closed drift issue, or the 7-day window when there is none. */
+export function mergesSince(data) {
+  const since = data.lastPassAt ?? null
+  const merges = since ? data.merges.filter((m) => Date.parse(m.date) > Date.parse(since)) : data.merges
+  const basis = since ? `the last closed drift issue (closed ${since.slice(0, 10)})` : `the ${WINDOW_DAYS}-day window (no closed drift issue)`
+  return { since, merges, basis }
+}
+
 /** Markdown report in the reply-style headings. Every row is in the table; findings are named in TL;DR. */
 export function formatReport(rows, data) {
   const findings = findingsOf(rows)
@@ -214,6 +228,10 @@ export function formatReport(rows, data) {
     lines.push(`Row [${r.id} ${r.short}](${REQUIREMENTS_LINK}): ${total} to look at${total > shown.length ? `, first ${shown.length} shown` : ''}.`)
     lines.push(...shown)
   }
+  const since = mergesSince(data)
+  lines.push('')
+  lines.push(`Merges since the last pass, from ${since.basis} (${since.merges.length}):`)
+  lines.push(...(since.merges.length ? since.merges.map(mergeLine) : ['- none']))
   return lines.join('\n') + '\n'
 }
 
@@ -225,16 +243,19 @@ export function ghApi(path) {
   return JSON.parse(out)
 }
 
-/** Follows `page=` until a short page. `--paginate` is avoided: it can stop silently. */
+/**
+ * Follows `page=` until a short page. `--paginate` is avoided: it can stop silently. A list that is still full
+ * after MAX_PAGES is refused, not returned short: a partial list would make the measures pass on missing data.
+ */
 function listAll(gh, path) {
   const sep = path.includes('?') ? '&' : '?'
   const out = []
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const items = gh(`${path}${sep}per_page=100&page=${page}`)
     out.push(...items)
-    if (items.length < 100) break
+    if (items.length < 100) return out
   }
-  return out
+  throw new Error(`${path}: more than ${MAX_PAGES} pages of 100; refusing a partial list`)
 }
 
 /** Collects the data the measures read. Every call is a GET. */
@@ -257,7 +278,7 @@ export function fetchData({ now = new Date(), gh = ghApi } = {}) {
     }
     merges.push({ sha: c.sha, message: c.commit.message, date: c.commit.committer.date, files, changelog })
   }
-  const comments = listAll(gh, `repos/${REPO}/issues/comments?since=${lookback}&sort=created&direction=asc`).map((c) => ({
+  const comments = listAll(gh, `repos/${REPO}/issues/comments?since=${lookback}&sort=created&direction=desc`).map((c) => ({
     issue: Number(c.issue_url.split('/').pop()),
     login: c.user?.login ?? null,
     createdAt: c.created_at,
@@ -265,10 +286,15 @@ export function fetchData({ now = new Date(), gh = ghApi } = {}) {
     body: c.body || ''
   }))
   const board = gh(`repos/${REPO}/issues/${BOARD_ISSUE}`)
+  // The last pass: the close time of the newest closed drift issue. None closed means no pass yet.
+  const query = `repo:${REPO} is:issue is:closed label:task in:title "Requirements drift"`
+  const closed = gh(`search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=5`)
+  const lastClosed = (closed.items || []).find((i) => i.title.startsWith('Requirements drift'))
   return {
     fetchedAt: now.toISOString(),
     from,
     lookback,
+    lastPassAt: lastClosed?.closed_at ?? null,
     merges,
     comments,
     board: { body: board.body || '' }

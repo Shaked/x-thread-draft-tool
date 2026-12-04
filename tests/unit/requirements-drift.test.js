@@ -8,6 +8,7 @@ import {
   formatReport,
   fetchData,
   examples,
+  mergesSince,
   MEASURES
 } from '../../scripts/requirements-drift.mjs'
 
@@ -137,6 +138,7 @@ describe('fetch (fixtures only, no network, GET only)', () => {
         }
       ]
     }
+    if (path.startsWith('search/issues?')) return { items: [] }
     if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: 'Health (2026-12-04 19:55 UTC): running 5 of 5.' }
     throw new Error(`unexpected path ${path}`)
   }
@@ -173,5 +175,44 @@ describe('board health line as the dispatcher writes it (dispatcher-tick.mjs ren
   it('does not count a full board, or a board with nothing ready', () => {
     expect(MEASURES.underfullBoardLines(board('Health (2026-12-04 20:00 UTC): running 5, ready 0, waiting on Shaked 0, queued 0.'))).toBe(0)
     expect(MEASURES.underfullBoardLines(board('Health (2026-12-04 20:00 UTC): running 3, ready 0, waiting on Shaked 0, queued 0.'))).toBe(0)
+  })
+})
+
+describe('fetch refuses a partial list', () => {
+  it('throws when a list is still full after the last allowed page', () => {
+    const gh = (path) => {
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
+        return Array.from({ length: 100 }, () => ({ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/1', user: { login: 'x' }, created_at: '2026-12-03T00:00:00Z', html_url: '', body: '' }))
+      }
+      if (path.startsWith('search/issues?')) return { items: [] }
+      return { body: '' }
+    }
+    expect(() => fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh })).toThrow(/refusing a partial list/)
+  })
+
+  it('asks for the newest comments first', () => {
+    const seen = []
+    const gh = (path) => { seen.push(path); return path.startsWith('search/') ? { items: [] } : [] }
+    fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh })
+    expect(seen.find((p) => p.includes('issues/comments?'))).toMatch(/direction=desc/)
+  })
+})
+
+describe('merges since the last pass', () => {
+  it('uses the 7-day window and says so when no drift issue is closed', () => {
+    const data = fixture('passing.json')
+    const since = mergesSince(data)
+    expect(since.basis).toMatch(/no closed drift issue/)
+    expect(since.merges).toHaveLength(2)
+  })
+
+  it('lists only merges after the close of the last closed drift issue', () => {
+    const data = { ...fixture('passing.json'), lastPassAt: '2026-12-02T12:00:00Z' }
+    const since = mergesSince(data)
+    expect(since.merges.map((m) => m.message)).toEqual(['Merge pull request #901 from x/docs-refresh'])
+    const report = formatReport(evaluate(requirements, data), data)
+    expect(report).toMatch(/Merges since the last pass, from the last closed drift issue \(closed 2026-12-02\) \(1\):/)
+    expect(report).toMatch(/\[#901 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/901\) on 2026-12-03/)
   })
 })
