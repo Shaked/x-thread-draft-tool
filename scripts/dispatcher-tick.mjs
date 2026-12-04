@@ -205,8 +205,10 @@ export function plan({ state, issues = [], openBranches = [], now }) {
     if (busy(issue)) return 'an open pull request'
     return gate(issue)
   }
+  const closedUnmerged = new Set((state.closed_unmerged || []).map((entry) => entry.issue))
   const common = (issue) => {
     if (state.running.some((entry) => entry.issue === issue.number)) return 'already running'
+    if (closedUnmerged.has(issue.number)) return 'its pull request closed without a merge: Shaked decides before it starts again'
     if (NEVER_PICK.has(issue.number)) return NEVER_PICK.get(issue.number)
     if (NOT_BEFORE.has(issue.number) && today < NOT_BEFORE.get(issue.number)) return `not before ${NOT_BEFORE.get(issue.number)}`
     return has(issue, 'owner') ? 'labelled owner' : null
@@ -235,6 +237,10 @@ export function plan({ state, issues = [], openBranches = [], now }) {
       pool: (issue) => has(issue, 'epic'),
       check: (issue) => {
         if (TRACKERS.has(issue.number)) return 'a tracker, never picked'
+        if (has(issue, 'held')) return 'held'
+        if (has(issue, 'parked')) return 'parked'
+        const blocked = gate(issue)
+        if (blocked) return blocked
         if (specs >= SPEC_CAP) return `${SPEC_CAP} spec sessions already running`
         return issues.some((other) => other.number !== issue.number && mentions(other.body, issue.number))
           ? 'open issues already name it' : null

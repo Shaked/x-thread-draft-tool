@@ -368,6 +368,21 @@ describe('start and slots (plan)', () => {
     expect(tick.state.slots.empty.map((e) => e.slot)).toEqual([2])
   })
 
+  it('does not pick an issue whose pull request closed without a merge, or an epic that is held, parked or needs a written yes', () => {
+    const closed = { ...base, closed_unmerged: [{ issue: 900, pr: 901 }] }
+    expect(decide({ state: closed, issues: [task(900)], now: NOW }).state.slots.picks).toEqual([])
+    const epics = [
+      { number: 700, title: 'Epic held', body: '', labels: ['epic', 'held'] },
+      { number: 701, title: 'Epic parked', body: '', labels: ['epic', 'parked'] },
+      { number: 702, title: 'Epic yes', body: 'Needs a written yes from Shaked.', labels: ['epic'] }
+    ]
+    const tick = decide({ state: base, issues: epics, now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(reasonsOf(tick)).toMatch(/1 held/)
+    expect(reasonsOf(tick)).toMatch(/1 parked/)
+    expect(reasonsOf(tick)).toMatch(/1 needs a written yes/)
+  })
+
   it('gives each free slot one health line, with its pick or its reason', () => {
     const tick = decide({ state: base, issues: [task(391)], now: NOW })
     const out = renderBody(BODY, tick.state, NOW)
