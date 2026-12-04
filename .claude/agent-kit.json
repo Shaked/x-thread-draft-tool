@@ -28,6 +28,28 @@
       "pstack:unslop",
       "pstack:technical-writing",
       "pstack:bro"
+    ],
+    "jargon": [
+      {
+        "term": "sha",
+        "plain": "commit id"
+      },
+      {
+        "term": "PASS",
+        "plain": "approved"
+      },
+      {
+        "term": "gate met",
+        "plain": "all checks passed"
+      },
+      {
+        "term": "round-2",
+        "plain": "second review round"
+      },
+      {
+        "term": "idle",
+        "plain": "not running and waiting"
+      }
     ]
   },
   "task-janitor": {

@@ -68,6 +68,13 @@ function checkMaxLineLength(value, file) {
   return value
 }
 
+/** reply-style.jargon: a list of { term, plain }. The term is matched as written; the plain words replace it. */
+function checkJargon(value, file) {
+  const ok = Array.isArray(value) && value.every((j) => isPlainObject(j) && typeof j.term === 'string' && j.term.trim() && typeof j.plain === 'string' && j.plain.trim())
+  if (!ok) fail('reply-style.jargon', file, 'a list of objects with a "term" and a "plain" string')
+  return value.map(({ term, plain }) => ({ term, plain }))
+}
+
 function checkExtraTemplates(value, file) {
   if (value === undefined) return {}
   if (!isPlainObject(value) || !Object.values(value).every((v) => typeof v === 'string')) {
@@ -88,6 +95,7 @@ function replyStyleSection(rs, owner, file) {
     changelogAreas: rs.changelogAreas === undefined ? [] : stringList(rs.changelogAreas, 'reply-style.changelogAreas', file),
     extraTemplates: checkExtraTemplates(rs.extraTemplates, file),
     writingSkills: rs.writingSkills === undefined ? [] : stringList(rs.writingSkills, 'reply-style.writingSkills', file),
+    jargon: rs.jargon === undefined ? [] : checkJargon(rs.jargon, file),
   }
 }
 

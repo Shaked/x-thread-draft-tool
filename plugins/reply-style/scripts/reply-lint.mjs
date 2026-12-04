@@ -18,6 +18,8 @@
 //   loose-label     a bold or plain "Done:", "Blocked on you:" ... line used instead of its "## " heading
 //   empty-details   a "## Details" heading with nothing under it: leave the heading out
 //   tldr, steps     TL;DR is 2 to 3 lines and says if the owner must act; the step count matches
+//   jargon          a term in reply-style.jargon (process words such as "sha" or "PASS"), with the plain words to write instead
+//   no-default      a "Blocked on you" question that does not say what happens if nobody answers
 //   session-link    a "Waiting for" item that names a session (the word or a session id) has no session link
 //   evidence        the Done section says "checked" or "not checked"
 //   --kind=changelog: a "# " title, then 1 to 5 lines; no label and no code span anywhere (shape, internal-label);
@@ -38,7 +40,8 @@ export const HEADINGS = ['TL;DR', 'What you need to do', 'Waiting for', 'Blocked
 /** Every rule name the lint reports. A test fails when one has no failing fixture or is missing from the skill's "Before you send" list. */
 export const RULES = [
   'bare-label', 'option-letters', 'unchanged', 'blocked', 'waiting-human', 'long-line', 'emoji', 'slop', 'headings', 'loose-label',
-  'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section'
+  'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section',
+  'jargon', 'no-default'
 ]
 
 // A session link has the shape the commit attribution uses: https://claude.ai/code/session_<id>. Opening it is not checked.
@@ -79,6 +82,8 @@ function ruleSet(config) {
     maxLine: rs.maxLineLength,
     allowLines: rs.allowLines.map((pattern) => new RegExp(pattern)),
     areas: rs.changelogAreas,
+    // Exact case and whole words: "PASS" is flagged, "pass" is not.
+    jargon: rs.jargon.map(({ term, plain }) => ({ re: new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRe(term)}(?![\\p{L}\\p{N}_])`, 'u'), term, plain })),
   }
 }
 
@@ -146,6 +151,15 @@ function checkWaitingSessions(waiting, add) {
   }
 }
 
+/** A question to the owner (a "?" line, or an "Options" or "What is decided" part) says what happens if nobody answers. */
+function checkQuestion(section, add) {
+  if (!section?.body.length) return
+  const asks = section.body.some((t) => /\?\s*$/.test(t) || /^###\s+(?:What is decided|Options)\b/i.test(t))
+  if (asks && !/\bif (?:nobody|no one|you (?:do not|don'?t)) answers?\b/i.test(section.body.join(' '))) {
+    add(section.line, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
+  }
+}
+
 function checkTemplate(lines, force, add, fencedLines = []) {
   const all = sections(lines)
   const find = (name) => all.findIndex((s) => s.name.toLowerCase() === name.toLowerCase())
@@ -172,8 +186,20 @@ function checkTemplate(lines, force, add, fencedLines = []) {
   }
   checkDetails(all, fencedLines, add)
   checkWaitingSessions(all[at[2]], add)
+  checkQuestion(all[at[3]], add)
   const done = all[at[4]]
   if (done && !/\bchecked\b/i.test(done.body.join(' '))) add(done.line, 'evidence', 'say "checked" or "not checked"')
+}
+
+/** A line over reply-style.maxLineLength characters (a table row and a link's text count as the text). */
+function checkLength(raw, n, add, rules) {
+  if (/^\s*\|/.test(raw)) return
+  if (raw.replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'link').length > rules.maxLine) add(n, 'long-line', `over ${rules.maxLine} characters`)
+}
+
+/** A process word from reply-style.jargon, with the plain words to write instead (one finding per word). */
+function checkJargon(line, n, add, rules) {
+  for (const j of rules.jargon) if (j.re.test(line)) add(n, 'jargon', `"${j.term}" is process jargon: write "${j.plain}"`)
 }
 
 /** The word and line checks every kind gets. */
@@ -187,9 +213,8 @@ function checkWords(raw, line, n, add, rules, kind = 'reply', headlineAt = 1) {
     add(n, 'blocked', 'only a human blocks: write "Blocked on you", or "waiting for" an agent or system')
   }
   if (rules.waitingHuman.test(line)) add(n, 'waiting-human', 'a human decision goes under "Blocked on you"')
-  if (!/^\s*\|/.test(raw) && raw.replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1').replace(/https?:\/\/\S+/g, 'link').length > rules.maxLine) {
-    add(n, 'long-line', `over ${rules.maxLine} characters`)
-  }
+  if (kind !== 'changelog') checkJargon(line, n, add, rules)
+  checkLength(raw, n, add, rules)
   // A Telegram headline (line 1) starts with one emoji; every other line and kind has none.
   const headlineEmoji = kind === 'telegram' && n === headlineAt && /^\p{Extended_Pictographic}\uFE0F? \S/u.test(line) && !EMOJI.test(line.replace(/^\p{Extended_Pictographic}\uFE0F?/u, ''))
   if (EMOJI.test(line) && !headlineEmoji) add(n, 'emoji', kind === 'telegram' ? 'one emoji, at the start of the headline only' : 'no emoji')

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.3
+
+- The comment lint checks a comment that starts with `[dispatcher]`: the template rules when it has a `## ` heading, the word rules otherwise.
+- New rule `jargon`: a term listed in `reply-style.jargon` (for example `sha`, `PASS`, `gate met`) is flagged, with the plain words to write instead. Whole words, exact case, code spans skipped. Config: a list of `{ "term", "plain" }` objects.
+- New rule `no-default`: a question under `Blocked on you` (a `?` line, or an `Options` or `What is decided` part) must say what happens if nobody answers.
+- The skill lists both rules in "Before you send" and says what a question's first two lines state.
+
 ## 0.3.2
 
 - The handoff template tells a session to post owner-only items as `## Blocked on you` on the task issue; the dispatcher or the owner adds the owner label.
