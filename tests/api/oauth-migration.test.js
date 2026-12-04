@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { beforeAll, afterAll, describe, expect, it } from 'vitest'
+import { beforeAll, afterAll, describe, expect, inject, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { applyMigrations, MIGRATIONS_DIR } from '../../scripts/migrate.mjs'
 
@@ -84,16 +84,18 @@ async function foreignKeysOf(query, table) {
 }
 
 describe('003_oauth.sql', () => {
-  // One PGlite instance for the whole file: migrations run once in beforeAll, which keeps the file under 3 s.
+  // One PGlite instance for the whole file, started from an empty database (globalSetup) so the migrations run
+  // on a fresh one: applyMigrations in beforeAll is the run this file checks.
   let pg
   let query
   let firstRun
   beforeAll(async () => {
-    pg = new PGlite()
+    pg = new PGlite({ loadDataDir: new Blob([await readFile(inject('pgliteEmptySnapshot'))]) })
     query = pgliteQuery(pg)
     firstRun = await applyMigrations(query)
   })
   afterAll(async () => {
+    await pg?.close()
   })
 
   it('is additive and passes the destructive-statement lint', async () => {
