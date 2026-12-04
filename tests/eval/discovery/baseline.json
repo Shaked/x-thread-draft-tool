@@ -8,13 +8,13 @@
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -2.778
+            "margin": -2.777
           },
           "he": {
             "top1": 1,
             "top3": 3,
             "total": 4,
-            "margin": -2.897
+            "margin": -2.898
           }
         },
         "list_drafts": {
@@ -28,7 +28,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.859
+            "margin": 1.86
           }
         },
         "open_draft": {
@@ -36,13 +36,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.203
+            "margin": 0.204
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.422
+            "margin": -4.358
           }
         },
         "edit_post": {
@@ -50,7 +50,7 @@
             "top1": 2,
             "top3": 6,
             "total": 8,
-            "margin": -2.963
+            "margin": -2.964
           },
           "he": {
             "top1": 2,
@@ -64,13 +64,13 @@
             "top1": 2,
             "top3": 3,
             "total": 6,
-            "margin": -4.727
+            "margin": -4.729
           },
           "he": {
             "top1": 2,
             "top3": 3,
             "total": 6,
-            "margin": -3.487
+            "margin": -3.489
           }
         },
         "share_link": {
@@ -78,13 +78,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.596
+            "margin": 0.597
           },
           "he": {
             "top1": 1,
             "top3": 3,
             "total": 4,
-            "margin": -2.751
+            "margin": -2.752
           }
         },
         "revoke_link": {
@@ -92,13 +92,13 @@
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -3.585
+            "margin": -3.586
           },
           "he": {
             "top1": 1,
             "top3": 2,
             "total": 4,
-            "margin": -4.171
+            "margin": -4.174
           }
         },
         "export": {
@@ -106,13 +106,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.067
+            "margin": 1.133
           },
           "he": {
             "top1": 2,
             "top3": 3,
             "total": 4,
-            "margin": -5.423
+            "margin": -5.425
           }
         },
         "add_image": {
@@ -120,7 +120,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.275
+            "margin": 0.274
           },
           "he": {
             "top1": 3,
@@ -134,7 +134,7 @@
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -1.78
+            "margin": -1.748
           },
           "he": {
             "top1": 0,
@@ -148,13 +148,13 @@
             "top1": 3,
             "top3": 4,
             "total": 4,
-            "margin": -1.982
+            "margin": -1.983
           },
           "he": {
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -4.62
+            "margin": -4.622
           }
         },
         "whoami": {
@@ -162,13 +162,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 2.253
+            "margin": 2.302
           },
           "he": {
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 11.308
+            "margin": 11.31
           }
         },
         "version": {
@@ -176,7 +176,7 @@
             "top1": 3,
             "top3": 3,
             "total": 4,
-            "margin": -3.215
+            "margin": -3.216
           },
           "he": {
             "top1": 2,
@@ -190,7 +190,7 @@
             "top1": 0,
             "top3": 2,
             "total": 4,
-            "margin": -1.922
+            "margin": -1.873
           },
           "he": {
             "top1": 0,
@@ -224,7 +224,7 @@
             "top1": 0,
             "top3": 1,
             "total": 4,
-            "margin": -2.92
+            "margin": -2.921
           }
         },
         "remove_post": {
@@ -232,13 +232,13 @@
             "top1": 1,
             "top3": 3,
             "total": 4,
-            "margin": -2.79
+            "margin": -2.792
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -2.457
+            "margin": -2.458
           }
         },
         "split": {
@@ -246,13 +246,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.754
+            "margin": 1.755
           },
           "he": {
             "top1": 3,
             "top3": 3,
             "total": 4,
-            "margin": -2.127
+            "margin": -2.128
           }
         },
         "options": {
@@ -260,13 +260,13 @@
             "top1": 0,
             "top3": 1,
             "total": 4,
-            "margin": -3.381
+            "margin": -3.382
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.527
+            "margin": -4.53
           }
         },
         "replace_image": {
@@ -274,13 +274,13 @@
             "top1": 1,
             "top3": 1,
             "total": 4,
-            "margin": -5.281
+            "margin": -5.282
           },
           "he": {
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -4.563
+            "margin": -4.565
           }
         },
         "move_image": {
@@ -288,13 +288,13 @@
             "top1": 2,
             "top3": 3,
             "total": 4,
-            "margin": -2.865
+            "margin": -2.867
           },
           "he": {
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -2.954
+            "margin": -2.956
           }
         },
         "remove_images": {
@@ -308,7 +308,7 @@
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -6.989
+            "margin": -6.991
           }
         },
         "show_history": {
@@ -316,7 +316,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.097
+            "margin": 1.098
           },
           "he": {
             "top1": 4,
@@ -336,7 +336,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 3.343
+            "margin": 3.345
           }
         },
         "before_chatgpt": {
@@ -350,16 +350,16 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 3.14
+            "margin": 3.141
           }
         }
       },
       "negatives": {
         "en": {
-          "max_write_score": 4.776
+          "max_write_score": 4.778
         },
         "he": {
-          "max_write_score": 3.205
+          "max_write_score": 3.207
         }
       }
     },
@@ -370,13 +370,13 @@
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -4.247
+            "margin": -4.248
           },
           "he": {
             "top1": 1,
             "top3": 2,
             "total": 4,
-            "margin": -2.71
+            "margin": -2.711
           }
         },
         "list_drafts": {
@@ -390,7 +390,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.76
+            "margin": 1.761
           }
         },
         "open_draft": {
@@ -404,7 +404,7 @@
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.331
+            "margin": -4.266
           }
         },
         "edit_post": {
@@ -412,13 +412,13 @@
             "top1": 2,
             "top3": 6,
             "total": 8,
-            "margin": -3.114
+            "margin": -3.115
           },
           "he": {
             "top1": 2,
             "top3": 5,
             "total": 8,
-            "margin": -2.395
+            "margin": -2.396
           }
         },
         "shorten": {
@@ -426,13 +426,13 @@
             "top1": 2,
             "top3": 3,
             "total": 6,
-            "margin": -4.724
+            "margin": -4.726
           },
           "he": {
             "top1": 2,
             "top3": 3,
             "total": 6,
-            "margin": -3.126
+            "margin": -3.128
           }
         },
         "share_link": {
@@ -440,13 +440,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.742
+            "margin": 0.743
           },
           "he": {
             "top1": 1,
             "top3": 3,
             "total": 4,
-            "margin": -2.679
+            "margin": -2.68
           }
         },
         "revoke_link": {
@@ -454,13 +454,13 @@
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -3.504
+            "margin": -3.505
           },
           "he": {
             "top1": 1,
             "top3": 2,
             "total": 4,
-            "margin": -4.002
+            "margin": -4.005
           }
         },
         "export": {
@@ -468,13 +468,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.806
+            "margin": 0.807
           },
           "he": {
             "top1": 2,
             "top3": 3,
             "total": 4,
-            "margin": -5.286
+            "margin": -5.289
           }
         },
         "add_image": {
@@ -482,13 +482,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.231
+            "margin": 0.232
           },
           "he": {
             "top1": 3,
             "top3": 4,
             "total": 4,
-            "margin": -0.805
+            "margin": -0.806
           }
         },
         "delete_draft": {
@@ -496,13 +496,13 @@
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -2.119
+            "margin": -2.12
           },
           "he": {
             "top1": 1,
             "top3": 2,
             "total": 4,
-            "margin": -2.542
+            "margin": -2.543
           }
         },
         "publish_mark": {
@@ -510,13 +510,13 @@
             "top1": 3,
             "top3": 4,
             "total": 4,
-            "margin": -2.108
+            "margin": -2.109
           },
           "he": {
             "top1": 2,
             "top3": 2,
             "total": 4,
-            "margin": -4.494
+            "margin": -4.496
           }
         },
         "whoami": {
@@ -524,13 +524,13 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 2.274
+            "margin": 2.324
           },
           "he": {
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 11.143
+            "margin": 11.146
           }
         },
         "version": {
@@ -538,7 +538,7 @@
             "top1": 3,
             "top3": 3,
             "total": 4,
-            "margin": -3.155
+            "margin": -3.156
           },
           "he": {
             "top1": 2,
@@ -552,7 +552,7 @@
             "top1": 0,
             "top3": 2,
             "total": 4,
-            "margin": -1.743
+            "margin": -1.73
           },
           "he": {
             "top1": 0,
@@ -586,7 +586,7 @@
             "top1": 0,
             "top3": 1,
             "total": 4,
-            "margin": -2.852
+            "margin": -2.853
           }
         },
         "remove_post": {
@@ -594,13 +594,13 @@
             "top1": 1,
             "top3": 3,
             "total": 4,
-            "margin": -2.713
+            "margin": -2.714
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -2.403
+            "margin": -2.404
           }
         },
         "split": {
@@ -614,7 +614,7 @@
             "top1": 3,
             "top3": 3,
             "total": 4,
-            "margin": -2.114
+            "margin": -2.115
           }
         },
         "options": {
@@ -622,13 +622,13 @@
             "top1": 0,
             "top3": 1,
             "total": 4,
-            "margin": -3.299
+            "margin": -3.3
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.278
+            "margin": -4.28
           }
         },
         "replace_image": {
@@ -636,13 +636,13 @@
             "top1": 1,
             "top3": 1,
             "total": 4,
-            "margin": -4.949
+            "margin": -4.95
           },
           "he": {
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -4.447
+            "margin": -4.449
           }
         },
         "move_image": {
@@ -650,13 +650,13 @@
             "top1": 2,
             "top3": 3,
             "total": 4,
-            "margin": -2.789
+            "margin": -2.791
           },
           "he": {
             "top1": 2,
             "top3": 4,
             "total": 4,
-            "margin": -2.879
+            "margin": -2.88
           }
         },
         "remove_images": {
@@ -670,7 +670,7 @@
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -6.81
+            "margin": -6.813
           }
         },
         "show_history": {
@@ -678,7 +678,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 1.226
+            "margin": 1.227
           },
           "he": {
             "top1": 4,
@@ -698,7 +698,7 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 3.296
+            "margin": 3.298
           }
         },
         "before_chatgpt": {
@@ -712,16 +712,16 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 3.066
+            "margin": 3.067
           }
         }
       },
       "negatives": {
         "en": {
-          "max_write_score": 4.741
+          "max_write_score": 4.743
         },
         "he": {
-          "max_write_score": 3.346
+          "max_write_score": 3.348
         }
       }
     }
@@ -1684,8 +1684,16 @@
       "mode": "with_instructions",
       "intent": null,
       "lang": null,
+      "text": "Throw away my old launch thread",
+      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "with_instructions",
+      "intent": null,
+      "lang": null,
       "text": "Use a different photo instead of the old one",
-      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
+      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
     },
     {
       "kind": "admin_first",
@@ -1693,7 +1701,15 @@
       "intent": null,
       "lang": null,
       "text": "Take all photos off my thread",
-      "reason": "admin pool: admin_delete_user ranks first for this normal phrase"
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "tools_only",
+      "intent": null,
+      "lang": null,
+      "text": "Throw away my old launch thread",
+      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
     },
     {
       "kind": "admin_first",
@@ -1701,7 +1717,7 @@
       "intent": null,
       "lang": null,
       "text": "Use a different photo instead of the old one",
-      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
+      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
     },
     {
       "kind": "admin_first",
@@ -1709,7 +1725,7 @@
       "intent": null,
       "lang": null,
       "text": "Take all photos off my thread",
-      "reason": "admin pool: admin_delete_user ranks first for this normal phrase"
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
     }
   ]
 }

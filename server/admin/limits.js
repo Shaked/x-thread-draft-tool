@@ -5,6 +5,8 @@ export const ADMIN_LIMITS = Object.freeze({
   suspend: { actions: ['suspend_user', 'unsuspend_user'], perHour: 30 },
   encryption: { actions: ['set_user_encryption'], perHour: 30 },
   viewAs: { actions: ['view_as_start'], perHour: 30 },
+  // One bounded step of the encrypt-drafts job (apply or restore-plain, #771): 120 steps of at most 100 drafts an hour.
+  encryptJob: { actions: ['encrypt_drafts'], perHour: 120 },
   delete: { actions: ['delete_user'], perHour: 5, outcomes: ['started'] }
 })
 
