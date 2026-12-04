@@ -1,0 +1,157 @@
+// @vitest-environment node
+import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import {
+  parseRequirements,
+  evaluate,
+  findingsOf,
+  formatReport,
+  fetchData,
+  examples,
+  MEASURES
+} from '../../scripts/requirements-drift.mjs'
+
+// Task 1 of #806: the drift check reads fixtures only. No test reaches GitHub.
+const REQUIREMENTS_MD = readFileSync(new URL('../../docs/operations/requirements.md', import.meta.url), 'utf8')
+const SCRIPT = readFileSync(new URL('../../scripts/requirements-drift.mjs', import.meta.url), 'utf8')
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/requirements-drift/${name}`, import.meta.url), 'utf8'))
+const requirements = parseRequirements(REQUIREMENTS_MD)
+const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]))
+
+describe('requirements file', () => {
+  it('lists R1 to R11, one row each, and every row names what enforces it', () => {
+    expect(requirements.map((r) => r.id)).toEqual(Array.from({ length: 11 }, (_, i) => `R${i + 1}`))
+    for (const r of requirements) expect(r.enforcedBy).toBeTruthy()
+  })
+
+  it('has a floor and a one-line reason for every measured row', () => {
+    for (const r of requirements.filter((x) => x.measure)) {
+      expect(r.floor).toBeTruthy()
+      expect(r.floorReason.length).toBeGreaterThan(10)
+      expect(r.floorReason).not.toContain('\n')
+    }
+  })
+
+  it('the human table names every row id, and only those', () => {
+    const tableIds = [...REQUIREMENTS_MD.matchAll(/^\| (R\d+) \|/gm)].map((m) => m[1])
+    expect(new Set(tableIds)).toEqual(new Set(requirements.map((r) => r.id)))
+  })
+
+  it('rejects a row with no check named and a measure with no floor', () => {
+    const bad = (row) =>
+      `<!-- requirements:begin -->\n\`\`\`json\n${JSON.stringify({ requirements: [{ id: 'R1', short: 'a short name', requirement: 'x', ...row }] })}\n\`\`\`\n<!-- requirements:end -->`
+    expect(() => parseRequirements(bad({ enforcedBy: '', measure: null, floorReason: 'a reason' }))).toThrow(/no enforcedBy/)
+    expect(() => parseRequirements(bad({ enforcedBy: 'none', measure: 'screenshotsMissing', floor: null, floorReason: 'a reason' }))).toThrow(/no floor/)
+  })
+})
+
+describe('passing fixture', () => {
+  const rows = byId(evaluate(requirements, fixture('passing.json')))
+
+  it('measures zero misses on every row that has a number', () => {
+    const data = fixture('passing.json')
+    for (const name of Object.keys(MEASURES)) expect(MEASURES[name](data), name).toBe(0)
+  })
+
+  it('no measured row fades', () => {
+    for (const r of Object.values(rows).filter((x) => x.measure)) expect(r.fading, r.id).toBe(false)
+  })
+
+  it('rows with check "none" are findings every week, even when they pass', () => {
+    expect(rows.R3.noCheck).toBe(true)
+    expect(rows.R3.finding).toBe(true)
+    expect(findingsOf(Object.values(rows)).map((r) => r.id)).toEqual(['R3', 'R4', 'R6', 'R8', 'R10'])
+  })
+})
+
+describe('fading fixture', () => {
+  const data = fixture('fading.json')
+  const rows = byId(evaluate(requirements, data))
+
+  it('counts each miss the fixture was built with', () => {
+    expect(MEASURES.screenshotsMissing(data)).toBe(1) // PR 910 changes src/ and has no screenshot line
+    expect(MEASURES.changelogMissing(data)).toBe(1) // PR 911 adds no changelog file
+    expect(MEASURES.claimsMissing(data)).toBe(1) // HANDOFF 920 has no CLAIM on its issue; 921 has one
+    expect(MEASURES.followUpsWithoutIssue(data)).toBe(1) // "none started" has no issue link; "No follow-ups." is not counted
+    expect(MEASURES.ownerFormFailing(data)).toBe(1) // the DECISION record does not start with TL;DR
+    expect(MEASURES.underfullBoardLines(data)).toBe(1) // 3 of 5 with no reason; the body's 5 of 5 is full
+    expect(MEASURES.handoffsWithoutModels(data)).toBe(1) // HANDOFF 921 has no Models section
+  })
+
+  it('marks the fading measured rows as fading', () => {
+    for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R7', 'R8']) expect(rows[id].fading, id).toBe(true)
+  })
+
+  it('does not mark a row fading when it has no number', () => {
+    expect(rows.R9.fading).toBe(false)
+    expect(rows.R9.value).toBe(null)
+    expect(rows.R9.status).toBe('not counted')
+  })
+
+  it('builds a report with the reply-style headings in order and a row per requirement', () => {
+    const report = formatReport(evaluate(requirements, data), data)
+    const headings = [...report.matchAll(/^## (.+)$/gm)].map((m) => m[1])
+    expect(headings).toEqual(['TL;DR', 'What you need to do', 'Waiting for', 'Blocked on you', 'Done', 'Details'])
+    expect(report).toMatch(/\[R1 screenshot on visible change\]\(/)
+    expect(report).toMatch(/\[R1 [^\]]*\]\([^)]*\) \|.*\| fading \|$/m)
+    expect(report).toMatch(/\[#910 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/910\): no screenshot line/)
+    expect(report).toMatch(/\[#911 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/911\): no changelog file/)
+    expect(report).not.toMatch(/undefined/)
+  })
+
+  it('names up to ten examples per fading row, each with a link', () => {
+    const found = examples(fixture('fading.json'))
+    for (const id of ['R1', 'R2', 'R3', 'R4', 'R5', 'R7', 'R8']) {
+      expect(found[id], id).toBeDefined()
+      expect(found[id].total).toBeGreaterThan(0)
+      for (const line of found[id].lines) expect(line).toMatch(/\]\(https:\/\/github\.com\//)
+    }
+    expect(found.R6).toBeUndefined()
+  })
+})
+
+describe('fetch (fixtures only, no network, GET only)', () => {
+  // The fake answers only the paths the script asks for. It never writes.
+  const calls = []
+  const gh = (path) => {
+    calls.push(path)
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?sha=main')) {
+      return [
+        { sha: '1111111aaaa', commit: { message: 'Merge pull request #900 from x/ui', committer: { date: '2026-12-02T10:00:00Z' } } },
+        { sha: '9999999zzzz', commit: { message: 'Fix a typo', committer: { date: '2026-12-02T10:00:00Z' } } }
+      ]
+    }
+    if (path === 'repos/Shaked/x-thread-draft-tool/commits/1111111aaaa') {
+      return { files: [{ filename: 'src/ui/Button.jsx', status: 'modified' }, { filename: 'docs/changelogs/x.md', status: 'added' }] }
+    }
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/contents/docs/changelogs/x.md')) {
+      return { content: Buffer.from('Screenshot: img/button.png\n').toString('base64') }
+    }
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
+      return [
+        {
+          issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/900',
+          user: { login: 'claude' },
+          created_at: '2026-12-02T09:00:00Z',
+          body: 'CLAIM session session_01ABC | branch claude/900 | model Haiku'
+        }
+      ]
+    }
+    if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: 'Health (2026-12-04 19:55 UTC): running 5 of 5.' }
+    throw new Error(`unexpected path ${path}`)
+  }
+
+  it('reads commits, merge files, one changelog, comments and the board through the one gh function', () => {
+    const data = fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh })
+    expect(data.merges).toHaveLength(1)
+    expect(data.merges[0].changelog[0].text).toContain('Screenshot: img/button.png')
+    expect(data.comments[0]).toMatchObject({ issue: 900, login: 'claude' })
+    expect(data.board.body).toContain('running 5 of 5')
+    expect(calls.length).toBeGreaterThan(0)
+  })
+
+  it('the script names no write method', () => {
+    for (const verb of ['POST', 'PATCH', 'PUT', 'DELETE']) expect(SCRIPT).not.toContain(`'${verb}'`)
+    expect(SCRIPT).toContain("'-X', 'GET'")
+  })
+})

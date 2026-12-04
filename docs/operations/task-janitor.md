@@ -30,3 +30,10 @@ text with the reply-style lint and posts it as one comment on the reports issue 
 
 Earlier design (2026-11-25, #458): a run after about 10 new issues, started by the dispatcher counting new issues. It is not built;
 the weekly run replaces it. A `janitor.mjs due` count can still be added if a faster trigger is wanted.
+
+## Requirements drift (weekly, #806)
+
+The weekly janitor workflow also runs `scripts/requirements-drift.mjs` after its report. It reads each standing requirement in
+[`requirements.md`](./requirements.md), measures the last 7 days on GitHub (GET calls only, no model), and opens or comments on one
+open issue labelled `task` when a row fades or has no check. Floors and checks are written in that file; a session never lowers a
+floor. Tests: `tests/unit/requirements-drift.test.js` (fixtures only).

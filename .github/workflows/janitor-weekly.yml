@@ -2,7 +2,9 @@ name: Janitor (weekly, read-only)
 
 # Task J2 (#461). Runs the task janitor's pass 1 (issues) with no model and posts the report as ONE comment
 # on the Janitor reports issue (task-janitor.reportIssue in .claude/agent-kit.json, #497).
-# It changes nothing else: no close, no label, no edit, no delete. The allowed safe fixes need a reader of each
+# It changes nothing else: no close, no label, no edit, no delete. The one other write is the requirements drift issue
+# (#806, Task 1): it is opened or updated only when a row of docs/operations/requirements.md fades or has no check.
+# The allowed safe fixes need a reader of each
 # HANDOFF, so they stay in the /janitor command (pass 2 needs Claude session tools, also /janitor).
 # Comments are not loaded here, so the report says which issues need them read.
 #
@@ -93,3 +95,28 @@ jobs:
       - name: Print the report (dry run)
         if: env.DRY_RUN == 'true'
         run: cat "$RUNNER_TEMP/report.md"
+
+      # Requirements drift (#806): GET calls only, no model. Rows that fade or have no check become one drift issue.
+      - name: Requirements drift (GET calls only)
+        id: drift
+        run: |
+          set -euo pipefail
+          node scripts/requirements-drift.mjs fetch > "$RUNNER_TEMP/drift-data.json"
+          node scripts/requirements-drift.mjs report "$RUNNER_TEMP/drift-data.json" > "$RUNNER_TEMP/drift.md"
+          printf '\n---\n_Posted by the weekly requirements drift check (no model). Rows: docs/operations/requirements.md._\n' >> "$RUNNER_TEMP/drift.md"
+          node plugins/reply-style/scripts/reply-lint.mjs --template --config .claude/agent-kit.json "$RUNNER_TEMP/drift.md"
+          echo "findings=$(node scripts/requirements-drift.mjs count "$RUNNER_TEMP/drift-data.json")" >> "$GITHUB_OUTPUT"
+          if [ "$DRY_RUN" = "true" ]; then cat "$RUNNER_TEMP/drift.md"; fi
+
+      - name: Open or update the drift issue (only when a row finds something)
+        if: steps.drift.outputs.findings != '0' && env.DRY_RUN != 'true'
+        run: |
+          set -euo pipefail
+          TITLE="Requirements drift (weekly check)"
+          # One open drift issue. An open one gets this week's report as a comment; none open means a new issue.
+          NUM=$(gh issue list --repo "$REPO" --label task --state open --search 'in:title "Requirements drift"' --json number --jq '.[0].number // empty')
+          if [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --repo "$REPO" --body-file "$RUNNER_TEMP/drift.md"
+          else
+            gh issue create --repo "$REPO" --title "$TITLE" --label task --body-file "$RUNNER_TEMP/drift.md"
+          fi
