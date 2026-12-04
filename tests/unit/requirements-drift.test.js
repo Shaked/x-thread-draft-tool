@@ -74,7 +74,7 @@ describe('fading fixture', () => {
     expect(MEASURES.changelogMissing(data)).toBe(1) // PR 911 adds no changelog file
     expect(MEASURES.claimsMissing(data)).toBe(1) // HANDOFF 920 has no CLAIM on its issue; 921 has one
     expect(MEASURES.followUpsWithoutIssue(data)).toBe(1) // "none started" has no issue link; "No follow-ups." is not counted
-    expect(MEASURES.ownerFormFailing(data)).toBe(1) // the DECISION record does not start with TL;DR
+    expect(MEASURES.ownerFormFailing(data)).toBe(2) // handoffs 920 and 921 break the reply-style template (the lint, #806 fix round 3)
     expect(MEASURES.underfullBoardLines(data)).toBe(1) // 3 of 5 with no reason; the body's 5 of 5 is full
     expect(MEASURES.handoffsWithoutModels(data)).toBe(1) // HANDOFF 921 has no Models section
   })
@@ -95,7 +95,7 @@ describe('fading fixture', () => {
     expect(headings).toEqual(['TL;DR', 'What you need to do', 'Waiting for', 'Blocked on you', 'Done', 'Details'])
     expect(report).toMatch(/\[R1 screenshot on visible change\]\(/)
     expect(report).toMatch(/\[R1 [^\]]*\]\([^)]*\) \|.*\| fading \|$/m)
-    expect(report).toMatch(/\[#910 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/910\): no screenshot line/)
+    expect(report).toMatch(/\[#910 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/910\): no picture line/)
     expect(report).toMatch(/\[#911 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/911\): no changelog file/)
     expect(report).not.toMatch(/undefined/)
   })
@@ -277,5 +277,42 @@ describe('fetch when the last pass is older than the window (#806 fix round 2)',
     const data = fetchData({ now, gh: handoffGh })
     expect(data.claimIssues).toEqual([77])
     expect(MEASURES.claimsMissing(data)).toBe(0)
+  })
+})
+
+describe('picture rule: the same as scripts/changelog-check.mjs', () => {
+  const data = (merge) => ({ fetchedAt: '2026-12-04T12:00:00.000Z', from: '2026-11-27T12:00:00.000Z', merges: [merge], comments: [], board: { body: '' } })
+  const merge = (files, text) => ({ sha: 'abc1234', message: 'Merge pull request #950 from x/a', date: '2026-12-03T10:00:00Z', files: files.map((f) => ({ filename: f, status: 'modified' })), changelog: [{ path: 'docs/changelogs/x.md', text }] })
+
+  it('a page change with a Screens route counts 0', () => {
+    expect(MEASURES.screenshotsMissing(data(merge(['src/pages/Settings.jsx'], 'Privacy settings.\n\n## Technical details\nScreens: /settings\n')))).toBe(0)
+  })
+
+  it('a server/share change with no picture line counts 1', () => {
+    expect(MEASURES.screenshotsMissing(data(merge(['server/share/page.js'], 'Share page wording.\n')))).toBe(1)
+  })
+
+  it('"not needed" is refused on a page change, accepted off a page', () => {
+    expect(MEASURES.screenshotsMissing(data(merge(['src/pages/Settings.jsx'], 'Minor.\nScreenshot: not needed, minor')))).toBe(1)
+    expect(MEASURES.screenshotsMissing(data(merge(['server/mcp/tools.js'], 'Minor.\nScreenshot: not needed, tool text only')))).toBe(0)
+  })
+})
+
+describe('last pass: the latest close among the drift issues', () => {
+  it('picks the latest closed_at, not the first one the search returns', () => {
+    const gh = (path) => {
+      if (path.startsWith('search/issues?')) {
+        return { items: [
+          { title: 'Requirements drift (weekly check)', closed_at: '2026-11-20T10:00:00Z' },
+          { title: 'Requirements drift (weekly check)', closed_at: '2026-11-25T10:00:00Z' },
+          { title: 'Unrelated task', closed_at: '2026-12-01T10:00:00Z' }
+        ] }
+      }
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) return []
+      if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
+      throw new Error(`unexpected path ${path}`)
+    }
+    expect(fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh }).lastPassAt).toBe('2026-11-25T10:00:00Z')
   })
 })

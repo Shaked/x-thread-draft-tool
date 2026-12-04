@@ -10,11 +10,11 @@ Rows with no number (`not counted`) are not findings; their check is named.
 
 | ID | Requirement | Dated source | Enforced by | Number | Floor | Why this floor |
 |---|---|---|---|---|---|---|
-| R1 | Visible change has a screenshot line or "not needed, reason" | [#628](https://github.com/Shaked/x-thread-draft-tool/issues/628), rule in [changelog.md](./changelog.md) | `scripts/changelog-check.mjs` | visible merges without the line | at most 0 | The fade [#805](https://github.com/Shaked/x-thread-draft-tool/issues/805) describes; any miss is a finding. |
+| R1 | Visible change has a Screenshot line, a `Screens: /<route>` line, or "not needed, reason" off a page | [#628](https://github.com/Shaked/x-thread-draft-tool/issues/628), rule in [changelog.md](./changelog.md) | `scripts/changelog-check.mjs` | visible merges without the line | at most 0 | The fade [#805](https://github.com/Shaked/x-thread-draft-tool/issues/805) describes; any miss is a finding. |
 | R2 | Every merge adds one changelog file | [AGENTS.md, Shipping, 2026-11-10](https://github.com/Shaked/x-thread-draft-tool/commit/75951ead); no quote of Shaked's words found | `.github/workflows/changelog-check.yml` | merges without a changelog file | at most 0 | AGENTS.md makes it part of every PR. |
 | R3 | Every task posts CLAIM before its HANDOFF | [#154](https://github.com/Shaked/x-thread-draft-tool/issues/154), updated 2026-12-04 with Shaked's yes (no quote of his words found) | none | HANDOFF comments on issues with no CLAIM | at most 0 | [#806](https://github.com/Shaked/x-thread-draft-tool/issues/806) counted no CLAIM comments since 2026-12-03. |
 | R4 | A follow-up in a HANDOFF is filed as an issue and linked | [dispatcher.md, Start and slots, step 5, 2026-12-04](https://github.com/Shaked/x-thread-draft-tool/commit/715d89a6); no quote of Shaked's words found | none | follow-up lines with no `#n` link | at most 0 | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776) found at least 5 such lines. |
-| R5 | Owner comments start with TL;DR (reply-style) | [#777](https://github.com/Shaked/x-thread-draft-tool/issues/777), Shaked, 2026-12-04 | `.github/workflows/reply-lint-comments.yml` | owner-facing comments whose first heading is not TL;DR | at most 0 | One such comment is the repeat Shaked complained about. |
+| R5 | Owner comments start with TL;DR (reply-style) | [#777](https://github.com/Shaked/x-thread-draft-tool/issues/777), Shaked, 2026-12-04 | `.github/workflows/reply-lint-comments.yml` | agent comments that fail the reply-style lint | at most 0 | One such comment is the repeat Shaked complained about. |
 | R6 | A session that needs Shaked asks with the question tool | [#653](https://github.com/Shaked/x-thread-draft-tool/issues/653), Shaked, 2026-12-03 | none | not counted | none | The question tool call is not visible in GitHub. |
 | R7 | A free slot is filled, or its health line says why | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776), Shaked, 2026-12-04 | `tests/unit/dispatcher-tick.test.js` | health lines under full with no reason | at most 0 | An empty slot with no reason is the gap #776 describes. |
 | R8 | Every Handoff has a Models section | [reply-style.md, Models, 2026-11-26](https://github.com/Shaked/x-thread-draft-tool/commit/193fcccc); no quote of Shaked's words found | none | HANDOFF comments with no `## Models` | at most 0 | AGENTS.md requires it on every Handoff. |
@@ -40,7 +40,7 @@ Rows R2, R3, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no date
     {
       "id": "R1",
       "short": "screenshot on visible change",
-      "requirement": "A pull request that changes src/, server/mcp/ui/ or server/mcp/*.js has a screenshot line in each entry it adds, or `Screenshot: not needed, <reason>`.",
+      "requirement": "A pull request that changes a visible file (the set in scripts/changelog-check.mjs) has, in each entry it adds, a Screenshot line, a `Screens: /<route>` line, or `Screenshot: not needed, <reason>` off a page. A page change cannot say not needed.",
       "source": { "rule": "docs/operations/changelog.md (Screenshots)", "quote": "can we add [the changelog screenshots] also to the telegram notification when makes sense?", "who": "Shaked", "date": "2026-11-28", "url": "https://github.com/Shaked/x-thread-draft-tool/issues/628" },
       "enforcedBy": "scripts/changelog-check.mjs",
       "measure": "screenshotsMissing",
@@ -85,7 +85,7 @@ Rows R2, R3, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no date
       "enforcedBy": ".github/workflows/reply-lint-comments.yml",
       "measure": "ownerFormFailing",
       "floor": { "max": 0 },
-      "floorReason": "One owner comment without the TL;DR first is the repeat #777 reports."
+      "floorReason": "One comment that fails the reply-style lint is the repeat #777 reports."
     },
     {
       "id": "R6",

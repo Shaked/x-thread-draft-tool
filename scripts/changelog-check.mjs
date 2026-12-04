@@ -74,8 +74,8 @@ const SERVER_TEXT = [
 // A `Screens:` route: one path starting with a single "/" (no "//", no "." or "..", no spaces), lower case (#805).
 const SCREENS_ROUTE = /^\/(?!\/)[a-z0-9/_-]*$/
 const isServerText = (path) => SERVER_TEXT.some((entry) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry))
-const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || PAGE_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || isServerText(path)
-const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
+export const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || PAGE_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || isServerText(path)
+export const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
 
 /**
  * Pure: screenshot findings (#603, #805). A pull request that changes a visible file (src/, server/mcp/*.js, server/mcp/ui/,
