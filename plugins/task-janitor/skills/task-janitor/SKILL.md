@@ -93,8 +93,9 @@ session tools, so you hand it the sessions as a file.
      script then skips the "session gone" case of `orphan-claim`.
    - Write one entry per session: `id`, `title`, `status` (`session_status`), `status_bucket`, `post_turn_summary`
      (or null), `updated_at`, `created_at`, `parent` (`parent_session_id`, or null), `tags`, `model`.
-     `model` is `session_context.model` from `get_session`: read it for failed sessions in scope only (the
-     dispatcher moves a session that failed twice to a stronger model); write null for the others.
+     `model` is `session_context.model` from `get_session`: read it for every session in scope that is working or
+     failed (the status board checks the model of working sessions, and the dispatcher moves a session that failed
+     twice to a stronger model); write null for the others.
    - Top level: `read_at` (UTC time of the first call), `source`, `pages`, `has_more` (false, from the last page),
      `read_total` (every session on every page), `sessions`.
    - Scope: only sessions tagged `pipeline` or `epic-<n>`, and the dispatcher that started them, are checked. The

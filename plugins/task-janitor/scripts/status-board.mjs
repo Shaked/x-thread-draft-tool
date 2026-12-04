@@ -11,12 +11,14 @@
 //       Prints the board in the template. --since is the time of the last board (default: 24 hours before --today).
 //
 // buildBoard() and formatBoard() are pure: the tests run them on golden fixtures.
+// dispatcherFlags() flags the working sessions: no live CLAIM on the issue, two open issues, and a model that is not
+// the one the project's model rule gives the issue (the rule is in the project's dispatcher page, "Models").
 
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { configureLint, dependencies, loadReplyLint, REPO, shortName, TRUSTED } from './janitor.mjs'
-import { CONFIG_ERROR, MANUAL_TESTS_ISSUE, OWNER } from './config.mjs'
-import { analyzeSessions, context, needs as sessionNeeds, quote, STALE_DAYS, validateSessions } from './session-janitor.mjs'
+import { CONFIG_ERROR, escapeRegExp, MANUAL_TESTS_ISSUE, OWNER } from './config.mjs'
+import { analyzeSessions, context, needs as sessionNeeds, quote, STALE_DAYS, trusted, validateSessions } from './session-janitor.mjs'
 
 // The manual tests issue: its tests are listed as optional and never make the board red.
 export const MANUAL_TESTS = MANUAL_TESTS_ISSUE
@@ -280,6 +282,7 @@ export function buildBoard(sessionsDoc, snapshot, options = {}) {
   return {
     repo: x.repo,
     now: x.now,
+    flags: dispatcherFlags(sessionsDoc, snapshot, { comments: options.comments }),
     rows,
     openTickets: tickets.length,
     offBoard: tickets.filter((i) => !onBoard.has(i.number)).length,
@@ -431,6 +434,8 @@ function head(board) {
 /** Details: one table per group, epics and trackers, manual tests, and what was read. */
 function details(board) {
   const lines = ['## Details']
+  const flags = (board.flags || []).map((f) => `- ${code(f.session)}: ${f.text}.`)
+  if (flags.length) lines.push('### Dispatcher flags (working sessions)', ...flags, '')
   for (const [g, title] of GROUPS) {
     const list = board.rows.filter((r) => r.group === g)
     const table = ['| Ticket | PR | Session | Owner needed? | Next step | Who |', '|---|---|---|---|---|---|',
@@ -450,6 +455,57 @@ function details(board) {
     `- GitHub: ${r.openIssues} open issues, ${r.openPrs} open PRs, checked. ${board.offBoard} open tickets have no session, PR or owner step: not listed.`)
   if (r.notLoaded.length) lines.push(`- Comments not loaded for ${r.notLoaded.length} rows: ${r.notLoaded.map((n) => `{#${n}}`).join(', ')}; their owner rules are not checked.`)
   return lines
+}
+
+// Dispatcher flags. The rule (the project's dispatcher page, "Models"): Haiku executes every task; cleanup and weekly
+// issues run on Opus; any other model needs a line `Executor: <Model>. Why: <reason>` in the issue body and an owner
+// decision comment whose first line is `Owner decision, YYYY-MM-DD (<the owner>): <Model> ...`. A [dispatcher] comment is a
+// record only: the dispatcher posts as the owner, so it never allows a model. An issue whose comments are not loaded is
+// never guessed at. A validator session (title `Validate #<n> PR <m>`) is not flagged: its review is not an executor.
+const FAMILY = /\b(haiku|sonnet|opus|fable)\b/i
+const WHY = /^Executor:\s*(haiku|sonnet|opus|fable)\.\s*Why:\s*\S/im
+// The first line of an owner decision: the date, then the owner's name in brackets (the repository owner), then the model.
+const ownerDecision = (owner) => new RegExp(`^Owner decision, \\d{4}-\\d{2}-\\d{2} \\(${escapeRegExp(owner)}\\): (haiku|sonnet|opus|fable)\\b`, 'i')
+const VALIDATOR = /^Validate #\d+ PR \d+\b/
+
+/** True when a loaded comment is the owner's own decision about a model: trusted, not a dispatcher post, and first line names the model. */
+const allows = (c, model, owner) => {
+  const body = String(c.body || '')
+  if (body.startsWith('[dispatcher]') || FOOTER.test(body)) return false
+  const named = ownerDecision(owner).exec(body.split('\n')[0])
+  return Boolean(named) && named[1].toLowerCase() === model
+}
+
+/** The model the rule gives an issue, or null when the comments needed to decide are not loaded. */
+function expectedModel(issue, loaded, owner) {
+  const labels = issue?.labels || []
+  if (labels.includes('cleanup') || labels.includes('weekly')) return 'opus'
+  const why = WHY.exec(issue?.body || '')
+  if (!why) return 'haiku'
+  if (!loaded) return null
+  const model = why[1].toLowerCase()
+  // Only a trusted commenter (owner, member or collaborator) can decide, and only with the owner decision line.
+  return trusted(loaded, owner).some((c) => allows(c, model, owner)) ? model : 'haiku'
+}
+
+/** Pure: the flags of the working sessions, in session order. Each flag is { kind, session, issue, text }. */
+export function dispatcherFlags(sessionsDoc, snapshot, { comments = {} } = {}) {
+  const c = context(sessionsDoc, snapshot, comments)
+  const flags = []
+  for (const s of c.workers.filter((w) => w.bucket === 'working' && !VALIDATOR.test(w.title))) {
+    const open = [...c.matches.get(s.id).keys()].filter((n) => c.byNum.get(n)?.state === 'open').sort((a, b) => a - b)
+    if (open.length > 1) flags.push({ kind: 'two-issues', session: s.id, issue: open[0], text: `works on ${open.map((n) => `{#${n}}`).join(' and ')}` })
+    for (const n of open) {
+      const loaded = c.loaded(n)
+      if (!loaded) continue
+      const claim = c.claims.get(n)
+      if (!claim || claim.released || claim.session !== s.id) flags.push({ kind: 'no-claim', session: s.id, issue: n, text: `no live CLAIM on {#${n}}` })
+      const family = FAMILY.exec(s.model || '')?.[1].toLowerCase() ?? null
+      const want = expectedModel(c.byNum.get(n), loaded, c.owner)
+      if (family && want && family !== want) flags.push({ kind: 'model-mismatch', session: s.id, issue: n, text: `runs ${family}, the rule gives ${want} for {#${n}}` })
+    }
+  }
+  return flags
 }
 
 /** The board text in the status-board template. */
