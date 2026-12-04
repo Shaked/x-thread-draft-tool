@@ -61,14 +61,16 @@ and fails a pull request that changes or deletes an existing entry.
 ## Screenshots
 
 A pull request that changes a visible file adds one picture line to each entry it adds (#603, #805). Visible files:
-`src/`, `server/mcp/*.js` (tool text AI clients see), `server/share/` (the public share page), and the server files that
-show text to a person, listed as `SERVER_TEXT` in `scripts/changelog-check.mjs`: `server/tokens.js`,
-`server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`
-and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server file that shows
-text to a person joins `SERVER_TEXT`, with a test.
+`src/`, `server/mcp/*.js` and `server/mcp/render/*.js` (tool text AI clients see), `server/share/` (the public share page),
+and the server files that show text to a person, listed as `SERVER_TEXT` in `scripts/changelog-check.mjs`: `server/tokens.js`,
+`server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`,
+`server/session.js`, `server/sealed-writes.js`, `server/http.js`, `server/view-as-redact.js`, `server/data-crypto.js`, everything
+under `server/admin/` and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server
+file that shows text to a person joins `SERVER_TEXT`, with a test.
 
 - A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
-  path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. A page is `src/pages/`, `src/components/`,
+  path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. Add ` signed out` (`Screens: / signed out`) for a page
+  that a person sees only signed out, such as the login page: the picture is then taken without a session. A page is `src/pages/`, `src/components/`,
   `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these.
   The picture of that page is taken by CI, not by the task session: the `changelog-screens` job of `Tests` runs
   `scripts/changelog-screens.mjs` for each entry with a valid route (`Screens: /settings/privacy`), and uploads

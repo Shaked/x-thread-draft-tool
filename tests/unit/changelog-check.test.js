@@ -291,6 +291,15 @@ describe('checkScreenshots for pages and server text (#805)', () => {
     expect(checkScreenshots(`M\tserver/admin/users.js\n${added}`, () => '# Admin error\n- A clearer message.\n', none)).toEqual([need])
     expect(checkScreenshots(`M\tserver/admin/users.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
   })
+
+  it('asks for a picture line when a change touches server/mcp/render/, tool text AI clients see (#805 task 2)', () => {
+    expect(checkScreenshots(`M\tserver/mcp/render/markdown.js\n${added}`, () => '# Markdown\n- A clearer tool text.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/mcp/render/markdown.js\n${added}`, readFor('Screenshot: not needed, tool text only'), none)).toEqual([])
+  })
+
+  it('accepts a page entry that says signed out, for a login page (#814 review)', () => {
+    expect(checkScreenshots(`M\tsrc/pages/LoginPage.jsx\n${added}`, readFor('Screens: / signed out'), none)).toEqual([])
+  })
 })
 
 describe('changedBatches and checkChanges with a moved entry', () => {

@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // The picture of each page a pull request's changelog entries name with `Screens: /<route>` (#805 task 2).
 // The CI job `changelog-screens` (.github/workflows/tests.yml) runs this on the built app; the deploy notice later
-// downloads the pictures from that job (scripts/changelog-pictures.mjs). Each picture is <out>/<entry name>.png,
-// 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB, over the 200 KB limit), and at most 200 KB (the same limit as the notice).
+// downloads the pictures from that job (scripts/changelog-pictures.mjs). Each picture is <out>/<entry name>.png:
+// 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB, over the
+// 200 KB limit), and at most 200 KB (the same limit as the notice). `Screens: /<route> signed out` takes it signed out.
 //
 //   BASE_SHA=<base commit> node scripts/changelog-screens.mjs --out test-results/changelog-screens
 //
 // Needs the built app and the local API, as scripts/ui-shot.mjs does. Exits 1 when a page fails or a picture is too big.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { SCREENS_ROUTE } from './screens-route.mjs'
+import { parseScreens } from './screens-route.mjs'
 import { shotName } from './ui-shot.mjs'
 
 const DIR = 'docs/changelogs/'
@@ -20,8 +21,8 @@ const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47]
 
 /**
  * Pure: the pages to picture. For each added entry (not README) whose `Screens:` line is a valid route, one
- * { name, route } in diff order. `readText(path)` gives the entry's text. Entries without the line are left out here;
- * changelog-check reports them.
+ * { name, route, user } in diff order. `readText(path)` gives the entry's text. Entries without a valid line are left out
+ * here; changelog-check reports them.
  */
 export function screenPlan(nameStatus, readText) {
   const plan = []
@@ -29,9 +30,8 @@ export function screenPlan(nameStatus, readText) {
     const [status, ...paths] = line.split('\t')
     const path = paths.at(-1) || ''
     if (!status.startsWith('A') || !path.startsWith(DIR) || !path.endsWith('.md') || path === `${DIR}README.md`) continue
-    const screens = (/^Screens: (.*)$/m.exec(readText(path) || '')?.[1] || '').trim()
-    if (!SCREENS_ROUTE.test(screens)) continue
-    plan.push({ name: path.slice(DIR.length, -3), route: screens })
+    const parsed = parseScreens((/^Screens: (.*)$/m.exec(readText(path) || '')?.[1] || '').trim())
+    if (parsed) plan.push({ name: path.slice(DIR.length, -3), ...parsed })
   }
   return plan
 }
@@ -43,7 +43,7 @@ export function pictureProblem(size, head) {
   return ''
 }
 
-// The CLI part: runs ui-shot once per page, then copies each picture to <out>/<name>.png. Not unit tested (it needs a browser).
+// The CLI part: runs ui-shot once per page, then writes each picture to <out>/<name>.png. Not unit tested (it needs a browser).
 function main() {
   const args = process.argv.slice(2)
   const at = args.indexOf('--out')
@@ -68,22 +68,25 @@ function main() {
     return
   }
   let failed = 0
-  for (const { name, route } of plan) {
+  for (const { name, route, user } of plan) {
     const work = join(out, '.work', name)
     try {
       // ui-shot exits 1 when the page has a problem (an error, a sideways scroll, a blank page): that fails this picture too.
       // The one answer allowed: a dev user has no key record yet, so GET /api/keys/me says "No key yet" (404, server/routes/keys.js).
       // Every other request, error and blank page still fails the picture. The UI audit tests keep checking the page.
-      const args = ['scripts/ui-shot.mjs', '--user', 'admin', '--routes', route, '--widths', '390', '--scale', '1', '--allow', '404 /api/keys/me', '--out', work]
-      execFileSync(process.execPath, args, { stdio: 'inherit' })
-      const shot = join(work, shotName(route, 390, 'light', 'en'))
-      if (!existsSync(shot)) throw new Error(`no picture for ${route}`)
-      const size = statSync(shot).size
-      const head = readFileSync(shot).subarray(0, 4)
-      const problem = pictureProblem(size, head)
+      const shotArgs = ['scripts/ui-shot.mjs', '--user', user, '--routes', route, '--widths', '390', '--scale', '1', '--allow', '404 /api/keys/me', '--out', work]
+      execFileSync(process.execPath, shotArgs, { stdio: 'inherit' })
+      // Read the file once and write the bytes that were checked: no check-then-use on a path.
+      let bytes
+      try {
+        bytes = readFileSync(join(work, shotName(route, 390, 'light', 'en')))
+      } catch {
+        throw new Error(`no picture for ${route}`)
+      }
+      const problem = pictureProblem(bytes.length, bytes.subarray(0, 4))
       if (problem) throw new Error(problem)
-      copyFileSync(shot, join(out, `${name}.png`))
-      console.log(`changelog-screens: ${route} -> ${name}.png (${size} bytes)`)
+      writeFileSync(join(out, `${name}.png`), bytes)
+      console.log(`changelog-screens: ${route} (${user}) -> ${name}.png (${bytes.length} bytes)`)
     } catch (error) {
       failed += 1
       console.log(`changelog-screens: ${name} (${route}) failed: ${String(error.message).split('\n')[0]}`)

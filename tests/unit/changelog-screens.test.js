@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { pictureProblem, PICTURE_MAX, screenPlan } from '../../scripts/changelog-screens.mjs'
 import { safePictureName } from '../../scripts/changelog-pictures.mjs'
 import { findScreenshot } from '../../scripts/notify-telegram.mjs'
-import { SCREENS_ROUTE } from '../../scripts/screens-route.mjs'
+import { parseScreens, SCREENS_ROUTE } from '../../scripts/screens-route.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 const entry = (name, screens) => `# Privacy page\n- A new privacy page.\n\n## Technical details\n\nScreens: ${screens}\n`
@@ -29,8 +29,15 @@ describe('screenPlan (#805 task 2): the pages an added entry names', () => {
       'A\tsrc/pages/Privacy.jsx',
     ].join('\n')
     expect(screenPlan(nameStatus, readText)).toEqual([
-      { name: '20261204-100000-privacy', route: '/settings/privacy' },
-      { name: '20261204-100002-admin', route: '/admin/users-2' },
+      { name: '20261204-100000-privacy', route: '/settings/privacy', user: 'admin' },
+      { name: '20261204-100002-admin', route: '/admin/users-2', user: 'admin' },
+    ])
+  })
+
+  it('plans a signed-out picture for a Screens line that says so', () => {
+    const signedOut = { 'docs/changelogs/20261204-100004-login.md': entry('login', '/ signed out') }
+    expect(screenPlan('A\tdocs/changelogs/20261204-100004-login.md\n', (p) => signedOut[p] ?? '')).toEqual([
+      { name: '20261204-100004-login', route: '/', user: 'out' },
     ])
   })
 
@@ -45,6 +52,19 @@ describe('the Screens route pattern (#805), shared by the check, the picture job
     expect(SCREENS_ROUTE.test('/')).toBe(true)
     for (const bad of ['//evil.com', '/../x', '/a.b', '/Settings', '', 'settings/privacy', '/a b']) {
       expect(SCREENS_ROUTE.test(bad)).toBe(false)
+    }
+  })
+})
+
+describe('parseScreens (#805, #814 review): a route, and an optional signed-out form', () => {
+  it('reads a route as the admin, and " signed out" as a signed-out picture', () => {
+    expect(parseScreens('/settings/privacy')).toEqual({ route: '/settings/privacy', user: 'admin' })
+    expect(parseScreens('/ signed out')).toEqual({ route: '/', user: 'out' })
+  })
+
+  it('refuses a bad route, extra words and a protocol-relative route with the suffix', () => {
+    for (const bad of ['//evil.com signed out', '/a b', '/x signed out extra', '/x signed', '']) {
+      expect(parseScreens(bad)).toBeNull()
     }
   })
 })

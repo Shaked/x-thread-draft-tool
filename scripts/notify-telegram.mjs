@@ -33,7 +33,7 @@ import { execFileSync } from 'node:child_process'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { SCREENS_ROUTE } from './screens-route.mjs'
+import { parseScreens } from './screens-route.mjs'
 import { shouldSkip } from './vercel-ignore.mjs'
 
 // The one place that names the app (issue #504). The channel is shared with other apps, so every
@@ -432,7 +432,7 @@ export function entryPicture(name, text) {
   const shot = (/^Screenshot: (.*)$/m.exec(text)?.[1] || '').trim()
   const screens = (/^Screens: (.*)$/m.exec(text)?.[1] || '').trim()
   const named = shot === `img/${name}.png` || (shot.startsWith('![') && shot.endsWith(`](img/${name}.png)`) && !/[\n]/.test(shot))
-  if (named || (!shot && SCREENS_ROUTE.test(screens))) return `docs/changelogs/img/${name}.png`
+  if (named || (!shot && parseScreens(screens))) return `docs/changelogs/img/${name}.png`
   return ''
 }
 
