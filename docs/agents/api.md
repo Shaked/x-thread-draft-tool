@@ -85,7 +85,7 @@ Errors are JSON: `{ "error": "message" }`.
 | 401 | Not signed in, or invalid/expired/revoked token |
 | 403 | Refused (for example, creating a token with a bearer token, managing API tokens with an OAuth access token, or a foreign origin with a cookie) |
 | 404 | Not found, or not yours (writes never reveal that another user's draft exists) |
-| 409 | Token limit reached |
+| 409 | Token limit reached (20 active tokens): the message says to revoke one, then create a new token |
 | 410 | Share link expired, stopped, already used, or unknown |
 | 413 / 415 | Too large / wrong content type (images) |
 | 502 | GitHub or the image host failed |
