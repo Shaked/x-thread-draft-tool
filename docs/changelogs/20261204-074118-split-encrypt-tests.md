@@ -1,13 +1,13 @@
-# Split the encrypt-drafts mode tests under the 5 s file limit (#768)
+# The drafts encryption tests run in three files, so CI is green again
 
-- `tests/api/encrypt-drafts-modes.test.js` took 5383 ms in unit shard 3/4, over `FILE_LIMIT_MS` (5000 ms), and turned main CI red.
-- The four #765 locked-draft cleanup tests now live in `tests/api/encrypt-drafts-cleanup.test.js`. All 29 tests across the three encrypt-drafts files still exist and pass; locally the files take about 1.3 s, 2.0 s and 1.6 s.
-- Test-only change. No product code, no limit, no test skipped or weakened.
+- One test file for the drafts encryption job took 5.4 seconds, over the 5 second limit per file, and turned the main checks red.
+- Its four tests for the locked-draft cleanup now sit in their own file. Every test still runs and none was skipped or weakened.
+- The limit stays at 5 seconds. The three files now take about 1.3, 2.0 and 1.6 seconds.
 
-Area: Tests
+Area: Speed
 Screenshot: not needed, tests only
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/768
 
 ## Technical details
 
-Moved the `locked-draft backup cleanup hardening (#765)` describe block unchanged from `encrypt-drafts-modes.test.js` to `encrypt-drafts-cleanup.test.js`, using the same `useEncryptSetup` helper. The helper header comment names the third file.
+The describe block for the locked-draft backup cleanup moved unchanged from encrypt-drafts-modes.test.js to encrypt-drafts-cleanup.test.js, with the same shared setup helper.
