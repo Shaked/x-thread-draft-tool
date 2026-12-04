@@ -31,6 +31,7 @@ Rules:
 - Plain words only in the lines above `## Technical details`. No issue numbers, task ids, file names, code spans,
   model names or emoji. The Technical details part may hold file names and code.
 - Say what a person can now do or see, not how it was built.
+- The first bullet is the news; the old bug goes under Technical details. The lint (`changelog-news`) flags a title or first bullet that names a failure (a 4xx or 5xx code, "failed", "fails", "error", "broken", "crash") or uses a word from `reply-style.changelogJargon` in `.claude/agent-kit.json`. It runs on new entries only.
 
 Example:
 
@@ -89,4 +90,4 @@ node scripts/changelog-rewrite.mjs --check docs/changelog-rewrites/batch-01.json
 The rewritten file keeps its original text, byte for byte, under `## Technical details`. `--check` takes that original
 from the history of the base branch: the newest version of the file there without the `## Technical details` heading. CI (`scripts/changelog-check.mjs`) lets a pull request change an existing
 entry only when a batch in the same pull request passes `--check`. A deleted entry always fails the check.
-Do not change an old entry by hand.
+Do not change an old entry by hand. An entry that already has `Area:` and `Link:` lines is refused by `--write`; its batch is made with `rewriteText` from the same script, and `--check` still verifies it (batch-06).
