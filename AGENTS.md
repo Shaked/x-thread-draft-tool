@@ -11,16 +11,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - The queue is the one open issue labelled `dispatch`. Epics are issues labelled `epic`; each task is a sub-issue labelled `task` with its full plan. There are no plan files.
 - One session does one task: claim, build, ship, post the Handoff comment, end. The CLAIM template is in the queue issue; the HANDOFF template is in the `reply-style` skill.
 - Record every decision Shaked makes in the epic, with the date. "continue" is not an approval.
-- **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). It fills a free slot in the turn it sees it, with the first of these that exists:
-  1. a due item;
-  2. a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);
-  3. any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;
-  4. a spec session (at most 2 at once);
-  5. a new task it files itself from a known follow-up: small, no never-list item, no owner decision.
-
-  A slot stays empty only when none of the five exists, and then the board health line says why. An item that waits for Shaked takes no slot and is never a reason to leave one empty.
-
-  Never fill a slot with #391, with #165 before 2026-12-17, with an issue labelled `owner`, `held` or `parked`, or with anything on the never-list. Filling a slot never raises a limit and never skips a test.
+- **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). The order in which it fills a free slot, and what it never fills a slot with, is in [`docs/operations/dispatcher.md`](docs/operations/dispatcher.md) ("Start and slots").
 - An open issue labelled `cleanup` is an eligible task of the Daily cleanup review epic (#255): executor Opus, at most one per day, and the session never merges. Rules: `docs/operations/cleanup-review.md`.
 - An open issue labelled `weekly` is a task of the weekly improvement review: executor Opus, at most one per week; rules in `docs/operations/weekly-review.md`.
 
@@ -37,7 +28,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - Every AI app and both languages: a change that a client or an assistant will see or use (server instructions, tool or prompt text, results, views and cards, slash commands, skills, plugin or connector metadata, docs for connecting) is made for every supported client (Claude, ChatGPT, Grok, and any other client in the matrix) and for both languages (English and Hebrew) in the same PR, or its row in `docs/architecture/client-matrix.md` says `no: <reason of 3 words or more>` or `not checked` for that cell. Add or update an eval for it.
 
 ### Shipping (standing permission from Shaked)
-- For every queued task: open the PR, merge when checks are green and Opus approved, let it deploy, check production, post the Handoff. Do not ask. Never hold a finished task.
+- For every queued task: open the PR, merge when checks are green and Opus approved, let it deploy, check production, post the Handoff. Do not ask. Never hold a finished task. A session the dispatcher starts never merges: the dispatcher merges (`docs/operations/dispatcher.md`, "Merge and close").
 - A merge whose changed files are all skipped by `scripts/vercel-ignore.mjs` (`docs/`, `.github/`, `tests/`, `.claude/`, `.githooks/`, any `.md`) creates no deployment: the production check is "no deployment created; production still runs <sha>, last smoke green". Do not wait for a smoke run.
 - When Shaked said to do something, do it; if his words can mean two things, take the likelier, act, say which.
 - Merge commits only, never squash. Update a branch by merging `main`, never rebase.
