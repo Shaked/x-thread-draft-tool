@@ -511,6 +511,11 @@ export function ensureOwnerMarker(env = process.env) {
   }
 }
 
+/** A live run writes the owner marker; a `--snapshot` replay (recorded input, possibly on another computer) writes none. */
+export function shouldWriteMarker(options) {
+  return !options.snapshot
+}
+
 function parseArgs(argv) {
   const options = {}
   for (let i = 0; i < argv.length; i += 2) {
@@ -525,7 +530,7 @@ function parseArgs(argv) {
 
 function main(argv) {
   const options = parseArgs(argv)
-  ensureOwnerMarker()
+  if (shouldWriteMarker(options)) ensureOwnerMarker()
   const snapshot = options.snapshot ? JSON.parse(readFileSync(options.snapshot, 'utf8')) : null
   const now = snapshot?.now || new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
   const sessions = options.sessions ? JSON.parse(readFileSync(options.sessions, 'utf8')) : snapshot?.sessions || {}
