@@ -1,5 +1,5 @@
 // Encrypt existing drafts: one named, reusable, rerunnable job (E273 task H14, #391; plan docs/plans/revisions-and-encryption.md 3.7).
-// The shared job logic (#771): scripts/encrypt-drafts.mjs (the CLI) calls it; the in-app job will too.
+// The shared job logic (#771): scripts/encrypt-drafts.mjs (CLI) and the admin route server/admin/encrypt-drafts.js both call it.
 //
 // What it does, per table (drafts, draft_revisions, draft_post_versions), for the columns that #389 seals (titles, post texts,
 // embedded tweets, the history copies of them):
@@ -31,7 +31,7 @@
 // A backup is deleted only for a `yes` account (here and in server/routes/lock.js). The job never deletes one otherwise.
 //
 // Environment: DATABASE_URL_UNPOOLED (or DATABASE_URL); for --apply the master keys DRAFT_MASTER_KEY_1, 2, ...
-// Run it through the GitHub Actions workflow `Encrypt drafts` (docs/operations/encrypt-drafts.md): Preview first, then Production.
+// Run it in the app (admin Keys page, POST /api/admin/encryption/job, admin_encrypt_drafts; docs/operations/encrypt-drafts.md): Preview first, then Production.
 //
 // Exit codes: 0 done; 1 the job could not run (usage, no key, no cutover, database error); 2 stopped on a mismatch or a blocked row.
 
@@ -41,6 +41,7 @@ import { userKeyRow } from './data-keys.js'
 export { DataCryptoError }
 
 export const TABLES = ['drafts', 'draft_revisions', 'draft_post_versions']
+export const JOB_MODES = ['dry-run', 'apply', 'verify', 'restore-plain']
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 const POST_FIELDS = ['text', 'embeddedTweet']
 const ENCRYPTION_MODES = ['no', 'shadow', 'yes']
@@ -283,10 +284,11 @@ const add = (total, part) => {
 
 // ---- Modes -------------------------------------------------------------------------------------------------------
 
-async function eachBatch(db, { batch, maxBatches }, fn) {
+/** Unlocked drafts in id order, `batch` at a time. `offset` skips that many drafts before the first batch (one in-app step, #771). */
+async function eachBatch(db, { batch, maxBatches, offset = 0 }, fn) {
   let last = NIL_UUID
   for (let n = 1; n <= maxBatches; n++) {
-    const { rows } = await db.query('select id from drafts where not locked and id > $1::uuid order by id limit $2', [last, batch])
+    const { rows } = await db.query('select id from drafts where not locked and id > $1::uuid order by id offset $3 limit $2', [last, batch, n === 1 ? offset : 0])
     if (rows.length === 0) return
     last = rows.at(-1).id
     if ((await fn(rows.map((row) => row.id), n)) === false) return
@@ -720,10 +722,11 @@ export async function otherColumns(query) {
  * Runs one mode and resolves to the report (counts only). `deps.seal` and `deps.open` exist for tests (a forced mismatch).
  * `report.stopped` is set when a batch was rolled back or a row was blocked (exit 2).
  */
-export async function runJob(db, { mode = 'dry-run', batch = 100, maxBatches = Infinity, env = process.env, deps = {} } = {}) {
-  if (!['dry-run', 'apply', 'verify', 'restore-plain'].includes(mode)) throw new UsageError(`Unknown mode: ${mode}`)
+export async function runJob(db, { mode = 'dry-run', batch = 100, maxBatches = Infinity, offset = 0, env = process.env, deps = {} } = {}) {
+  if (!JOB_MODES.includes(mode)) throw new UsageError(`Unknown mode: ${mode}`)
   if (!Number.isInteger(batch) || batch < 1 || batch > 1000) throw new UsageError('--batch must be a whole number from 1 to 1000')
-  const options = { batch, maxBatches, env, deps: { seal: sealValue, open: openSealed, ...deps } }
+  if (!Number.isInteger(offset) || offset < 0) throw new UsageError('offset must be a whole number from 0')
+  const options = { batch, maxBatches, offset, env, deps: { seal: sealValue, open: openSealed, ...deps } }
   const report = {
     mode, batch_size: batch, batches: 0, rolled_back_batches: 0, stopped: null,
     locked_drafts_skipped: Number((await db.query('select count(*) as n from drafts where locked')).rows[0].n),
@@ -740,4 +743,26 @@ export async function runJob(db, { mode = 'dry-run', batch = 100, maxBatches = I
   if (mode === 'restore-plain') await restore(db, options, report)
   report.other_columns = await otherColumns(db.query)
   return report
+}
+
+
+/** The most drafts one in-app step reads (#771): one bounded batch per call, well under the function time limit. */
+export const STEP_MAX_BATCH = 100
+
+/**
+ * One in-app step (#771): `runJob` with one batch of unlocked drafts, starting `offset` drafts in (id order). Resolves to the
+ * report plus `next_offset` (pass it to the next call), `unlocked_drafts` and `work_left`. An apply step past the last unlocked
+ * draft runs one batch of the locked-draft backup cleanup instead. A stopped step keeps `next_offset` at `offset`.
+ * Counts only, like runJob. Drafts created, deleted or locked between calls can shift the offset: the final verify and a
+ * dry run from offset 0 show what is left.
+ */
+export async function runStep(db, { mode = 'dry-run', batch = STEP_MAX_BATCH, offset = 0, env = process.env, deps = {} } = {}) {
+  if (!Number.isInteger(batch) || batch < 1 || batch > STEP_MAX_BATCH) throw new UsageError(`batch must be a whole number from 1 to ${STEP_MAX_BATCH}`)
+  if (!Number.isInteger(offset) || offset < 0) throw new UsageError('offset must be a whole number from 0')
+  const report = await runJob(db, { mode, batch, maxBatches: 1, offset, env, deps })
+  const unlocked = Number((await db.query('select count(*) as n from drafts where not locked')).rows[0].n)
+  const nextOffset = report.stopped ? offset : Math.min(offset + batch, Math.max(unlocked, offset))
+  let lockedLeft = 0
+  if (mode === 'apply' && !report.stopped) lockedLeft = Object.values(await countLockedBackups(db, null)).reduce((sum, n) => sum + n, 0)
+  return { ...report, offset, next_offset: nextOffset, unlocked_drafts: unlocked, work_left: Boolean(report.stopped) || nextOffset < unlocked || lockedLeft > 0 }
 }

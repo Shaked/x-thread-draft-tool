@@ -52,6 +52,7 @@ The admin connection sees the fifteen admin tools below. Nobody else sees any of
 | `admin_set_flag` | `flag` (`look`, `components`, `share_views` or `encryption`), `value` (one the flag allows); this account only, audited, no confirm token | `POST /api/admin/flags` |
 | `admin_encryption_stats` | none; counts only (per table: plain, sealed with the current key, sealed with an older key, with a plain backup, with a restored backup that still holds plain text; per user and in total, with each account's mode) | `GET /api/admin/encryption` |
 | `admin_set_user_encryption` | `id` (user UUID), `value` (`shadow`, `no` or `yes`), `confirm_login` (the exact login, typed by you); at most 30 an hour; audited (`set_user_encryption`, with the old and the new value); marked destructive because `yes` deletes plain copies for good | `POST /api/admin/users/:id/encryption` |
+| `admin_encrypt_drafts` | `mode` (`dry-run` default, `verify`, `apply`, `restore-plain`), `batch` (1 to 100), `offset` (0, then `next_offset`), `confirm_login` (your own login, typed by you; `apply` and `restore-plain` only); one bounded step per call; at most 120 writes an hour; audited (`encrypt_drafts`, counts only); marked destructive | `POST /api/admin/encryption/job` |
 | `admin_suspend_user` | `id`, `confirm_login` (the exact login, typed by you), `reason` (optional, 200 characters) | `POST /api/admin/users/:id/suspend` |
 | `admin_unsuspend_user` | `id`, `confirm_login` | `POST /api/admin/users/:id/unsuspend` |
 | `admin_delete_user` | `id`, `dry_run` (default true), `confirm_token`, `confirm_login` | `POST /api/admin/users/:id/delete` |
@@ -117,14 +118,16 @@ What the server does, in order:
 
 ## How to rotate the draft master key (#756)
 
-Draft text is sealed with one key per user; each user key is wrapped by a master key (`DRAFT_MASTER_KEY_<n>`, a Vercel variable). Rotating re-wraps only the small user keys; no draft is re-encrypted. Only the owner makes, adds or removes a master value; the app never does.
+Draft text is sealed with one key per user; each user key is wrapped by a master key (`DRAFT_MASTER_KEY_<n>`, a Vercel variable). Master keys live in Vercel only: not in GitHub, not in the repository (#771). Rotating re-wraps only the small user keys; no draft is re-encrypted. Only the owner makes, adds or removes a master value; the app never does.
 
 1. On your own computer run `openssl rand -base64 32`. Save the value in your password manager as "x-thread draft master key 2" for that environment. Never paste it in chat, an issue or the repository.
-2. Vercel: add `DRAFT_MASTER_KEY_2` (Sensitive on) for that environment. Keep `DRAFT_MASTER_KEY_1`.
+2. Vercel: add `DRAFT_MASTER_KEY_<n+1>` (here `DRAFT_MASTER_KEY_2`, Sensitive on) for that environment. Keep `DRAFT_MASTER_KEY_1`.
 3. Deploy. New user keys are now wrapped under master 2.
 4. Admin → Encryption keys (`/admin/keys`): tap "Check what would move" (the dry run: counts only), then "Re-wrap N user keys". Or call `admin_rewrap_user_keys` with `dry_run` true, then false. It runs in batches of 500; a failed batch writes nothing and stops, and running it again is safe.
 5. When the page says `DRAFT_MASTER_KEY_1` wraps no user key (admin status `removable_masters`), delete `DRAFT_MASTER_KEY_1` in Vercel and deploy.
 6. Keep the old value in your password manager for at least 35 days, marked "retired": a database restore from before the rotation needs it.
+
+The encrypt-existing-drafts job uses the same Vercel variables: it runs in the app (Encryption keys page, `admin_encrypt_drafts`), see [`encrypt-drafts.md`](./encrypt-drafts.md).
 
 ## The audit log
 
