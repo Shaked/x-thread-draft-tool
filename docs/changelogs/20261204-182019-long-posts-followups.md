@@ -4,7 +4,7 @@
 - The Hebrew MCP guide now says the same about long posts (`allow_long`) as the English guide.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/796
 
 ## Technical details
 
