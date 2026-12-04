@@ -4,7 +4,7 @@
 - Attaching a stored image to a post checks that it exists without downloading it.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/791
 
 ## Technical details
 
