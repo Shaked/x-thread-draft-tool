@@ -1,4 +1,4 @@
-# The OAuth migration test runs in about half the time
+# Database tests in the unit run finish faster
 
 - The unit test run is less likely to go over its time limit on a slow runner.
 - No test was removed, skipped or weakened, and no limit changed.
