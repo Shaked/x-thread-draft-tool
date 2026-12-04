@@ -1,8 +1,8 @@
 # Preview works with its own master key
 
-- A Preview deploy copies Production data, whose draft keys are locked with a master key that Preview does not have. Writes there failed with 503, so the deployed smoke test failed.
-- On Preview only, the next write now makes a fresh draft key under Preview's own master and seals with it. Copied Production drafts read as "This draft could not be opened".
-- Production and local runs are unchanged: a missing master key still stops every write with 503. Nothing is deleted.
+- Writes on Preview failed with 503: its copy of Production data uses a master key Preview does not have.
+- On Preview only, the next write now makes a fresh draft key under Preview's own master.
+- Copied Production drafts read as "This draft could not be opened" there. Production is as before.
 
 Area: Security
 Screenshot: not needed, server only
