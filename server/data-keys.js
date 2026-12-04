@@ -287,11 +287,11 @@ export async function userKeyRow(uid, state, run, keyNo = 1) {
     `with made as (insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, $4, $2, $3)
                    on conflict (user_id, key_no) do nothing returning key_no, master_no, wrapped)
      select key_no, master_no, wrapped from made
-     union all (select key_no, master_no, wrapped from user_data_keys where user_id = $1 and not exists (select 1 from made) order by key_no desc limit 1)`,
+     union all (select key_no, master_no, wrapped from user_data_keys where user_id = $1 and key_no >= $4 and not exists (select 1 from made) order by key_no desc limit 1)`,
     [uid, state.active, wrapped, keyNo]
   )
   if (rows[0]) return rows[0]
-  // Another first write committed its key after this statement began: read it now.
+  // Another write committed this key after this statement began (its snapshot sees only older keys): read it now.
   const { rows: found } = await run('select key_no, master_no, wrapped from user_data_keys where user_id = $1 order by key_no desc limit 1', [uid])
   if (!found[0]) throw new DataCryptoError(503, 'The user key could not be made')
   return found[0]

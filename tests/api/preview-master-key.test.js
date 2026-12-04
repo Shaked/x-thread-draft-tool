@@ -6,7 +6,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { route } from '../../server/router.js'
-import { resetSealingGate } from '../../server/data-keys.js'
+import { resetSealingGate, sealerFor } from '../../server/data-keys.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 const PRODUCTION_MASTER = Buffer.alloc(32, 7).toString('base64') // fake, constant
@@ -85,6 +85,26 @@ describe('Preview with its own master (VERCEL_ENV=preview)', () => {
     expect(await titleOf(oldId)).toBe(oldTitle)
     const masters = (await db.pg.query('select master_no from data_key_masters order by master_no')).rows
     expect(masters).toEqual([{ master_no: 1 }, { master_no: 2 }])
+  })
+
+  it('two first writes at once: the one whose insert loses gets the new key 2, not the old key 1 (no 503)', async () => {
+    await copiedDraft('preview')
+    const [old] = (await db.pg.query('select key_no, master_no, wrapped from user_data_keys where user_id = $1', [alice.id])).rows
+    // PGlite has one connection, so the race is played: the losing statement's snapshot sees only key 1 (the made CTE is
+    // empty because the other write inserted key 2 first); then the other write's key 2 is committed.
+    let raced = false
+    const run = async (sql, params) => {
+      if (raced || !sql.includes('with made as')) return db.pg.query(sql, params)
+      raced = true
+      const stale = sql.replace(/insert into user_data_keys[\s\S]*?returning key_no, master_no, wrapped/, 'select key_no, master_no, wrapped from user_data_keys where false and $2::int > 0 and $3::text <> \'\'')
+      const seen = await db.pg.query(stale, params)
+      await db.pg.query(sql, params) // the other write commits key 2 under master 2
+      return seen
+    }
+    const keys = await sealerFor({ uid: alice.id, dataKeys: { active: old, cutover: true } }, run)
+    expect(raced).toBe(true)
+    expect(keys.keyNo).toBe(2)
+    expect(await keysOf(alice.id)).toEqual([{ key_no: 1, master_no: 1 }, { key_no: 2, master_no: 2 }])
   })
 
   it('a user with no key row gets key 1 under master 2, as before', async () => {
