@@ -1,9 +1,10 @@
 # Private image checks and draft lists are lighter and safer
 
-- Draft lists in the app and the MCP tool now show private images as short signed links, the same as a single draft does. The raw private address no longer appears there.
+- Draft lists in the app and the MCP tool now show private images through short signed links, as a single draft does.
 - Attaching a stored image to a post checks that it exists without downloading it.
 
 Area: Security
+Screenshot: not needed, the same images show; only the link behind them changes
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/791
 
 ## Technical details
