@@ -1,6 +1,6 @@
 # Encrypt existing drafts (runbook)
 
-One reusable job, `scripts/encrypt-drafts.mjs` (E273 task H14, [#391](https://github.com/Shaked/x-thread-draft-tool/issues/391)).
+One reusable job, `server/encrypt-job.js` with the command line `scripts/encrypt-drafts.mjs` (E273 task H14, [#391](https://github.com/Shaked/x-thread-draft-tool/issues/391)).
 It makes every stored draft value sealed with the server key (`xenc1:`, see `server/data-crypto.js`), and keeps doing so on every
 rerun. Rows written after #389 are already sealed; this job covers the rest and any later gap.
 
@@ -65,7 +65,7 @@ Run it locally the same way: `DATABASE_URL_UNPOOLED=... node scripts/encrypt-dra
 ## Other columns
 Every run lists the text columns outside the sealed set. `user text still plain` names columns that hold text people wrote
 (revision labels, actor names, API token names, app names, user display names). `admin text still plain` names text an admin wrote (suspension reasons, audit details) with a count of non-empty values. `unclassified text column`
-names a column this job does not know: a follow-up task decides whether it needs sealing and adds it to the lists in the script.
+names a column this job does not know: a follow-up task decides whether it needs sealing and adds it to the lists in `server/encrypt-job.js`.
 
 ## Clearing the backup
 The owner decided on #391 that the flag governs it: only an account set to `yes` loses its plain copy. No account is set to `yes` by this change; setting a flag is an admin action.
