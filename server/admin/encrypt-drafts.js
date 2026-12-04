@@ -42,7 +42,8 @@ function failure(error) {
   if (error instanceof UsageError) return { status: 409, message: error.message }
   if (error instanceof DataCryptoError) return { status: 503, message: error.message }
   if (error instanceof BatchMismatch) return { status: 500, message: error.message }
-  return { status: 500, message: 'A database statement failed; the batch wrote nothing.' }
+  // A batch rolls back on its own errors, but the counts are read after it commits: never promise that nothing was written.
+  return { status: 500, message: 'A database statement failed. A batch that had already committed stays written: run verify (or a dry run) to see the counts.' }
 }
 
 /** apply and restore-plain: the typed login and the hourly limit, under the admin's row lock; then the started audit row. */
@@ -50,7 +51,8 @@ async function startWrite(admin, step) {
   const actor = { uid: admin.uid, gh: admin.gh, login: admin.login, surface: admin.surface }
   const started = await transaction(async (q) => {
     const { rows } = await q('select login from users where id = $1 for update', [admin.uid])
-    if (!(await withinAdminLimit(q, admin.uid, ADMIN_LIMITS.encryptJob.actions, ADMIN_LIMITS.encryptJob.perHour))) {
+    // `failed` counts too: a failed step changes its own `started` row to `failed`, and must not give the slot back.
+    if (!(await withinAdminLimit(q, admin.uid, ADMIN_LIMITS.encryptJob.actions, ADMIN_LIMITS.encryptJob.perHour, ['done', 'started', 'failed']))) {
       throw new HttpError(429, `Admin limit reached: at most ${ADMIN_LIMITS.encryptJob.perHour} of these actions per hour.`)
     }
     if (!rows[0] || rows[0].login !== step.confirmLogin) return null

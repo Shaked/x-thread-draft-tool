@@ -123,6 +123,14 @@ describe('the encrypt-drafts job in the app', () => {
     expect((await step({ mode: 'seal-all' })).status).toBe(400)
   })
 
+  it('failed steps count toward the hourly limit too', async () => {
+    await q(
+      "insert into admin_audit (actor_user_id, actor_github_id, actor_login, action, outcome, details) select $1, 960015, 'shaked', 'encrypt_drafts', 'failed', '{}' from generate_series(1, $2)",
+      [admin.id, ADMIN_LIMITS.encryptJob.perHour]
+    )
+    expect((await step({ mode: 'restore-plain', confirm_login: 'shaked' })).status).toBe(429)
+  })
+
   it('a failed step is audited as failed and names a variable, never a value', async () => {
     delete process.env.DRAFT_MASTER_KEY_1
     resetSealingGate()
