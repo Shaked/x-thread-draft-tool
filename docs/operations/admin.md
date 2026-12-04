@@ -33,7 +33,7 @@ The changelog (`GET /api/changelog`, the `/admin/changelog` page and the `change
 
 The one access test is `tests/api/admin-access.test.js` (routes, MCP tools, bundle and text) with `tests/unit/admin-access-pages.test.jsx` (pages). It lists every admin route, tool and page from code and fails when a new one has no row. Add the row when you add the route, tool or page (#485).
 
-## The ten tools
+## The fifteen tools
 
 The admin connection sees the fifteen admin tools below. Nobody else sees any of them.
 
