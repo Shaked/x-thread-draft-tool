@@ -69,8 +69,14 @@ text to a person joins `SERVER_TEXT`, with a test.
 
 - A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
   path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. A page is `src/pages/`, `src/components/`,
-  `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these. The picture of that page is taken by CI, not by the task session (#805, task 2). Until that job lands, a page
-  entry gets no picture and the live notice sends text only.
+  `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these.
+  The picture of that page is taken by CI, not by the task session: the `changelog-screens` job of `Tests` runs
+  `scripts/changelog-screens.mjs` for each entry with a valid route (`Screens: /settings/privacy`), and uploads
+  `<entry name>.png` as an artifact. The live notice of the deploy downloads it (`docs/operations/telegram.md`). A page
+  entry with no artifact (the job failed, or the commit has no pull request) sends text only.
+- The job's picture is 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB,
+  over the limit; 136 KB at scale 1). At most 200 KB, checked by the job. `ui-shot` allows one answer, `404 /api/keys/me`
+  for a dev user with no key record (server/routes/keys.js); every other failure still fails the picture.
 - Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
 - Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.
   The path is relative to the entry's folder. Any other link (`docs/changelogs/img/...`, a URL, a `../` path) fails the check.

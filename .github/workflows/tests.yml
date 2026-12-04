@@ -224,6 +224,58 @@ jobs:
             exit 1
           fi
 
+  # The picture of each page a changelog entry of this pull request names with `Screens: /<route>` (#805 task 2). It runs
+  # beside the gates: no job depends on it and it is not in the `unit` or `e2e` needs, so it never delays a required check.
+  # The deploy notice downloads the pictures from this run (scripts/changelog-pictures.mjs). No secret is used.
+  changelog-screens:
+    name: Changelog screenshots (pages the entries name)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the app
+        run: npm run build
+
+      # Only the headless shell, as the E2E jobs do: every page is taken headless.
+      - name: Install the browser (headless shell)
+        run: npx playwright install chromium --only-shell
+
+      - name: Start the local servers
+        run: |
+          npm run dev:api > api.log 2>&1 &
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf -o /dev/null -XPOST http://127.0.0.1:4173/api/dev/token -H 'content-type: application/json' -d '{"login":"ci-probe"}' && break
+            sleep 1
+          done
+
+      - name: Take the pictures the entries name
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          XT_BASE_URL: http://127.0.0.1:4173
+        run: node scripts/changelog-screens.mjs --out test-results/changelog-screens
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: changelog-screens
+          path: test-results/changelog-screens/*.png
+          retention-days: 30
+          if-no-files-found: ignore
+
   screens:
     name: UI screenshots (manual)
     if: github.event_name == 'workflow_dispatch'
