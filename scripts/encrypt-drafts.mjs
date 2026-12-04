@@ -495,21 +495,33 @@ function sealedEverywhere(now, item) {
 
 /**
  * Locked drafts are never rewritten (their text is sealed in the browser), but an account set to `yes` keeps no plain copy of
- * them either: a backup made while the account was `shadow` is deleted here. Only the backup column changes.
+ * them either: a backup made while the account was `shadow` is deleted here. Only the backup column changes. This pass uses
+ * the same `--batch` size and counts against `--max-batches` (the batches left after the unlocked ones), so a small trial run
+ * deletes a small number of copies.
  */
-async function clearLockedBackups(db, report) {
-  await db.transaction(async (q) => {
-    await q("set local lock_timeout = '5s'")
-    await q("set local app.revision_mode = 'rewrite'")
-    const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
-    const cleared = async (sql) => (await q(sql)).rows.length
-    report.tables.draft_revisions.backups_cleared += await cleared(
-      `update draft_revisions r set plain_backup = null from drafts d where d.id = r.draft_id and r.plain_backup is not null and ${yes} returning r.draft_id`)
-    report.tables.draft_post_versions.backups_cleared += await cleared(
-      `update draft_post_versions v set plain_backup = null from drafts d where d.id = v.draft_id and v.plain_backup is not null and ${yes} returning v.draft_id`)
-    report.tables.drafts.backups_cleared += await cleared(
-      `update drafts d set plain_backup = null where d.plain_backup is not null and ${yes} returning d.id`)
-  })
+async function clearLockedBackups(db, options, report) {
+  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  for (let n = report.batches; n < options.maxBatches; n++) {
+    const { rows } = await db.query(
+      `select d.id from drafts d where ${yes}
+          and (d.plain_backup is not null
+               or exists (select 1 from draft_revisions r where r.draft_id = d.id and r.plain_backup is not null)
+               or exists (select 1 from draft_post_versions v where v.draft_id = d.id and v.plain_backup is not null))
+        order by d.id limit $1`,
+      [options.batch]
+    )
+    if (rows.length === 0) return
+    const ids = rows.map((row) => row.id)
+    await db.transaction(async (q) => {
+      await q("set local lock_timeout = '5s'")
+      await q("set local app.revision_mode = 'rewrite'")
+      const cleared = async (sql) => (await q(sql, [ids])).rows.length
+      report.tables.draft_revisions.backups_cleared += await cleared('update draft_revisions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+      report.tables.draft_post_versions.backups_cleared += await cleared('update draft_post_versions set plain_backup = null where draft_id = any($1::uuid[]) and plain_backup is not null returning draft_id')
+      report.tables.drafts.backups_cleared += await cleared('update drafts set plain_backup = null where id = any($1::uuid[]) and plain_backup is not null returning id')
+    })
+    report.batches++
+  }
 }
 
 async function apply(db, options, report) {
@@ -529,7 +541,7 @@ async function apply(db, options, report) {
     }
     return !report.stopped
   })
-  if (!report.stopped) await clearLockedBackups(db, report)
+  if (!report.stopped) await clearLockedBackups(db, options, report)
 }
 
 // ---- Verify ------------------------------------------------------------------------------------------------------

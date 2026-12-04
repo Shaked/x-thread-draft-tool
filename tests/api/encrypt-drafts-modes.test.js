@@ -105,6 +105,21 @@ describe('the encryption flag of an account', () => {
     expect(report.tables.drafts.backups_cleared).toBeGreaterThan(0)
   })
 
+  it('yes: the locked-draft cleanup respects --batch and --max-batches', async () => {
+    await run('apply')
+    await q('update drafts set locked = true') // every draft locked: only the cleanup pass has work; alice has two with backups
+    await setFlag(alice, 'yes')
+    const left = async () => (await q(`select count(*)::int as n from drafts where user_id = $1 and plain_backup is not null`, [alice.id])).rows[0].n
+    expect(await left()).toBe(2)
+    const first = await run('apply', { batch: 1, maxBatches: 1 })
+    expect(first.batches).toBe(1)
+    expect(await left()).toBe(1) // one draft's copies, not all of them
+    const second = await run('apply', { batch: 1 })
+    expect(second.batches).toBe(1)
+    expect(await left()).toBe(0)
+    expect((await run('apply')).batches).toBe(0) // nothing left: a no-op
+  })
+
   it('yes: a backup that does not open to its sealed value is kept and counted', async () => {
     await run('apply')
     await q(`update drafts set plain_backup = jsonb_set(plain_backup, '{title}', '"tampered-text"') where id = $1`, [fixture.a1.id])
