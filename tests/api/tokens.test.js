@@ -69,6 +69,9 @@ describe('creating tokens', () => {
     for (let i = 0; i < 20; i++) await newToken(`t${i}`)
     const res = await route(apiRequest('/api/tokens', { method: 'POST', cookie: aliceCookie, body: { name: 'extra' } }))
     expect(res.status).toBe(409)
+    const { error } = await res.json()
+    expect(error).toContain('20 active API tokens')
+    expect(error).toContain('Revoke one')
   })
 })
 

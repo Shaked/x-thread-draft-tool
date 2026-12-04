@@ -1,0 +1,100 @@
+# Dispatcher
+
+The dispatcher is the session that keeps the standing board (#653) and fills the task slots. Its rules are in
+`AGENTS.md` ("Use the whole queue", "Talking to Shaked") and on the board. This page says how each wake-up runs and how
+the dispatcher starts fresh.
+
+## The wake-up
+
+Every wake-up sends this text, and nothing else:
+
+```
+Read docs/operations/dispatcher.md, then run node scripts/dispatcher-tick.mjs
+```
+
+The text is fixed. It carries no rule of its own: the rules are in this page, in `AGENTS.md` and on the board. A test
+(`tests/unit/dispatcher-tick.test.js`) checks the printed text.
+
+## What one tick does
+
+`scripts/dispatcher-tick.mjs` makes no model call. It reads the board, then prints the result:
+
+1. The state block of #653 (`<!-- board-state {...} -->`) and the board comments.
+2. For each running item: its pull request and the check runs of its head commit (`gh api`, the session's own login).
+3. Optionally, the child session states, from `--sessions <file.json>` (a map `{"session_...": "idle" | "working" | "failed"}`
+   that the dispatcher writes from its own `get_session` calls).
+
+It prints:
+
+- `EVENT` lines. `SHAKED` is an instruction line from Shaked's login (not a dispatcher post, not a comment that ends
+  with the Claude Code footer). A `[grokbot]` comment, under the same login (any case, spacing or zero-width prefix), counts only for `PRIORITY`, `PAUSE`, `VETO`
+  and `STOP: yes`. `MAX_SESSIONS` applies only from 1 to 10. `NEW` is a new push, `GREEN` or `RED` the checks of a head
+  commit once they are done (runs are read per name, and the latest run of each name decides; a Codex review that has not run yet and a cancelled Codex gate count as ok),
+  `DONE` a merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept
+  in `closed_unmerged` until Shaked decides), `IDLE` an idle or failed child, `ASK` an owner question to put to Shaked
+  now, and `FILL` the number of free slots.
+- `ACTIONS` lines: what to do in this turn, one per event.
+- The last line: the fixed wake-up text.
+
+The tick writes nothing to GitHub. With `--body <file>` it writes the new board body to that file: the marked sections
+rendered from the state block, and the state block updated (`last_id`, the running shas and check results,
+`merged_pending_handoff`, asked questions). The dispatcher applies that file with
+`gh api -X PATCH repos/Shaked/x-thread-draft-tool/issues/653 -F body=@<file>`, and writes the file to the scratchpad,
+not into the repository.
+
+A tick that cannot read GitHub prints `dispatcher-tick ERROR: <reason>`, then the same wake-up text, and exits with 1.
+
+## Board sections the tick renders
+
+The tick replaces the text between these marker pairs. The dispatcher adds the eight marker lines to #653 once, in the
+same edit that applies the first rendered body, around the current running table, the health line, the owner inbox and
+the open issues:
+
+```
+<!-- dispatcher:running:begin -->
+<!-- dispatcher:running:end -->
+<!-- dispatcher:health:begin -->
+<!-- dispatcher:health:end -->
+<!-- dispatcher:inbox:begin -->
+<!-- dispatcher:inbox:end -->
+<!-- dispatcher:open:begin -->
+<!-- dispatcher:open:end -->
+```
+
+The same one-time edit seeds `open` and `ready` in the state block. The tick does not fetch open issues, so `ready` and
+`open` are written by hand until a read-only fetch is added; the health line and the open list show what was written.
+
+The rest of the body (priority, settings, the never list) stays as written and is changed only by Shaked's lines and the
+dispatcher's own edits. The tick fails, and prints why, when a marker is missing.
+
+## Owner questions
+
+A question is an entry of `questions` in the state block: `text`, `facts`, `open` and, once asked, `asked` and
+`asked_facts`. The tick prints `ASK` when a question is open, has no answer and was not asked with its current `facts`.
+So a question is put to Shaked once, and again only when its facts change. An `ANSWER #n: <option>` line from Shaked
+records `said` and closes it.
+
+## Weekly fresh start
+
+The dispatcher starts fresh once a week, or earlier when its context is large. The state block is its whole memory: a new
+session needs only this page, `AGENTS.md`, the board and one tick.
+
+1. Run the tick with `--body`, and apply the file to #653 as above. Check the result with a second tick: it must print no
+   old events.
+2. Start a new dispatcher session on this repository in the Claude app, with the words "You are the dispatcher: follow
+   docs/operations/dispatcher.md". Its first wake-up is the fixed text.
+3. Post one line on #653 with the new session link and the time: `[dispatcher] FRESH START <UTC>: <session link>`.
+4. End the old dispatcher session. Its scheduled wake-ups stop when it ends; do not delete the scheduled task (deleting it
+   deletes every session it started), and disable it only when Shaked asks.
+
+Not checked: whether a scheduled task can start the new session by itself. Until that is checked, the old dispatcher
+asks Shaked in chat with the question tool, one question with the steps above.
+
+## Testing
+
+- `npm run test:unit` runs `tests/unit/dispatcher-tick.test.js`: the state parser, the events and actions of a tick (a
+  merged item, a new push, a check result reported once, an idle child, a stop, an owner question asked once, an answer),
+  the rendered sections, the round trip of the state block, and the fixed wake-up text.
+- A live read-only run: `node scripts/dispatcher-tick.mjs` prints the events for #653. It writes nothing.
+- A recorded run without the network: the tick reads a snapshot `{now, body, comments, pulls, checks, sessions}` in its
+  own code path, which the unit tests exercise through `decide` and `renderBody`.
