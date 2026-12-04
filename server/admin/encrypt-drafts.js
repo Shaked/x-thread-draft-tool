@@ -22,7 +22,7 @@ const wholeNumber = (value, name, min, max) => {
 }
 
 /** The checked body: `{ mode, batch, offset, confirm_login }`. `dry_run` and `restore_plain` are accepted for the dashed names. */
-export function readStepBody(body) {
+function readStepBody(body) {
   const mode = String(body?.mode ?? 'dry-run').replace('_', '-')
   if (!JOB_MODES.includes(mode)) throw bad(`mode must be one of: ${JOB_MODES.join(', ')}.`)
   const batch = body?.batch === undefined ? STEP_MAX_BATCH : wholeNumber(body.batch, 'batch', 1, STEP_MAX_BATCH)
