@@ -10,30 +10,29 @@
 // does to them is delete their `plain_backup` copies when the owner's flag is `yes` (see below). Values that cannot be read stay as they are and are counted.
 // It never prints draft text, a key or an id of a user: counts only. Errors that come from the database are shown by code only.
 //
-// Modes (one at a time):
-//   --dry-run          (default) counts only; changes nothing; needs no master key.
-//   --apply            seals and re-seals, in batches (--batch N, default 100; --max-batches N stops early, to go in small steps).
-//                      Each batch is one transaction: it copies the plain originals into `plain_backup`, writes the sealed values with
-//                      `set local app.revision_mode = 'rewrite'` (the history trigger writes nothing), then reads every changed row of the
-//                      batch back and decrypts it. Any difference rolls the batch back and stops the job (exit 2). Rows that are
-//                      already sealed under the current key are skipped, so a rerun is a no-op. Needs DRAFT_MASTER_KEY_<n> and
-//                      the database cutover (sealing on); it refuses to run before that, or when a master set here is not stored in
-//                      the database (or differs), or when the newest master set is not the newest the database stores.
-//   --verify           decrypts every sealed value, and compares each row that has a backup with its backup; prints counts.
-//   --restore-plain    rolls back: writes the backup back into the live columns. A row that was edited after the apply (its stored
-//                      value no longer matches what the job wrote) is not restored and is counted, so no edit is ever lost.
-//                      Needs no key. The backup stays in place (it is marked `restored`); a later --apply may replace it.
+// Modes (`mode` of runJob and runStep; the CLI takes them as flags --dry-run, --apply, --verify, --restore-plain):
+//   dry-run        (default) counts only; changes nothing; needs no master key.
+//   apply          seals and re-seals, in batches (`batch`, default 100; `maxBatches` stops early).
+//                  Each batch is one transaction: it copies the plain originals into `plain_backup`, writes the sealed values with
+//                  `set local app.revision_mode = 'rewrite'` (the history trigger writes nothing), then reads every changed row of the
+//                  batch back and decrypts it. Any difference rolls the batch back and stops the job (`report.stopped`). Rows that are
+//                  already sealed under the current key are skipped, so a rerun is a no-op. Needs DRAFT_MASTER_KEY_<n> and
+//                  the database cutover (sealing on); it refuses to run before that, or when a master set here is not stored in
+//                  the database (or differs), or when the newest master set is not the newest the database stores.
+//   verify         decrypts every sealed value, and compares each row that has a backup with its backup; counts only.
+//   restore-plain  rolls back: writes the backup back into the live columns. A row that was edited after the apply (its stored
+//                  value no longer matches what the job wrote) is not restored and is counted, so no edit is ever lost.
+//                  Needs no key. The backup stays in place (it is marked `restored`); a later apply may replace it.
 //
 // The plain copy and the account flag `encryption` (server/admin/flags.js, read per draft owner; default shadow):
-//   shadow  seal and keep the plain copy; every --apply and --verify checks that the sealed value opens to it.
+//   shadow  seal and keep the plain copy; every apply and verify checks that the sealed value opens to it.
 //   no      skip the account: its rows stay as they are (counted as skipped_rows).
 //   yes     seal, read every row back, and keep no plain copy: an older backup is deleted. Locking a draft deletes it too.
 // A backup is deleted only for a `yes` account (here and in server/routes/lock.js). The job never deletes one otherwise.
 //
-// Environment: DATABASE_URL_UNPOOLED (or DATABASE_URL); for --apply the master keys DRAFT_MASTER_KEY_1, 2, ...
-// Run it in the app (admin Keys page, POST /api/admin/encryption/job, admin_encrypt_drafts; docs/operations/encrypt-drafts.md): Preview first, then Production.
-//
-// Exit codes: 0 done; 1 the job could not run (usage, no key, no cutover, database error); 2 stopped on a mismatch or a blocked row.
+// Callers: server/admin/encrypt-drafts.js runs one bounded step per call (runStep) in the app, with the master keys of the
+// deployment (master keys live only in Vercel); scripts/encrypt-drafts.mjs is the command line (runJob, its own exit codes).
+// `db` is `{ query, transaction }`; `env` holds DRAFT_MASTER_KEY_1, 2, ... (default process.env). Runbook: docs/operations/encrypt-drafts.md.
 
 import { DataCryptoError, loadMasters, looksSealed, open as openSealed, openUserKey, seal as sealValue } from './data-crypto.js'
 import { userKeyRow } from './data-keys.js'
