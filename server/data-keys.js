@@ -22,6 +22,13 @@ export const dataKeysOf = (row) => ({ active: row.data_key ?? null, cutover: row
 
 const SEALED_PREFIX = 'xenc1:'
 
+/**
+ * Preview only (#770): Preview has its own master, and its database is a copy of Production data. A user key wrapped under
+ * a master this environment does not have is never opened there: its values read as "could not be opened", and the next
+ * write makes a fresh user key under the active master. Outside Preview a missing master fails closed (503) as before.
+ */
+const previewOwnMaster = () => process.env.VERCEL_ENV === 'preview'
+
 /** Every draft field that can be sealed: [value, where] pairs of one draft (title, then each post's text and embeddedTweet). */
 function fieldsOf(uid, draftId, title, posts) {
   const fields = [[title, { userId: uid, draftId, postId: '', field: 'title' }]]
@@ -42,7 +49,7 @@ const OPENED = Symbol('opened user key')
 async function keysFor(session, numbers, run) {
   const known = session.dataKeys
   const opened = session[OPENED]
-  if (opened && numbers.every((no) => no === opened.keyNo)) return { keys: new Map([[opened.keyNo, opened]]), cutover: known?.cutover === true }
+  if (opened && numbers.every((no) => no === opened.keyNo)) return { keys: new Map([[opened.keyNo, opened]]), cutover: known?.cutover === true, unreadable: new Set() }
   let rows
   let cutover
   if (known && known.active && numbers.every((no) => no === known.active.key_no)) {
@@ -59,14 +66,16 @@ async function keysFor(session, numbers, run) {
   }
   // No key row and not the cutover: every sealed-looking value is an old plain value, so no master is needed to read it.
   rows = rows.filter((row) => numbers.includes(row.key_no)) // an unrelated damaged key must not make this value unreadable
-  if (rows.length === 0) return { keys: new Map(), cutover }
+  if (rows.length === 0) return { keys: new Map(), cutover, unreadable: new Set() }
   let masters
   try {
     ;({ masters } = await loadMasters())
   } catch (error) {
     throw new DataCryptoError(503, error.message) // a bad master value: the message names the variable, never the value
   }
-  return { keys: await openUserKeys(masters, session.uid, rows), cutover }
+  const foreign = previewOwnMaster() ? rows.filter((row) => !masters.has(row.master_no)) : []
+  const keys = await openUserKeys(masters, session.uid, rows.filter((row) => !foreign.includes(row)))
+  return { keys, cutover, unreadable: new Set(foreign.map((row) => row.key_no)) }
 }
 
 /** A route answer for a value that does not read: the status of the crypto error, a text with no key and no value. */
@@ -84,8 +93,13 @@ export async function readValues(session, items, run = query) {
   const sealed = items.filter(([value]) => looksSealed(value))
   if (sealed.length === 0) return items.map(([value]) => value)
   try {
-    const { keys, cutover } = await keysFor(session, [...new Set(sealed.map(([value]) => Number(value.split(':')[1])))], run)
-    return await Promise.all(items.map(([value, where]) => readValue(value, where, { keys, cutover })))
+    const { keys, cutover, unreadable } = await keysFor(session, [...new Set(sealed.map(([value]) => Number(value.split(':')[1])))], run)
+    return await Promise.all(
+      items.map(async ([value, where]) => {
+        if (looksSealed(value) && unreadable.has(Number(value.split(':')[1]))) throw new DataCryptoError(500, `The ${where.field} of this draft could not be opened`)
+        return readValue(value, where, { keys, cutover })
+      })
+    )
   } catch (error) {
     throw refusal(error, session)
   }
@@ -250,7 +264,8 @@ export async function sealerFor(session, run = query) {
   if (state.failClosed) throw new HttpError(503, UNAVAILABLE)
   if (!state.on) return null
   try {
-    const active = known?.active ?? (await userKeyRow(session.uid, state, run))
+    let active = known?.active ?? (await userKeyRow(session.uid, state, run))
+    if (previewOwnMaster() && !state.masters.has(active.master_no)) active = await userKeyRow(session.uid, state, run, active.key_no + 1)
     const keys = await openUserKey(state.masters, { ...active, userId: session.uid })
     session.dataKeys = { active, cutover: true }
     Object.defineProperty(session, OPENED, { value: keys, configurable: true })
@@ -260,17 +275,20 @@ export async function sealerFor(session, run = query) {
   }
 }
 
-/** The user's active key row, made (key 1, wrapped under the active master) when the user has none. */
-export async function userKeyRow(uid, state, run) {
+/**
+ * The user's active key row, made (key `keyNo`, wrapped under the active master) when the user has no such key: key 1 for a
+ * user with none, the next number for a Preview user whose key is under a master Preview does not have (#770).
+ */
+export async function userKeyRow(uid, state, run, keyNo = 1) {
   const bytes = newUserKeyBytes()
-  const wrapped = await wrapUserKey(state.masters.get(state.active), { userId: uid, keyNo: 1 }, bytes)
+  const wrapped = await wrapUserKey(state.masters.get(state.active), { userId: uid, keyNo }, bytes)
   bytes.fill(0)
   const { rows } = await run(
-    `with made as (insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, 1, $2, $3)
+    `with made as (insert into user_data_keys (user_id, key_no, master_no, wrapped) values ($1, $4, $2, $3)
                    on conflict (user_id, key_no) do nothing returning key_no, master_no, wrapped)
      select key_no, master_no, wrapped from made
      union all (select key_no, master_no, wrapped from user_data_keys where user_id = $1 and not exists (select 1 from made) order by key_no desc limit 1)`,
-    [uid, state.active, wrapped]
+    [uid, state.active, wrapped, keyNo]
   )
   if (rows[0]) return rows[0]
   // Another first write committed its key after this statement began: read it now.
