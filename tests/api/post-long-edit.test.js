@@ -48,7 +48,9 @@ describe('#661 long post edit', () => {
   it.each([['same length', 'b' + 'a'.repeat(299)], ['shorter, still long', 'a'.repeat(290)], ['280', 'a'.repeat(280)]])('MCP accepts %s', async (_, text) => {
     const res = await mcp('update_post', { id: draft.id, post_id: 'long', text })
     expect(res.isError).not.toBe(true)
-    expect((await row()).posts[0].text).toBe(text)
+    const read = await mcp('get_draft', { id: draft.id })
+    expect(read.isError).not.toBe(true)
+    expect(read.structuredContent.draft.posts[0].text).toBe(text)
   })
 
   it('REST refuses growth without allow_long and changes nothing', async () => {
