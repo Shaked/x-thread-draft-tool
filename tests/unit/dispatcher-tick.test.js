@@ -85,6 +85,26 @@ describe('checkResult', () => {
     expect(checkResult(runs)).toBe('GREEN')
   })
 
+  it('orders the runs of one name by completion, so the latest run decides', () => {
+    const run = (id, conclusion, completed_at, status = 'completed') => ({ name: 'x', id, status, conclusion, completed_at })
+    expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, 'failure', '2026-12-04T11:00:00Z')])).toBe('RED')
+    expect(checkResult([run(1, 'failure', '2026-12-04T10:00:00Z'), run(2, 'success', '2026-12-04T11:00:00Z')])).toBe('GREEN')
+    expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, 'cancelled', '2026-12-04T11:00:00Z')])).toBe('GREEN')
+    expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, null, null, 'in_progress')])).toBeNull()
+  })
+
+  it('counts a Codex review that has not run yet as ok, and reads the live shape as green', () => {
+    const job = (i) => ({ name: `job ${i}`, id: i, status: 'completed', conclusion: i % 9 === 0 ? 'skipped' : 'success' })
+    const live = [
+      ...Array.from({ length: 28 }, (_, i) => job(i + 1)),
+      { name: 'Codex review', id: 999, status: 'completed', conclusion: 'failure',
+        summary: 'Codex last reviewed 0f18c51, not this one. Comment `@codex review` on this pull request.' }
+    ]
+    expect(checkResult(live)).toBe('GREEN')
+    expect(checkResult([{ name: 'Codex review', id: 1, status: 'completed', conclusion: 'failure', summary: 'Found 2 issues.' }]))
+      .toBe('RED')
+  })
+
   it('uses the latest run of a name when no run of it succeeded, and waits while a run is going', () => {
     expect(checkResult([
       { name: 'x', id: 1, status: 'completed', conclusion: 'failure' },
@@ -159,10 +179,28 @@ describe('decide', () => {
       .toEqual(['PAUSE #5', 'STOP: yes'])
   })
 
+  it('recognises a [GrokBot] comment with odd spacing or a zero-width prefix, and limits it', () => {
+    for (const body of ['[GrokBot] hi\nMAX_SESSIONS: 5\nSTOP: no\nANSWER #9: yes', '[GROKBOT] hi\nSTOP: no',
+      '\u200B[grokbot] hi\nMAX_SESSIONS: 5', '[ grokbot ] hi\nANSWER #9: yes']) {
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 60, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
+  it('never lets a MAX_SESSIONS line fall through to "Apply as written"', () => {
+    for (const line of ['MAX_SESSIONS: -3', 'MAX_SESSIONS 40', 'MAX_SESSIONS: 4 0', 'MAX_SESSIONS: 11']) {
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 70, user: 'Shaked', body: line }], now: NOW })
+      expect(tick.state.max).toBe(2)
+      expect(tick.actions.join('\n')).not.toMatch(/as written/)
+      expect(tick.actions.join('\n')).toMatch(/is ignored/)
+    }
+  })
+
   it('applies MAX_SESSIONS only from 1 to 10, and says so when it ignores one', () => {
     const out = decide({ state: parseState(BODY), comments: [{ id: 50, user: 'Shaked', body: 'MAX_SESSIONS: 40' }], now: NOW })
     expect(out.state.max).toBe(2)
-    expect(out.actions.join('\n')).toMatch(/MAX_SESSIONS: 40 is out of range \(1 to 10\)/)
+    expect(out.actions.join('\n')).toMatch(/MAX_SESSIONS line "MAX_SESSIONS: 40" is ignored: write MAX_SESSIONS: <1 to 10>/)
     const ok = decide({ state: parseState(BODY), comments: [{ id: 51, user: 'Shaked', body: 'MAX_SESSIONS: 10' }], now: NOW })
     expect(ok.state.max).toBe(10)
   })

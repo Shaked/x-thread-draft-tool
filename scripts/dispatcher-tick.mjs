@@ -25,6 +25,7 @@ const INSTRUCTION = /^(MAX_SESSIONS|POLL_MINUTES|STOP|PRIORITY|START|PAUSE|RESUM
 const GREEN_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
 // A [grokbot] comment, posted under Shaked's login, may use only these lines (board #653, "Who may change this board").
 const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
+const GROKBOT_PREFIX = /^[\s\u200B-\u200D\uFEFF]*\[\s*grokbot\s*\]/i
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 
@@ -42,21 +43,33 @@ export function isInstruction(comment) {
   return !body.startsWith('[dispatcher]') && !body.endsWith(FOOTER)
 }
 
+const CODEX_WAITING = /has not reviewed|usage limit|last reviewed|has not finished/
+
+/** Pure: true when a run of this name needs no action: Codex has not reviewed yet, or the Codex gate was cancelled. */
+function counts_as_ok(name, run) {
+  if (name === 'Codex review' && CODEX_WAITING.test(run.summary || '')) return true
+  return name === 'Codex gate' && run.conclusion === 'cancelled'
+}
+
 /**
  * Pure: GREEN or RED for the check runs of one commit, or null while a check is still going or when there are none.
- * Runs are grouped by name. A name passes when one of its runs succeeded (a cancelled duplicate does not make it red);
- * otherwise its latest run decides.
+ * Runs are grouped by name and ordered by completed_at, then id. A name is green when its latest run succeeded, or was
+ * cancelled after an earlier success; a Codex review that has not run yet and a cancelled Codex gate count as ok.
  */
 export function checkResult(runs) {
   if (!runs || runs.length === 0) return null
   const byName = new Map()
   for (const run of runs) byName.set(run.name, [...(byName.get(run.name) || []), run])
   let red = false
-  for (const group of byName.values()) {
-    if (group.some((run) => run.status === 'completed' && GREEN_CONCLUSIONS.has(run.conclusion))) continue
+  for (const [name, group] of byName) {
     if (group.some((run) => run.status !== 'completed')) return null
-    const latest = group.reduce((a, b) => ((b.id ?? 0) > (a.id ?? 0) ? b : a))
-    if (!GREEN_CONCLUSIONS.has(latest.conclusion)) red = true
+    const ordered = [...group].sort((a, b) => (a.completed_at || '').localeCompare(b.completed_at || '') || (a.id ?? 0) - (b.id ?? 0))
+    const latest = ordered.at(-1)
+    const earlierGreen = ordered.slice(0, -1).some((run) => GREEN_CONCLUSIONS.has(run.conclusion))
+    const ok = GREEN_CONCLUSIONS.has(latest.conclusion)
+      || (latest.conclusion === 'cancelled' && earlierGreen)
+      || counts_as_ok(name, latest)
+    if (!ok) red = true
   }
   return red ? 'RED' : 'GREEN'
 }
@@ -66,14 +79,15 @@ const isUnset = (value) => value === null || value === undefined
 /** Applies one instruction line of a comment to `next`, and records its event and any action. */
 function applyLine(next, line, commentId, events, actions) {
   events.push({ kind: 'SHAKED', ref: `comment ${commentId}`, text: line })
-  const max = line.match(/^MAX_SESSIONS:\s*(\d+)/)
+  if (/^MAX_SESSIONS\b/.test(line)) {
+    const max = line.match(/^MAX_SESSIONS:\s*(\d+)\s*$/)
+    const n = max ? Number(max[1]) : NaN
+    if (n >= MAX_RANGE[0] && n <= MAX_RANGE[1]) next.max = n
+    else actions.push(`MAX_SESSIONS line "${line}" is ignored: write MAX_SESSIONS: <${MAX_RANGE[0]} to ${MAX_RANGE[1]}>.`)
+    return
+  }
   const stop = line.match(/^STOP:\s*(yes|no)\b/i)
   const answer = line.match(/^ANSWER\s+(\S+?):\s*(.*)$/)
-  if (max && Number(max[1]) >= MAX_RANGE[0] && Number(max[1]) <= MAX_RANGE[1]) {
-    next.max = Number(max[1])
-  } else if (max) {
-    actions.push(`MAX_SESSIONS: ${max[1]} is out of range (${MAX_RANGE[0]} to ${MAX_RANGE[1]}): the line is ignored.`)
-  }
   if (stop) next.stop = stop[1].toLowerCase() === 'yes'
   if (answer && next.questions[answer[1]]) {
     next.questions[answer[1]] = { ...next.questions[answer[1]], open: false, said: answer[2] }
@@ -81,7 +95,7 @@ function applyLine(next, line, commentId, events, actions) {
   } else if (answer) {
     actions.push(`ANSWER names ${answer[1]}, which is not an open question: post one line on the board.`)
   }
-  if (!max && !stop && !answer) actions.push(`Apply "${line}" (comment ${commentId}) on the board as written.`)
+  if (!stop && !answer) actions.push(`Apply "${line}" (comment ${commentId}) on the board as written.`)
 }
 
 /** Applies the Shaked instruction lines of new comments to `next`, and records their events and actions. */
@@ -90,7 +104,7 @@ function applyComments(next, comments, events, actions) {
     if (comment.id <= next.last_id) continue
     next.last_id = comment.id
     if (!isInstruction(comment)) continue
-    const grokbot = /^\[grokbot\]/.test((comment.body || '').trim())
+    const grokbot = GROKBOT_PREFIX.test(comment.body || '')
     for (const raw of (comment.body || '').split('\n')) {
       const line = raw.trim()
       if (!INSTRUCTION.test(line) || (grokbot && !GROKBOT_LINE.test(line))) continue
@@ -255,7 +269,14 @@ function checkRunsOf(sha) {
   for (let page = 1; runs.length < total; page += 1) {
     const body = gh(`repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`)
     total = body.total_count
-    runs.push(...body.check_runs.map((run) => ({ name: run.name, id: run.id, status: run.status, conclusion: run.conclusion })))
+    runs.push(...body.check_runs.map((run) => ({
+      name: run.name,
+      id: run.id,
+      status: run.status,
+      conclusion: run.conclusion,
+      completed_at: run.completed_at,
+      summary: run.output?.summary || ''
+    })))
     if (body.check_runs.length === 0) break
   }
   if (runs.length !== total && Number.isFinite(total)) throw new Error(`read ${runs.length} of ${total} check runs for ${sha.slice(0, 7)}`)
