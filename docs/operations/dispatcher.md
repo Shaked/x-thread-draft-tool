@@ -1,8 +1,9 @@
 # Dispatcher
 
-The dispatcher is the session that keeps the standing board (#653) and fills the task slots. Its rules are in
-`AGENTS.md` ("Use the whole queue", "Talking to Shaked") and on the board. This page says how each wake-up runs and how
-the dispatcher starts fresh.
+The dispatcher is the session that keeps the standing board (#653) and fills the task slots. This file holds the
+dispatcher's rules: start and slots, models, merge and close, the Handoff, owner questions, the wake-up and the fresh
+start. `AGENTS.md` keeps the owner's dated decisions and links here. The board (#653) keeps its settings and its own
+autonomy list.
 
 ## The wake-up
 
@@ -68,6 +69,40 @@ The same one-time edit seeds `open` and `ready` in the state block. The tick doe
 
 The rest of the body (priority, settings, the never list) stays as written and is changed only by Shaked's lines and the
 dispatcher's own edits. The tick fails, and prints why, when a marker is missing.
+
+## Start and slots
+
+The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). It fills a free
+slot in the turn it sees it, with the first of these that exists:
+
+1. a due item;
+2. a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);
+3. any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;
+4. a spec session (at most 2 at once);
+5. a new task it files itself from a known follow-up: small, no never-list item, no owner decision.
+
+A slot stays empty only when none of the five exists, and then the board health line says why. An item that waits for
+Shaked takes no slot and is never a reason to leave one empty.
+
+Never fill a slot with #391, with #165 before 2026-12-17, with an issue labelled `owner`, `held` or `parked`, or with
+anything on the never-list. Filling a slot never raises a limit and never skips a test.
+
+## Models
+
+The dispatcher starts each task session with the executor and validator that `AGENTS.md` ("Models") names: Haiku
+executes every task, and the task names its validator. Opus judges every pull request before a merge. The exceptions
+(`cleanup` and `weekly` issues, executor Opus) are listed in `AGENTS.md` ("Where the work is"). The CLAIM comment names
+the model (`model Haiku`).
+
+## Merge and close
+
+- A session the dispatcher starts never merges. The dispatcher merges after Opus validates the final head, by merge
+  commit at that sha (`AGENTS.md`, "Shipping", governs sessions nobody dispatched).
+- A task session never uses `send_later`, `send_message`, `fire_trigger` or `create_trigger`. Its last line is
+  `PUSHED <sha> PR <n>` or `BLOCKED <reason>` (2026-12-04, Shaked's yes on #774, in [#154](https://github.com/Shaked/x-thread-draft-tool/issues/154)).
+- After a merge the dispatcher posts the Handoff and closes the issue (the same dated yes, #774).
+- The Handoff is copied from `.claude/skills/reply-style/templates/handoff.md` and posted on the task issue. Its
+  `Models` heading says which model did what.
 
 ## Owner questions
 
