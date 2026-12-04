@@ -28,6 +28,7 @@ key means the default. A broken file stops a command with exit 2 and names the k
 | `task-janitor.manualTestsIssue` | not set | A whole number. The issue whose tests are optional on the status board; not set: no such issue |
 | `task-janitor.reportIssue` | not set | A whole number. The standing issue the `/janitor` summary is posted on; not set: `/janitor` prints the summary and posts nothing |
 | `task-janitor.dispatcherIssue` | not set | A whole number. The issue that queues work for a dispatcher agent; named in the summary when set |
+| `task-janitor.boardIssue` | not set | A whole number. The dispatcher's standing board. The janitor reads its `board-state` line and "Running now" rows (one GET, never an edit) to know which issues run now; a running issue is never "untouched". Not set or unreadable: a same-title close is `dispatcher`, never `allowed` |
 
 Fixed conventions, not settings (documented in the skill): the labels `held`, `owner`, `parked`, `cleanup`, `weekly`,
 `reply-style-fail`, `epic`, `task`, `dispatch`, `janitor` and `tracker`; the markers `CLAIM`, `HANDOFF` and `RELEASE`; the

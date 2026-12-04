@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
-import { CONFIG_ERROR, escapeRegExp, OWNER, PROJECT_ROOT, REPLY_LINT, REPO, REPORT_ISSUE } from './config.mjs'
+import { BOARD_ISSUE, CONFIG_ERROR, escapeRegExp, OWNER, PROJECT_ROOT, REPLY_LINT, REPO, REPORT_ISSUE } from './config.mjs'
 
 export { REPO }
 export const STALE_DAYS = 14
@@ -265,10 +265,32 @@ function sameEpic(x, y) {
   return Boolean(px) && px === taskId(y)?.prefix
 }
 
-// Nothing has started on the issue: its comments are loaded and show no CLAIM or HANDOFF, and no PR names it.
+// Nothing has started on the issue: its comments are loaded and show no CLAIM or HANDOFF, no PR names it, and the
+// dispatcher board does not list it as running. An unreadable board (c.board null) answers "started": the dispatcher decides.
 function untouched(c, i) {
   const f = c.facts.get(i.number)
+  if (!Array.isArray(c.board?.running) || c.board.running.includes(i.number)) return false
   return Boolean(c.loaded(i)) && !c.marked('claim', i) && !f.claim && !f.handoffs.length && !c.prsNaming(i.number).length && !c.hasOpenPr(i)
+}
+
+/** The running issues on the dispatcher board: the `running` entries of its `board-state` line plus the "Running now" rows that link issues/<n>.
+ *  Null when the body has no readable `board-state` line (the board is then unreadable). Read only. */
+export function readBoard(body) {
+  if (typeof body !== 'string') return null
+  const state = body.match(/<!--\s*board-state\s+(\{.*?\})\s*-->/s)
+  let parsed = null
+  try { parsed = state ? JSON.parse(state[1]) : null } catch { return null }
+  if (!parsed || !Array.isArray(parsed.running)) return null
+  const running = new Set(parsed.running.map((r) => Number(r?.issue)).filter(Number.isInteger))
+  const lines = body.split('\n')
+  const at = lines.findIndex((l) => l.startsWith('## Running now'))
+  if (at !== -1) {
+    for (const l of lines.slice(at + 1)) {
+      if (l.startsWith('## ')) break
+      for (const m of l.matchAll(/\/issues\/(\d+)/g)) running.add(Number(m[1]))
+    }
+  }
+  return { running: [...running].sort((a, b) => a - b) }
 }
 
 function checkPair(c, x, y) {
@@ -439,6 +461,8 @@ export function analyze(snapshot, { today = new Date().toISOString(), staleDays 
     pulls: new Map((snapshot.pulls || []).map((p) => [p.number, p])),
     deps: new Map(open.map((i) => [i.number, dependencies(i.body)])),
     comments,
+    // The dispatcher board's running list (readBoard), or null when it could not be read.
+    board: snapshot.board ?? null,
     loaded: (i) => comments[i.number] || comments[String(i.number)],
     marked: (kind, i) => (markers[kind] || []).includes(i.number),
     // Unknown (a snapshot without open_pulls) counts as having one. A comment that links a PR counts too.
@@ -601,15 +625,19 @@ function search(q, run) {
   return text.split('\n').filter(Boolean).map((l) => JSON.parse(l))
 }
 
-/** Builds a snapshot with gh search only. `run` is injectable for tests. */
-export function fetchSnapshot({ repo = REPO, reportIssue = REPORT_ISSUE, run = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 << 20 }) } = {}) {
+/** Builds a snapshot with gh search, plus one read (GET) of the dispatcher board. `run` is injectable for tests. */
+export function fetchSnapshot({ repo = REPO, reportIssue = REPORT_ISSUE, boardIssue = BOARD_ISSUE, run = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 << 20 }) } = {}) {
   const r = `repo:${repo}`
+  let board = null
+  if (boardIssue) {
+    try { board = readBoard(run(['api', `repos/${repo}/issues/${boardIssue}`, '--jq', '.body'])) } catch { board = null }
+  }
   const issues = [...search(`${r} is:issue is:open`, run), ...search(`${r} is:issue is:closed`, run)]
   const pulls = search(`${r} is:pr is:merged`, run).map((p) => ({ number: p.number, title: p.title, body: p.body || '', merged_at: p.pull_request?.merged_at }))
   const openPulls = search(`${r} is:pr is:open`, run).map((p) => ({ number: p.number, title: p.title, body: p.body || '' }))
   // The report issue holds the words RELEASE and CLAIM in every posted report: it is never flagged.
   const mark = (word) => search(`${r} is:issue is:open ${word} in:comments`, run).map((i) => i.number).filter((n) => n !== reportIssue)
-  return { fetched_at: new Date().toISOString(), repo, issues, pulls, open_pulls: openPulls, markers: { release: mark('RELEASE'), claim: mark('CLAIM') }, comments: {} }
+  return { fetched_at: new Date().toISOString(), repo, issues, pulls, open_pulls: openPulls, markers: { release: mark('RELEASE'), claim: mark('CLAIM') }, comments: {}, board }
 }
 
 export async function main(argv = process.argv.slice(2)) {

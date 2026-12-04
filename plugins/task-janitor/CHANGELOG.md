@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- The janitor never calls an issue "untouched" while the dispatcher board lists it as running. The running list comes from the board's `board-state` line and its "Running now" rows (one read of the board, never an edit). A same-title close stays `dispatcher` for a running issue, and when the board cannot be read.
+- New config key `task-janitor.boardIssue` (the board's issue number). Not set: the janitor reads no board and no same-title close is `allowed`.
+
 ## 0.1.5
 
 - The status board no longer flags a working session for having no `CLAIM` on its issue: no session posts one any more (the dispatcher's "Running now" table records who works on what, the owner, 2026-12-04: "Drop it"). The model and two-issues flags are unchanged.

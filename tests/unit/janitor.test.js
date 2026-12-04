@@ -12,7 +12,8 @@ import {
   formatReport,
   describeAll,
   fetchSnapshot,
-  wrap
+  wrap,
+  readBoard
 } from '../../scripts/janitor.mjs'
 import { lint } from '../../scripts/reply-lint.mjs'
 import { configureLint } from '../../scripts/janitor.mjs'
@@ -189,7 +190,7 @@ describe('fetchSnapshot', () => {
       if (q.includes('is:pr')) return `${JSON.stringify({ number: 50, title: 't', body: 'b', pull_request: { merged_at: 'x' } })}\n`
       return `${JSON.stringify({ number: 1, state: 'open' })}\n`
     }
-    const snap = fetchSnapshot({ repo: 'example/repo', run })
+    const snap = fetchSnapshot({ repo: 'example/repo', boardIssue: null, run })
     expect(calls.every((a) => a[0] === 'api' && a[3] === 'search/issues')).toBe(true)
     expect(snap.pulls).toEqual([{ number: 50, title: 't', body: 'b', merged_at: 'x' }])
     expect(snap.open_pulls).toEqual([{ number: 50, title: 't', body: 'b' }])
@@ -198,7 +199,7 @@ describe('fetchSnapshot', () => {
 })
 
 describe('allowed fixes stay narrow', () => {
-  const base = (issues, comments = {}) => ({ repo: 'example/repo', issues, pulls: [], open_pulls: [], markers: {}, comments })
+  const base = (issues, comments = {}) => ({ repo: 'example/repo', issues, pulls: [], open_pulls: [], markers: {}, comments, board: { running: [] } })
   const issue = (number, title, extra = {}) => ({ number, title, state: 'open', labels: [{ name: 'task' }], body: '', updated_at: TODAY, ...extra })
 
   it('never reads an owner question as a task, even in an epic with a task of the same id', () => {
@@ -291,6 +292,68 @@ describe('allowed fixes stay narrow', () => {
     expect(act({ ...base(pair, { 2: [] }), open_pulls: [{ number: 9, title: 'wip', body: 'Work for #2' }] })).toBe('dispatcher')
     expect(act({ ...base(pair, { 2: [] }), open_pulls: undefined })).toBe('dispatcher')
     expect(act(base(pair, { 2: [{ created_at: TODAY, body: 'Started in PR #9' }] }))).toBe('dispatcher')
+  })
+})
+
+describe('running guard (#821): a running task is never untouched', () => {
+  // A dispatcher board body: the board-state line and a "Running now" table, then a section that is not the table.
+  const boardBody = (running, rows = []) => [
+    'Standing board.',
+    `<!-- board-state ${JSON.stringify({ running: running.map((issue) => ({ issue, branch: `claude/${issue}-x`, started: TODAY, session: 'session_x' })) })} -->`,
+    '## Running now (written by the dispatcher)',
+    '| Session | Work | Model | State |',
+    '|---|---|---|---|',
+    ...rows.map((n) => `| [session](https://claude.ai/code/session_x) | [#${n} task](https://github.com/o/r/issues/${n}) | Haiku | building |`),
+    '## Next',
+    '- [#999](https://github.com/o/r/issues/999) not running'
+  ].join('\n')
+
+  it('reads the running issues from the board-state line and the Running now rows, and only them', () => {
+    expect(readBoard(boardBody([805, 821], [816]))).toEqual({ running: [805, 816, 821] })
+    expect(readBoard(boardBody([]))).toEqual({ running: [] })
+  })
+
+  it('reads no board when the body has no readable board-state line', () => {
+    expect(readBoard('no state here')).toBeNull()
+    expect(readBoard('<!-- board-state {not json} -->')).toBeNull()
+    expect(readBoard('<!-- board-state {"running":"x"} -->')).toBeNull()
+    expect(readBoard(undefined)).toBeNull()
+  })
+
+  const base = (issues, comments = {}) => ({ repo: 'example/repo', issues, pulls: [], open_pulls: [], markers: {}, comments, board: { running: [] } })
+  const issue = (number, title, extra = {}) => ({ number, title, state: 'open', labels: [{ name: 'task' }], body: '', updated_at: TODAY, ...extra })
+  const pair = [issue(1, 'Same work', { parent: 7 }), issue(2, 'Same work', { parent: 7 })]
+  const act = (snap) => analyze(snap, { today: TODAY }).find((f) => f.kind === 'duplicate').act
+
+  it('gives "dispatcher", not "allowed", for an issue in the running list with no CLAIM and no PR', () => {
+    expect(act({ ...base(pair, { 2: [] }), board: { running: [2] } })).toBe('dispatcher')
+  })
+
+  it('still allows the close of an issue that is not running and has nothing on it', () => {
+    expect(act({ ...base(pair, { 2: [] }), board: { running: [5] } })).toBe('allowed')
+  })
+
+  it('gives "dispatcher" when the board is unreadable (null) or missing', () => {
+    expect(act({ ...base(pair, { 2: [] }), board: null })).toBe('dispatcher')
+    expect(act({ ...base(pair, { 2: [] }), board: undefined })).toBe('dispatcher')
+  })
+
+  it('reads the board with one GET in fetchSnapshot, and a failed read is an unreadable board', () => {
+    const calls = []
+    const ok = (args) => {
+      calls.push(args)
+      if (args[1] === 'repos/o/r/issues/653') return boardBody([821], [816])
+      return ''
+    }
+    const snap = fetchSnapshot({ repo: 'o/r', reportIssue: 1, boardIssue: 653, run: ok })
+    expect(snap.board).toEqual({ running: [816, 821] })
+    const boardCall = calls.find((a) => a[1] === 'repos/o/r/issues/653')
+    expect(boardCall).toEqual(['api', 'repos/o/r/issues/653', '--jq', '.body'])
+    const failing = (args) => {
+      if (args[1] === 'repos/o/r/issues/653') throw new Error('HTTP 403')
+      return ''
+    }
+    expect(fetchSnapshot({ repo: 'o/r', reportIssue: 1, boardIssue: 653, run: failing }).board).toBeNull()
   })
 })
 

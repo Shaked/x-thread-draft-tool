@@ -30,7 +30,7 @@ export function readConfig(file) {
   if (section !== undefined && (typeof section !== 'object' || section === null || Array.isArray(section))) {
     return { data, error: `${file}: "task-janitor" must be an object` }
   }
-  for (const key of ['manualTestsIssue', 'reportIssue', 'dispatcherIssue']) {
+  for (const key of ['manualTestsIssue', 'reportIssue', 'dispatcherIssue', 'boardIssue']) {
     if (section && section[key] !== undefined && !Number.isInteger(section[key])) return { data, error: `${file}: "task-janitor.${key}" must be a whole number` }
   }
   if (section && section.replyLint !== undefined && typeof section.replyLint !== 'string') return { data, error: `${file}: "task-janitor.replyLint" must be a path` }
@@ -52,6 +52,8 @@ export const OWNER = typeof data.owner === 'string' && data.owner ? data.owner :
 export const MANUAL_TESTS_ISSUE = Number.isInteger(section.manualTestsIssue) ? section.manualTestsIssue : null
 export const REPORT_ISSUE = Number.isInteger(section.reportIssue) ? section.reportIssue : null
 export const DISPATCHER_ISSUE = Number.isInteger(section.dispatcherIssue) ? section.dispatcherIssue : null
+/** The dispatcher's standing board: its `board-state` line and "Running now" table name the running issues. Null: the janitor reads no board and never allows a close. */
+export const BOARD_ISSUE = Number.isInteger(section.boardIssue) ? section.boardIssue : null
 /** The reply-style lint module (a path from the project root), or null: the reply check is then not run. */
 export const REPLY_LINT = typeof section.replyLint === 'string' && section.replyLint ? resolve(PROJECT_ROOT, section.replyLint) : null
 

@@ -59,7 +59,8 @@ Allowed without asking:
 - Add a missing `Depends on: #n` line to an issue body. Change nothing else in the body.
 - Add a label: `task` to a sub-issue with no label, `epic` to an issue with sub-issues.
 - Link duplicates: comment on both, then close the newer one with the state reason `duplicate`. Only when the titles
-  and bodies say the same work, both are in one epic, and the newer one has no CLAIM, HANDOFF or PR of its own
+  and bodies say the same work, both are in one epic, and the newer one has no CLAIM, HANDOFF or PR of its own and is not in the "running" list of the dispatcher board
+(the `board-state` line and the "Running now" rows of `task-janitor.boardIssue`; a board that cannot be read counts as running)
   (read its comments: the script says `dispatcher` when they are not loaded).
 
 Never:
