@@ -174,7 +174,7 @@ describe('the dispatcher docs agree', () => {
   it('never say that a task session or a dispatched session merges, unless the line also says never or not', () => {
     for (const name of DISPATCH_DOCS) {
       for (const line of readFileSync(join(ROOT, name), 'utf8').split('\n')) {
-        if (/\b(task session|child|session the dispatcher starts)\b[^.\n]*\bmerges?\b/i.test(line)) {
+        if (/\b(task sessions?|child(?:ren)?|sessions? the dispatcher starts)\b[^.\n]*\bmerges?\b/i.test(line)) {
           expect(line, name).toMatch(/\bnever\b|\bnot\b/i)
         }
       }

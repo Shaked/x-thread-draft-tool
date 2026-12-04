@@ -167,10 +167,9 @@ function fillSlots(next, events, actions) {
   const free = Math.max(0, next.max - next.running.length)
   if (free === 0) return
   events.push({ kind: 'FILL', ref: 'slots', text: `${free} free` })
-  actions.push(`Fill ${free} free slot(s) now, in order: a due item, a Ready task by priority, another open task with `
-    + 'no held, owner or parked label, a spec session (at most 2), then a small follow-up task (AGENTS.md "Use the '
-    + 'whole queue"). Never fill a slot with #391, with #165 before 2026-12-17, with an issue on the never-list, '
-    + 'or with an item that waits for Shaked. Name what you took; if nothing exists, say so with the health line.')
+  actions.push(`Fill ${free} free slot(s) now, in the order and with the exclusions in `
+    + 'docs/operations/dispatcher.md ("Start and slots"). Never fill a slot with #391, or with #165 before 2026-12-17. '
+    + 'Name what you took; if nothing exists, say so with the health line.')
 }
 
 /** Puts each open question to Shaked once, and again only when its facts changed since it was asked. */
