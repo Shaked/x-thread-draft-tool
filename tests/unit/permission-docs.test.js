@@ -142,7 +142,7 @@ describe('task-facing docs', () => {
       'a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);',
       'any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;',
       'a spec session (at most 2 at once);',
-      'a new task it files itself from a known follow-up: small, no never-list item, no owner decision.']
+      'a speed-gate fix: an open task whose title says "Speed gate" and that has no open pull request.']
     const places = order.map((step, index) => slots.indexOf(`${index + 1}. ${step}`))
     expect(places.every((place) => place > 0)).toBe(true)
     expect(places).toEqual([...places].sort((a, b) => a - b))

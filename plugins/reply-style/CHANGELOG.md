@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.6
+
+- The lint has a rule `follow-up-issue`: a reply line that says "follow-up" and "none started" with no issue link fails. Every follow-up becomes an issue, so the dispatcher's picker can read it (the dispatcher's start rules are in the repository's dispatcher page).
+
 ## 0.3.5
 
 - Hooks for owner questions, for the dispatcher only (a session with the owner's marker file; task sessions are not checked). Both fail open.

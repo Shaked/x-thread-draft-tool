@@ -24,6 +24,7 @@ The text is fixed. It carries no rule of its own: the rules are in this page, in
 2. For each running item: its pull request and the check runs of its head commit (`gh api`, the session's own login).
 3. Optionally, the child session states, from `--sessions <file.json>` (a map `{"session_...": "idle" | "working" | "failed"}`
    that the dispatcher writes from its own `get_session` calls).
+4. The open issues (not pull requests) and the head branches of the open pull requests, for the picker in "Start and slots".
 
 It prints:
 
@@ -34,7 +35,8 @@ It prints:
   `DONE` a merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept
   in `closed_unmerged` until Shaked decides), `IDLE` an idle or failed child, `ASK` an owner question to put to Shaked
   now, and `FILL` the number of free slots.
-- `ACTIONS` lines: what to do in this turn, one per event.
+- `ACTIONS` lines: what to do in this turn, one per event. For each free slot, a `PICK slot n: #<issue>` line (the step it
+  came from) or an `EMPTY slot n:` line that says what each of the five steps checked and why it found nothing.
 - The last line: the fixed wake-up text.
 
 The tick writes nothing to GitHub. With `--body <file>` it writes the new board body to that file: the marked sections
@@ -62,8 +64,8 @@ the open issues:
 <!-- dispatcher:open:end -->
 ```
 
-The same one-time edit seeds `open` and `ready` in the state block. The tick does not fetch open issues, so `ready` and
-`open` are written by hand until a read-only fetch is added; the health line and the open list show what was written.
+The same one-time edit seeds `open` in the state block. The tick reads the open issues for the picker ("Start and slots"),
+but the open list section is still written by hand; the health line shows the picks and the reason for each empty slot.
 
 The rest of the body (priority, settings, the never list) stays as written and is changed only by Shaked's lines and the
 dispatcher's own edits. The tick fails, and prints why, when a marker is missing.
@@ -77,13 +79,36 @@ slot in the turn it sees it, with the first of these that exists:
 2. a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);
 3. any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;
 4. a spec session (at most 2 at once);
-5. a new task it files itself from a known follow-up: small, no never-list item, no owner decision.
+5. a speed-gate fix: an open task whose title says "Speed gate" and that has no open pull request.
 
 A slot stays empty only when none of the five exists, and then the board health line says why. An item that waits for
 Shaked takes no slot and is never a reason to leave one empty.
 
 Never fill a slot with #391, with #165 before 2026-12-17, with an issue labelled `owner`, `held` or `parked`, or with
 anything on the never-list. Filling a slot never raises a limit and never skips a test.
+
+The tick reads these steps from the open issues (`plan` in `scripts/dispatcher-tick.mjs`, issue #776). It never reads board
+or Handoff text. Each step takes its candidates lowest number first:
+
+- Step 1: an open issue labelled `held` whose `Held` line gives a date that has passed, with its dependencies met. The
+  dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
+- Steps 2 and 3 leave out speed-gate issues: those are step 5. Step 2 needs the "Done when" and "Files" sections.
+- An open issue whose body has a line that says "needs" or "held" and "written yes" is skipped in every step.
+- Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked") and that no other open
+  issue names.
+- Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: Opus diagnoses, then
+  Haiku opens the fix.
+
+For each free slot the tick prints `PICK slot n: #<issue>` with its step, or `EMPTY slot n:` with what each of the five steps
+checked and why it found nothing. The health line of #653 shows `running n of MAX_SESSIONS` and the same reason for each
+empty slot.
+
+When eligible work is fewer than the free slots, the tick puts one question in the state block (`slots`): whether to write
+specs for the open epics. The dispatcher asks it once, with the question tool, in its next turn. It is asked again only when
+its facts change, and it is dropped when the slots fill again.
+
+Every follow-up becomes an issue. The reply lint rule `follow-up-issue` fails a reply line that says "follow-up" and "none
+started" without an issue link, so the follow-up is found as a step 3 task, never from its Handoff text.
 
 ## Models
 
@@ -130,6 +155,9 @@ asks Shaked in chat with the question tool, one question with the steps above.
 - `npm run test:unit` runs `tests/unit/dispatcher-tick.test.js`: the state parser, the events and actions of a tick (a
   merged item, a new push, a check result reported once, an idle child, a stop, an owner question asked once, an answer),
   the rendered sections, the round trip of the state block, and the fixed wake-up text.
+- The start plan has its own tests in the same file: the picks of 2 running with a speed-gate issue and two follow-ups (3
+  picks), an empty board with each step's reason and one question, the never-list, the dated hold, dependencies, open pull
+  requests and spec sessions, and one health line per free slot.
 - A live read-only run: `node scripts/dispatcher-tick.mjs` prints the events for #653. It writes nothing.
 - A recorded run without the network: the tick reads a snapshot `{now, body, comments, pulls, checks, sessions}` in its
   own code path, which the unit tests exercise through `decide` and `renderBody`.
