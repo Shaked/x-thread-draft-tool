@@ -444,7 +444,7 @@ for (const size of SIZES) {
       await expect(adminLinks).toHaveCount(1)
       await expect(adminLinks).toHaveAttribute('href', '/admin')
       await expect(adminLinks).toHaveText('Admin')
-      for (const name of ['Changelog', 'Admin area', 'Feature flags', 'Metrics', 'Users', 'Audit log', 'Statistics']) {
+      for (const name of ['Changelog', 'Admin area', 'Feature flags', 'Encryption keys', 'Metrics', 'Users', 'Audit log', 'Statistics']) {
         await expect(drawer(page).getByText(name, { exact: true }), name).toHaveCount(0)
       }
       await expect(drawer(page).getByRole('heading', { name: 'Admin' })).toHaveCount(0)

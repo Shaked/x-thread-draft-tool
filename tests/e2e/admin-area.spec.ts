@@ -103,6 +103,15 @@ const ENTRIES: { label: string; path: string; real: (page: Page) => Promise<void
     }
   },
   {
+    label: 'Encryption keys',
+    path: '/admin/keys',
+    real: async (page) => {
+      await expect(page.getByRole('heading', { name: 'Status', level: 2 })).toBeVisible()
+      await expect(page.getByText('Sealing', { exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Re-wrap user keys', level: 2 })).toBeVisible()
+    }
+  },
+  {
     label: 'Changelog',
     path: '/admin/changelog',
     real: async (page) => {
@@ -188,11 +197,12 @@ for (const size of SIZES) {
     const { context, page } = await openAsAdmin(browser, size)
     try {
       // Only the page data fails; the session (/api/auth/me) is left alone. The app's own flags read at start tolerates a failure.
-      await context.route(/\/api\/(admin\/(stats|metrics|flags|users|audit)|changelog)(\/|\?|$)/, (route) => route.fulfill({ status: 500, json: { error: 'Server error' } }))
+      await context.route(/\/api\/(admin\/(stats|status|metrics|flags|users|audit)|changelog)(\/|\?|$)/, (route) => route.fulfill({ status: 500, json: { error: 'Server error' } }))
       const failing = [
         ['/admin', 'Could not load the statistics.'],
         ['/admin/metrics', 'Could not load the metrics.'],
         ['/admin/flags', 'Could not load the feature flags.'],
+        ['/admin/keys', 'Could not load the encryption key status.'],
         ['/admin/changelog', 'Could not load the changelog.'],
         ['/admin/users', 'Could not load the users.'],
         ['/admin/audit', 'Could not load the audit log.']

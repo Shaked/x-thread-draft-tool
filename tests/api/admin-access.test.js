@@ -44,6 +44,8 @@ const REST_ROWS = {
   'GET /admin/metrics/events': { url: '/admin/metrics/events' },
   'GET /admin/flags': { url: '/admin/flags' },
   'POST /admin/flags': { url: '/admin/flags', body: {} },
+  // No master key in this test: the dry run answers 409 "No master key is set".
+  'POST /admin/data-keys/rewrap': { url: '/admin/data-keys/rewrap', body: {}, adminStatus: 409, adminNot: true },
   'POST /admin/view-as': { url: '/admin/view-as', body: {} },
   'DELETE /admin/view-as': { url: '/admin/view-as', adminStatus: 200, adminNot: true },
   'POST /admin/users/:id/suspend': { url: `/admin/users/${NIL}/suspend`, body: {} },
@@ -69,6 +71,7 @@ const MCP_ROWS = {
   admin_set_flag: { flag: 'look', value: 'default' },
   admin_suspend_user: { id: NIL, confirm_login: 'nobody' },
   admin_unsuspend_user: { id: NIL, confirm_login: 'nobody' },
+  admin_rewrap_user_keys: {},
   admin_delete_user: { id: NIL, confirm_login: 'nobody' }
 }
 
@@ -148,7 +151,7 @@ describe('the access table has a row for every admin route, tool and page', () =
   })
 
   it('lists the admin pages from the source, and each is on the table below', () => {
-    expect(pages).toEqual(['/admin', '/admin/audit', '/admin/changelog', '/admin/flags', '/admin/metrics', '/admin/users', '/admin/users/:id', '/changelog'])
+    expect(pages).toEqual(['/admin', '/admin/audit', '/admin/changelog', '/admin/flags', '/admin/keys', '/admin/metrics', '/admin/users', '/admin/users/:id', '/changelog'])
     // Every address of the admin area written in App.jsx (any attribute order, any quote) is behind isAdmin(user): the nearest
     // `isAdmin(user) &&` before it has no other <Route between. A computed path={...} is refused, since it cannot be read.
     const app = readSrc('src/App.jsx')

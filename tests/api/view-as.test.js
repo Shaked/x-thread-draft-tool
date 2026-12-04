@@ -157,7 +157,7 @@ describe('read-only while viewing', () => {
     const names = ROUTES.map((entry) => entry.path).filter(exempt).sort()
     expect(names).toEqual(
       [
-        '/admin/audit', '/admin/flags', '/admin/flags', '/admin/metrics', '/admin/metrics/events', '/admin/metrics/series',
+        '/admin/audit', '/admin/data-keys/rewrap', '/admin/flags', '/admin/flags', '/admin/metrics', '/admin/metrics/events', '/admin/metrics/series',
         '/admin/metrics/summary', '/admin/stats', '/admin/status', '/admin/users', '/admin/users/:id', '/admin/users/:id/delete',
         '/admin/users/:id/suspend', '/admin/users/:id/unsuspend', '/admin/view-as', '/admin/view-as', '/auth/device/poll', '/auth/device/start', '/auth/logout', '/mcp',
         '/oauth/authorize', '/oauth/authorize', '/oauth/logout', '/oauth/register', '/oauth/revoke', '/oauth/token',

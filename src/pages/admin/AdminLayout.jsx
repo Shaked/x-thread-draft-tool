@@ -8,6 +8,7 @@ import SignInAgain from '../../components/admin/SignInAgain'
 import AdminAuditPage from './AdminAuditPage'
 import AdminMetricsPage from './AdminMetricsPage'
 import AdminFlagsPage from './AdminFlagsPage'
+import AdminKeysPage from './AdminKeysPage'
 import AdminStatsPage from './AdminStatsPage'
 import AdminUserPage from './AdminUserPage'
 import AdminUsersPage from './AdminUsersPage'
@@ -18,6 +19,7 @@ const ENTRIES = [
   { path: '', label: 'Statistics' },
   { path: 'metrics', label: 'Metrics', page: <AdminMetricsPage /> },
   { path: 'flags', label: 'Feature flags', page: <AdminFlagsPage /> },
+  { path: 'keys', label: 'Encryption keys', page: <AdminKeysPage /> },
   { path: 'changelog', label: 'Changelog', page: <ChangelogPage /> },
   { path: 'users', label: 'Users', page: <AdminUsersPage /> },
   { path: 'audit', label: 'Audit log', page: <AdminAuditPage /> }

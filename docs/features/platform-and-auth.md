@@ -31,6 +31,7 @@ The MCP connector also offers seven slash commands (prompts): `thread_from_notes
 - Every answer stays plain text: REST, MCP, share pages, export, revisions and diffs. The MCP token statement now also returns the caller's wrapped user key, as the cookie and token statements do, so no number of the query budget rises.
 - Failure: after the cutover a missing or wrong master answers 503 "Drafts are briefly unavailable" on every write (never a plain write) and on reads of drafts with sealed values. Admin status shows `sealing: "on" | "off" | "off (bad master value)" | "failed closed"` and `sealing_reason` (a variable name or a count, never a value).
 - Rollback: rolling back this step leaves H13a, which reads sealed rows. Never roll back past H13a once sealed rows exist.
+- Master key rotation (#756, H13c): after the owner adds `DRAFT_MASTER_KEY_<n+1>` and deploys, "Re-wrap user keys" (`POST /admin/data-keys/rewrap`, `admin_rewrap_user_keys`, the Encryption keys admin page) opens each user key under its old master and wraps it under the active one: dry run first (counts), then apply in batches of 500, one statement each; a failed batch writes nothing and stops; re-runnable. No draft row changes. Admin status adds `removable_masters` (the owner may then delete that variable, keeping its value 35 days) and `last_rewrap`. Steps: `docs/operations/admin.md`, "How to rotate the draft master key".
 
 ## Private drafts key (in progress, #393)
 
