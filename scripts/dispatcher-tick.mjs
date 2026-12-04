@@ -25,7 +25,7 @@ const INSTRUCTION = /^(MAX_SESSIONS|POLL_MINUTES|STOP|PRIORITY|START|PAUSE|RESUM
 const GREEN_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
 // A [grokbot] comment, posted under Shaked's login, may use only these lines (board #653, "Who may change this board").
 const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
-const GROKBOT_PREFIX = /^[\s\u200B-\u200D\uFEFF]*\[\s*grokbot\s*\]/i
+const GROKBOT_PREFIX = /^[\s\p{Cf}]*\[\s*grokbot\s*\]/iu
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 

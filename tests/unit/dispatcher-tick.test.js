@@ -190,6 +190,15 @@ describe('decide', () => {
     }
   })
 
+  it('recognises a [grokbot] prefix made of invisible format characters', () => {
+    for (const prefix of ['\u2060', '\u00AD', '\uFEFF', '']) {
+      const body = `${prefix}[grokbot] hi\nSTOP: no\nANSWER #9: yes`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 80, user: 'Shaked', body }], now: NOW })
+      expect(tick.state.stop).toBe(false)
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
   it('never lets a MAX_SESSIONS line fall through to "Apply as written"', () => {
     for (const line of ['MAX_SESSIONS: -3', 'MAX_SESSIONS 40', 'MAX_SESSIONS: 4 0', 'MAX_SESSIONS: 11']) {
       const tick = decide({ state: parseState(BODY), comments: [{ id: 70, user: 'Shaked', body: line }], now: NOW })
