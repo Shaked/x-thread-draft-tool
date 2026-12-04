@@ -12,6 +12,23 @@ vi.mock('../../server/blob.js', () => ({
   privateBlobExists: vi.fn(async () => false)
 }))
 
+// A hook inside wrapUserKey, to run something at a fixed point of a re-wrap (the third wrap is the first of batch 2).
+const wrapHook = vi.hoisted(() => ({ at: 0, calls: 0, run: null }))
+vi.mock('../../server/data-crypto.js', async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    wrapUserKey: async (...args) => {
+      if (wrapHook.run && ++wrapHook.calls === wrapHook.at) {
+        const run = wrapHook.run
+        wrapHook.run = null
+        await run()
+      }
+      return real.wrapUserKey(...args)
+    }
+  }
+})
+
 import { route } from '../../server/router.js'
 import { runAs } from '../../server/caller-context.js'
 import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
@@ -80,6 +97,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  wrapHook.run = null
   useMasters()
   vi.restoreAllMocks()
 })
@@ -183,16 +201,25 @@ describe('re-wrap user keys', () => {
 
   it('a user key created while a re-wrap runs ends wrapped under the newest master', async () => {
     useMasters(MASTER_1, MASTER_2)
+    // The new user's id sorts before every other, so after batch 1 the run's cursor is past it and the run can never
+    // move it: its key is under master 2 only if it was made there.
     const late = await db.insertUser({ github_id: 777, login: 'latecomer' })
-    const lateCookie = await db.cookieFor(late)
-    const [run, created] = await Promise.all([
-      rewrapUserKeys({ uid: admin.id, gh: 960015, login: 'shaked', surface: 'web' }, { dry_run: false }, { batchSize: 2 }),
-      route(apiRequest('/api/drafts', { method: 'POST', cookie: lateCookie, body: { title: `${MARK} late`, posts: [{ id: 'a', text: `${MARK} late`, images: [] }] } }))
-    ])
+    const lateId = '00000000-0000-4000-8000-000000000001'
+    await db.pg.query('update users set id = $1 where id = $2', [lateId, late.id])
+    const lateCookie = await db.cookieFor({ ...late, id: lateId })
+    let created = null
+    wrapHook.at = 3 // the first wrap of batch 2: batch 1 is written, the run is mid-way
+    wrapHook.calls = 0
+    wrapHook.run = async () => {
+      created = await route(apiRequest('/api/drafts', { method: 'POST', cookie: lateCookie, body: { title: `${MARK} late`, posts: [{ id: 'a', text: `${MARK} late`, images: [] }] } }))
+    }
+    const run = await rewrapUserKeys({ uid: admin.id, gh: 960015, login: 'shaked', surface: 'web' }, { dry_run: false }, { batchSize: 2 })
+    expect(wrapHook.run).toBeNull() // the hook ran
     expect(created.status).toBe(201)
-    expect((await run.json()).failed).toBeNull()
+    expect(await run.json()).toMatchObject({ rewrapped: 5, failed: null })
     const rows = await keyRows()
     expect(rows).toHaveLength(6)
+    expect(rows.find((r) => r.user_id === lateId).master_no).toBe(2)
     expect(rows.every((r) => r.master_no === 2)).toBe(true)
     const read = await route(apiRequest(`/api/drafts/${(await created.json()).draft.id}`, { cookie: lateCookie }))
     expect((await read.json()).draft.title).toBe(`${MARK} late`)
