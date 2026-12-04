@@ -3,6 +3,7 @@
 - At 20 active API tokens, the message now tells you to revoke one, then create a new token.
 
 Area: Security
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/794
 
 ## Technical details
 
