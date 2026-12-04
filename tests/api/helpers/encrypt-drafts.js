@@ -1,5 +1,5 @@
-// Shared setup of the encrypt-drafts API tests (#391): tests/api/encrypt-drafts.test.js and encrypt-drafts-modes.test.js.
-// One file became two so each stays under the per-file time budget. Fake data and a constant fake master only.
+// Shared setup of the encrypt-drafts API tests (#391): tests/api/encrypt-drafts.test.js, encrypt-drafts-modes.test.js and encrypt-drafts-cleanup.test.js.
+// One file became three so each stays under the per-file time budget. Fake data and a constant fake master only.
 import { afterAll, beforeAll, beforeEach } from 'vitest'
 import { fingerprintOf, loadMasters, wrapUserKey } from '../../../server/data-crypto.js'
 import { runJob } from '../../../scripts/encrypt-drafts.mjs'
