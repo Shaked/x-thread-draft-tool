@@ -37,7 +37,7 @@ const SOURCES = {
 const OWNER = { drafts: 'r.user_id', draft_revisions: 'd.user_id', draft_post_versions: 'd.user_id' }
 const ROW = { drafts: 'r.id::text', draft_revisions: "r.draft_id::text || ':' || r.seq::text", draft_post_versions: "r.draft_id::text || ':' || r.post_id::text || ':' || r.seq::text" }
 
-export const TABLES = Object.keys(SOURCES)
+const TABLES = Object.keys(SOURCES)
 
 const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0 })
 
