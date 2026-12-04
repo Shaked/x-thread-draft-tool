@@ -64,8 +64,36 @@ describe('checkResult', () => {
   })
 
   it('is GREEN when every run succeeded or was skipped, RED otherwise', () => {
-    expect(checkResult([{ status: 'completed', conclusion: 'success' }, { status: 'completed', conclusion: 'skipped' }])).toBe('GREEN')
-    expect(checkResult([{ status: 'completed', conclusion: 'success' }, { status: 'completed', conclusion: 'failure' }])).toBe('RED')
+    expect(checkResult([
+      { name: 'a', status: 'completed', conclusion: 'success' },
+      { name: 'b', status: 'completed', conclusion: 'skipped' }
+    ])).toBe('GREEN')
+    expect(checkResult([
+      { name: 'a', status: 'completed', conclusion: 'success' },
+      { name: 'b', status: 'completed', conclusion: 'failure' }
+    ])).toBe('RED')
+  })
+
+  it('does not count a cancelled duplicate as red when a run with the same name succeeded (PR 785 shape)', () => {
+    const runs = [
+      ...Array.from({ length: 24 }, (_, i) => ({ name: `job ${i}`, id: 100 + i, status: 'completed', conclusion: 'success' })),
+      { name: 'job 24', id: 200, status: 'completed', conclusion: 'skipped' },
+      { name: 'job 25', id: 201, status: 'completed', conclusion: 'skipped' },
+      { name: 'Codex gate', id: 300, status: 'completed', conclusion: 'cancelled' },
+      { name: 'Codex gate', id: 301, status: 'completed', conclusion: 'success' }
+    ]
+    expect(checkResult(runs)).toBe('GREEN')
+  })
+
+  it('uses the latest run of a name when no run of it succeeded, and waits while a run is going', () => {
+    expect(checkResult([
+      { name: 'x', id: 1, status: 'completed', conclusion: 'failure' },
+      { name: 'x', id: 2, status: 'completed', conclusion: 'cancelled' }
+    ])).toBe('RED')
+    expect(checkResult([
+      { name: 'x', id: 1, status: 'completed', conclusion: 'success' },
+      { name: 'y', id: 2, status: 'in_progress', conclusion: null }
+    ])).toBeNull()
   })
 })
 
@@ -113,6 +141,44 @@ describe('decide', () => {
     expect(tick.state.closed_unmerged).toEqual([{ issue: 770, pr: 901 }])
     expect(kinds(tick)).toEqual(['CLOSED', 'FILL'])
     expect(kinds(decide({ state: tick.state, pulls: {}, now: NOW }))).not.toContain('CLOSED')
+  })
+
+  it('accepts only PRIORITY, PAUSE, VETO and STOP: yes from a [grokbot] comment', () => {
+    const grok = { id: 40, user: 'Shaked', body: '[grokbot] hi\nMAX_SESSIONS: 40\nSTOP: no\nANSWER #9: yes' }
+    const ignored = decide({ state: parseState(BODY), comments: [grok], now: NOW })
+    expect(ignored.state).toMatchObject({ max: 2, stop: false })
+    expect(ignored.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+
+    const allowed = decide({
+      state: parseState(BODY),
+      comments: [{ id: 41, user: 'Shaked', body: '[grokbot] ok\nPAUSE #5\nSTOP: yes' }],
+      now: NOW
+    })
+    expect(allowed.state.stop).toBe(true)
+    expect(allowed.events.filter((event) => event.kind === 'SHAKED').map((event) => event.text))
+      .toEqual(['PAUSE #5', 'STOP: yes'])
+  })
+
+  it('applies MAX_SESSIONS only from 1 to 10, and says so when it ignores one', () => {
+    const out = decide({ state: parseState(BODY), comments: [{ id: 50, user: 'Shaked', body: 'MAX_SESSIONS: 40' }], now: NOW })
+    expect(out.state.max).toBe(2)
+    expect(out.actions.join('\n')).toMatch(/MAX_SESSIONS: 40 is out of range \(1 to 10\)/)
+    const ok = decide({ state: parseState(BODY), comments: [{ id: 51, user: 'Shaked', body: 'MAX_SESSIONS: 10' }], now: NOW })
+    expect(ok.state.max).toBe(10)
+  })
+
+  it('asks a question that has no facts, once', () => {
+    const state = { ...noQuestions, questions: { '#9': { text: 'Keep it?', open: true, asked: null, asked_facts: null, facts: undefined } } }
+    const first = decide({ state, now: NOW })
+    expect(kinds(first)).toContain('ASK')
+    expect(kinds(decide({ state: first.state, now: NOW }))).not.toContain('ASK')
+  })
+
+  it('names the never-list in the fill action', () => {
+    const tick = decide({ state: noQuestions, now: NOW })
+    const fill = tick.actions.find((action) => action.startsWith('Fill '))
+    expect(fill).toMatch(/#391/)
+    expect(fill).toMatch(/#165 before 2026-12-17/)
   })
 
   it('reports an idle child once and starts nothing while STOP is yes', () => {

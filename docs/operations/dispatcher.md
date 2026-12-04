@@ -26,10 +26,13 @@ The text is fixed. It carries no rule of its own: the rules are in this page, in
 
 It prints:
 
-- `EVENT` lines. `SHAKED` is an instruction line from Shaked's login (not a dispatcher post, not a comment that ends with
-  the Claude Code footer). `NEW` is a new push, `GREEN` or `RED` the checks of a head commit once they are done, `DONE` a
-  merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept in `closed_unmerged` until Shaked decides), `IDLE` an idle or failed child, `ASK` an owner
-  question to put to Shaked now, and `FILL` the number of free slots.
+- `EVENT` lines. `SHAKED` is an instruction line from Shaked's login (not a dispatcher post, not a comment that ends
+  with the Claude Code footer). A `[grokbot]` comment, under the same login, counts only for `PRIORITY`, `PAUSE`, `VETO`
+  and `STOP: yes`. `MAX_SESSIONS` applies only from 1 to 10. `NEW` is a new push, `GREEN` or `RED` the checks of a head
+  commit once they are done (a cancelled duplicate does not make a check red when a run of the same name succeeded),
+  `DONE` a merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept
+  in `closed_unmerged` until Shaked decides), `IDLE` an idle or failed child, `ASK` an owner question to put to Shaked
+  now, and `FILL` the number of free slots.
 - `ACTIONS` lines: what to do in this turn, one per event.
 - The last line: the fixed wake-up text.
 
@@ -57,6 +60,9 @@ the open issues:
 <!-- dispatcher:open:begin -->
 <!-- dispatcher:open:end -->
 ```
+
+The same one-time edit seeds `open` and `ready` in the state block. The tick does not fetch open issues, so `ready` and
+`open` are written by hand until a read-only fetch is added; the health line and the open list show what was written.
 
 The rest of the body (priority, settings, the never list) stays as written and is changed only by Shaked's lines and the
 dispatcher's own edits. The tick fails, and prints why, when a marker is missing.

@@ -23,6 +23,9 @@ const STATE_RE = /<!-- board-state (\{[\s\S]*?\}) -->/
 const SECTIONS = ['running', 'health', 'inbox', 'open']
 const INSTRUCTION = /^(MAX_SESSIONS|POLL_MINUTES|STOP|PRIORITY|START|PAUSE|RESUME|AUTO|AUTO_\w+|GO|VETO|VETO_HOURS|ANSWER|DAILY_STARTS|MAX_PR_LINES|MAX_FIX_ROUNDS|OPUS_EXECUTOR)(:|\s|$)/
 const GREEN_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
+// A [grokbot] comment, posted under Shaked's login, may use only these lines (board #653, "Who may change this board").
+const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
+const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 
 /** Pure: the board state block of the board body. Throws when the block is missing. */
@@ -39,14 +42,47 @@ export function isInstruction(comment) {
   return !body.startsWith('[dispatcher]') && !body.endsWith(FOOTER)
 }
 
-/** Pure: GREEN or RED once every check run of a commit has completed; null while any runs or when there are none. */
+/**
+ * Pure: GREEN or RED for the check runs of one commit, or null while a check is still going or when there are none.
+ * Runs are grouped by name. A name passes when one of its runs succeeded (a cancelled duplicate does not make it red);
+ * otherwise its latest run decides.
+ */
 export function checkResult(runs) {
   if (!runs || runs.length === 0) return null
-  if (!runs.every((run) => run.status === 'completed')) return null
-  return runs.every((run) => GREEN_CONCLUSIONS.has(run.conclusion)) ? 'GREEN' : 'RED'
+  const byName = new Map()
+  for (const run of runs) byName.set(run.name, [...(byName.get(run.name) || []), run])
+  let red = false
+  for (const group of byName.values()) {
+    if (group.some((run) => run.status === 'completed' && GREEN_CONCLUSIONS.has(run.conclusion))) continue
+    if (group.some((run) => run.status !== 'completed')) return null
+    const latest = group.reduce((a, b) => ((b.id ?? 0) > (a.id ?? 0) ? b : a))
+    if (!GREEN_CONCLUSIONS.has(latest.conclusion)) red = true
+  }
+  return red ? 'RED' : 'GREEN'
 }
 
 const isUnset = (value) => value === null || value === undefined
+
+/** Applies one instruction line of a comment to `next`, and records its event and any action. */
+function applyLine(next, line, commentId, events, actions) {
+  events.push({ kind: 'SHAKED', ref: `comment ${commentId}`, text: line })
+  const max = line.match(/^MAX_SESSIONS:\s*(\d+)/)
+  const stop = line.match(/^STOP:\s*(yes|no)\b/i)
+  const answer = line.match(/^ANSWER\s+(\S+?):\s*(.*)$/)
+  if (max && Number(max[1]) >= MAX_RANGE[0] && Number(max[1]) <= MAX_RANGE[1]) {
+    next.max = Number(max[1])
+  } else if (max) {
+    actions.push(`MAX_SESSIONS: ${max[1]} is out of range (${MAX_RANGE[0]} to ${MAX_RANGE[1]}): the line is ignored.`)
+  }
+  if (stop) next.stop = stop[1].toLowerCase() === 'yes'
+  if (answer && next.questions[answer[1]]) {
+    next.questions[answer[1]] = { ...next.questions[answer[1]], open: false, said: answer[2] }
+    actions.push(`Record the answer to ${answer[1]} as said: "${answer[2]}".`)
+  } else if (answer) {
+    actions.push(`ANSWER names ${answer[1]}, which is not an open question: post one line on the board.`)
+  }
+  if (!max && !stop && !answer) actions.push(`Apply "${line}" (comment ${commentId}) on the board as written.`)
+}
 
 /** Applies the Shaked instruction lines of new comments to `next`, and records their events and actions. */
 function applyComments(next, comments, events, actions) {
@@ -54,22 +90,11 @@ function applyComments(next, comments, events, actions) {
     if (comment.id <= next.last_id) continue
     next.last_id = comment.id
     if (!isInstruction(comment)) continue
+    const grokbot = /^\[grokbot\]/.test((comment.body || '').trim())
     for (const raw of (comment.body || '').split('\n')) {
       const line = raw.trim()
-      if (!INSTRUCTION.test(line)) continue
-      events.push({ kind: 'SHAKED', ref: `comment ${comment.id}`, text: line })
-      const max = line.match(/^MAX_SESSIONS:\s*(\d+)/)
-      const stop = line.match(/^STOP:\s*(yes|no)\b/i)
-      const answer = line.match(/^ANSWER\s+(\S+?):\s*(.*)$/)
-      if (max) next.max = Number(max[1])
-      if (stop) next.stop = stop[1].toLowerCase() === 'yes'
-      if (answer && next.questions[answer[1]]) {
-        next.questions[answer[1]] = { ...next.questions[answer[1]], open: false, said: answer[2] }
-        actions.push(`Record the answer to ${answer[1]} as said: "${answer[2]}".`)
-      } else if (answer) {
-        actions.push(`ANSWER names ${answer[1]}, which is not an open question: post one line on the board.`)
-      }
-      if (!max && !stop && !answer) actions.push(`Apply "${line}" (comment ${comment.id}) on the board as written.`)
+      if (!INSTRUCTION.test(line) || (grokbot && !GROKBOT_LINE.test(line))) continue
+      applyLine(next, line, comment.id, events, actions)
     }
   }
 }
@@ -130,13 +155,15 @@ function fillSlots(next, events, actions) {
   events.push({ kind: 'FILL', ref: 'slots', text: `${free} free` })
   actions.push(`Fill ${free} free slot(s) now, in order: a due item, a Ready task by priority, another open task with `
     + 'no held, owner or parked label, a spec session (at most 2), then a small follow-up task (AGENTS.md "Use the '
-    + 'whole queue"). Name what you took; if nothing exists, say so with the health line.')
+    + 'whole queue"). Never fill a slot with #391, with #165 before 2026-12-17, with an issue on the never-list, '
+    + 'or with an item that waits for Shaked. Name what you took; if nothing exists, say so with the health line.')
 }
 
 /** Puts each open question to Shaked once, and again only when its facts changed since it was asked. */
 function askQuestions(next, now, events, actions) {
   for (const [id, question] of Object.entries(next.questions)) {
-    if (!question.open || !isUnset(question.said) || question.asked_facts === question.facts) continue
+    if (!question.open || !isUnset(question.said)) continue
+    if (question.asked && question.asked_facts === question.facts) continue
     next.questions[id] = { ...question, asked: now, asked_facts: question.facts }
     events.push({ kind: 'ASK', ref: id, text: question.text })
     actions.push(`Ask Shaked now with AskUserQuestion, one question: ${id} ${question.text} The first line says his answer `
@@ -221,6 +248,20 @@ function ghPages(path) {
   }
 }
 
+/** The check runs of one commit (name, id, status, conclusion), every page, checked against total_count. */
+function checkRunsOf(sha) {
+  const runs = []
+  let total = Infinity
+  for (let page = 1; runs.length < total; page += 1) {
+    const body = gh(`repos/${REPO}/commits/${sha}/check-runs?per_page=100&page=${page}`)
+    total = body.total_count
+    runs.push(...body.check_runs.map((run) => ({ name: run.name, id: run.id, status: run.status, conclusion: run.conclusion })))
+    if (body.check_runs.length === 0) break
+  }
+  if (runs.length !== total && Number.isFinite(total)) throw new Error(`read ${runs.length} of ${total} check runs for ${sha.slice(0, 7)}`)
+  return runs
+}
+
 /** Reads what one tick needs from GitHub: the board comments, each running item's pull request and its check runs. */
 export function fetchInput(state) {
   const comments = ghPages(`repos/${REPO}/issues/${BOARD}/comments`)
@@ -236,10 +277,7 @@ export function fetchInput(state) {
       closed: pr.state === 'closed' && !pr.merged_at,
       head_sha: pr.head.sha
     }
-    if (!checks[pr.head.sha]) {
-      checks[pr.head.sha] = gh(`repos/${REPO}/commits/${pr.head.sha}/check-runs?per_page=100`).check_runs
-        .map((run) => ({ status: run.status, conclusion: run.conclusion }))
-    }
+    if (!checks[pr.head.sha]) checks[pr.head.sha] = checkRunsOf(pr.head.sha)
   }
   return { comments, pulls, checks }
 }
