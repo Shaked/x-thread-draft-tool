@@ -67,6 +67,19 @@ describe('counts', () => {
   })
 })
 
+describe('review findings (#767)', () => {
+  it('text that only starts with the sealed prefix is plain', async () => {
+    await q("update drafts set title = 'xenc1:1:plain text' where id = (select id from drafts where user_id = $1 limit 1)", [alice.id])
+    expect((await userEncryptionStats(alice.id)).tables.drafts).toMatchObject({ plain: 2, current: 0 })
+  })
+
+  it('the mode totals count every account, listed or not', async () => {
+    await setFlag(bob, 'yes')
+    const stats = await adminEncryptionStats()
+    expect(stats.modes).toEqual({ shadow: 2, no: 0, yes: 1 })
+  })
+})
+
 describe('REST', () => {
   it('a user reads own counts; signed out gets 401; the admin route is 404 for a user', async () => {
     expect((await route(apiRequest('/api/encryption'))).status).toBe(401)

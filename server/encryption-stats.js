@@ -5,10 +5,12 @@
 // current one, else `current` when it holds sealed values. A row without text is only in `rows`. Locked drafts and their history are
 // sealed in the browser and are left out (as in scripts/encrypt-drafts.mjs).
 import { query } from './db.js'
+import { SEALED_RE } from './data-crypto.js'
 
 export const ENCRYPTION_MODES = ['shadow', 'no', 'yes']
 
-const SEALED = "'^xenc1:[1-9][0-9]{0,5}:'"
+// The full envelope the reader accepts (looksSealed), so plain text that only starts with `xenc1:1:` stays plain.
+const SEALED = `'${SEALED_RE.source}'`
 const jsonString = (value, key) => `case when jsonb_typeof(${value}->'${key}') = 'string' then ${value}->>'${key}' end`
 const blank = (text) => `case when btrim(${text}) = '' then null else ${text} end`
 
@@ -104,8 +106,10 @@ export async function adminEncryptionStats(run = query) {
     return { id: user.id, login: user.login, mode: user.mode, tables, total: totalOf(tables) }
   })
   const tables = zeroTables()
+  // Every account, not only the listed ones.
+  const { rows: modeRows } = await run(`select ${MODE_SQL} as mode, count(*)::int as n from users group by 1`)
   const modes = { shadow: 0, no: 0, yes: 0 }
+  for (const row of modeRows) modes[row.mode] = row.n
   for (const userTables of counts.values()) for (const name of TABLES) tables[name] = addCounts(tables[name], userTables[name])
-  for (const user of listed) modes[user.mode]++
   return { modes, tables, total: totalOf(tables), users: listed, users_truncated: users.length > MAX_USERS }
 }
