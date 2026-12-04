@@ -71,18 +71,22 @@ export async function wrapUserKey(master, { userId, keyNo }, bytes) {
   return b64u(concat(nonce, body))
 }
 
-/** The derived keys `{ keyNo, enc, mac }` of one wrapped user key. 503 when the master is not loaded or the key does not open. */
-export async function openUserKey(masters, { userId, key_no: keyNo, master_no: masterNo, wrapped }) {
+/** The 32 raw bytes of one wrapped user key (the caller zeroes them). 503 when the master is not loaded or the key does not open. */
+export async function unwrapUserKey(masters, { userId, key_no: keyNo, master_no: masterNo, wrapped }) {
   const master = masters.get(masterNo)
   if (!master) throw new DataCryptoError(503, `DRAFT_MASTER_KEY_${masterNo} is not set`)
-  let raw
   try {
     const data = unb64u(wrapped)
-    raw = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12), additionalData: wrapAad(userId, keyNo, masterNo) }, master.key, data.slice(12)))
+    return new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: data.slice(0, 12), additionalData: wrapAad(userId, keyNo, masterNo) }, master.key, data.slice(12)))
   } catch {
     throw new DataCryptoError(503, `User key ${keyNo} could not be opened`)
   }
-  const derived = await deriveKeys(raw, keyNo)
+}
+
+/** The derived keys `{ keyNo, enc, mac }` of one wrapped user key. 503 when the master is not loaded or the key does not open. */
+export async function openUserKey(masters, row) {
+  const raw = await unwrapUserKey(masters, row)
+  const derived = await deriveKeys(raw, row.key_no)
   raw.fill(0)
   return derived
 }

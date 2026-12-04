@@ -89,7 +89,7 @@ Errors are JSON: `{ "error": "message" }`.
 | 410 | Share link expired, stopped, already used, or unknown |
 | 413 / 415 | Too large / wrong content type (images) |
 | 502 | GitHub or the image host failed |
-| 503 | Drafts are briefly unavailable: the server key of an environment that stores encrypted drafts is missing or wrong (#389). Nothing was written; try again later |
+| 503 | Drafts are briefly unavailable: the server key of an environment that stores encrypted drafts is missing or wrong (#389). Nothing was written; try again later. A rotation of the server key (#756) re-wraps only the per-user keys: draft text, answers and ids stay the same |
 
 ## Limits
 
