@@ -17,7 +17,9 @@ The text is fixed. It carries no rule of its own: the rules are in this page, in
 
 ## What one tick does
 
-`scripts/dispatcher-tick.mjs` makes no model call. It reads the board, then prints the result:
+`scripts/dispatcher-tick.mjs` makes no model call. Each run first creates the owner marker file that the reply-style question hooks read
+(`REPLY_STYLE_OWNER_MARKER`, else `~/.claude/reply-style-owner`) if it is missing (#807). A write failure prints one warning line and the tick goes on.
+Then it reads the board, then prints the result:
 
 1. The state block of #653 (`<!-- board-state {...} -->`) and the board comments.
 2. For each running item: its pull request and the check runs of its head commit (`gh api`, the session's own login).

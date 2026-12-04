@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.6
+
+- The question hook lets a malformed question entry through (exit 0): a `null` or non-object entry in `questions`, and a non-object option, are skipped. A well-formed question still exits 2 when it fails the lint.
 ## 0.3.5
 
 - Hooks for owner questions, for the dispatcher only (a session with the owner's marker file; task sessions are not checked). Both fail open.

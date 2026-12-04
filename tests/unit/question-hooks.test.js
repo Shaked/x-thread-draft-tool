@@ -95,6 +95,18 @@ describe('question hook (PreToolUse on AskUserQuestion)', () => {
     expect(out.stderr).toBe('')
   })
 
+  it('lets a malformed question entry through (exit 0), and still checks the well-formed ones', () => {
+    expect(decideQuestion({ tool_name: 'AskUserQuestion', tool_input: { questions: [null] } })).toBeNull()
+    expect(decideQuestion({ tool_name: 'AskUserQuestion', tool_input: { questions: ['text', 3] } })).toBeNull()
+    expect(decideQuestion({ tool_name: 'AskUserQuestion', tool_input: { questions: [null, toolCall('bad-shaked-example.md').tool_input.questions[0]] } }))
+      .toMatchObject({ lines: expect.arrayContaining([expect.stringMatching(/^question 2, line/)]) })
+    expect(questionText({ question: 'Ready?', options: [null, { label: 'Yes', description: 'Merge it now.' }] }))
+      .toBe('Ready?\nOption "Yes": Merge it now.')
+    const out = run(QUESTION_HOOK, { tool_name: 'AskUserQuestion', tool_input: { questions: [null] } })
+    expect(out.code).toBe(0)
+    expect(out.stderr).toBe('')
+  })
+
   it('fails open: bad JSON, a missing tool input, and a broken config all let the question through', () => {
     expect(run(QUESTION_HOOK, 'not json at all').code).toBe(0)
     expect(run(QUESTION_HOOK, '').code).toBe(0)

@@ -1,6 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
-import { checkResult, decide, parseState, renderBody, renderTick, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { checkResult, decide, ensureOwnerMarker, parseState, renderBody, renderTick, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
 
 const NOW = '2026-12-04T13:00Z'
 const MARKER = (name) => `<!-- dispatcher:${name}:begin -->\nold\n<!-- dispatcher:${name}:end -->`
@@ -211,6 +214,39 @@ describe('decide', () => {
       .events.filter((event) => event.kind === 'SHAKED').map((event) => event.text)).toEqual(['PAUSE #5'])
   })
 
+  it('recognises a [grokbot] prefix of a halfwidth filler, a braille blank, tildes, a hash, a bullet or an HTML tag', () => {
+    for (const prefix of ['\uFFA0', '\u2800', '~~', '# ', '- ', '<b>', '<span class="x">', '<br/>']) {
+      const body = `${prefix}[grokbot] hi\nMAX_SESSIONS: 5\nSTOP: no\nANSWER #9: yes`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 93, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
+  it('ignores invisible characters and spaces inside the brackets of a [grokbot] tag', () => {
+    for (const tag of ['[\u200Bgrokbot] hi', '[grokbot\u2060] hi', '[\u00AD grokbot \uFEFF] hi']) {
+      const body = `${tag}\nMAX_SESSIONS: 5\nSTOP: no`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 94, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
+  it('keeps a Shaked line that starts with a tag or a bullet and mentions grokbot later', () => {
+    const body = '<b>Note</b> the [grokbot] comment rules\nMAX_SESSIONS: 4'
+    const tick = decide({ state: parseState(BODY), comments: [{ id: 95, user: 'Shaked', body }], now: NOW })
+    expect(tick.state.max).toBe(4)
+    expect(tick.events.filter((event) => event.kind === 'SHAKED').map((event) => event.text))
+      .toEqual(['MAX_SESSIONS: 4'])
+  })
+
+  it('finishes quickly on a long run of prefix characters that never closes the tag', () => {
+    const body = `${'<'.repeat(20000)} ${'- '.repeat(5000)} [grokbot`
+    const started = Date.now()
+    decide({ state: parseState(BODY), comments: [{ id: 96, user: 'Shaked', body }], now: NOW })
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
   it('keeps a normal Shaked comment that mentions grokbot later as Shaked\'s own instruction', () => {
     const body = 'Check the [grokbot] comment rules first\nMAX_SESSIONS: 4\nANSWER #9: yes'
     const tick = decide({ state: parseState(BODY), comments: [{ id: 92, user: 'Shaked', body }], now: NOW })
@@ -311,5 +347,39 @@ describe('renderBody and renderTick', () => {
     const text = renderTick({ events: [], actions: [], now: NOW })
     expect(text.trimEnd().split('\n').at(-1)).toBe(WAKE_TEXT)
     expect(text).toContain('EVENT none')
+  })
+})
+
+describe('owner marker written by the tick', () => {
+  let dir
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'tick-marker-'))
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('creates the marker file, with its parent folder, when it is missing', () => {
+    const marker = join(dir, 'nested', 'reply-style-owner')
+    ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: marker })
+    expect(existsSync(marker)).toBe(true)
+  })
+
+  it('leaves an existing marker file as it is', () => {
+    const marker = join(dir, 'kept')
+    writeFileSync(marker, 'old\n')
+    ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: marker })
+    expect(readFileSync(marker, 'utf8')).toBe('old\n')
+  })
+
+  it('prints one warning line and does not throw when the marker cannot be written', () => {
+    const blocker = join(dir, 'a-file')
+    writeFileSync(blocker, 'x')
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      expect(() => ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: join(blocker, 'marker') })).not.toThrow()
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(write.mock.calls[0][0]).toMatch(/^dispatcher-tick WARNING: owner marker not written: .+\n$/)
+    } finally {
+      write.mockRestore()
+    }
   })
 })
