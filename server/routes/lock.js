@@ -37,6 +37,28 @@ const LEFT_OVER = {
                + (select count(*) from draft_post_versions where draft_id = $1 and jsonb_typeof(body) = 'object' and body ? 'sealed') as wrong`
 }
 
+/**
+ * The plain copies kept by the encryption job (#391, `plain_backup`) go with a lock only for an account whose `encryption`
+ * flag is `yes` (shadow and no keep them: the owner's decision on #391). The job itself is the only other place that deletes one.
+ */
+const backupsGoWithTheLock = async (q, uid) =>
+  (await q("select coalesce(ui_flags->>'encryption', 'shadow') = 'yes' as yes from users where id = $1", [uid])).rows[0]?.yes === true
+
+async function clearHistoryBackups(q, draftId) {
+  await q('update draft_revisions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])
+  await q('update draft_post_versions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])
+}
+
+async function requireBackupsGone(q, draftId) {
+  const { rows } = await q(
+    `select (select count(*) from drafts where id = $1 and plain_backup is not null)
+          + (select count(*) from draft_revisions where draft_id = $1 and plain_backup is not null)
+          + (select count(*) from draft_post_versions where draft_id = $1 and plain_backup is not null) as wrong`,
+    [draftId]
+  )
+  if (Number(rows[0].wrong) !== 0) throw new HttpError(409, NOT_CLEARED)
+}
+
 const READ_ROWS = `select coalesce((select jsonb_agg(jsonb_build_object('seq', seq, 'title', title) order by seq)
                               from draft_revisions where draft_id = $1 and title is not null), '[]'::jsonb) as titles,
                           coalesce((select jsonb_agg(jsonb_build_object('key', post_id, 'seq', seq, 'body', body) order by seq, post_id)
@@ -161,22 +183,26 @@ function swap(lock) {
       if (stored.version !== tagOf(expected)) return { response: staleResponse(session, await openDraft(session, stored, q)), doomed: null }
       if (!sameKeys(history, stored, upload)) throw new HttpError(409, MISMATCH)
 
+      const clearBackup = lock && (await backupsGoWithTheLock(q, session.uid))
       if (!lock) await sealUnlocked(session, canonicalId(params.id), upload, sealer)
       // The history trigger writes nothing in this mode: a swap is no edit, and no plain revision 0 (plan 3.7).
       await q("set local app.revision_mode = 'rewrite'")
       const { rows: written } = await q(
-        `update drafts set title = $3, posts = $4::jsonb, locked = $5, version = version + 1, updated_at = now()
+        `update drafts set title = $3, posts = $4::jsonb, locked = $5, version = version + 1, updated_at = now(),
+                plain_backup = case when $6 then null else plain_backup end
           where id = $1 and user_id = $2 returning ${COLUMNS}`,
-        [params.id, session.uid, upload.title, JSON.stringify(upload.posts), lock]
+        [params.id, session.uid, upload.title, JSON.stringify(upload.posts), lock, clearBackup]
       )
       await q(`update draft_revisions r set title = u.title from jsonb_to_recordset($2::jsonb) as u(seq int, title text)
                 where r.draft_id = $1 and r.seq = u.seq`, [params.id, JSON.stringify(upload.titles)])
       await q(`update draft_post_versions v set body = u.body from jsonb_to_recordset($2::jsonb) as u(key text, seq int, body jsonb)
                 where v.draft_id = $1 and v.post_id = u.key and v.seq = u.seq and u.body is not null`,
       [params.id, JSON.stringify(upload.versions.filter((row) => row.body !== null))])
+      if (clearBackup) await clearHistoryBackups(q, params.id)
       // Last: no row of this draft may still hold a value of the other format, or the whole swap is undone.
       const { rows: left } = await q(LEFT_OVER[lock], [params.id])
       if (Number(left[0].wrong) !== 0) throw new HttpError(409, lock ? NOT_CLEARED : MISMATCH)
+      if (clearBackup) await requireBackupsGone(q, params.id)
 
       const before = imageUrlsFrom([...(Array.isArray(stored.posts) ? stored.posts : []), ...history.versions.map((row) => row.body).filter(Boolean)])
       const after = new Set(imageUrlsFrom([...upload.posts, ...upload.versions.map((row) => row.body).filter(Boolean)]))

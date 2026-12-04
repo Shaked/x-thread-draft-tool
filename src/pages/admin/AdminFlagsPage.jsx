@@ -20,6 +20,10 @@ const KITS = [
   { value: 'rare', label: 'Rare UI components (only you)' }
 ]
 
+// What the encryption flag does with this account's old drafts (the job `scripts/encrypt-drafts.mjs`, #391). The words of each value
+// are here; the allowed values, the default and the meaning come from the server.
+const ENCRYPTION_LABELS = { shadow: 'Keep a copy and check it (default)', no: 'Skip my old drafts', yes: 'Delete the plain copy' }
+
 // The value this account has, else the server's default for the flag (the purple look).
 const valueOf = (flags, name) => {
   const flag = flags.find((item) => item.name === name)
@@ -98,6 +102,20 @@ export default function AdminFlagsPage() {
           </Banner>
         </Stack>
       </Section>
+      <EncryptionSection flag={state.flags.find((item) => item.name === 'encryption')} onChoose={choose('encryption', () => {})} />
     </Stack>
+  )
+}
+
+function EncryptionSection({ flag, onChoose }) {
+  if (!flag) return null
+  const options = flag.values.map((value) => ({ value, label: ENCRYPTION_LABELS[value] ?? value }))
+  return (
+    <Section title="Old drafts" headingLevel={2} description={flag.meaning}>
+      <Stack gap={4}>
+        <SegmentedControl legend="Old drafts" value={flag.value ?? flag.default} options={options} onChange={onChoose} />
+        {flag.value === 'yes' && <Banner tone="info" role="none">The next encryption run deletes the plain copy of your old drafts, and you cannot restore them from it.</Banner>}
+      </Stack>
+    </Section>
   )
 }

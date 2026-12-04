@@ -55,14 +55,15 @@ describe('who may use the flags', () => {
 })
 
 describe('the admin over REST', () => {
-  it('lists both flags with value, allowed values, default and meaning', async () => {
+  it('lists every flag with value, allowed values, default and meaning', async () => {
     const res = await web('GET', adminCookie)
     expect(res.status).toBe(200)
     const { flags } = await res.json()
     expect(flags.map((f) => [f.name, f.value, f.values, f.default])).toEqual([
       ['look', 'default', ['default', 'rare'], 'default'],
       ['components', 'default', ['default', 'rare'], 'default'],
-      ['share_views', 'off', ['off', 'on'], 'off']
+      ['share_views', 'off', ['off', 'on'], 'off'],
+      ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow']
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })
@@ -102,6 +103,12 @@ describe('the admin over MCP', () => {
     const { flags } = JSON.parse(await list.text())
     expect(flags.find((f) => f.name === 'components').value).toBe('rare')
     expect((await auditRows()).at(-1).details).toEqual({ flag: 'components', from: 'default', to: 'rare', surface: 'mcp' })
+    // The encryption flag (#391) is set the same way, with the values the server allows for it.
+    expect((await tool('admin_set_flag').run({ flag: 'encryption', value: 'yes' }, { rest: rest('admin_set_flag') })).status).toBe(200)
+    const again = JSON.parse(await (await tool('admin_list_flags').run({}, { rest: rest('admin_list_flags') })).text())
+    expect(again.flags.find((f) => f.name === 'encryption').value).toBe('yes')
+    expect((await tool('admin_set_flag').run({ flag: 'encryption', value: 'rare' }, { rest: rest('admin_set_flag') })).status).toBe(400)
+    expect(tool('admin_set_flag').inputSchema.properties.flag.enum).toEqual(expect.arrayContaining(['look', 'components', 'encryption']))
     // The wrong tool, a plain MCP caller and a bad argument are refused.
     expect((await rest('admin_stats')('GET', '/admin/flags')).status).toBe(404)
     expect((await runAs({ ...caller, admin: false, adminTool: undefined }, () => route(new Request(`${APP_URL}/api/admin/flags`)))).status).toBe(404)

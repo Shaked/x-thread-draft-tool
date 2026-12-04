@@ -4,10 +4,11 @@ import { recordAdminAction } from './audit.js'
 
 // The feature flags of the admin's own account (#483). They change what this admin sees, never what another user sees,
 // so a change needs no confirm token. Each change writes one audit row.
-const FLAGS = [
+export const FLAGS = [
   { name: 'look', values: ['default', 'rare'], meaning: 'Colours, corner radius, shadows and motion. default is the purple look; rare is the Rare UI look (black, orange).' },
   { name: 'components', values: ['default', 'rare'], meaning: 'default uses the app components; rare uses the real Rare UI components (theme choice, Delete draft, character count) and takes the colours of the look.' },
-  { name: 'share_views', values: ['off', 'on'], meaning: 'When on, each successful open of your share links records the time, country, a truncated IP prefix, a browser summary and the viewer\'s GitHub account if signed in. Only your own drafts are covered.' }
+  { name: 'share_views', values: ['off', 'on'], meaning: 'When on, each successful open of your share links records the time, country, a truncated IP prefix, a browser summary and the viewer\'s GitHub account if signed in. Only your own drafts are covered.' },
+  { name: 'encryption', values: ['shadow', 'no', 'yes'], meaning: 'What the encrypt-existing-drafts job does with this account\'s old drafts. shadow: encrypted, with the plain copy kept side by side and checked on every run. no: the job skips this account\'s old drafts (they stay plain). yes: encrypted and the plain copy deleted, also when a draft is locked. New saves are always encrypted.' }
 ]
 
 const valueOf = (flag, stored) => (flag.values.includes(stored?.[flag.name]) ? stored[flag.name] : flag.values[0])

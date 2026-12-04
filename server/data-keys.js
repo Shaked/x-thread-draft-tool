@@ -261,7 +261,7 @@ export async function sealerFor(session, run = query) {
 }
 
 /** The user's active key row, made (key 1, wrapped under the active master) when the user has none. */
-async function userKeyRow(uid, state, run) {
+export async function userKeyRow(uid, state, run) {
   const bytes = newUserKeyBytes()
   const wrapped = await wrapUserKey(state.masters.get(state.active), { userId: uid, keyNo: 1 }, bytes)
   bytes.fill(0)
