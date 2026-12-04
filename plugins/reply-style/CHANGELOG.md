@@ -1,8 +1,12 @@
 # Changelog
 
-## 0.3.6
+## 0.3.7
 
 - The lint has a rule `follow-up-issue`: a reply line that says "follow-up" and "none started" with no issue link fails. Every follow-up becomes an issue, so the dispatcher's picker can read it (the dispatcher's start rules are in the repository's dispatcher page).
+
+## 0.3.6
+
+- The question hook lets a malformed question entry through (exit 0): a `null` or non-object entry in `questions`, and a non-object option, are skipped. A well-formed question still exits 2 when it fails the lint.
 
 ## 0.3.5
 

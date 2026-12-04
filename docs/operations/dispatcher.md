@@ -18,7 +18,9 @@ The text is fixed. It carries no rule of its own: the rules are in this page, in
 
 ## What one tick does
 
-`scripts/dispatcher-tick.mjs` makes no model call. It reads the board, then prints the result:
+`scripts/dispatcher-tick.mjs` makes no model call. Each run first creates the owner marker file that the reply-style question hooks read
+(`REPLY_STYLE_OWNER_MARKER`, else `~/.claude/reply-style-owner`) if it is missing (#807). A write failure prints one warning line and the tick goes on.
+Then it reads the board, then prints the result:
 
 1. The state block of #653 (`<!-- board-state {...} -->`) and the board comments.
 2. For each running item: its pull request and the check runs of its head commit (`gh api`, the session's own login).
@@ -90,12 +92,17 @@ anything on the never-list. Filling a slot never raises a limit and never skips 
 The tick reads these steps from the open issues (`plan` in `scripts/dispatcher-tick.mjs`, issue #776). It never reads board
 or Handoff text. Each step takes its candidates lowest number first:
 
-- Step 1: an open issue labelled `held` whose `Held` line gives a date that has passed, with its dependencies met. The
-  dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
+- Step 1: an open issue labelled `held` whose `Held` line holds only dates, `#n` references and the words "until", "not",
+  "before", "after", "on", "and", "or", "closes", "closed", "merged", "is" and "when". It is due when its dates have passed
+  and its `#n` issues are closed. Any other word in the line (an answer, a yes, an owner) keeps it held. A held epic is never
+  picked. The dispatcher removes `held` before it starts the item (board rule 2), so the never-list line above still holds.
 - Steps 2 and 3 leave out speed-gate issues: those are step 5. Step 2 needs the "Done when" and "Files" sections.
-- An open issue whose body has a line that says "needs" or "held" and "written yes" is skipped in every step.
-- Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked") and that no other open
-  issue names.
+- An open issue whose body says "written yes" anywhere is left out of every step (a wrong hold costs nothing).
+- An issue whose pull request merged in this tick, or is waiting for its Handoff, is not picked again.
+- Step 4: an open `epic` that is not a tracker (board #653, "Trackers and epics, never picked"), that no other open
+  issue names, and that is neither held, parked nor needs a written yes. A spec session is a running entry of kind `spec`,
+  or a running entry whose issue is still an open epic; at most 2 run at once. The PICK line says to record the pick with
+  `kind: "spec"`.
 - Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: Opus diagnoses, then
   Haiku opens the fix.
 

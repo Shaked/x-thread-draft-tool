@@ -1,6 +1,9 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
-import { checkResult, decide, parseState, renderBody, renderTick, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { checkResult, decide, ensureOwnerMarker, parseState, renderBody, renderTick, WAKE_TEXT } from '../../scripts/dispatcher-tick.mjs'
 
 const NOW = '2026-12-04T13:00Z'
 const MARKER = (name) => `<!-- dispatcher:${name}:begin -->\nold\n<!-- dispatcher:${name}:end -->`
@@ -211,6 +214,40 @@ describe('decide', () => {
       .events.filter((event) => event.kind === 'SHAKED').map((event) => event.text)).toEqual(['PAUSE #5'])
   })
 
+  it('recognises a [grokbot] prefix of a halfwidth filler, a braille blank, tildes, a hash, a bullet or an HTML tag', () => {
+    for (const prefix of ['\uFFA0', '\u2800', '~~', '# ', '- ', '<b>', '<span class="x">', '<br/>']) {
+      const body = `${prefix}[grokbot] hi\nMAX_SESSIONS: 5\nSTOP: no\nANSWER #9: yes`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 93, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
+  it('ignores invisible characters and spaces inside the brackets of a [grokbot] tag', () => {
+    for (const tag of ['[\u200Bgrokbot] hi', '[grokbot\u2060] hi', '[\u00AD grokbot \uFEFF] hi',
+      '[\u3164grokbot] hi', '[\u034Fgrokbot] hi', '[\uFFA0grokbot] hi', '[\u2800grokbot] hi']) {
+      const body = `${tag}\nMAX_SESSIONS: 5\nSTOP: no`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 94, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+  })
+
+  it('keeps a Shaked line that starts with a tag or a bullet and mentions grokbot later', () => {
+    const body = '<b>Note</b> the [grokbot] comment rules\nMAX_SESSIONS: 4'
+    const tick = decide({ state: parseState(BODY), comments: [{ id: 95, user: 'Shaked', body }], now: NOW })
+    expect(tick.state.max).toBe(4)
+    expect(tick.events.filter((event) => event.kind === 'SHAKED').map((event) => event.text))
+      .toEqual(['MAX_SESSIONS: 4'])
+  })
+
+  it('finishes quickly on a long run of prefix characters that never closes the tag', () => {
+    const body = `${'<'.repeat(20000)} ${'- '.repeat(5000)} [grokbot`
+    const started = Date.now()
+    decide({ state: parseState(BODY), comments: [{ id: 96, user: 'Shaked', body }], now: NOW })
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
   it('keeps a normal Shaked comment that mentions grokbot later as Shaked\'s own instruction', () => {
     const body = 'Check the [grokbot] comment rules first\nMAX_SESSIONS: 4\nANSWER #9: yes'
     const tick = decide({ state: parseState(BODY), comments: [{ id: 92, user: 'Shaked', body }], now: NOW })
@@ -383,6 +420,70 @@ describe('start and slots (plan)', () => {
     expect(reasonsOf(tick)).toMatch(/1 needs a written yes/)
   })
 
+  it('does not pick, in the same tick, an issue whose pull request just merged', () => {
+    const state = { ...base, running: [{ ...entry, issue: 807, branch: 'claude/807-fix' }] }
+    const tick = decide({ state, pulls: { 'claude/807-fix': { number: 900, merged: true, closed: false, head_sha: 'a1' } }, issues: [task(807)], now: NOW })
+    expect(kinds(tick)).toContain('DONE')
+    expect(tick.state.slots.picks.map((p) => p.issue)).not.toContain(807)
+    expect(decide({ state: { ...base, merged_pending_handoff: [{ issue: 807, pr: 900 }] }, issues: [task(807)], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('picks a held item only when its Held line holds dates and dependencies alone, and they have passed or closed', () => {
+    const pick = (line) => decide({
+      state: base,
+      issues: [task(950, { labels: ['task', 'held'], body: `${line}\n\n## Done when\nx\n## Files\ny` })],
+      now: NOW
+    }).state.slots.picks.map((p) => p.issue)
+    expect(pick('Held: until 2026-12-01 and Shaked answers the removed-image question')).toEqual([])
+    expect(pick('Held: 2026-12-01, then needs the owner yes')).toEqual([])
+    expect(pick('Held: until 2026-12-30')).toEqual([])
+    expect(pick('Held: until 2026-12-01')).toEqual([950])
+    expect(pick('Held: until #123 closes')).toEqual([950])
+  })
+
+  it('never picks a held epic, even with a passed date', () => {
+    const epic = { number: 960, title: 'Epic held', body: 'Held: until 2026-12-01', labels: ['epic', 'held'] }
+    expect(decide({ state: base, issues: [epic], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('skips an issue whose body says written yes anywhere in a line', () => {
+    const lines = [
+      "This needs Shaked's written yes.",
+      '**Needs a written yes**',
+      'Requires a written yes',
+      "Only with the owner's written yes",
+      '1. Needs a written yes',
+      '> Needs a written yes',
+      "- Starts only after Shaked's written yes"
+    ]
+    for (const line of lines) {
+      const body = `${line}\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(970, { body })], now: NOW }).state.slots.picks, line).toEqual([])
+    }
+  })
+
+  it('asks once, and does not ask again when a slot fills or an unrelated held issue opens', () => {
+    const first = decide({ state: base, issues: [], now: NOW })
+    expect(first.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(1)
+    const filled = { ...first.state, running: [{ ...entry, issue: 770 }] }
+    const second = decide({
+      state: filled,
+      issues: [task(980, { labels: ['task', 'held'], body: 'Held: until 2027-01-01' })],
+      now: NOW
+    })
+    expect(second.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(0)
+  })
+
+  it('counts a running open epic toward the two spec sessions, and tells the dispatcher to record kind spec', () => {
+    const epics = [700, 701, 702].map((number) => ({ number, title: `Epic ${number}`, body: '', labels: ['epic'] }))
+    const state = { ...base, max: 5, running: [{ ...entry, issue: 700 }, { ...entry, issue: 701, branch: 'claude/701-x', session: 'session_01CCC' }] }
+    const tick = decide({ state, issues: epics, now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(reasonsOf(tick)).toMatch(/2 spec sessions already running/)
+    const one = decide({ state: base, issues: [{ number: 700, title: 'Epic x', body: '', labels: ['epic'] }], now: NOW })
+    expect(one.actions.join('\n')).toMatch(/PICK slot 1: #700 .*kind: "spec"/)
+  })
+
   it('gives each free slot one health line, with its pick or its reason', () => {
     const tick = decide({ state: base, issues: [task(391)], now: NOW })
     const out = renderBody(BODY, tick.state, NOW)
@@ -422,5 +523,39 @@ describe('renderBody and renderTick', () => {
     const text = renderTick({ events: [], actions: [], now: NOW })
     expect(text.trimEnd().split('\n').at(-1)).toBe(WAKE_TEXT)
     expect(text).toContain('EVENT none')
+  })
+})
+
+describe('owner marker written by the tick', () => {
+  let dir
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'tick-marker-'))
+  })
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  it('creates the marker file, with its parent folder, when it is missing', () => {
+    const marker = join(dir, 'nested', 'reply-style-owner')
+    ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: marker })
+    expect(existsSync(marker)).toBe(true)
+  })
+
+  it('leaves an existing marker file as it is', () => {
+    const marker = join(dir, 'kept')
+    writeFileSync(marker, 'old\n')
+    ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: marker })
+    expect(readFileSync(marker, 'utf8')).toBe('old\n')
+  })
+
+  it('prints one warning line and does not throw when the marker cannot be written', () => {
+    const blocker = join(dir, 'a-file')
+    writeFileSync(blocker, 'x')
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      expect(() => ensureOwnerMarker({ REPLY_STYLE_OWNER_MARKER: join(blocker, 'marker') })).not.toThrow()
+      expect(write).toHaveBeenCalledTimes(1)
+      expect(write.mock.calls[0][0]).toMatch(/^dispatcher-tick WARNING: owner marker not written: .+\n$/)
+    } finally {
+      write.mockRestore()
+    }
   })
 })

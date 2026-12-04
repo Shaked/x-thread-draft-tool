@@ -11,8 +11,10 @@
 // get_session calls. A snapshot holds {now, body, comments, pulls, checks, sessions}. See docs/operations/dispatcher.md.
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { markerPath } from '../plugins/reply-style/scripts/owner-marker.mjs'
 
 export const WAKE_TEXT = 'Read docs/operations/dispatcher.md, then run node scripts/dispatcher-tick.mjs'
 export const REPO = 'Shaked/x-thread-draft-tool'
@@ -25,8 +27,10 @@ const INSTRUCTION = /^(MAX_SESSIONS|POLL_MINUTES|STOP|PRIORITY|START|PAUSE|RESUM
 const GREEN_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
 // A [grokbot] comment, posted under Shaked's login, may use only these lines (board #653, "Who may change this board").
 const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
-// Before the tag: spaces, quote marks (>), emphasis (*, _), backticks, invisible characters (\p{Cf}) and combining marks (\p{Mn}, e.g. U+034F), plus the Hangul fillers U+115F, U+1160, U+3164.
-const GROKBOT_PREFIX = /^[\s>*_`\p{Cf}\p{Mn}\u115F\u1160\u3164]*\[\s*grokbot\s*\]/iu
+// Before the tag: spaces, quote marks (>), emphasis (*, _), backticks, tildes, hashes, invisible characters (\p{Cf}) and combining marks (\p{Mn}, e.g. U+034F),
+// the Hangul fillers U+115F, U+1160, U+3164, the halfwidth filler U+FFA0 and the braille blank U+2800, a "- " bullet, and an HTML tag (up to 40 characters).
+// Inside the brackets, spaces and invisible characters are allowed. Each alternative is one character or one short tag, so the pattern is linear.
+const GROKBOT_PREFIX = /^(?:[\s>*_`~#\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]|-[ \t]|<[^>]{0,40}>)*\[[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*grokbot[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*\]/iu
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 
@@ -37,8 +41,10 @@ const NOT_BEFORE = new Map([[165, '2026-12-17']])
 // Trackers and epics the board never picks (board #653, "Trackers and epics, never picked").
 const TRACKERS = new Set([154, 156, 210, 273, 407, 497, 516, 640, 653])
 const SPEC_CAP = 2
-const HELD_DATE = /^\s*(?:[-*]\s*)?Held\b[^\n]*?(\d{4}-\d{2}-\d{2})/im
-const NEEDS_YES = /^\s*(?:[-*]\s*)?(?:needs|held)\b[^\n]*\bwritten yes\b/im
+const HELD_LINE = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/im
+// A Held line may hold only dates, #n references and these words (issue #776, review round 1). Any other word keeps the item held.
+const HELD_WORDS = new Set(['until', 'not', 'before', 'after', 'on', 'and', 'or', 'closes', 'closed', 'merged', 'is', 'when'])
+const NEEDS_YES = /\bwritten yes\b/i
 const READY = [/^#+\s*Done when\b/im, /^#+\s*Files\b/im]
 const DEPENDS = /Depends on:?([^\n]*)/gi
 const dependsOn = (body) => [...(body || '').matchAll(DEPENDS)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])))
@@ -172,9 +178,19 @@ function tickEntry(entry, { pulls, checks, sessions }, next, events, actions) {
   return item
 }
 
-const dueHeld = (issue, today) => {
-  const match = HELD_DATE.exec(issue.body || '')
-  return Boolean(match && match[1] <= today)
+/** Pure: null when a held item is due (its Held line holds only dates and #n, the dates have passed and the #n are closed), else why not. */
+function heldDue(issue, today, openNumbers) {
+  const match = HELD_LINE.exec(issue.body || '')
+  if (!match) return 'no Held line'
+  const text = match[1].toLowerCase()
+  const dates = [...text.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0])
+  const refs = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
+  const words = text.replace(/\d{4}-\d{2}-\d{2}|#\d+/g, ' ').match(/[a-z]+/g) || []
+  if (words.some((word) => !HELD_WORDS.has(word))) return 'Held line says more than dates and dependencies'
+  if (dates.length === 0 && refs.length === 0) return 'Held line has no date or dependency'
+  if (dates.some((date) => date > today)) return 'Held date not reached'
+  if (refs.some((n) => openNumbers.has(n))) return 'a Held dependency still open'
+  return null
 }
 
 /**
@@ -206,14 +222,18 @@ export function plan({ state, issues = [], openBranches = [], now }) {
     return gate(issue)
   }
   const closedUnmerged = new Set((state.closed_unmerged || []).map((entry) => entry.issue))
+  const mergedPending = new Set((state.merged_pending_handoff || []).map((entry) => entry.issue))
   const common = (issue) => {
     if (state.running.some((entry) => entry.issue === issue.number)) return 'already running'
+    if (mergedPending.has(issue.number)) return 'its pull request merged: its Handoff is pending'
     if (closedUnmerged.has(issue.number)) return 'its pull request closed without a merge: Shaked decides before it starts again'
     if (NEVER_PICK.has(issue.number)) return NEVER_PICK.get(issue.number)
     if (NOT_BEFORE.has(issue.number) && today < NOT_BEFORE.get(issue.number)) return `not before ${NOT_BEFORE.get(issue.number)}`
     return has(issue, 'owner') ? 'labelled owner' : null
   }
-  let specs = state.running.filter((entry) => entry.kind === 'spec').length
+  // A spec session is a running entry of kind spec, or a running entry whose issue is still an open epic.
+  const openEpics = new Set(issues.filter((issue) => issue.labels.includes('epic')).map((issue) => issue.number))
+  let specs = state.running.filter((entry) => entry.kind === 'spec' || openEpics.has(entry.issue)).length
   const STEPS = [
     {
       name: 'due item',
@@ -221,7 +241,8 @@ export function plan({ state, issues = [], openBranches = [], now }) {
       pool: (issue) => has(issue, 'held'),
       check: (issue) => {
         if (has(issue, 'parked')) return 'parked'
-        return dueHeld(issue, today) ? gate(issue) : 'Held date not reached'
+        if (has(issue, 'epic')) return 'a held epic, never picked'
+        return heldDue(issue, today, openNumbers) ?? gate(issue)
       }
     },
     {
@@ -290,7 +311,8 @@ function fillSlots(next, result, events, actions) {
     + 'Never raise a limit or skip a test. Record each pick in running with the board edit.')
   for (const pick of result.picks) {
     const unhold = pick.step === 1 ? ' Remove the held label first (board rule 2).' : ''
-    actions.push(`PICK slot ${pick.slot}: #${pick.issue} ${pick.title} (step ${pick.step}, ${pick.name}).${unhold}`)
+    const record = pick.name === 'spec session' ? ' Record it in running with kind: "spec".' : ''
+    actions.push(`PICK slot ${pick.slot}: #${pick.issue} ${pick.title} (step ${pick.step}, ${pick.name}).${unhold}${record}`)
   }
   for (const empty of result.empty) actions.push(`EMPTY slot ${empty.slot}: ${empty.reason}`)
 }
@@ -315,7 +337,7 @@ function askSlots(next, result, issues) {
     open: true,
     asked: prior.asked ?? null,
     asked_facts: prior.asked_facts ?? null,
-    facts: `${result.picks.length}|${result.empty.map((e) => e.reason).join('|')}`,
+    facts: epics.join(',') || 'none',
     said: prior.said ?? null
   }
 }
@@ -470,6 +492,25 @@ export function fetchInput(state) {
   return { comments, pulls, checks, issues, openBranches }
 }
 
+/**
+ * Creates the question-hook marker file (plugins/reply-style, owner-marker.mjs) when it is missing, so the owner's
+ * session is checked. A failure prints one warning line on stderr and never fails the tick.
+ */
+export function ensureOwnerMarker(env = process.env) {
+  try {
+    const path = markerPath(env)
+    mkdirSync(dirname(path), { recursive: true })
+    try {
+      // 'wx' creates the file only when it is missing; an existing marker is kept, with no check-then-write gap.
+      writeFileSync(path, `written by scripts/dispatcher-tick.mjs ${new Date().toISOString()}\n`, { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  } catch (error) {
+    process.stderr.write(`dispatcher-tick WARNING: owner marker not written: ${error.message}\n`)
+  }
+}
+
 function parseArgs(argv) {
   const options = {}
   for (let i = 0; i < argv.length; i += 2) {
@@ -484,6 +525,7 @@ function parseArgs(argv) {
 
 function main(argv) {
   const options = parseArgs(argv)
+  ensureOwnerMarker()
   const snapshot = options.snapshot ? JSON.parse(readFileSync(options.snapshot, 'utf8')) : null
   const now = snapshot?.now || new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
   const sessions = options.sessions ? JSON.parse(readFileSync(options.sessions, 'utf8')) : snapshot?.sessions || {}
