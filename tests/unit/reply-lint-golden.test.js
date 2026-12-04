@@ -33,12 +33,15 @@ const WANT = {
   'janitor-summary': { 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-session-link': 'session-link' },
   // The status board (#499): its good fixture is the golden output of scripts/status-board.mjs (tests/unit/status-board.test.js).
   'status-board': { 'bad-blocked-group': 'blocked', 'bad-waiting-you': 'waiting-human', 'bad-bare-label': 'bare-label', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link' },
-  // A question asked with the question tool (#797): the hook lints its text as kind question. bad-shaked-example is the question
-  // from #777 as Shaked sent it, on one line: it fails the first-lines rule, the "if nobody answers" rule and the length rules.
+  // A question asked with the question tool (#797, #817): the hook lints its text as kind question. good-1, good-2 and good-3 pass.
+  // bad-claim-question is the question about the CLAIM comment as the dispatcher posted it (#817): a form, a link, no question mark.
+  // bad-shaked-example is the question from #777 as Shaked sent it, on one line.
   question: {
     'bad-bare-label': 'bare-label', 'bad-jargon': 'jargon', 'bad-letter-options': 'option-letters', 'bad-long-question': 'long-question',
     'bad-no-default': 'no-default', 'bad-option-effect': 'option-effect', 'bad-question-start': 'question-start',
-    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-start']
+    'bad-question-mark': 'question-mark', 'bad-question-link': 'question-link', 'bad-fill-in-label': 'fill-in-label',
+    'bad-claim-question': ['bare-label', 'fill-in-label', 'long-line', 'long-question', 'option-effect', 'question-link', 'question-mark'],
+    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-link', 'question-mark', 'question-start']
   }
 }
 // `question` is not a template: its fixtures are the questions the question-tool hook lints (#797).
@@ -116,5 +119,26 @@ describe('reply-lint golden fixtures', () => {
     const rules = lint(reply).map((f) => f.rule)
     expect(rules).toContain('loose-label')
     expect(rules).toContain('headings')
+  })
+
+  it.each(['Item: ', 'Context: ', 'Risk: ', 'Your answer is needed; ', 'What is wrong for you: '])('refuses a question line that opens with the form label "%s" (#817)', (label) => {
+    const lines = text('question', 'good-2.md').split('\n')
+    lines[1] = label + lines[1]
+    expect(lint(lines.join('\n'), { kind: 'question' }).map((f) => f.rule)).toContain('fill-in-label')
+  })
+
+  it('shows six owner questions in the skill (three good, three bad), each the same text as its fixture, with the right verdict (#817)', () => {
+    const skill = readFileSync(new URL('../../.claude/skills/reply-style/SKILL.md', import.meta.url), 'utf8')
+    const section = skill.split('\n## Owner questions\n')[1]?.split(/\n## /)[0] ?? ''
+    const blocks = [...section.matchAll(/^### (Good|Bad)\b[^\n]*\n+```text\n([\s\S]*?)\n```/gm)].map((m) => ({ kind: m[1], text: m[2].trim() }))
+    expect(blocks.filter((b) => b.kind === 'Good')).toHaveLength(3)
+    expect(blocks.filter((b) => b.kind === 'Bad')).toHaveLength(3)
+    for (const b of blocks) {
+      const rules = lint(b.text, { kind: 'question' }).map((f) => f.rule)
+      if (b.kind === 'Good') expect(rules, b.text).toEqual([])
+      else expect(rules.length, b.text).toBeGreaterThan(0)
+    }
+    const fixtures = ['good-1', 'good-2', 'good-3', 'bad-claim-question', 'bad-shaked-example', 'bad-no-default'].map((n) => text('question', `${n}.md`).trim())
+    expect(blocks.map((b) => b.text).sort()).toEqual(fixtures.sort())
   })
 })

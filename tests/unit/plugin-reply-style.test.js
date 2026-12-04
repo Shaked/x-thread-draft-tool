@@ -40,7 +40,9 @@ const WANT = {
   question: {
     'bad-bare-label': 'bare-label', 'bad-jargon': 'jargon', 'bad-letter-options': 'option-letters', 'bad-long-question': 'long-question',
     'bad-no-default': 'no-default', 'bad-option-effect': 'option-effect', 'bad-question-start': 'question-start',
-    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-start']
+    'bad-question-mark': 'question-mark', 'bad-question-link': 'question-link', 'bad-fill-in-label': 'fill-in-label',
+    'bad-claim-question': ['bare-label', 'fill-in-label', 'long-line', 'long-question', 'option-effect', 'question-link', 'question-mark'],
+    'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-link', 'question-mark', 'question-start']
   },
 }
 const OPTIONS = { telegram: { kind: 'telegram' }, changelog: { kind: 'changelog' }, question: { kind: 'question' } }
