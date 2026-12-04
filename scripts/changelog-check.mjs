@@ -4,7 +4,8 @@
 // pull request, and it may not delete one. Each added entry must pass the changelog lint (scripts/reply-lint.mjs
 // --kind=changelog). No network.
 //
-// A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/) needs a screenshot line in each added entry (#603).
+// A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/, server/tokens.js) needs a picture line in each added entry
+// (#603, #805). A change to a page cannot say "not needed"; its entry names the page with `Screens: /<route>`.
 // Usage: BASE_SHA=<base commit> node scripts/changelog-check.mjs   (run from the repository root)
 // Exits 1 when a finding is printed. Each finding prints `<path>: <message>`.
 
@@ -55,30 +56,49 @@ const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording
 const SHOT_DIR = 'docs/changelogs/img/'
 const SHOT_MAX = 200 * 1024 // at most 200 KB
 
+// Server files whose text a person reads in the app, such as a limit message (#805). Adding a file here makes its text visible.
+const SERVER_TEXT = new Set(['server/tokens.js'])
+// Pages a person opens (#805). A change here cannot say "not needed": the entry names its page with `Screens: /<route>`.
+const PAGE_DIRS = ['src/pages/', 'src/components/', 'server/mcp/ui/']
+const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || SERVER_TEXT.has(path)
+const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
+
 /**
- * Pure: screenshot findings (#603). A pull request that changes src/, server/mcp/*.js or server/mcp/ui/ must give each added entry a
- * `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown image) and a PNG of at most 200 KB, or
- * `Screenshot: not needed, <reason>`. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
+ * Pure: screenshot findings (#603, #805). A pull request that changes a visible file (src/, server/mcp/*.js, server/mcp/ui/,
+ * server/tokens.js) must give each added entry one of: a `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown
+ * image) with a PNG of at most 200 KB; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
+ * <reason>`, which is refused when the pull request changes a page. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
  */
 export function checkScreenshots(nameStatus, readText, sizeOf) {
   const rows = nameStatus.split('\n').filter(Boolean).map((line) => line.split('\t'))
-  if (!rows.some((parts) => SHOT_DIRS.some((dir) => parts.at(-1).startsWith(dir)) || MCP_TEXT.test(parts.at(-1)))) return []
+  const changed = rows.map((parts) => parts.at(-1))
+  if (!changed.some(isVisible)) return []
+  const pageChange = changed.some(isPage)
   return rows.flatMap(([status, ...paths]) => {
     const path = paths.at(-1)
-    if (!status.startsWith('A') || !path.startsWith(DIR) || !path.endsWith('.md') || path === `${DIR}README.md` || SHOT_EXEMPT.has(path)) return []
-    const name = path.slice(DIR.length, -3)
-    const shot = (/^Screenshot: (.*)$/m.exec(readText(path) || '')?.[1] || '').trim()
-    if (/^not needed, \S/.test(shot)) return []
-    if (/^not needed\b/.test(shot)) return [`${path}: "Screenshot: not needed" needs a reason after the comma`]
-    if (!shot) return [`${path}: a visible change needs a "Screenshot:" line: img/${name}.png, or "Screenshot: not needed, <reason>"`]
-    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    const link = new RegExp(`^(!\\[[^\\]]*\\]\\(img/${esc}\\.png\\)|img/${esc}\\.png)$`)
-    if (!link.test(shot)) return [`${path}: the Screenshot line must link img/${name}.png`]
-    const png = `${SHOT_DIR}${name}.png`
-    const size = sizeOf(png)
-    if (size === null) return [`${png}: the screenshot is missing`]
-    return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200 KB`] : []
+    const added = status.startsWith('A') && path.startsWith(DIR) && path.endsWith('.md') && path !== `${DIR}README.md` && !SHOT_EXEMPT.has(path)
+    return added ? entryScreenshotFindings(path, readText(path) || '', pageChange, sizeOf) : []
   })
+}
+
+// Findings for one added entry. `text` is its content; `pageChange` says the pull request changes a page.
+function entryScreenshotFindings(path, text, pageChange, sizeOf) {
+  const name = path.slice(DIR.length, -3)
+  const shot = (/^Screenshot: (.*)$/m.exec(text)?.[1] || '').trim()
+  const screens = (/^Screens: (.*)$/m.exec(text)?.[1] || '').trim()
+  if (!shot && screens) return /^\/\S*$/.test(screens) ? [] : [`${path}: the "Screens:" line names a page by its path, such as /settings/privacy`]
+  if (/^not needed\b/.test(shot)) {
+    if (!/^not needed, \S/.test(shot)) return [`${path}: "Screenshot: not needed" needs a reason after the comma`]
+    return pageChange ? [`${path}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`] : []
+  }
+  if (!shot) return [`${path}: a visible change needs a "Screenshot:" line: img/${name}.png, "Screens: /<route>" for a page, or "Screenshot: not needed, <reason>"`]
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const link = new RegExp(`^(!\\[[^\\]]*\\]\\(img/${esc}\\.png\\)|img/${esc}\\.png)$`)
+  if (!link.test(shot)) return [`${path}: the Screenshot line must link img/${name}.png`]
+  const png = `${SHOT_DIR}${name}.png`
+  const size = sizeOf(png)
+  if (size === null) return [`${png}: the screenshot is missing`]
+  return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200 KB`] : []
 }
 
 /** The findings of each batch a pull request changes, and the entries those batches rewrite. */
