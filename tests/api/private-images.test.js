@@ -2,7 +2,7 @@
 // #387 (E273 Task H12): new uploads are private; GET /images/:uid/:draft/:file serves only the owner or a live signed link.
 import { decodeJwt } from 'jose'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { deleteBlobUrls, listBlobPrefix, putBlob, removeBlobPrefix, setBlobImpl } from '../../server/blob.js'
+import { deleteBlobUrls, listBlobPrefix, privateBlobExists, putBlob, removeBlobPrefix, setBlobImpl } from '../../server/blob.js'
 import { isOwnedBlobUrl } from '../../server/draft-images.js'
 import { LINK_SECONDS, signedImageUrl, verifyLink } from '../../server/image-links.js'
 import { sealViewAs } from '../../server/admin/view-as.js'
@@ -15,7 +15,7 @@ import { makePng } from './helpers/images.js'
 
 const PRIV = 'https://store1.private.blob.vercel-storage.com/'
 const PUB = 'https://store2.public.blob.vercel-storage.com/'
-const store = { private: new Map(), public: new Map(), puts: [], dels: [] }
+const store = { private: new Map(), public: new Map(), puts: [], dels: [], heads: [], gets: [] }
 const keyOf = (url) => (url.startsWith(PRIV) ? url.slice(PRIV.length) : url.startsWith(PUB) ? url.slice(PUB.length) : null)
 
 let db
@@ -47,8 +47,15 @@ beforeAll(async () => {
       return { files: [...map.keys()].filter((k) => k.startsWith(prefix)).map((k) => ({ url: base + k, size: 3 })), truncated: false }
     },
     get: async (pathname) => {
+      store.gets.push(pathname)
       const found = store.private.get(pathname)
       return found ? { stream: new Blob([found.body]).stream(), contentType: found.contentType, size: found.body.byteLength } : null
+    },
+    // Metadata only: no body is returned, so nothing can be read from it (#786).
+    head: async (pathname) => {
+      store.heads.push(pathname)
+      const found = store.private.get(pathname)
+      return found ? { contentType: found.contentType, size: found.body.byteLength } : null
     },
     key: keyOf
   })
@@ -224,5 +231,37 @@ describe('both stores', () => {
   it('still builds a put for a caller that asks for private', async () => {
     const out = await putBlob('drafts/a.png', new Uint8Array(1), { contentType: 'image/png' })
     expect(out.url.startsWith(PRIV)).toBe(true)
+  })
+})
+
+describe('privateBlobExists (#786)', () => {
+  it('checks a private file with the metadata call and never downloads it', async () => {
+    const gets = store.gets.length
+    const heads = store.heads.length
+    expect(await privateBlobExists(key)).toBe(true)
+    expect(await privateBlobExists(`drafts/${alice.id}/${draft.id}/missing.png`)).toBe(false)
+    expect(store.heads.slice(heads)).toEqual([key, `drafts/${alice.id}/${draft.id}/missing.png`])
+    expect(store.gets.length).toBe(gets)
+  })
+})
+
+describe('list_drafts full (#786)', () => {
+  const withImage = () => query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])
+  const signed = () => new RegExp(`^${APP_URL}/api/images/${alice.id}/${draft.id}/[^?]+\\?exp=\\d+&sig=[0-9a-f]{64}$`)
+
+  it('REST gives the owner signed links, never the private address', async () => {
+    await withImage()
+    const body = await (await get('/drafts?published=false&limit=10', aliceCookie)).json()
+    const listed = body.drafts.find((d) => d.id === draft.id)
+    expect(listed.posts[0].images[0].url).toMatch(signed())
+    expect(JSON.stringify(body)).not.toContain('private.blob.vercel-storage.com')
+  })
+
+  it('MCP list_drafts with detail full gives the same signed links', async () => {
+    await withImage()
+    const result = await callTool('list_drafts', { detail: 'full' }, { caller: { uid: alice.id, via: 'oauth', clientName: 'Test client' }, origin: APP_URL })
+    const listed = result.structuredContent.drafts.find((d) => d.id === draft.id)
+    expect(listed.posts[0].images[0].url).toMatch(signed())
+    expect(JSON.stringify(result)).not.toContain('private.blob.vercel-storage.com')
   })
 })

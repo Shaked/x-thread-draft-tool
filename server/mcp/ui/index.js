@@ -14,6 +14,9 @@ const VIEWS = [THREAD_VIEW, DRAFTS_VIEW, SHARE_VIEW]
 // Resolved once at load: the one image host the CSP allows, or no host when the store id is unknown.
 const BLOB_ORIGIN = blobOrigin()
 // The app's own origin, also an image host: signed links of private images (#387) load from it.
+// Read from PUBLIC_APP_URL only (#786 checked this). The store config has no app origin, and a view is built once at
+// load with no request in hand, so a host can come from nowhere else. Without PUBLIC_APP_URL the signed links point at
+// the request's origin, which this CSP does not list, and the views show no private image.
 const APP_ORIGIN = appOrigin()
 
 // The views for one image origin. The CSP and the URIs follow the origin, so a view and its CSP always match.
