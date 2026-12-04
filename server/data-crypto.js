@@ -1,5 +1,5 @@
 // Server-key encryption of draft text, step 1 (E273 task H13a1, #677; design note: #389, comment 7337347035).
-// This module only READS and SEALS values; no route calls it yet and no write is sealed (H13b turns that on).
+// This module only READS and SEALS values; the routes call it through server/data-keys.js (writes sealed since H13b).
 // Hierarchy: DRAFT_MASTER_KEY_<m> (env) wraps one key per user (user_data_keys), which derives an AES-256-GCM key
 // for the text and an HMAC key for "same text?" checks. A sealed value is `xenc1:<key_no>:<mac>:<payload>`.
 // No key or value is ever logged or put in an error message; errors name the variable or the field, never a value.
