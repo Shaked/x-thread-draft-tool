@@ -135,7 +135,7 @@ const masterNames = () => Object.keys(process.env).filter((name) => name.startsW
 /** A hash of the master variables as set now: the gate is worked out again when they change (tests; a new deployment). */
 const masterEnvKey = () => createHash('sha256').update(JSON.stringify(masterNames().sort().map((name) => [name, process.env[name]]))).digest('hex')
 
-let gate = null // { envKey, state: Promise<{ on, cutover, failClosed, reason, masters, active }> }
+let gate = null // { envKey, state: Promise<{ on, cutover, failClosed, reason, badMaster?, masters, active }> }
 let warnedNoMaster = false
 
 /** Forget the gate (tests: each one sets its own master variables and database). */
@@ -153,7 +153,9 @@ function warnNoMaster() {
 /**
  * The sealing gate of this environment (design note 2.1, 2.3, 6), worked out once per function instance:
  * - no master and no cutover: off, plain writes, a warning that names DRAFT_MASTER_KEY_1;
- * - a master value that is not a key, or whose fingerprint differs from the stored one: fail closed (503), no key made;
+ * - a master value that is not a key and no cutover: off the same way (`badMaster`), the warning names the variable;
+ * - a master value that is not a key after the cutover, or whose fingerprint differs from the stored one: fail closed
+ *   (503), no key made;
  * - no master after the cutover: fail closed;
  * - else each new master number's fingerprint is stored; before the cutover the collision scan must read 0, and then
  *   `sealing_on_since` is written (once, never cleared). A count above 0 keeps writes plain.
@@ -170,7 +172,10 @@ async function workOutGate(run) {
   try {
     loaded = await loadMasters()
   } catch (error) {
-    return off(error.message, true) // names the variable, never its value
+    // The message names the variable, never its value. Before the cutover a bad value acts like no value (design note 6,
+    // row 1; #758): writes stay plain and no cutover is made. After the cutover it fails closed.
+    if (cutover) return off(error.message, true)
+    return { ...off(error.message, false), badMaster: true }
   }
   if (loaded.active === null) {
     if (cutover) return off('DRAFT_MASTER_KEY_1 is not set, and this database already holds sealed drafts', true)

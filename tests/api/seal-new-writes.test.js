@@ -401,6 +401,48 @@ describe('the gate, the cutover marker and failures', () => {
     expect(await count('select count(*)::int as n from user_data_keys')).toBe(0)
   })
 
+  it('a malformed master before the cutover (#758): plain 200 writes, no cutover, admin status names the variable, never the value', async () => {
+    const BAD = 'not-a-key-value-758'
+    process.env.DRAFT_MASTER_KEY_1 = BAD
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const made = await bodyOf(await call('POST', '/drafts', { title: 'Plain while bad' }))
+    expect(made.status).toBe(201)
+    const id = made.json.draft.id
+    expect((await call('PATCH', `/drafts/${id}`, { title: 'Still plain' })).status).toBe(200)
+    expect((await rowOf(id)).title).toBe('Still plain')
+    expect(await count('select count(*)::int as n from data_key_masters')).toBe(0)
+    expect(await count('select count(*)::int as n from user_data_keys')).toBe(0)
+    const lines = warn.mock.calls.map((args) => args.join(' '))
+    expect(lines.some((line) => line.includes('DRAFT_MASTER_KEY_1'))).toBe(true)
+    expect(lines.join(' ')).not.toContain(BAD)
+    const status = await dataKeysStatus()
+    expect(status.sealing).toBe('off (bad master value)')
+    expect(status.masters_error).toContain('DRAFT_MASTER_KEY_1')
+    expect(status.sealing_on_since).toBeNull()
+    expect(JSON.stringify(status)).not.toContain(BAD)
+    // The value is fixed and the function starts again (a new deployment): the gate is worked out again and sealing turns on.
+    process.env.DRAFT_MASTER_KEY_1 = MASTER
+    const after = (await bodyOf(await call('POST', '/drafts', { title: 'Sealed now', posts: [{ id: 'a', text: 'One', images: [], embeddedTweet: null }] }))).json.draft.id
+    await expectSealed(after, { title: 'Sealed now', posts: [{ id: 'a', text: 'One' }] })
+    expect(await count('select count(*)::int as n from data_key_masters where sealing_on_since is not null')).toBe(1)
+    expect((await dataKeysStatus()).sealing).toBe('on')
+    expect((await bodyOf(await call('GET', `/drafts/${id}`))).json.draft.title).toBe('Still plain')
+  })
+
+  it('a malformed master after the cutover (#758): every write still answers 503 and nothing is written', async () => {
+    const id = (await bodyOf(await call('POST', '/drafts', { title: 'Sealed' }))).json.draft.id
+    const before = await rowOf(id)
+    process.env.DRAFT_MASTER_KEY_1 = 'not-a-key-value-758'
+    resetSealingGate()
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await call('POST', '/drafts', { title: 'Must not be plain' })).status).toBe(503)
+    expect((await call('PATCH', `/drafts/${id}`, { title: 'Nope' })).status).toBe(503)
+    expect(await count('select count(*)::int as n from drafts')).toBe(1)
+    expect(await rowOf(id)).toEqual(before)
+    expect((await dataKeysStatus()).sealing).toBe('failed closed')
+    expect(errors.mock.calls.flat().join(' ')).not.toContain('not-a-key-value-758')
+  })
+
   it('after the cutover, master missing: every write answers 503 and nothing is written, plain or sealed; a sealed draft reads 503', async () => {
     const id = (await bodyOf(await call('POST', '/drafts', { title: 'Sealed' }))).json.draft.id
     const before = await rowOf(id)
