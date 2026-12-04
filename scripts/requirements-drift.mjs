@@ -42,6 +42,7 @@ export function parseRequirements(markdown) {
     if (!r.floorReason) throw new Error(`${r.id} has no floorReason`)
     if (!r.enforcedBy) throw new Error(`${r.id} has no enforcedBy (use "none" when nothing checks it)`)
     if (r.measure !== null && !(r.measure in MEASURES)) throw new Error(`${r.id} names an unknown measure: ${r.measure}`)
+    if (r.retired && (r.measure !== null || r.floor !== null)) throw new Error(`${r.id} is retired and must have no measure or floor`)
     if (r.measure !== null && !(r.floor && ('max' in r.floor || 'min' in r.floor))) {
       throw new Error(`${r.id} has a measure but no floor`)
     }
@@ -81,8 +82,6 @@ const REASON = /\b(because|waiting|nothing|no eligible|paused|held)\b/i
 // A line names a follow-up and links no issue or pull request (#n or a /issues/n or /pull/n URL).
 const isFollowUpLine = (line) => /follow-?ups?/i.test(line) && !/\bno follow-?ups?\b/i.test(line) && !/#\d+|\/(issues|pull)\/\d+/.test(line)
 const commentUrl = (c) => c.url ?? ISSUE_LINK(c.issue)
-const hasClaim = (data, issue) =>
-  (data.claimIssues || []).includes(issue) || data.comments.some((c) => c.issue === issue && c.body.startsWith('CLAIM session'))
 const boardHealthLines = (data) => {
   const sources = [
     { text: data.board.body, url: ISSUE_LINK(BOARD_ISSUE) },
@@ -113,8 +112,6 @@ export const MEASURES = {
   screenshotsMissing: (data) => windowMerges(data).filter(pictureMissing).length,
   /** Merged pull requests that add no changelog file. */
   changelogMissing: (data) => windowMerges(data).filter((m) => m.changelog.length === 0).length,
-  /** HANDOFF comments in the window whose issue has no CLAIM comment in the lookback. */
-  claimsMissing: (data) => handoffs(data).filter((h) => !hasClaim(data, h.issue)).length,
   /** Lines in HANDOFF comments that name a follow-up but link no issue. "No follow-ups" lines are not counted. */
   followUpsWithoutIssue: (data) =>
     handoffs(data).reduce((total, h) => total + h.body.split('\n').filter(isFollowUpLine).length, 0),
@@ -131,6 +128,8 @@ export const MEASURES = {
 /** One row per requirement: its value, whether it fades, and whether no check enforces it. */
 export function evaluate(requirements, data) {
   return requirements.map((r) => {
+    // A retired row (the `retired` field) is never measured and never a finding.
+    if (r.retired) return { ...r, value: null, fading: false, noCheck: false, finding: false, status: 'retired' }
     const value = r.measure ? MEASURES[r.measure](data) : null
     let fading = false
     if (value !== null) fading = 'max' in r.floor ? value > r.floor.max : value < r.floor.min
@@ -163,7 +162,6 @@ export function examples(data) {
     if (m.changelog.length === 0) add('R2', `- ${link}: no changelog file`)
   }
   for (const h of handoffs(data)) {
-    if (!hasClaim(data, h.issue)) add('R3', `- [#${h.issue} handoff without claim](${commentUrl(h)}): no CLAIM comment on this issue`)
     for (const line of h.body.split('\n').filter(isFollowUpLine)) {
       add('R4', `- [#${h.issue} follow-up with no link](${commentUrl(h)}): ${line.trim().slice(0, 100)}`)
     }
@@ -270,8 +268,7 @@ function listAll(gh, path) {
 /**
  * Collects the data the measures read. Every call is a GET. The last pass is read first: commits reach back to it
  * when it is older than the window, so "merges since the last pass" is complete. Files and changelog text are read
- * for window merges only. Comments are read for the window; each handoff issue's CLAIM comments are read directly,
- * since a claim can be older than the window.
+ * for window merges only. Comments are read for the window.
  */
 export function fetchData({ now = new Date(), gh = ghApi } = {}) {
   const from = new Date(now.getTime() - WINDOW_DAYS * DAY).toISOString()
@@ -310,8 +307,6 @@ export function fetchData({ now = new Date(), gh = ghApi } = {}) {
     url: c.html_url,
     body: c.body || ''
   }))
-  const handoffIssues = [...new Set(comments.filter((c) => c.body.startsWith('HANDOFF ')).map((c) => c.issue))]
-  const claimIssues = handoffIssues.filter((n) => listAll(gh, `repos/${REPO}/issues/${n}/comments`).some((c) => (c.body || '').startsWith('CLAIM session')))
   const board = gh(`repos/${REPO}/issues/${BOARD_ISSUE}`)
   return {
     fetchedAt: now.toISOString(),
@@ -320,7 +315,6 @@ export function fetchData({ now = new Date(), gh = ghApi } = {}) {
     lastPassAt,
     merges,
     comments,
-    claimIssues,
     board: { body: board.body || '' }
   }
 }
