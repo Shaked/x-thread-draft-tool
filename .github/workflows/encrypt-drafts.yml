@@ -45,6 +45,7 @@ jobs:
   encrypt:
     name: ${{ inputs.mode }} on ${{ inputs.target }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     environment: ${{ inputs.target }}
     steps:
       - name: Check out the default branch
