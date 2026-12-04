@@ -154,7 +154,8 @@ function checkWaitingSessions(waiting, add) {
 /** A question to the owner (a "?" line, or an "Options" or "What is decided" part) says what happens if nobody answers. */
 function checkQuestion(section, add) {
   if (!section?.body.length) return
-  const asks = section.body.some((t) => /\?\s*$/.test(t) || /^###\s+(?:What is decided|Options)\b/i.test(t))
+  // The grouped layout labels each part as a "###" heading or as a bold label: "**What is decided:**", "**Options:**".
+  const asks = section.body.some((t) => /\?\s*$/.test(t) || /^(?:###\s+|\*\*)(?:What is decided|Options)\b/i.test(t))
   if (asks && !/\bif (?:nobody|no one|you (?:do not|don'?t)) answers?\b/i.test(section.body.join(' '))) {
     add(section.line, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
   }
