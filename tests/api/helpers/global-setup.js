@@ -22,6 +22,13 @@ export function migrationsHash() {
   return hash.digest('hex')
 }
 
+// An empty, initialised database with no migrations. A test that needs a fresh database loads it instead of
+// running initdb: new PGlite() costs 1.6-2.4 s, loading this file about 0.4 s. Keyed by the PGlite version.
+function emptySnapshotPath() {
+  const { version } = JSON.parse(readFileSync(join(ROOT, 'node_modules/@electric-sql/pglite/package.json'), 'utf8'))
+  return join(CACHE_DIR, `pglite-empty-${version}.tar`)
+}
+
 // Opening the file is the check: no separate exists-then-use step (CodeQL js/file-system-race).
 function isCached(path) {
   try {
@@ -33,22 +40,33 @@ function isCached(path) {
   }
 }
 
+// Writes a dump under a private name, then renames it, so a parallel run never reads a half-written file.
+async function saveDump(pg, path) {
+  const dump = await pg.dumpDataDir('none')
+  mkdirSync(CACHE_DIR, { recursive: true })
+  const temp = `${path}.${process.pid}.tmp`
+  writeFileSync(temp, Buffer.from(await dump.arrayBuffer()))
+  renameSync(temp, path)
+}
+
+// The empty snapshot and the migrated one come from one PGlite instance: initdb (new PGlite) is the slow step.
 export default async function setup(project) {
   const path = join(CACHE_DIR, `pglite-${migrationsHash()}.tar`)
-  if (!isCached(path)) {
+  const emptyPath = emptySnapshotPath()
+  if (!isCached(path) || !isCached(emptyPath)) {
     const pg = new PGlite()
-    await applyMigrations((text, params) =>
-      params === undefined
-        ? pg.exec(text).then((results) => ({ rows: results.at(-1)?.rows ?? [] }))
-        : pg.query(text, params)
-    )
-    const dump = await pg.dumpDataDir('none')
-    mkdirSync(CACHE_DIR, { recursive: true })
-    // Write under a private name, then rename, so a parallel run never reads a half-written file.
-    const temp = `${path}.${process.pid}.tmp`
-    writeFileSync(temp, Buffer.from(await dump.arrayBuffer()))
-    renameSync(temp, path)
+    await pg.query('select 1')
+    if (!isCached(emptyPath)) await saveDump(pg, emptyPath)
+    if (!isCached(path)) {
+      await applyMigrations((text, params) =>
+        params === undefined
+          ? pg.exec(text).then((results) => ({ rows: results.at(-1)?.rows ?? [] }))
+          : pg.query(text, params)
+      )
+      await saveDump(pg, path)
+    }
     await pg.close()
   }
   project.provide('pgliteSnapshot', path)
+  project.provide('pgliteEmptySnapshot', emptyPath)
 }
