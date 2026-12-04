@@ -4,7 +4,7 @@
 // pull request, and it may not delete one. Each added entry must pass the changelog lint (scripts/reply-lint.mjs
 // --kind=changelog). No network.
 //
-// A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/, server/tokens.js) needs a picture line in each added entry
+// A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/, server/share/, the files in SERVER_TEXT) needs a picture line in each added entry
 // (#603, #805). A change to a page cannot say "not needed"; its entry names the page with `Screens: /<route>`.
 // Usage: BASE_SHA=<base commit> node scripts/changelog-check.mjs   (run from the repository root)
 // Exits 1 when a finding is printed. Each finding prints `<path>: <message>`.
@@ -56,16 +56,19 @@ const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording
 const SHOT_DIR = 'docs/changelogs/img/'
 const SHOT_MAX = 200 * 1024 // at most 200 KB
 
-// Server files whose text a person reads in the app, such as a limit message (#805). Adding a file here makes its text visible.
-const SERVER_TEXT = new Set(['server/tokens.js'])
 // Pages a person opens (#805). A change here cannot say "not needed": the entry names its page with `Screens: /<route>`.
-const PAGE_DIRS = ['src/pages/', 'src/components/', 'server/mcp/ui/']
-const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || SERVER_TEXT.has(path)
+// server/share/ is the public share page (full HTML); src/ui/ and src/styles/ change every page.
+const PAGE_DIRS = ['src/pages/', 'src/components/', 'src/ui/', 'src/styles/', 'server/mcp/ui/', 'server/share/']
+// Server files whose text a person reads in the app (#805): an error string reaches the page through src/utils/api.js.
+// An entry ending in "/" matches every file under that folder; any other entry matches that one file.
+const SERVER_TEXT = ['server/tokens.js', 'server/remote-image.js', 'server/suspension.js', 'server/routes/']
+const isServerText = (path) => SERVER_TEXT.some((entry) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry))
+const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || PAGE_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || isServerText(path)
 const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
 
 /**
  * Pure: screenshot findings (#603, #805). A pull request that changes a visible file (src/, server/mcp/*.js, server/mcp/ui/,
- * server/tokens.js) must give each added entry one of: a `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown
+ * server/share/, the files in SERVER_TEXT) must give each added entry one of: a `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown
  * image) with a PNG of at most 200 KB; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
  * <reason>`, which is refused when the pull request changes a page. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
  */

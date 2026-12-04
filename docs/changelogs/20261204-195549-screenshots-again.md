@@ -8,6 +8,7 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/808
 
 ## Technical details
 
-`scripts/changelog-check.mjs`: a page is `src/pages/`, `src/components/` or `server/mcp/ui/`; its entry gives `Screens: /<route>`.
-`server/tokens.js` joins the visible files. Golden tests in `tests/unit/changelog-check.test.js`. The rule is in
+`scripts/changelog-check.mjs`: a page is `src/pages/`, `src/components/`, `src/ui/`, `src/styles/`, `server/mcp/ui/` or
+`server/share/`; its entry gives `Screens: /<route>`. Visible server text joins the list: `server/tokens.js`,
+`server/remote-image.js`, `server/suspension.js` and `server/routes/`. Golden tests in `tests/unit/changelog-check.test.js`. The rule is in
 `docs/operations/changelog.md` and the child prompt. The CI picture job and the Telegram notice are task 2 of #805.

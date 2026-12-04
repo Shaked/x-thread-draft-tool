@@ -61,13 +61,15 @@ and fails a pull request that changes or deletes an existing entry.
 ## Screenshots
 
 A pull request that changes a visible file adds one picture line to each entry it adds (#603, #805). Visible files:
-`src/`, `server/mcp/ui/` (a page a person sees), `server/mcp/*.js` (tool text AI clients see) and `server/tokens.js` (a
-server message a person reads; add any other server file that shows text to a person to `SERVER_TEXT` in
-`scripts/changelog-check.mjs`, with a test). Backend, test, doc and config changes need no line.
+`src/`, `server/mcp/*.js` (tool text AI clients see), `server/share/` (the public share page), and the server files that
+show text to a person, listed as `SERVER_TEXT` in `scripts/changelog-check.mjs`: `server/tokens.js`,
+`server/remote-image.js`, `server/suspension.js` and everything under `server/routes/`. Backend, test, doc and config
+changes need no line. A new server file that shows text to a person joins `SERVER_TEXT`, with a test.
 
-- A change to a page (`src/pages/`, `src/components/`, `server/mcp/ui/`) names the page: `Screens: /<route>`, for example
-  `Screens: /settings/privacy`. "not needed" is refused for these. The picture of that page is taken by CI, not by the task
-  session (#805, task 2). Until that job lands, a page entry gets no picture and the live notice sends text only.
+- A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. A page is
+  `src/pages/`, `src/components/`, `src/ui/`, `src/styles/`, `server/mcp/ui/` or `server/share/`. "not needed" is refused for
+  these. The picture of that page is taken by CI, not by the task session (#805, task 2). Until that job lands, a page
+  entry gets no picture and the live notice sends text only.
 - Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
 - Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.
   The path is relative to the entry's folder. Any other link (`docs/changelogs/img/...`, a URL, a `../` path) fails the check.

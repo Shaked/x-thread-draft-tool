@@ -198,6 +198,42 @@ describe('checkScreenshots for pages and server text (#805)', () => {
   it('does not count a server file outside the visible list, so a Screens line there is not needed', () => {
     expect(checkScreenshots(`M\tserver/api/x.js\n${added}`, readFor('Screens: /settings/privacy'), none)).toEqual([])
   })
+
+  it('refuses "not needed" when a change touches server/share/, the public share page', () => {
+    expect(checkScreenshots(`M\tserver/share/render.js\n${added}`, readFor('Screenshot: not needed, HTML only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('refuses "not needed" when a change touches src/ui/, which changes every page', () => {
+    expect(checkScreenshots(`M\tsrc/ui/Button.jsx\n${added}`, readFor('Screenshot: not needed, style only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('refuses "not needed" when a change touches src/styles/, which changes every page', () => {
+    expect(checkScreenshots(`M\tsrc/styles/tokens.css\n${added}`, readFor('Screenshot: not needed, colour only'), none)).toEqual([
+      `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
+    ])
+  })
+
+  it('asks for a picture line when a change touches server/remote-image.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/remote-image.js\n${added}`, () => '# Image limit\n- A clearer image message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/suspension.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/suspension.js\n${added}`, () => '# Suspension\n- A clearer suspension message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches a file under server/routes/, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/routes/drafts.js\n${added}`, () => '# Draft error\n- A clearer draft message.\n', none)).toEqual([need])
+  })
+
+  it('keeps "not needed, <reason>" for a server text file, which is not a page', () => {
+    for (const file of ['server/remote-image.js', 'server/suspension.js', 'server/routes/drafts.js']) {
+      expect(checkScreenshots(`M\t${file}\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+    }
+  })
 })
 
 describe('changedBatches and checkChanges with a moved entry', () => {
