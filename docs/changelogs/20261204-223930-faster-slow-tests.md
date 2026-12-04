@@ -4,7 +4,7 @@
 - No test was removed, skipped or weakened, and no limit changed.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/819
 
 ## Technical details
 
