@@ -65,7 +65,8 @@ const visibleFile = (name) => /^src\//.test(name) || /^server\/mcp\/ui\//.test(n
 const SCREENSHOT_LINE = /^Screenshot: (img\/\S+|!\[[^\]]*\]\(img\/[^)\s]+\)|not needed, \S.*)$/m
 const hasScreenshot = (m) => m.changelog.some((c) => SCREENSHOT_LINE.test(c.text))
 const hasVisibleChange = (m) => m.files.some((f) => visibleFile(f.filename))
-const HEALTH_LINE = /Health \(([^)]*)\): running (\d+) of (\d+)([^\n]*)/g
+// The dispatcher writes `running N, ready N, ...` (dispatcher-tick.mjs renderSections); older lines wrote `running N of M`.
+const HEALTH_LINE = /Health \(([^)]*)\): running (\d+)(?: of (\d+))?([^\n]*)/g
 const REASON = /\b(because|waiting|nothing|no eligible|paused|held)\b/i
 // A line names a follow-up and links no issue or pull request (#n or a /issues/n or /pull/n URL).
 const isFollowUpLine = (line) => /follow-?ups?/i.test(line) && !/\bno follow-?ups?\b/i.test(line) && !/#\d+|\/(issues|pull)\/\d+/.test(line)
@@ -78,10 +79,19 @@ const boardHealthLines = (data) => {
       .filter((c) => c.issue === BOARD_ISSUE && inWindow(c.createdAt, data))
       .map((c) => ({ text: c.body, url: commentUrl(c) }))
   ]
+  // The session limit is the board setting MAX_SESSIONS (5 when the board has no such line).
+  const setting = data.board.body.match(/MAX_SESSIONS: (\d+)/)
+  const boardMax = setting ? Number(setting[1]) : 5
   const found = []
   for (const source of sources) {
     for (const m of source.text.matchAll(HEALTH_LINE)) {
-      found.push({ running: Number(m[2]), max: Number(m[3]), reason: REASON.test(m[4]), url: source.url })
+      const running = Number(m[2])
+      const max = m[3] ? Number(m[3]) : boardMax
+      const ready = Number((m[4].match(/ready (\d+)/) || [])[1] ?? 0)
+      // The counts in the dispatcher line (waiting on Shaked 0, queued 0) are not reasons: only words are.
+      const reason = REASON.test(m[4].replace(/(waiting on Shaked|queued|ready) \d+/g, ""))
+      // A free slot with work ready to start, and no reason written on the line, is the gap R7 counts.
+      found.push({ running, max, ready, reason, underfull: running < max && ready > 0 && !reason, url: source.url })
     }
   }
   return found
@@ -101,7 +111,7 @@ export const MEASURES = {
   ownerFormFailing: (data) =>
     data.comments.filter((c) => inWindow(c.createdAt, data) && ownerFacing(c.body) && firstHeading(c.body) !== 'TL;DR').length,
   /** Board health lines that show fewer running sessions than the maximum and give no reason. Body is the current state. */
-  underfullBoardLines: (data) => boardHealthLines(data).filter((h) => h.running < h.max && !h.reason).length,
+  underfullBoardLines: (data) => boardHealthLines(data).filter((h) => h.underfull).length,
   /** HANDOFF comments in the window with no `## Models` section. */
   handoffsWithoutModels: (data) => handoffs(data).filter((h) => !/^## Models$/m.test(h.body)).length
 }
@@ -155,7 +165,7 @@ export function examples(data) {
     }
   }
   for (const h of boardHealthLines(data)) {
-    if (h.running < h.max && !h.reason) add('R7', `- [#${BOARD_ISSUE} board health line](${commentUrl(h)}): running ${h.running} of ${h.max}, no reason`)
+    if (h.underfull) add('R7', `- [#${BOARD_ISSUE} board health line](${h.url}): running ${h.running} of ${h.max} with ${h.ready} ready, no reason`)
   }
   return found
 }

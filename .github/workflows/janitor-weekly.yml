@@ -114,9 +114,9 @@ jobs:
           set -euo pipefail
           TITLE="Requirements drift (weekly check)"
           # One open drift issue. An open one gets this week's report as a comment; none open means a new issue.
-          NUM=$(gh issue list --repo "$REPO" --label task --state open --search 'in:title "Requirements drift"' --json number --jq '.[0].number // empty')
+          NUM=$(gh api "repos/$REPO/issues?state=open&labels=task&per_page=100" --jq "[.[] | select(.pull_request == null and (.title | startswith(\"Requirements drift\")))][0].number // empty")
           if [ -n "$NUM" ]; then
-            gh issue comment "$NUM" --repo "$REPO" --body-file "$RUNNER_TEMP/drift.md"
+            gh api "repos/$REPO/issues/$NUM/comments" -F body=@"$RUNNER_TEMP/drift.md" > /dev/null
           else
-            gh issue create --repo "$REPO" --title "$TITLE" --label task --body-file "$RUNNER_TEMP/drift.md"
+            gh api "repos/$REPO/issues" -f title="$TITLE" -f "labels[]=task" -F body=@"$RUNNER_TEMP/drift.md" > /dev/null
           fi

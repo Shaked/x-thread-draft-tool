@@ -155,3 +155,23 @@ describe('fetch (fixtures only, no network, GET only)', () => {
     expect(SCRIPT).toContain("'-X', 'GET'")
   })
 })
+
+describe('board health line as the dispatcher writes it (dispatcher-tick.mjs renderSections)', () => {
+  const board = (line) => ({
+    fetchedAt: '2026-12-04T12:00:00.000Z',
+    from: '2026-11-27T12:00:00.000Z',
+    lookback: '2026-11-20T12:00:00.000Z',
+    merges: [],
+    comments: [],
+    board: { body: `MAX_SESSIONS: 5\n${line}` }
+  })
+
+  it('counts a free slot with ready work and no reason on the line', () => {
+    expect(MEASURES.underfullBoardLines(board('Health (2026-12-04 20:00 UTC): running 3, ready 2, waiting on Shaked 0, queued 0.'))).toBe(1)
+  })
+
+  it('does not count a full board, or a board with nothing ready', () => {
+    expect(MEASURES.underfullBoardLines(board('Health (2026-12-04 20:00 UTC): running 5, ready 0, waiting on Shaked 0, queued 0.'))).toBe(0)
+    expect(MEASURES.underfullBoardLines(board('Health (2026-12-04 20:00 UTC): running 3, ready 0, waiting on Shaked 0, queued 0.'))).toBe(0)
+  })
+})
