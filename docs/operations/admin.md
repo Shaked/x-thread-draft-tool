@@ -129,6 +129,16 @@ Draft text is sealed with one key per user; each user key is wrapped by a master
 
 The encrypt-existing-drafts job uses the same Vercel variables: it runs in the app (Encryption keys page, `admin_encrypt_drafts`), see [`encrypt-drafts.md`](./encrypt-drafts.md).
 
+## Preview has its own master key (#770)
+
+Preview never gets a Production master value. It has its own `DRAFT_MASTER_KEY_<n>` (now `DRAFT_MASTER_KEY_2`), and each Preview deploy starts from a copy of Production data, whose user keys are wrapped under Production's master.
+
+- Only when `VERCEL_ENV` is `preview`: a user key wrapped under a master that Preview does not have is never opened. The user's next write makes a fresh user key (the next key number) under Preview's master, and the write is sealed with it. The smoke test passes this way.
+- What Preview can read: drafts written on Preview. What it cannot read: the copied Production drafts. They answer "This draft could not be opened" (500), not a 503 for the whole app.
+- Nothing is deleted: the old key rows, the old values and master 1's row in `data_key_masters` stay as they are.
+- Production and local runs are unchanged: a missing master still fails closed with 503 "Drafts are briefly unavailable".
+- Preview's master number must be one Production never uses. A Preview copy holds Production's stored fingerprints for Production's master numbers, so the same number with Preview's value fails closed. When Production rotates to that number, move Preview to a higher one. Master values live only in Vercel ([#771 master keys only in Vercel](https://github.com/Shaked/x-thread-draft-tool/issues/771), decided 2026-12-04).
+
 ## The audit log
 
 - Table `admin_audit` (migration `009_admin.sql`). It has no foreign keys on purpose, so a row outlives the user it is about.
