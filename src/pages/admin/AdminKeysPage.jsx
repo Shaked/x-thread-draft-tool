@@ -58,7 +58,21 @@ export default function AdminKeysPage() {
   }
 
   if (status.state === 'loading') return <Skeleton variant="card" lines={4} />
-  if (status.state === 'error') return <Banner tone="danger" role="alert">Could not load the encryption key status.</Banner>
+  if (status.state === 'error') {
+    return (
+      <Banner
+        tone="danger"
+        role="alert"
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => { setStatus({ state: 'loading' }); load() }}>
+            Try again
+          </Button>
+        }
+      >
+        Could not load the encryption key status.
+      </Banner>
+    )
+  }
 
   const keys = status.keys
   const set = keys.masters_set ?? []
