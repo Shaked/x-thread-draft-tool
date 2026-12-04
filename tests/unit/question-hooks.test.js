@@ -135,6 +135,28 @@ describe('no-repeat Stop hook', () => {
     expect(decideNoRepeat({ last_assistant_message: 'Thanks.\nWaiting for your choice.' }, turn.questions, ['Let me check.'])).toBeNull()
   })
 
+  // Claude Code writes the final message to the transcript before the Stop hook runs: the last assistant entry is the reply itself.
+  const transcriptEnding = (final) =>
+    [
+      JSON.stringify({ type: 'user', message: { content: 'Go.' } }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'AskUserQuestion', input: { questions: [{ question: asked }] } }] } }),
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: final }] } }),
+    ].join('\n')
+
+  it('does not compare a final reply with itself: one-line, PUSHED and BLOCKED replies pass (review fix round 1 on #799)', () => {
+    const one = 'Encryption stats are ready except for one missing number.'
+    for (const final of [one, `${one}\nPUSHED 1a2b3c4 PR 12`, `${one}\nBLOCKED waiting on a decision`]) {
+      const turn = turnContent(transcriptEnding(final))
+      expect(decideNoRepeat({ last_assistant_message: final }, turn.questions, turn.texts), final).toBeNull()
+    }
+  })
+
+  it('still flags a real repeat when the transcript holds the final reply', () => {
+    const final = 'Intro line.\nEncryption stats are ready except for one missing number, please choose.'
+    const turn = turnContent(transcriptEnding(final))
+    expect(decideNoRepeat({ last_assistant_message: final }, turn.questions, turn.texts).decision).toBe('block')
+  })
+
   it('reads the questions asked since the last user prompt, skipping broken lines', () => {
     expect(turnQuestions(`${transcript}\nnot json`)).toEqual([asked])
     const newer = [{ type: 'user', message: { content: 'Next.' } }].map((e) => JSON.stringify(e)).join('\n')

@@ -82,7 +82,9 @@ export function decide(input, questions, earlier = []) {
   const final = String(input.last_assistant_message || '').trim()
   const lines = final.split('\n').filter((l) => l.trim())
   const finalChecked = final.includes('\n') && !EXEMPT_LAST_LINE.test((lines[lines.length - 1] || '').trim())
-  const replies = [...earlier.map((t) => String(t).trim()), ...(finalChecked ? [final] : [])].filter(Boolean)
+  // The transcript already holds the final message, so it is left out of `earlier`: otherwise a reply is compared with itself.
+  const prior = earlier.map((t) => String(t).trim()).filter((t) => t && t !== final)
+  const replies = [...prior, ...(finalChecked ? [final] : [])]
   if (!replies.some((reply) => questions.some((q) => restates(reply, q)))) return null
   return {
     decision: 'block',
