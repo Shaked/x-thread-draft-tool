@@ -5,7 +5,7 @@
 - It can be rolled back until the owner approves clearing the plain copies.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/391
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/763
 
 ## Technical details
 
