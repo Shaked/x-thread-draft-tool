@@ -109,6 +109,13 @@ export const adminApi = {
   endViewAs() {
     return adminWrite('/admin/view-as', undefined, 'DELETE')
   },
+  // Encryption at rest (#764): counts for every account, and another account's `encryption` flag.
+  encryptionStats() {
+    return request('/admin/encryption', { headers: { 'x-xt-admin': '1' } })
+  },
+  setUserEncryption(id, value, confirmLogin) {
+    return adminWrite(`/admin/users/${encodeURIComponent(id)}/encryption`, { value, confirm_login: confirmLogin }).then((data) => data.user)
+  },
   flags() {
     return request('/admin/flags', { headers: { 'x-xt-admin': '1' } }).then((data) => data.flags)
   },
@@ -263,6 +270,13 @@ export const imagesApi = {
   /** The server fetches the image, so the browser's CORS limits do not apply. */
   fromUrl(draftId, url) {
     return request('/images/from-url', { method: 'POST', body: { draftId, url } })
+  }
+}
+
+// Encryption at rest of the signed-in account's own drafts (#764): counts and the account's mode, never text.
+export const encryptionApi = {
+  stats() {
+    return request('/encryption')
   }
 }
 

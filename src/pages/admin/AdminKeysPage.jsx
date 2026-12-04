@@ -6,6 +6,7 @@ import Section from '../../ui/Section'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
 import { adminApi } from '../../utils/api'
+import EncryptionOverview from './EncryptionOverview'
 
 // "user keys under master 1: 3, master 2: 9", or "none" when no user key exists yet.
 const byMaster = (counts) => {
@@ -113,6 +114,7 @@ export default function AdminKeysPage() {
           </div>
         </Stack>
       </Section>
+      <EncryptionOverview />
     </Stack>
   )
 }

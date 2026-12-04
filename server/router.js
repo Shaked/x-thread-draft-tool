@@ -15,6 +15,7 @@ import { shareRoutes } from './routes/share.js'
 import { uploadLinkRoutes } from './routes/upload-links.js'
 import { tokenRoutes } from './routes/tokens.js'
 import { keyRoutes } from './routes/keys.js'
+import { encryptionRoutes } from './routes/encryption.js'
 import { threadRoutes } from './routes/threads.js'
 import { openapiRoutes } from './routes/openapi.js'
 import { mcpUiRoutes } from './routes/mcp-ui.js'
@@ -50,6 +51,7 @@ export const ROUTES = [
   ...shareRoutes,
   ...tokenRoutes,
   ...keyRoutes,
+  ...encryptionRoutes,
   ...threadRoutes,
   ...oauthRoutes,
   ...opsRoutes,

@@ -337,6 +337,13 @@ export const OPENAPI = {
         }
       }
     },
+    '/encryption': {
+      get: {
+        summary: 'How your own drafts are stored (#764): per table (drafts, draft_revisions, draft_post_versions) the rows that are plain, sealed with your current key, sealed with an older key, rows with a plain backup, and rows whose restored backup still holds plain text (`restored_backup`), with the total and your account\'s `encryption` mode (shadow, no or yes). Counts only: never draft text, a key or a backup. Locked drafts are not in the other counts; `locked_with_backup` counts plain copies still kept for them.',
+        security: BEARER,
+        responses: { ...json({ type: 'object', properties: { mode: { type: 'string', enum: ['shadow', 'no', 'yes'] }, tables: { type: 'object' }, total: { type: 'object' } } }), 401: UNAUTHORIZED }
+      }
+    },
     '/keys/me': {
       get: {
         summary: 'Your private-drafts key record: the public key and two wraps of the private key that only your browser can open (#393). Browser session or personal API token; OAuth grants and view-as get 403. 404 when you have none.',

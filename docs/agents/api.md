@@ -121,6 +121,14 @@ curl -s -X POST $BASE/api/tokens -H 'content-type: application/json' \
 curl -s -X DELETE $BASE/api/tokens/TOKEN_ID -H "Authorization: Bearer $TOKEN"  # revoke
 ```
 
+### Encryption of your drafts
+
+```bash
+curl -s $BASE/api/encryption -H "Authorization: Bearer $TOKEN"   # { mode, tables: { drafts, draft_revisions, draft_post_versions }, total }
+```
+
+Counts only, for your own drafts: `rows`, `plain`, `current` (sealed with your current key), `older` (sealed with another key) and `with_backup` (a plain backup copy is kept), `restored_backup` (a restored copy that still holds plain text on disk; `with_backup` does not count it) and `locked_with_backup` (a plain copy still kept for a locked draft), per table and in `total`; `mode` is your account's `encryption` mode (`shadow`, `no` or `yes`), set by the app's owner. Never draft text, a key or a backup. Locked drafts are not counted in the other five numbers.
+
 ### Drafts
 
 Draft text is stored encrypted with a server key where the environment has one (#389): titles, post texts and embedded tweets. Every answer is plain text as before, so a client changes nothing; a value in the `xenc1:` form is never sent and a plain one that looks like it is refused (400).

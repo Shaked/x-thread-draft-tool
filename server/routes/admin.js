@@ -13,6 +13,7 @@ import { query, transaction } from '../db.js'
 import { VIEW_AS_SECONDS, clearViewAsCookie, openViewAs, sealViewAs, viewAsCookie, viewAsCookieValue } from '../admin/view-as.js'
 import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { listFlags, setFlag } from '../admin/flags.js'
+import { encryptionStats, setUserEncryption } from '../admin/encryption.js'
 import { eventsParams, eventsView, summaryParams, summaryView } from '../metrics/summary.js'
 import { cached, metricsParams, metricsView, seriesParams, seriesView } from '../metrics/view.js'
 
@@ -350,6 +351,8 @@ export const adminRoutes = [
   adminRoute('POST', '/admin/users/:id/unsuspend', unsuspendUser),
   adminRoute('POST', '/admin/users/:id/delete', deleteUserRoute),
   adminRoute('POST', '/admin/data-keys/rewrap', rewrapKeys),
+  adminRoute('GET', '/admin/encryption', encryptionStats),
+  adminRoute('POST', '/admin/users/:id/encryption', setUserEncryption),
   adminRoute('GET', '/admin/stats', stats),
   adminRoute('GET', '/admin/audit', audit),
   adminRoute('GET', '/admin/metrics', metrics),

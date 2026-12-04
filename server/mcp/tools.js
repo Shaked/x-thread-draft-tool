@@ -286,6 +286,12 @@ const TOOLS = [
     }
   },
   {
+    name: 'encryption_stats',
+    description: 'Encryption at rest of the stored content of the caller: counts of encrypted, plain, plain-backup and restored-backup entries and the encryption mode (shadow, no or yes). Counts only; never text.',
+    inputSchema: { type: 'object', properties: {} },
+    run: (args, { rest }) => rest('GET', '/encryption')
+  },
+  {
     name: 'app_version',
     description: 'The version of this app: the live commit, its deploy time, environment and schema version.',
     inputSchema: { type: 'object', properties: {} },
@@ -619,6 +625,7 @@ const META = {
   remove_post: ['Remove post', false, true, false, false],
   move_post: ['Move post', false, false, true, false],
   whoami: ['Who am I', true, false, true, false],
+  encryption_stats: ['Encryption statistics', true, false, true, false],
   app_version: ['App version', true, false, true, false],
   create_thread_from_text: ['Create thread from text', false, false, false, false],
   remove_image: ['Remove image', false, true, true, false],
@@ -648,6 +655,7 @@ const REST_ROUTES = {
   remove_post: ['DELETE /drafts/:id/posts/:postId'],
   move_post: ['POST /drafts/:id/posts/:postId/move'],
   whoami: ['GET /auth/me'],
+  encryption_stats: ['GET /encryption'],
   app_version: ['GET /version', 'GET /changelog'],
   create_thread_from_text: ['POST /threads/split', 'POST /drafts'],
   remove_image: ['DELETE /drafts/:id/images'],
@@ -674,6 +682,7 @@ const TRIGGERS = {
   revoke_share_link: ['stop a share link', 'לבטל קישור שיתוף, לנטרל קישור'],
   add_image_from_url: ['attach a picture to a tweet', 'להוסיף תמונה מקישור לציוץ'],
   whoami: ['which account is connected', 'מי אני, איזה חשבון מחובר'],
+  encryption_stats: ['is my data encrypted', 'האם המידע שלי מוצפן'],
   app_version: ['which version of the app is live', 'איזו גרסה של האפליקציה פועלת, מתי עודכנה'],
   create_thread_from_text: ['write a tweetstorm', 'לכתוב שרשור, שרשור מטקסט'],
   remove_image: ['delete a picture from a tweet', 'להסיר תמונה מציוץ'],

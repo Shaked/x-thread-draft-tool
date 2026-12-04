@@ -21,6 +21,7 @@ import SegmentedControl from '../ui/SegmentedControl'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import { unlockMessage } from '../components/UnlockDraft'
+import EncryptionStatsSection from '../components/EncryptionStatsSection'
 
 // Private drafts, step 1 (#393). Everything secret happens here in the browser (src/utils/privateKeys.js); the server gets
 // the public key and two wraps it cannot open. Turning this on locks nothing yet: locking drafts comes with #394.
@@ -345,6 +346,7 @@ export default function PrivacySettingsPage() {
           {error && <Banner tone="danger" role="alert">{error}</Banner>}
           {body()}
         </Section>
+        {!viewing && <EncryptionStatsSection />}
         <Section title="Good to know">
           <Stack gap={3}>
             <p>Changing your passphrase does not change your key. A copy of your key record made before the change still opens with the old passphrase.</p>

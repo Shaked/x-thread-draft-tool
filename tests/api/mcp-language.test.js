@@ -24,7 +24,7 @@ const REQUIRED = {
   add_image_from_url: 'תמונה', whoami: 'חשבון', create_thread_from_text: 'שרשור', remove_image: 'תמונה',
   app_version: 'גרסה', add_post: 'ציוץ', update_post: 'לקצר', remove_post: 'למחוק ציוץ', move_post: 'סדר',
   publish_draft: 'לא מפרסם', delete_draft: 'למחוק טיוטה', revoke_share_link: 'לבטל',
-  list_revisions: 'היסטוריה', get_revision: 'לפני ואחרי', restore_revision: 'לחזור'
+  list_revisions: 'היסטוריה', get_revision: 'לפני ואחרי', restore_revision: 'לחזור', encryption_stats: 'מוצפן'
 }
 
 let db
