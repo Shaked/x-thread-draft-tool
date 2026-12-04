@@ -74,18 +74,8 @@ export default function DraftList({ user }) {
 
   const duplicateDraft = async (draft) => {
     try {
-      const sourcePosts = Array.isArray(draft.posts) ? draft.posts : []
-      const duplicatedPosts = sourcePosts.map((post) => ({
-        ...post,
-        id: crypto.randomUUID()
-      }))
-
-      const copy = await draftsApi.create({
-        title: `${draft.title || 'Untitled'} (copy)`,
-        posts: duplicatedPosts.length
-          ? duplicatedPosts
-          : [{ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null }]
-      })
+      // The server copies the draft: the list shows signed image links, which a copy must not store (#786).
+      const copy = await draftsApi.duplicate(draft.id)
 
       navigate(`/draft/${copy.id}`)
     } catch (err) {
@@ -93,6 +83,7 @@ export default function DraftList({ user }) {
       toast({ message: 'Failed to duplicate draft: ' + err.message, tone: 'danger' })
     }
   }
+
 
   // Runs after the user said yes (DeleteButton asks first). True when the draft was deleted.
   const deleteDraft = async (id) => {

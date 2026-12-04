@@ -2,6 +2,7 @@
 // Lints one GitHub comment written by an agent for the owner. A comment is checked when it ends with the Claude Code
 // footer and starts with HANDOFF, "Decision" (word rules only, no headings required), a question (the first line
 // ends with "?") or the template heading "## TL;DR" (an owner question or status report written with the template).
+// A comment that starts with "[dispatcher]" is checked too: the template rules when it has a "## " heading, else the word rules.
 // Other comments are skipped (exit 0).
 // Usage: COMMENT_BODY=... node scripts/reply-lint-comment.mjs [--config <file>]   (or the body on stdin)
 // Exits 1 and prints `line N: rule: message` when an agent comment breaks the reply-style rules, 2 on a broken config.
@@ -17,6 +18,7 @@ export function agentCommentKind(body) {
   const text = String(body || '').trim()
   if (!FOOTER.test(text)) return null
   const first = text.split('\n').find((l) => l.trim()) || ''
+  if (/^\[dispatcher\]/.test(first)) return /^##\s/m.test(text) ? 'templated' : 'decision'
   if (/^HANDOFF\b/.test(first)) return 'handoff'
   if (/^Decision\b/.test(first)) return 'decision'
   if (/^##\s+TL;DR\s*$/.test(first.trim())) return 'templated'

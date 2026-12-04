@@ -75,6 +75,14 @@ export const adminApi = {
   rewrapKeys(dryRun) {
     return adminWrite('/admin/data-keys/rewrap', { dry_run: dryRun })
   },
+  // The admin's own login (the confirm_login of the encrypt-drafts job, #771).
+  adminLogin() {
+    return request('/admin/status', { headers: { 'x-xt-admin': '1' } }).then((data) => data.login)
+  },
+  // One step of the encrypt-drafts job (#771): { mode, batch, offset, confirm_login }. Counts only.
+  encryptDraftsStep(body) {
+    return adminWrite('/admin/encryption/job', body)
+  },
   users({ q, status, cursor } = {}) {
     const params = new URLSearchParams()
     if (q) params.set('q', q)
@@ -166,6 +174,12 @@ export const draftsApi = {
 
   async create({ title, posts }) {
     const data = await request('/drafts', { method: 'POST', body: { title, posts } })
+    return data.draft
+  },
+
+  // POST /drafts/:id/duplicate (#786): the server copies the stored posts, so image links stay the stored addresses.
+  async duplicate(id) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/duplicate`, { method: 'POST' })
     return data.draft
   },
 

@@ -100,6 +100,7 @@ const CASES = [
   ['POST', '/admin/flags', {}],
   ['POST', '/admin/data-keys/rewrap', {}],
   ['GET', '/admin/encryption'],
+  ['POST', '/admin/encryption/job', {}],
   ['POST', `/admin/users/${NIL}/encryption`, {}],
   ['POST', '/admin/view-as', {}],
   ['DELETE', '/admin/view-as'],

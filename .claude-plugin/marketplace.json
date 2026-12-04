@@ -8,7 +8,7 @@
     {
       "name": "reply-style",
       "source": "./plugins/reply-style",
-      "version": "0.3.3",
+      "version": "0.3.4",
       "description": "Reply templates for agents that report to a repository owner, with a lint and a Stop hook."
     },
     {

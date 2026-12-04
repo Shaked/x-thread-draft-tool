@@ -31,7 +31,7 @@ owner question uses one template below, follows the hard rules, and passes the l
    returns the failing rules and you rewrite the reply.
 7. The lint rules, by name, so that each one is on this list: `bare-label`, `option-letters`, `unchanged`, `blocked`,
    `waiting-human`, `long-line`, `emoji`, `slop`, `headings`, `loose-label`, `empty-details`, `tldr`, `steps`,
-   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`.
+   `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`.
 
 ## Which template
 | You are writing | Template | Where it goes |
@@ -85,7 +85,9 @@ Each rule can be checked by reading the reply.
    applies on 2026-11-24."
 3. **A question has all of these:** what is decided, in one sentence, in terms of what a user sees;
    each option, named by what it does, with what happens; the recommendation and why; what happens
-   if nobody answers; and where to answer (a link and the exact words to type). For a decision
+   if nobody answers; and where to answer (a link and the exact words to type). Rule `no-default` checks the
+   last part. Its first two lines say what the item is in plain words, what is wrong for him (a risk, or only a
+   missing number), and what happens if he does not answer. For a decision
    about the repo, say what the owner sees (for example red checks). When only the owner knows the answer,
    write "Recommendation: none (only you know)". Never name options
    by letters only (A, B or C). Ask only what the owner alone can decide: money, secrets, deleting
@@ -111,6 +113,10 @@ Example: a label explained in parentheses, `#12 (tool text wording)`, is allowed
 limits parentheses.
 
 If the owner says he did not understand a reply, rewrite it in plainer words, then put it back into the template.
+
+Process words listed in `reply-style.jargon` of `.claude/agent-kit.json` (such as `sha` or `PASS`) are flagged by
+rule `jargon`: write the plain words it suggests. Put the question in the `Blocked on you` part only, not again in the
+chat text before it.
 
 Before you post, read the reply once as a stranger and check:
 - Every label has a link and 3 to 6 words the first time.

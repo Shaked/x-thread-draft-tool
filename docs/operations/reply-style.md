@@ -54,6 +54,10 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   Today no session opts in (checked 2026-11-26: the repo and the Default cloud environment set no `REPLY_STYLE`), so the hook
   does nothing until the owner or the dispatcher's environment sets it. In an opted-in session every turn end is linted, so a
   short turn that is not in the template ("Done.") is sent back once and costs one extra turn. Test: `tests/unit/reply-style-stop.test.js` (pass and fail, no model).
+- Dispatcher comments (#777): a comment that starts with `[dispatcher]` is linted like the others: the template rules when it has a `## ` heading, the word rules otherwise.
+- Plain words (#777): `reply-style.jargon` in `.claude/agent-kit.json` lists process words (`sha`, `PASS`, `gate met`, `round-2`, `idle`) with the plain words to write instead. Rule `jargon` flags them in replies and comments (not in changelog entries). `head` is not in the list yet: the status board and the janitor summary print "final head", and changing that wording is an owner decision.
+- Questions (#777): rule `no-default` checks that a question under `Blocked on you` says what happens if nobody answers.
+- Not wired yet (#777, owner decision: `.claude/settings.json` and the environment are the owner's): the `REPLY_STYLE=owner` setting for the dispatcher session, the Stop hook's "no repeat" check, and a `PreToolUse` hook that lints `AskUserQuestion` text before it is shown.
 - Agent comments on GitHub (#486): `.github/workflows/reply-lint-comments.yml` runs `scripts/reply-lint-comment.mjs` on each new
   or edited comment that ends with the Claude Code footer and starts with `HANDOFF`, `Decision`, a question or the template heading `## TL;DR`. A `Decision` comment gets the word rules only (no headings required). A failure turns the
   run red and adds the label `reply-style-fail` to the issue or PR. Why a label: a check run attaches to a commit, so it cannot

@@ -41,6 +41,37 @@ function renderPage({ viewAs = null } = {}) {
   )
 }
 
+// #787: every string the page keeps in its hooks (React's state for this component, both fiber copies), so a test can show
+// that a passphrase is gone from component state, not only from the screen.
+function pageStateStrings(container) {
+  const rootKey = Object.keys(container).find((key) => key.startsWith('__reactContainer$'))
+  const fibers = []
+  const walk = (fiber) => {
+    for (let f = fiber; f; f = f.sibling) {
+      if (f.type === PrivacySettingsPage) fibers.push(f, f.alternate)
+      walk(f.child)
+    }
+  }
+  walk(container[rootKey])
+  if (fibers.length === 0) throw new Error('PrivacySettingsPage fiber not found')
+  const out = []
+  const seen = new WeakSet()
+  const collect = (value, depth) => {
+    if (typeof value === 'string') { out.push(value); return }
+    if (!value || typeof value !== 'object' || depth > 4 || seen.has(value)) return
+    seen.add(value)
+    for (const inner of Object.values(value)) collect(inner, depth + 1)
+  }
+  for (const fiber of fibers) {
+    for (let hook = fiber?.memoizedState; hook; hook = hook.next) {
+      collect(hook.memoizedState, 0)
+      collect(hook.baseState, 0)
+      collect(hook.queue?.lastRenderedState, 0)
+    }
+  }
+  return out
+}
+
 const webStorageKeys = () => ({
   local: Object.keys(localStorage),
   session: Object.keys(sessionStorage)
@@ -203,6 +234,51 @@ describe('PrivacySettingsPage', { timeout: 40000 }, () => {
     expect(await screen.findByRole('button', { name: 'Unlock' }, CRYPTO_WAIT)).toBeInTheDocument()
     expect(screen.queryByText(CODE_SHAPE)).not.toBeInTheDocument()
     expect(getUnlocked()).toBeNull()
+  })
+
+  it('#787: the suggested passphrase is cleared from component state once private drafts are on', async () => {
+    const { container } = renderPage()
+    await screen.findByRole('button', { name: 'Turn on private drafts' })
+    const suggested = container.querySelector('.ui-codeblock__code').textContent
+    expect(suggested.split(' ')).toHaveLength(6)
+    expect(pageStateStrings(container)).toContain(suggested) // the check below can see it while it is in state
+    await user.click(screen.getByRole('button', { name: 'Turn on private drafts' }))
+    await screen.findByText(CODE_SHAPE, undefined, CRYPTO_WAIT)
+    await user.click(screen.getByLabelText('I saved it'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
+    await waitFor(() => expect(pageStateStrings(container).some((s) => s.includes(suggested))).toBe(false))
+  })
+
+  it('#787: a typed passphrase is cleared from component state once private drafts are on', async () => {
+    const { container } = renderPage()
+    await user.click(await screen.findByRole('radio', { name: 'Type my own' }))
+    await user.type(screen.getByLabelText('Passphrase'), PASS)
+    await user.type(screen.getByLabelText('Repeat passphrase'), PASS)
+    expect(pageStateStrings(container)).toContain(PASS)
+    await user.click(screen.getByRole('button', { name: 'Turn on private drafts' }))
+    await screen.findByText(CODE_SHAPE, undefined, CRYPTO_WAIT)
+    await user.click(screen.getByLabelText('I saved it'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByText('Unlocked', undefined, CRYPTO_WAIT)
+    await waitFor(() => expect(pageStateStrings(container).some((s) => s.includes(PASS))).toBe(false))
+  })
+
+  it('#787: after a 409, "Start over" does not keep the dropped key\'s suggested passphrase in component state', async () => {
+    const { record } = await makeKeys({ passphrase: PASS, userId: USER, iterations: IT })
+    keysApi.put.mockRejectedValue(Object.assign(new Error('conflict'), { status: 409 }))
+    const { container } = renderPage()
+    await screen.findByRole('button', { name: 'Turn on private drafts' })
+    const suggested = container.querySelector('.ui-codeblock__code').textContent
+    await user.click(screen.getByRole('button', { name: 'Turn on private drafts' }))
+    await screen.findByText(CODE_SHAPE, undefined, CRYPTO_WAIT)
+    await user.click(screen.getByLabelText('I saved it'))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await screen.findByRole('alert', undefined, CRYPTO_WAIT)
+    keysApi.get.mockResolvedValue(record)
+    await user.click(screen.getByRole('button', { name: 'Start over' }))
+    await screen.findByRole('button', { name: 'Unlock' }, CRYPTO_WAIT)
+    await waitFor(() => expect(pageStateStrings(container).some((s) => s.includes(suggested))).toBe(false))
   })
 
   it('refuses a weak or mismatched new passphrase before anything is saved', async () => {

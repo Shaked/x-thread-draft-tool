@@ -25,10 +25,13 @@ const WANT = {
     'bad-missing-heading': 'headings', 'bad-loose-label': ['loose-label', 'headings'], 'bad-wrong-order': 'headings',
     'bad-bare-label': 'bare-label', 'bad-unchanged': 'unchanged', 'bad-empty-details': 'empty-details',
     'bad-no-evidence': 'evidence', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link',
-    'bad-tldr': 'tldr', 'bad-long-line': 'long-line', 'bad-waiting-human': 'waiting-human'
+    'bad-tldr': 'tldr', 'bad-long-line': 'long-line', 'bad-waiting-human': 'waiting-human', 'bad-jargon': 'jargon'
   },
   handoff: { 'bad-session-link': 'session-link', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-wrong-order': 'headings' },
-  'owner-question': { 'bad-letter-options': 'option-letters', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-blocked-machine': 'blocked' },
+  'owner-question': {
+    'bad-letter-options': 'option-letters', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-blocked-machine': 'blocked',
+    'bad-no-default': 'no-default', 'bad-no-default-bold': 'no-default'
+  },
   'owner-action': { 'bad-loose-label': ['loose-label', 'headings'], 'bad-steps-count': 'steps', 'bad-slop': 'slop' },
   incident: { 'bad-loose-label': ['loose-label', 'headings'], 'bad-emoji': 'emoji', 'bad-missing-heading': 'headings' },
   telegram: { 'bad-no-emoji-headline': 'shape', 'bad-empty-section': 'empty-section', 'bad-too-long': 'shape', 'bad-no-app-name': 'app-name' },
@@ -61,7 +64,10 @@ function envWith(extra = {}) {
 
 const rules = (findings) => [...new Set(findings.map((f) => f.rule))].sort()
 const golden = (kind, file) => readFileSync(join(GOLDEN, kind, file), 'utf8')
-const SAM = loadConfig({ cwd: makeDir({ '.claude/agent-kit.json': { owner: 'Sam', repo: 'acme/sample-app' } }), env: {} })
+const SAM = loadConfig({
+  cwd: makeDir({ '.claude/agent-kit.json': { owner: 'Sam', repo: 'acme/sample-app', 'reply-style': { jargon: [{ term: 'head', plain: 'latest commit' }] } } }),
+  env: {},
+})
 const FAILING = { last_assistant_message: '**Done:** shipped.\n**Not done:** the prompt.' }
 
 afterEach(() => {
@@ -126,7 +132,7 @@ describe('config', () => {
       owner: 'the owner',
       ownerLogin: '',
       repo: '',
-      replyStyle: { humans: ['you', 'your', 'the owner'], allowLines: [], maxLineLength: 160, changelogAreas: [], changelogJargon: [], extraTemplates: {}, writingSkills: [] },
+      replyStyle: { humans: ['you', 'your', 'the owner'], allowLines: [], maxLineLength: 160, changelogAreas: [], changelogJargon: [], extraTemplates: {}, writingSkills: [], jargon: [] },
     })
   })
 
@@ -184,6 +190,19 @@ describe('config', () => {
     expect(lint(body('Docs'), { kind: 'changelog' }, docs)).toEqual([])
     expect(lint(body('Editor'), { kind: 'changelog' }, DEFAULT_CONFIG)).toEqual([])
     expect(rules(lint(body('AI apps'), { kind: 'changelog' }, DEFAULT_CONFIG))).toEqual(['shape'])
+  })
+
+  it('jargon is a list of { term, plain } objects, and the lint names the plain words', () => {
+    const cfg = (jargon) => loadConfig({ cwd: makeDir({ '.claude/agent-kit.json': { 'reply-style': { jargon } } }), env: {} })
+    expect(cfg([{ term: 'sha', plain: 'commit id' }]).replyStyle.jargon).toEqual([{ term: 'sha', plain: 'commit id' }])
+    expect(() => cfg('sha')).toThrow(/reply-style\.jargon/)
+    expect(() => cfg([{ term: 'sha' }])).toThrow(/reply-style\.jargon/)
+    const text = 'The sha is on main.'
+    expect(lint(text, {}, cfg([{ term: 'sha', plain: 'commit id' }]))).toEqual([{ line: 1, rule: 'jargon', message: '"sha" is process jargon: write "commit id"' }])
+    // Exact case and whole words: "Pass" and "shallow" are not flagged.
+    expect(lint('Pass the shallow test.', {}, cfg([{ term: 'PASS', plain: 'approved' }, { term: 'sha', plain: 'commit id' }]))).toEqual([])
+    // Code spans are not checked.
+    expect(lint('Merged as `sha`.', {}, cfg([{ term: 'sha', plain: 'commit id' }]))).toEqual([])
   })
 
   it('changelogJargon: the title and first line may not use a listed word or name a failure; later lines and details may', () => {

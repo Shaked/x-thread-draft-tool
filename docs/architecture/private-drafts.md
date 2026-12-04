@@ -209,6 +209,9 @@ Limits of the key proof (#394, Opus review of PR 721), known and not fixed in th
   AI apps add to locked drafts (PR B) would then be sealed to that key. The owner sees it: their browser cannot unlock.
 - A personal API token can read the wraps (`GET /keys/me`). Whoever holds the token can guess passphrases offline; the
   16-character minimum and the 600,000 PBKDF2 rounds slow that down, they do not stop it.
+  Whether tokens should keep that read is an open owner decision (#787); nothing changed yet.
+- The page clears the suggested or typed passphrase from its state once private drafts are on, and after Start over
+  (#787). The browser's own memory may keep a copy until it is reused; JavaScript cannot wipe a string.
 
 Text and images that AI apps and API tokens add pass through the server once, in plain form. At that moment a changed
 server could read them. Anyone with database access, the owner included, can replace the stored public key without
