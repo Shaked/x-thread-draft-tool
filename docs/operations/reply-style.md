@@ -62,10 +62,10 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
     (rules `question-start`, `option-effect`, `long-question`, `no-default`, and the word rules). A failing question exits 2 with the failing rules on stderr, so the session rewrites it.
   - `no-repeat-stop.mjs`, a `Stop` hook. It blocks once when the reply's text restates (eight words in a row) a question asked with the question tool in the same turn.
     One-line replies and a last line `PUSHED <sha> PR <n>` or `BLOCKED <reason>` are exempt. The turn's questions come from `transcript_path`.
-  - **Opt-in:** both hooks do nothing unless the marker file exists: `REPLY_STYLE_OWNER_MARKER` when set, else `~/.claude/reply-style-owner`. The dispatcher's tick script (#781) writes it in its own container. Task sessions have no marker, so they are not checked. `REPLY_STYLE=owner` is not used for these two checks.
+  - **Opt-in:** both hooks do nothing unless the marker file exists: `REPLY_STYLE_OWNER_MARKER` when set, else `~/.claude/reply-style-owner`. The dispatcher's tick script (`scripts/dispatcher-tick.mjs`, #781) creates it on every run if it is missing (#807), in its own container. Task sessions have no marker, so they are not checked. `REPLY_STYLE=owner` is not used for these two checks.
   - **Fail-open:** a missing marker, a missing or broken `.claude/agent-kit.json`, bad input, a thrown error or a timeout lets the question or the turn through. Both run in under 0.1 s.
   - Test: `tests/unit/question-hooks.test.js` (fixtures in `tests/unit/fixtures/reply-lint/golden/question/`, exit codes out, no model).
-  - Not done here: the `REPLY_STYLE=owner` setting of the dispatcher's environment (no longer needed for these checks), and the tick script that writes the marker (#781).
+  - Not done here: the `REPLY_STYLE=owner` setting of the dispatcher's environment (no longer needed for these checks).
 - Agent comments on GitHub (#486): `.github/workflows/reply-lint-comments.yml` runs `scripts/reply-lint-comment.mjs` on each new
   or edited comment that ends with the Claude Code footer and starts with `HANDOFF`, `Decision`, a question or the template heading `## TL;DR`. A `Decision` comment gets the word rules only (no headings required). A failure turns the
   run red and adds the label `reply-style-fail` to the issue or PR. Why a label: a check run attaches to a commit, so it cannot

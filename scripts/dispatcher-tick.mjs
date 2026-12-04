@@ -11,8 +11,10 @@
 // get_session calls. A snapshot holds {now, body, comments, pulls, checks, sessions}. See docs/operations/dispatcher.md.
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { markerPath } from '../plugins/reply-style/scripts/owner-marker.mjs'
 
 export const WAKE_TEXT = 'Read docs/operations/dispatcher.md, then run node scripts/dispatcher-tick.mjs'
 export const REPO = 'Shaked/x-thread-draft-tool'
@@ -25,8 +27,10 @@ const INSTRUCTION = /^(MAX_SESSIONS|POLL_MINUTES|STOP|PRIORITY|START|PAUSE|RESUM
 const GREEN_CONCLUSIONS = new Set(['success', 'skipped', 'neutral'])
 // A [grokbot] comment, posted under Shaked's login, may use only these lines (board #653, "Who may change this board").
 const GROKBOT_LINE = /^(PRIORITY|PAUSE|VETO)\b|^STOP:\s*yes\b/
-// Before the tag: spaces, quote marks (>), emphasis (*, _), backticks, invisible characters (\p{Cf}) and combining marks (\p{Mn}, e.g. U+034F), plus the Hangul fillers U+115F, U+1160, U+3164.
-const GROKBOT_PREFIX = /^[\s>*_`\p{Cf}\p{Mn}\u115F\u1160\u3164]*\[\s*grokbot\s*\]/iu
+// Before the tag: spaces, quote marks (>), emphasis (*, _), backticks, tildes, hashes, invisible characters (\p{Cf}) and combining marks (\p{Mn}, e.g. U+034F),
+// the Hangul fillers U+115F, U+1160, U+3164, the halfwidth filler U+FFA0 and the braille blank U+2800, a "- " bullet, and an HTML tag (up to 40 characters).
+// Inside the brackets, spaces and invisible characters are allowed. Each alternative is one character or one short tag, so the pattern is linear.
+const GROKBOT_PREFIX = /^(?:[\s>*_`~#\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]|-[ \t]|<[^>]{0,40}>)*\[[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*grokbot[\s\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]*\]/iu
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 
@@ -302,6 +306,25 @@ export function fetchInput(state) {
   return { comments, pulls, checks }
 }
 
+/**
+ * Creates the question-hook marker file (plugins/reply-style, owner-marker.mjs) when it is missing, so the owner's
+ * session is checked. A failure prints one warning line on stderr and never fails the tick.
+ */
+export function ensureOwnerMarker(env = process.env) {
+  try {
+    const path = markerPath(env)
+    mkdirSync(dirname(path), { recursive: true })
+    try {
+      // 'wx' creates the file only when it is missing; an existing marker is kept, with no check-then-write gap.
+      writeFileSync(path, `written by scripts/dispatcher-tick.mjs ${new Date().toISOString()}\n`, { flag: 'wx' })
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  } catch (error) {
+    process.stderr.write(`dispatcher-tick WARNING: owner marker not written: ${error.message}\n`)
+  }
+}
+
 function parseArgs(argv) {
   const options = {}
   for (let i = 0; i < argv.length; i += 2) {
@@ -316,6 +339,7 @@ function parseArgs(argv) {
 
 function main(argv) {
   const options = parseArgs(argv)
+  ensureOwnerMarker()
   const snapshot = options.snapshot ? JSON.parse(readFileSync(options.snapshot, 'utf8')) : null
   const now = snapshot?.now || new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
   const sessions = options.sessions ? JSON.parse(readFileSync(options.sessions, 'utf8')) : snapshot?.sessions || {}
