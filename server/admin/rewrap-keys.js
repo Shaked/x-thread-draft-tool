@@ -9,7 +9,7 @@ import { loadMasters, unwrapUserKey, wrapUserKey } from '../data-crypto.js'
 import { sealingGate } from '../data-keys.js'
 import { recordAdminAction } from './audit.js'
 
-export const REWRAP_BATCH = 500
+const REWRAP_BATCH = 500
 const ACTION = 'rewrap_user_keys'
 
 const countsSql = 'select coalesce(jsonb_object_agg(master_no::text, n), \'{}\'::jsonb) as counts from (select master_no, count(*)::int as n from user_data_keys group by master_no) c'
