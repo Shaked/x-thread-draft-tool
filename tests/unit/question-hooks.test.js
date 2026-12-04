@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { decide as decideQuestion, questionText } from '../../plugins/reply-style/scripts/question-hook.mjs'
-import { decide as decideNoRepeat, restates, turnQuestions, main as noRepeatMain } from '../../plugins/reply-style/scripts/no-repeat-stop.mjs'
+import { decide as decideNoRepeat, restates, turnContent, turnQuestions, main as noRepeatMain } from '../../plugins/reply-style/scripts/no-repeat-stop.mjs'
 import { main as questionMain } from '../../plugins/reply-style/scripts/question-hook.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -123,6 +123,17 @@ describe('no-repeat Stop hook', () => {
   ]
     .map((e) => JSON.stringify(e))
     .join('\n')
+
+  it('counts the chat text written before the question in the same turn (review finding on #799)', () => {
+    const before = { type: 'assistant', message: { content: [{ type: 'text', text: `Encryption stats are ready except for one missing number.` }, { type: 'tool_use', name: 'AskUserQuestion', input: { questions: [{ question: asked }] } }] } }
+    const turn = turnContent([JSON.stringify({ type: 'user', message: { content: 'Go.' } }), JSON.stringify(before)].join('\n'))
+    expect(turn.texts).toEqual(['Encryption stats are ready except for one missing number.'])
+    // The final message is clean and one line, but the prose before the question restates it: the turn is sent back.
+    const out = decideNoRepeat({ last_assistant_message: 'Thanks.\nWaiting for your choice.' }, turn.questions, turn.texts)
+    expect(out.decision).toBe('block')
+    // The same clean final message with no restating prose before it passes.
+    expect(decideNoRepeat({ last_assistant_message: 'Thanks.\nWaiting for your choice.' }, turn.questions, ['Let me check.'])).toBeNull()
+  })
 
   it('reads the questions asked since the last user prompt, skipping broken lines', () => {
     expect(turnQuestions(`${transcript}\nnot json`)).toEqual([asked])

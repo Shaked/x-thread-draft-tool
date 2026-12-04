@@ -28,9 +28,16 @@ function askedIn(entry) {
     .flatMap((block) => (block.input?.questions ?? []).map((q) => q?.question).filter(Boolean).map(String))
 }
 
-/** The questions asked with the question tool since the last real user message (the start of the turn), from transcript JSON lines. */
-export function turnQuestions(transcript) {
-  let questions = []
+/** The text blocks of one assistant entry: the chat text written in the turn, before or after a question. */
+function assistantTexts(entry) {
+  const content = entry?.message?.content
+  if (entry?.type !== 'assistant' || !Array.isArray(content)) return []
+  return content.filter((block) => block?.type === 'text' && typeof block.text === 'string').map((block) => block.text)
+}
+
+/** The current turn from transcript JSON lines: the questions asked with the question tool, and the chat text written in the turn. */
+export function turnContent(transcript) {
+  const turn = { questions: [], texts: [] }
   for (const line of String(transcript).split('\n')) {
     if (!line.trim()) continue
     let entry
@@ -39,10 +46,19 @@ export function turnQuestions(transcript) {
     } catch {
       continue // a broken line is skipped, the rest still counts
     }
-    if (isUserPrompt(entry)) questions = []
-    questions.push(...askedIn(entry))
+    if (isUserPrompt(entry)) {
+      turn.questions = []
+      turn.texts = []
+    }
+    turn.questions.push(...askedIn(entry))
+    turn.texts.push(...assistantTexts(entry))
   }
-  return questions
+  return turn
+}
+
+/** The questions asked with the question tool since the last real user message. */
+export function turnQuestions(transcript) {
+  return turnContent(transcript).questions
 }
 
 /** True when the reply holds SHINGLE words in a row from the question. */
@@ -56,14 +72,18 @@ export function restates(reply, question) {
   return false
 }
 
-/** Null (the turn ends) or { decision: 'block', reason }. `questions` is what the turn asked (turnQuestions). Pure. */
-export function decide(input, questions) {
+/**
+ * Null (the turn ends) or { decision: 'block', reason }. `questions` is what the turn asked, `earlier` the chat text written
+ * before the final message in the turn (both from turnContent). The final message is exempt when it is one line or ends with
+ * PUSHED/BLOCKED; earlier chat text is always compared, since the question is on screen either way. Pure.
+ */
+export function decide(input, questions, earlier = []) {
   if (!input || input.stop_hook_active) return null
-  const text = String(input.last_assistant_message || '').trim()
-  if (!text || !text.includes('\n')) return null
-  const last = text.split('\n').filter((l) => l.trim()).pop() || ''
-  if (EXEMPT_LAST_LINE.test(last.trim())) return null
-  if (!questions.some((q) => restates(text, q))) return null
+  const final = String(input.last_assistant_message || '').trim()
+  const lines = final.split('\n').filter((l) => l.trim())
+  const finalChecked = final.includes('\n') && !EXEMPT_LAST_LINE.test((lines[lines.length - 1] || '').trim())
+  const replies = [...earlier.map((t) => String(t).trim()), ...(finalChecked ? [final] : [])].filter(Boolean)
+  if (!replies.some((reply) => questions.some((q) => restates(reply, q)))) return null
   return {
     decision: 'block',
     reason:
@@ -82,13 +102,13 @@ export function main(env = process.env, read = () => readFileSync(0, 'utf8')) {
     return 0
   }
   if (!input || input.stop_hook_active || !input.transcript_path) return 0
-  let questions
+  let turn
   try {
-    questions = turnQuestions(readFileSync(input.transcript_path, 'utf8'))
+    turn = turnContent(readFileSync(input.transcript_path, 'utf8'))
   } catch {
     return 0 // no transcript: nothing to compare with
   }
-  const result = decide(input, questions)
+  const result = decide(input, turn.questions, turn.texts)
   if (result) console.log(JSON.stringify(result))
   return 0
 }
