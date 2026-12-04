@@ -224,7 +224,7 @@ async function planBatch(batch, users, { write, deps }) {
   const conv = converter({ write, deps })
   const owner = new Map(batch.drafts.map((row) => [id(row.id), id(row.user_id)]))
   const plan = { drafts: [], draft_revisions: [], draft_post_versions: [], tally: { drafts: stats(), draft_revisions: stats(), draft_post_versions: stats() }, plainByUser: new Map() }
-  const todo = (tally) => tally.plain + tally.older > 0
+  const needsWork = (tally) => tally.plain + tally.older > 0
   const entry = async (table, row, draftId, uid, convert) => {
     const user = users.get(uid)
     const tally = zero()
@@ -242,21 +242,21 @@ async function planBatch(batch, users, { write, deps }) {
     await entry('drafts', row, draftId, uid, async (user, tally) => {
       const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
       const posts = Array.isArray(row.posts) ? await Promise.all(row.posts.map((item) => conv.post(item, draftId, tally, user, uid))) : row.posts
-      return { next: { title, posts }, changed: write ? canon([title, posts]) !== canon([row.title, row.posts]) : todo(tally) }
+      return { next: { title, posts }, changed: write ? canon([title, posts]) !== canon([row.title, row.posts]) : needsWork(tally) }
     })
   }
   for (const row of batch.revisions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
     await entry('draft_revisions', row, draftId, uid, async (user, tally) => {
       const title = await conv.value(row.title, { userId: uid, draftId, postId: '', field: 'title' }, tally, user)
-      return { next: { title }, changed: write ? title !== row.title : todo(tally) }
+      return { next: { title }, changed: write ? title !== row.title : needsWork(tally) }
     })
   }
   for (const row of batch.versions) {
     const [draftId, uid] = [id(row.draft_id), owner.get(id(row.draft_id))]
     await entry('draft_post_versions', row, draftId, uid, async (user, tally) => {
       const body = await conv.post(row.body, draftId, tally, user, uid)
-      return { next: { body }, changed: write ? canon(body) !== canon(row.body) : todo(tally) }
+      return { next: { body }, changed: write ? canon(body) !== canon(row.body) : needsWork(tally) }
     })
   }
   for (const table of TABLES) {
