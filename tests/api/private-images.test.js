@@ -265,3 +265,13 @@ describe('list_drafts full (#786)', () => {
     expect(JSON.stringify(result)).not.toContain('private.blob.vercel-storage.com')
   })
 })
+
+describe('duplicate keeps the stored image addresses (#786)', () => {
+  it('the server copy holds the private address, not a signed link', async () => {
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])
+    const res = await route(apiRequest(`/api/drafts/${draft.id}/duplicate`, { method: 'POST', cookie: aliceCookie }))
+    expect(res.status).toBe(201)
+    const copy = (await res.json()).draft
+    expect(copy.posts[0].images[0].url).toBe(file)
+  })
+})

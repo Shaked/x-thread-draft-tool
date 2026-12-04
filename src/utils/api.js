@@ -169,6 +169,12 @@ export const draftsApi = {
     return data.draft
   },
 
+  // POST /drafts/:id/duplicate (#786): the server copies the stored posts, so image links stay the stored addresses.
+  async duplicate(id) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/duplicate`, { method: 'POST' })
+    return data.draft
+  },
+
   async get(id) {
     const data = await request(`/drafts/${encodeURIComponent(id)}`)
     return data.draft
