@@ -266,6 +266,40 @@ describe('checkScreenshots for pages and server text (#805)', () => {
     expect(screens('/settings/privacy')).toEqual([])
     expect(screens('/admin/users-2')).toEqual([])
   })
+
+  it('asks for a picture line when a change touches server/session.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/session.js\n${added}`, () => '# Signed out\n- A clearer message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/sealed-writes.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/sealed-writes.js\n${added}`, () => '# Save failed\n- A clearer message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/http.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/http.js\n${added}`, () => '# Request error\n- A clearer message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/view-as-redact.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/view-as-redact.js\n${added}`, () => '# Redacted view\n- A clearer message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches server/data-crypto.js, a server text file', () => {
+    expect(checkScreenshots(`M\tserver/data-crypto.js\n${added}`, () => '# Cannot open\n- A clearer message.\n', none)).toEqual([need])
+  })
+
+  it('asks for a picture line when a change touches a file under server/admin/, a server text folder', () => {
+    expect(checkScreenshots(`M\tserver/admin/users.js\n${added}`, () => '# Admin error\n- A clearer message.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/admin/users.js\n${added}`, readFor('Screenshot: not needed, error text only'), none)).toEqual([])
+  })
+
+  it('asks for a picture line when a change touches server/mcp/render/, tool text AI clients see (#805 task 2)', () => {
+    expect(checkScreenshots(`M\tserver/mcp/render/markdown.js\n${added}`, () => '# Markdown\n- A clearer tool text.\n', none)).toEqual([need])
+    expect(checkScreenshots(`M\tserver/mcp/render/markdown.js\n${added}`, readFor('Screenshot: not needed, tool text only'), none)).toEqual([])
+  })
+
+  it('accepts a page entry that says signed out, for a login page (#814 review)', () => {
+    expect(checkScreenshots(`M\tsrc/pages/LoginPage.jsx\n${added}`, readFor('Screens: / signed out'), none)).toEqual([])
+  })
 })
 
 describe('changedBatches and checkChanges with a moved entry', () => {

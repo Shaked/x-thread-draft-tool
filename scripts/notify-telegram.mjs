@@ -33,6 +33,7 @@ import { execFileSync } from 'node:child_process'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { parseScreens } from './screens-route.mjs'
 import { shouldSkip } from './vercel-ignore.mjs'
 
 // The one place that names the app (issue #504). The channel is shared with other apps, so every
@@ -422,8 +423,19 @@ export function readPhoto(rel, root = process.cwd()) {
 }
 
 // The screenshot path of the changelog entries a commit adds, or ''. Reads the first parent's diff, so it works for
-// a merge commit and a squash commit. Only an entry whose line is `Screenshot: img/<its own name>.png` counts.
+// a merge commit and a squash commit. An entry counts when its line is `Screenshot: img/<its own name>.png`, or when it
+// names a page with a valid `Screens: /<route>` line (#805 task 2): its picture is fetched from the pull request's CI run
+// into docs/changelogs/img/ before the notice runs, and readPhoto checks it; a missing one sends text.
 // The text read from git is only matched, never run or printed.
+// The picture path an entry names, or '' (pure). `text` is the entry's content.
+export function entryPicture(name, text) {
+  const shot = (/^Screenshot: (.*)$/m.exec(text)?.[1] || '').trim()
+  const screens = (/^Screens: (.*)$/m.exec(text)?.[1] || '').trim()
+  const named = shot === `img/${name}.png` || (shot.startsWith('![') && shot.endsWith(`](img/${name}.png)`) && !/[\n]/.test(shot))
+  if (named || (!shot && parseScreens(screens))) return `docs/changelogs/img/${name}.png`
+  return ''
+}
+
 export function findScreenshot(sha, { git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 20 }) } = {}) {
   const id = String(sha || '').trim()
   if (!/^[0-9a-f]{7,40}$/i.test(id)) return ''
@@ -433,10 +445,8 @@ export function findScreenshot(sha, { git = (args) => execFileSync('git', args, 
       const [status, path = ''] = row.split('\t')
       const name = /^docs\/changelogs\/([A-Za-z0-9][A-Za-z0-9_-]*)\.md$/.exec(path)?.[1]
       if (!status.startsWith('A') || !name || name === 'README') continue
-      const shot = (/^Screenshot: (.*)$/m.exec(git(['show', `${id}:${path}`]))?.[1] || '').trim()
-      if (shot === `img/${name}.png` || (shot.startsWith('![') && shot.endsWith(`](img/${name}.png)`) && !/[\n]/.test(shot))) {
-        return `docs/changelogs/img/${name}.png`
-      }
+      const picture = entryPicture(name, git(['show', `${id}:${path}`]))
+      if (picture) return picture
     }
   } catch {
     // No parent, a shallow checkout or a missing commit: no photo, the text message still goes.

@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { lint } from './reply-lint.mjs'
+import { parseScreens } from './screens-route.mjs'
 import { BATCH_DIR, checkBatch, originalFromGit } from './changelog-rewrite.mjs'
 
 const DIR = 'docs/changelogs/'
@@ -50,7 +51,7 @@ export function checkChanges(nameStatus, readText, { covered = new Set() } = {})
 }
 
 const SHOT_DIRS = ['src/', 'server/mcp/ui/']
-const MCP_TEXT = /^server\/mcp\/[^/]+\.js$/ // tool and prompt text that AI clients see (#622)
+const MCP_TEXT = /^server\/mcp\/(?:render\/)?[^/]+\.js$/ // tool and prompt text that AI clients see (#622); server/mcp/render/ too (#805)
 // Entries that predate the MCP rule and lack the line. Existing entries may not be edited, so these are skipped (#622).
 const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording.md'])
 const SHOT_DIR = 'docs/changelogs/img/'
@@ -69,10 +70,14 @@ const SERVER_TEXT = [
   'server/image-safety.js',
   'server/locked-drafts.js',
   'server/data-keys.js',
+  'server/session.js',
+  'server/sealed-writes.js',
+  'server/http.js',
+  'server/view-as-redact.js',
+  'server/data-crypto.js',
+  'server/admin/',
   'server/routes/'
 ]
-// A `Screens:` route: one path starting with a single "/" (no "//", no "." or "..", no spaces), lower case (#805).
-const SCREENS_ROUTE = /^\/(?!\/)[a-z0-9/_-]*$/
 const isServerText = (path) => SERVER_TEXT.some((entry) => (entry.endsWith('/') ? path.startsWith(entry) : path === entry))
 const isVisible = (path) => SHOT_DIRS.some((dir) => path.startsWith(dir)) || PAGE_DIRS.some((dir) => path.startsWith(dir)) || MCP_TEXT.test(path) || isServerText(path)
 const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
@@ -100,7 +105,7 @@ function entryScreenshotFindings(path, text, pageChange, sizeOf) {
   const name = path.slice(DIR.length, -3)
   const shot = (/^Screenshot: (.*)$/m.exec(text)?.[1] || '').trim()
   const screens = (/^Screens: (.*)$/m.exec(text)?.[1] || '').trim()
-  if (!shot && screens) return SCREENS_ROUTE.test(screens) ? [] :[`${path}: the "Screens:" line names a page by its path, such as /settings/privacy`]
+  if (!shot && screens) return parseScreens(screens) ? [] : [`${path}: the "Screens:" line names a page by its path, such as /settings/privacy`]
   if (/^not needed\b/.test(shot)) {
     if (!/^not needed, \S/.test(shot)) return [`${path}: "Screenshot: not needed" needs a reason after the comma`]
     return pageChange ? [`${path}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`] : []

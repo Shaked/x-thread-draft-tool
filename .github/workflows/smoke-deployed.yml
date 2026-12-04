@@ -34,6 +34,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      # Reads the changelog pictures of the pull request's CI run (scripts/changelog-pictures.mjs, #805 task 2).
+      actions: read
+      # Finds the pull request of the deployed commit (GET repos/{repo}/commits/{sha}/pulls).
+      pull-requests: read
     env:
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       BASE_URL: ${{ github.event.deployment_status.environment_url || inputs.base_url }}
@@ -76,6 +80,17 @@ jobs:
       # The commit sha comes in through env, never through ${{ }} inside run; the script reads the title and the description from git (issue #692).
       # The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
       # the script finds and validates it (docs/changelogs/img/<name>.png, regular file, no symlink, under 200 KB).
+      # The pictures of pages that the deployed pull request's entries name come from its CI run `Tests` (artifact
+      # `changelog-screens`, #805 task 2). A missing run or artifact only means text: the step never fails the job.
+      - name: "Changelog pictures from the pull request's run"
+        if: always() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && steps.smoke.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
+        run: node scripts/changelog-pictures.mjs
+
       - name: "Telegram: production is live and tested"
         if: always() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && steps.smoke.outcome == 'success'
         continue-on-error: true
