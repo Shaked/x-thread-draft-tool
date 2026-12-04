@@ -1684,16 +1684,8 @@
       "mode": "with_instructions",
       "intent": null,
       "lang": null,
-      "text": "Throw away my old launch thread",
-      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
-    },
-    {
-      "kind": "admin_first",
-      "mode": "with_instructions",
-      "intent": null,
-      "lang": null,
       "text": "Use a different photo instead of the old one",
-      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
+      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
     },
     {
       "kind": "admin_first",
@@ -1708,16 +1700,8 @@
       "mode": "tools_only",
       "intent": null,
       "lang": null,
-      "text": "Throw away my old launch thread",
-      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
-    },
-    {
-      "kind": "admin_first",
-      "mode": "tools_only",
-      "intent": null,
-      "lang": null,
       "text": "Use a different photo instead of the old one",
-      "reason": "admin pool: admin_encrypt_drafts ranks first for this normal phrase"
+      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
     },
     {
       "kind": "admin_first",
