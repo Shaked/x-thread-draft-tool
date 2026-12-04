@@ -12,6 +12,23 @@ vi.mock('../../server/blob.js', () => ({
   privateBlobExists: vi.fn(async () => false)
 }))
 
+// A hook inside wrapUserKey, to run something at a fixed point of a re-wrap (the third wrap is the first of batch 2).
+const wrapHook = vi.hoisted(() => ({ at: 0, calls: 0, run: null }))
+vi.mock('../../server/data-crypto.js', async (importOriginal) => {
+  const real = await importOriginal()
+  return {
+    ...real,
+    wrapUserKey: async (...args) => {
+      if (wrapHook.run && ++wrapHook.calls === wrapHook.at) {
+        const run = wrapHook.run
+        wrapHook.run = null
+        await run()
+      }
+      return real.wrapUserKey(...args)
+    }
+  }
+})
+
 import { route } from '../../server/router.js'
 import { runAs } from '../../server/caller-context.js'
 import { issuePair, resolveAccess } from '../../server/oauth/tokens.js'
@@ -80,6 +97,7 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
+  wrapHook.run = null
   useMasters()
   vi.restoreAllMocks()
 })
@@ -148,17 +166,94 @@ describe('re-wrap user keys', () => {
     await db.pg.query(`create function refuse_rewrap() returns trigger language plpgsql as $$ begin
       if new.user_id = '${before[4].user_id}' then raise exception 'forced'; end if; return new; end $$`)
     await db.pg.query('create trigger refuse_rewrap before update on user_data_keys for each row execute function refuse_rewrap()')
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       const res = await rewrapUserKeys({ uid: admin.id, gh: 960015, login: 'shaked', surface: 'web' }, { dry_run: false }, { batchSize: 3 })
       expect(res.status).toBe(500)
       expect(await res.json()).toMatchObject({ rewrapped: 3, batches: 1, failed: 'A database statement failed' })
+      // The log names the database error class or code, never the message ('forced') or a value.
+      const logged = errors.mock.calls.map((c) => c.map(String).join(' ')).join('\n')
+      expect(logged).toMatch(/re-wrap stopped at batch 2: A database statement failed \((code [0-9A-Z]{5}|class \w+)\)/)
+      expect(logged).not.toContain('forced')
       // Batch 2 (keys 4 and 5) failed on key 5: key 4 was rolled back with it.
       expect((await keyRows()).map((r) => r.master_no)).toEqual([2, 2, 2, 1, 1])
     } finally {
       await db.pg.query('drop trigger refuse_rewrap on user_data_keys')
       await db.pg.query('drop function refuse_rewrap()')
     }
+  })
+
+  it('two applies at once move each user key exactly once', async () => {
+    useMasters(MASTER_1, MASTER_2)
+    const plainBefore = await plainDrafts()
+    const admin1 = { uid: admin.id, gh: 960015, login: 'shaked', surface: 'web' }
+    const [a, b] = await Promise.all([
+      rewrapUserKeys(admin1, { dry_run: false }, { batchSize: 2 }),
+      rewrapUserKeys(admin1, { dry_run: false }, { batchSize: 2 })
+    ])
+    const [first, second] = [await a.json(), await b.json()]
+    expect(first.failed).toBeNull()
+    expect(second.failed).toBeNull()
+    expect(first.rewrapped + second.rewrapped).toBe(5) // the old_master guard: a row moved by the other run is not counted again
+    expect((await keyRows()).map((r) => r.master_no)).toEqual([2, 2, 2, 2, 2])
+    expect(await plainDrafts()).toEqual(plainBefore)
+  })
+
+  it('a user key created while a re-wrap runs ends wrapped under the newest master', async () => {
+    useMasters(MASTER_1, MASTER_2)
+    // The new user's id sorts before every other, so after batch 1 the run's cursor is past it and the run can never
+    // move it: its key is under master 2 only if it was made there.
+    const late = await db.insertUser({ github_id: 777, login: 'latecomer' })
+    const lateId = '00000000-0000-4000-8000-000000000001'
+    await db.pg.query('update users set id = $1 where id = $2', [lateId, late.id])
+    const lateCookie = await db.cookieFor({ ...late, id: lateId })
+    let created = null
+    wrapHook.at = 3 // the first wrap of batch 2: batch 1 is written, the run is mid-way
+    wrapHook.calls = 0
+    wrapHook.run = async () => {
+      created = await route(apiRequest('/api/drafts', { method: 'POST', cookie: lateCookie, body: { title: `${MARK} late`, posts: [{ id: 'a', text: `${MARK} late`, images: [] }] } }))
+    }
+    const run = await rewrapUserKeys({ uid: admin.id, gh: 960015, login: 'shaked', surface: 'web' }, { dry_run: false }, { batchSize: 2 })
+    expect(wrapHook.run).toBeNull() // the hook ran
+    expect(created.status).toBe(201)
+    expect(await run.json()).toMatchObject({ rewrapped: 5, failed: null })
+    const rows = await keyRows()
+    expect(rows).toHaveLength(6)
+    expect(rows.find((r) => r.user_id === lateId).master_no).toBe(2)
+    expect(rows.every((r) => r.master_no === 2)).toBe(true)
+    const read = await route(apiRequest(`/api/drafts/${(await created.json()).draft.id}`, { cookie: lateCookie }))
+    expect((await read.json()).draft.title).toBe(`${MARK} late`)
+  })
+
+  it('a wrong DRAFT_MASTER_KEY_2 refuses the re-wrap and writes nothing', async () => {
+    useMasters(MASTER_1, MASTER_2)
+    expect((await rewrap(adminCookie, {})).status).toBe(200) // stores the fingerprint of master 2
+    const before = await keyRows()
+    const auditBefore = await auditRows()
+    useMasters(MASTER_1, Buffer.alloc(32, 98).toString('base64'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await rewrap(adminCookie, { dry_run: false })
+    expect(res.status).toBe(503)
+    expect((await res.json()).error).toContain('DRAFT_MASTER_KEY_2 does not match')
+    expect(await keyRows()).toEqual(before)
+    expect(await auditRows()).toEqual(auditBefore)
+  })
+
+  it('drafts of users whose keys sit under masters 1 and 2 both read as plain text', async () => {
+    useMasters(MASTER_1, MASTER_2)
+    const newer = []
+    for (const i of [1, 2]) {
+      const user = await db.insertUser({ github_id: 900 + i, login: `newer${i}` })
+      const cookie = await db.cookieFor(user)
+      const res = await route(apiRequest('/api/drafts', { method: 'POST', cookie, body: { title: `${MARK} new ${i}`, posts: [{ id: 'a', text: `${MARK} new ${i}`, images: [] }] } }))
+      expect(res.status).toBe(201)
+      newer.push({ ...user, cookie, draftId: (await res.json()).draft.id })
+    }
+    expect((await keyRows()).map((r) => r.master_no).sort()).toEqual([1, 1, 1, 1, 1, 2, 2]) // split: no re-wrap has run
+    users.push(...newer)
+    const plain = await plainDrafts()
+    expect(plain.map(([title]) => title)).toEqual([1, 2, 3, 4, 5].map((i) => `${MARK} ${i}`).concat([`${MARK} new 1`, `${MARK} new 2`]))
   })
 
   it('refuses with no master, and when a master value does not match the stored fingerprint', async () => {

@@ -23,6 +23,9 @@ export function removableMasters(setNumbers, active, counts) {
   return setNumbers.filter((no) => no < active && !(counts[String(no)] > 0)).sort((a, b) => a - b).map((no) => `DRAFT_MASTER_KEY_${no}`)
 }
 
+/** What to log about a failed batch: the database error code (5 characters) or the error class; never the message or a value. */
+const errorKind = (error) => (/^[0-9A-Z]{5}$/.test(error?.code ?? '') ? `code ${error.code}` : `class ${/^\w{1,60}$/.test(error?.name ?? '') ? error.name : 'unknown'}`)
+
 /** The masters and the counts before a run. Refuses when no master is set or the gate fails closed (a wrong value). */
 async function prepare() {
   const gate = await sealingGate(query)
@@ -102,7 +105,7 @@ export async function rewrapUserKeys(admin, body, { batchSize = REWRAP_BATCH } =
       } catch (error) {
         // The message names a key number or a variable, never a value; the batch wrote nothing.
         failure = error?.name === 'DataCryptoError' ? error.message : 'A database statement failed'
-        console.error(`[admin] re-wrap stopped at batch ${batches + 1}: ${failure}`)
+        console.error(`[admin] re-wrap stopped at batch ${batches + 1}: ${failure} (${errorKind(error)})`)
         break
       }
       if (batch.rows.length === 0) break
