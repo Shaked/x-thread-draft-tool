@@ -91,6 +91,8 @@ describe('checkResult', () => {
     expect(checkResult([run(1, 'failure', '2026-12-04T10:00:00Z'), run(2, 'success', '2026-12-04T11:00:00Z')])).toBe('GREEN')
     expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, 'cancelled', '2026-12-04T11:00:00Z')])).toBe('GREEN')
     expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, null, null, 'in_progress')])).toBeNull()
+    expect(checkResult([run(1, 'success', '2026-12-04T10:00:00Z'), run(2, 'failure', '2026-12-04T10:30:00Z'),
+      run(3, 'cancelled', '2026-12-04T11:00:00Z')])).toBe('RED')
   })
 
   it('counts a Codex review that has not run yet as ok, and reads the live shape as green', () => {

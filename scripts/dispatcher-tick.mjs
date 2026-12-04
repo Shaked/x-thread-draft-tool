@@ -53,8 +53,8 @@ function counts_as_ok(name, run) {
 
 /**
  * Pure: GREEN or RED for the check runs of one commit, or null while a check is still going or when there are none.
- * Runs are grouped by name and ordered by completed_at, then id. A name is green when its latest run succeeded, or was
- * cancelled after an earlier success; a Codex review that has not run yet and a cancelled Codex gate count as ok.
+ * Runs are grouped by name and ordered by completed_at, then id. A name is green when the latest run that was not
+ * cancelled succeeded; a Codex review that has not run yet and a cancelled Codex gate count as ok.
  */
 export function checkResult(runs) {
   if (!runs || runs.length === 0) return null
@@ -65,10 +65,9 @@ export function checkResult(runs) {
     if (group.some((run) => run.status !== 'completed')) return null
     const ordered = [...group].sort((a, b) => (a.completed_at || '').localeCompare(b.completed_at || '') || (a.id ?? 0) - (b.id ?? 0))
     const latest = ordered.at(-1)
-    const earlierGreen = ordered.slice(0, -1).some((run) => GREEN_CONCLUSIONS.has(run.conclusion))
-    const ok = GREEN_CONCLUSIONS.has(latest.conclusion)
-      || (latest.conclusion === 'cancelled' && earlierGreen)
-      || counts_as_ok(name, latest)
+    // A cancelled run says nothing about the code: the latest run that was not cancelled decides.
+    const decider = [...ordered].reverse().find((run) => run.conclusion !== 'cancelled')
+    const ok = (decider !== undefined && GREEN_CONCLUSIONS.has(decider.conclusion)) || counts_as_ok(name, latest)
     if (!ok) red = true
   }
   return red ? 'RED' : 'GREEN'
