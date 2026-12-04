@@ -22,6 +22,9 @@ const BATCHES = [1, 10, 100].map((n) => ({ value: String(n), label: `${n} drafts
 const WRITES = ['apply', 'restore-plain']
 const COUNT_KEYS = ['rows', 'plain', 'current', 'older', 'unreadable', 'skipped_rows', 'blocked_rows', 'backups_cleared', 'restored', 'opened_ok', 'failed_to_open', 'backup_differs']
 
+// Plain copies of locked drafts of `yes` accounts that an apply deletes for good (dry run only).
+const lockedLine = (counts) => Object.entries(counts ?? {}).map(([table, n]) => `${table} ${n}`).join(', ')
+
 const countsLine = (counts) =>
   COUNT_KEYS.filter((key) => counts[key] !== undefined).map((key) => `${key.replace(/_/g, ' ')} ${counts[key]}`).join(', ')
 
@@ -91,7 +94,13 @@ export default function EncryptJobSection() {
           </Banner>
         )}
         {answer && (
-          <DescriptionList items={Object.entries(answer.tables ?? {}).map(([table, counts]) => ({ term: table, value: countsLine(counts) }))} />
+          <DescriptionList
+            items={[
+              ...Object.entries(answer.tables ?? {}).map(([table, counts]) => ({ term: table, value: countsLine(counts) })),
+              ...(answer.locked_backups_to_clear ? [{ term: 'Locked-draft plain copies an apply deletes', value: lockedLine(answer.locked_backups_to_clear) }] : []),
+              ...(answer.locked_backups_total ? [{ term: 'Locked-draft plain copies in all', value: lockedLine(answer.locked_backups_total) }] : [])
+            ]}
+          />
         )}
         <div>
           <Button variant={WRITES.includes(mode) ? 'danger' : 'primary'} loading={busy && !confirming} onClick={start}>
