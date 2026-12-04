@@ -15,7 +15,6 @@ import { pathToFileURL } from 'node:url'
 
 export const REPO = 'Shaked/x-thread-draft-tool'
 export const WINDOW_DAYS = 7
-export const COMMENT_LOOKBACK_DAYS = 14
 const BOARD_ISSUE = 653
 const MAX_PAGES = 20
 const MAX_EXAMPLES = 10
@@ -50,6 +49,8 @@ export function parseRequirements(markdown) {
 // --- Measures: pure functions of the fetched data ------------------------------------------------------------------
 
 const inWindow = (createdAt, data) => Date.parse(createdAt) >= Date.parse(data.from)
+// Merges inside the 7-day window. The fetch may also hold older merges, for the list since the last pass.
+const windowMerges = (data) => data.merges.filter((m) => Date.parse(m.date) >= Date.parse(data.from))
 const handoffs = (data) => data.comments.filter((c) => inWindow(c.createdAt, data) && c.body.startsWith('HANDOFF '))
 // A reply to the owner: a dispatcher or Handoff comment, or a Claude comment that uses the reply-style headings.
 // Bot notes (Codex, the janitor) carry the footer too but no reply headings, so they are not counted.
@@ -71,7 +72,8 @@ const REASON = /\b(because|waiting|nothing|no eligible|paused|held)\b/i
 // A line names a follow-up and links no issue or pull request (#n or a /issues/n or /pull/n URL).
 const isFollowUpLine = (line) => /follow-?ups?/i.test(line) && !/\bno follow-?ups?\b/i.test(line) && !/#\d+|\/(issues|pull)\/\d+/.test(line)
 const commentUrl = (c) => c.url ?? ISSUE_LINK(c.issue)
-const hasClaim = (data, issue) => data.comments.some((c) => c.issue === issue && c.body.startsWith('CLAIM session'))
+const hasClaim = (data, issue) =>
+  (data.claimIssues || []).includes(issue) || data.comments.some((c) => c.issue === issue && c.body.startsWith('CLAIM session'))
 const boardHealthLines = (data) => {
   const sources = [
     { text: data.board.body, url: ISSUE_LINK(BOARD_ISSUE) },
@@ -99,9 +101,9 @@ const boardHealthLines = (data) => {
 
 export const MEASURES = {
   /** Merged pull requests that change a visible surface and have no screenshot line in an added entry. */
-  screenshotsMissing: (data) => data.merges.filter((m) => hasVisibleChange(m) && !hasScreenshot(m)).length,
+  screenshotsMissing: (data) => windowMerges(data).filter((m) => hasVisibleChange(m) && !hasScreenshot(m)).length,
   /** Merged pull requests that add no changelog file. */
-  changelogMissing: (data) => data.merges.filter((m) => m.changelog.length === 0).length,
+  changelogMissing: (data) => windowMerges(data).filter((m) => m.changelog.length === 0).length,
   /** HANDOFF comments in the window whose issue has no CLAIM comment in the lookback. */
   claimsMissing: (data) => handoffs(data).filter((h) => !hasClaim(data, h.issue)).length,
   /** Lines in HANDOFF comments that name a follow-up but link no issue. "No follow-ups" lines are not counted. */
@@ -146,7 +148,7 @@ export function examples(data) {
     found[id].total += 1
     if (found[id].lines.length < MAX_EXAMPLES) found[id].lines.push(line)
   }
-  for (const m of data.merges) {
+  for (const m of windowMerges(data)) {
     const pr = (m.message.match(/^Merge pull request #(\d+)/) || [])[1]
     const link = pr ? `[#${pr} merged pull request](${PULL_LINK(pr)})` : `\`${m.sha.slice(0, 7)}\``
     if (hasVisibleChange(m) && !hasScreenshot(m)) add('R1', `- ${link}: no screenshot line`)
@@ -258,15 +260,28 @@ function listAll(gh, path) {
   throw new Error(`${path}: more than ${MAX_PAGES} pages of 100; refusing a partial list`)
 }
 
-/** Collects the data the measures read. Every call is a GET. */
+/**
+ * Collects the data the measures read. Every call is a GET. The last pass is read first: commits reach back to it
+ * when it is older than the window, so "merges since the last pass" is complete. Files and changelog text are read
+ * for window merges only. Comments are read for the window; each handoff issue's CLAIM comments are read directly,
+ * since a claim can be older than the window.
+ */
 export function fetchData({ now = new Date(), gh = ghApi } = {}) {
   const from = new Date(now.getTime() - WINDOW_DAYS * DAY).toISOString()
-  const lookback = new Date(now.getTime() - COMMENT_LOOKBACK_DAYS * DAY).toISOString()
-  // Merge commits carry the pull request (merge commits only, never squash). Files come from the commit,
-  // so the workflow needs no pull-requests permission.
+  const query = `repo:${REPO} is:issue is:closed label:task in:title "Requirements drift"`
+  const closed = gh(`search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=5`)
+  const lastClosed = (closed.items || []).find((i) => i.title.startsWith('Requirements drift'))
+  const lastPassAt = lastClosed?.closed_at ?? null
+  const since = lastPassAt && Date.parse(lastPassAt) < Date.parse(from) ? lastPassAt : from
+  // Merge commits only (never squash). Files come from the commit, so the workflow needs no pull-requests permission.
   const merges = []
-  for (const c of listAll(gh, `repos/${REPO}/commits?sha=main&since=${from}`)) {
+  for (const c of listAll(gh, `repos/${REPO}/commits?sha=main&since=${since}`)) {
     if (!c.commit.message.startsWith('Merge pull request #')) continue
+    const date = c.commit.committer.date
+    if (Date.parse(date) < Date.parse(from)) {
+      merges.push({ sha: c.sha, message: c.commit.message, date, files: [], changelog: [] })
+      continue
+    }
     const detail = gh(`repos/${REPO}/commits/${c.sha}`)
     const files = (detail.files || []).map((f) => ({ filename: f.filename, status: f.status }))
     const changelog = []
@@ -276,27 +291,26 @@ export function fetchData({ now = new Date(), gh = ghApi } = {}) {
         changelog.push({ path: f.filename, text: Buffer.from(file.content, 'base64').toString('utf8') })
       }
     }
-    merges.push({ sha: c.sha, message: c.commit.message, date: c.commit.committer.date, files, changelog })
+    merges.push({ sha: c.sha, message: c.commit.message, date, files, changelog })
   }
-  const comments = listAll(gh, `repos/${REPO}/issues/comments?since=${lookback}&sort=created&direction=desc`).map((c) => ({
+  const comments = listAll(gh, `repos/${REPO}/issues/comments?since=${from}&sort=created&direction=desc`).map((c) => ({
     issue: Number(c.issue_url.split('/').pop()),
     login: c.user?.login ?? null,
     createdAt: c.created_at,
     url: c.html_url,
     body: c.body || ''
   }))
+  const handoffIssues = [...new Set(comments.filter((c) => c.body.startsWith('HANDOFF ')).map((c) => c.issue))]
+  const claimIssues = handoffIssues.filter((n) => listAll(gh, `repos/${REPO}/issues/${n}/comments`).some((c) => (c.body || '').startsWith('CLAIM session')))
   const board = gh(`repos/${REPO}/issues/${BOARD_ISSUE}`)
-  // The last pass: the close time of the newest closed drift issue. None closed means no pass yet.
-  const query = `repo:${REPO} is:issue is:closed label:task in:title "Requirements drift"`
-  const closed = gh(`search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=5`)
-  const lastClosed = (closed.items || []).find((i) => i.title.startsWith('Requirements drift'))
   return {
     fetchedAt: now.toISOString(),
     from,
-    lookback,
-    lastPassAt: lastClosed?.closed_at ?? null,
+    since,
+    lastPassAt,
     merges,
     comments,
+    claimIssues,
     board: { body: board.body || '' }
   }
 }

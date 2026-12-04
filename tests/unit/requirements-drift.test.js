@@ -216,3 +216,66 @@ describe('merges since the last pass', () => {
     expect(report).toMatch(/\[#901 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/901\) on 2026-12-03/)
   })
 })
+
+describe('fetch when the last pass is older than the window (#806 fix round 2)', () => {
+  const now = new Date('2026-12-04T12:00:00Z')
+  const LAST = '2026-11-20T10:00:00Z'
+  const commit = (sha, message, date) => ({ sha, commit: { message, committer: { date } } })
+  const seen = []
+  const gh = (path) => {
+    seen.push(path)
+    if (path.startsWith('search/issues?')) {
+      return { items: [{ title: 'Requirements drift (weekly check)', closed_at: LAST }] }
+    }
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?sha=main&since=')) {
+      return [
+        commit('old0000', 'Merge pull request #800 from x/older', '2026-11-22T09:00:00Z'),
+        commit('new1111', 'Merge pull request #900 from x/new', '2026-12-02T09:00:00Z')
+      ]
+    }
+    if (path === 'repos/Shaked/x-thread-draft-tool/commits/old0000') throw new Error('old merge detail must not be read')
+    if (path === 'repos/Shaked/x-thread-draft-tool/commits/new1111') {
+      return { files: [{ filename: 'src/ui/New.jsx', status: 'modified' }, { filename: 'docs/changelogs/x.md', status: 'added' }] }
+    }
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/contents/docs/changelogs/x.md')) {
+      return { content: Buffer.from('No screenshot line here.\n').toString('base64') }
+    }
+    if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) return []
+    if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: 'MAX_SESSIONS: 5' }
+    throw new Error(`unexpected path ${path}`)
+  }
+
+  it('reads commits back to the last pass, but reads files only for the window', () => {
+    const data = fetchData({ now, gh })
+    expect(seen.some((p) => p.includes(`since=${LAST}`))).toBe(true)
+    expect(data.lastPassAt).toBe(LAST)
+    expect(data.merges).toHaveLength(2)
+    expect(MEASURES.screenshotsMissing(data)).toBe(1) // the in-window merge changes src/ with no screenshot line
+    expect(MEASURES.changelogMissing(data)).toBe(0) // the old merge has no changelog, but it is outside the window
+    expect(mergesSince(data).merges.map((m) => m.sha)).toEqual(['old0000', 'new1111'])
+  })
+
+  it('reads the comments for the window only, not a longer lookback', () => {
+    fetchData({ now, gh })
+    const comments = seen.find((p) => p.includes('issues/comments?'))
+    expect(comments).toContain(`since=${new Date(now.getTime() - 7 * 86400000).toISOString()}`)
+  })
+
+  it('reads the CLAIMs of each handoff issue directly, so an old claim still counts', () => {
+    const handoffGh = (path) => {
+      if (path.startsWith('issues/comments') || path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
+        return [{ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/77', user: { login: 'claude' }, created_at: '2026-12-03T10:00:00Z', html_url: '', body: 'HANDOFF 77 (old claim) - done\n\n## TL;DR\nDone.' }]
+      }
+      if (path === 'repos/Shaked/x-thread-draft-tool/issues/77/comments?per_page=100&page=1') {
+        return [{ body: 'CLAIM session session_01OLD | branch claude/77 | model Haiku' }]
+      }
+      if (path.startsWith('search/issues?')) return { items: [] }
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
+      if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
+      throw new Error(`unexpected path ${path}`)
+    }
+    const data = fetchData({ now, gh: handoffGh })
+    expect(data.claimIssues).toEqual([77])
+    expect(MEASURES.claimsMissing(data)).toBe(0)
+  })
+})
