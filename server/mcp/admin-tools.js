@@ -174,7 +174,7 @@ const ADMIN_TOOLS = [
   {
     name: 'admin_encryption_stats',
     description:
-      'Encryption at rest of every account: per table, the rows that are plain, sealed with the current key, sealed with an older key, or with a plain backup; per user and in total, with each account\'s mode (no, shadow, yes). Counts only: no draft text or key.' + ADMIN_NOTE,
+      'Encryption at rest of every account: per table, the rows that are plain, sealed with the current key, sealed with an older key, with a plain backup, or with a restored backup; per user and in total, with each account\'s mode (no, shadow, yes). Counts only: no draft text or key.' + ADMIN_NOTE,
     inputSchema: { type: 'object', properties: {} },
     run: (args, { rest }) => rest('GET', '/admin/encryption')
   },

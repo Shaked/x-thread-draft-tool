@@ -42,7 +42,7 @@ describe('counts', () => {
     expect(sum).toBe(stats.total.rows)
     const own = await userEncryptionStats(alice.id)
     expect(own.mode).toBe('shadow')
-    expect(own.tables.drafts).toEqual({ rows: 2, plain: 0, current: 2, older: 0, with_backup: 2, locked_with_backup: 0 })
+    expect(own.tables.drafts).toEqual({ rows: 2, plain: 0, current: 2, older: 0, with_backup: 2, restored_backup: 0, locked_with_backup: 0 })
   })
 
   it('a value sealed with an older key counts as older; a plain value in a sealed row makes it plain', async () => {
@@ -108,6 +108,18 @@ describe('locked drafts and their plain copy (#767)', () => {
     await run('restore-plain')
     await q('update drafts set locked = true where id = $1', [fixture.a1.id])
     expect((await userEncryptionStats(alice.id)).tables.drafts.locked_with_backup).toBe(1)
+  })
+
+  it('a restored copy that still holds plain text is counted in restored_backup, not in with_backup', async () => {
+    await run('apply')
+    const sealed = (await q('select title, posts from drafts where id = $1', [fixture.a1.id])).rows[0]
+    await run('restore-plain')
+    // A normal save seals one draft again and leaves its restored copy where it was.
+    await q('update drafts set title = $2, posts = $3::jsonb where id = $1', [fixture.a1.id, sealed.title, JSON.stringify(sealed.posts)])
+    const stats = await userEncryptionStats(alice.id)
+    expect(stats.tables.drafts).toMatchObject({ rows: 2, plain: 1, current: 1, with_backup: 0, restored_backup: 2 })
+    expect(stats.total.restored_backup).toBeGreaterThan(0)
+    expect((await adminEncryptionStats()).total.restored_backup).toBeGreaterThanOrEqual(stats.total.restored_backup)
   })
 
   it('a locked draft without a plain copy adds nothing', async () => {

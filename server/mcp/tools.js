@@ -287,7 +287,7 @@ const TOOLS = [
   },
   {
     name: 'encryption_stats',
-    description: 'Encryption at rest of the stored content of the caller: counts of encrypted, plain and plain-backup entries and the encryption mode (shadow, no or yes). Counts only; never text.',
+    description: 'Encryption at rest of the stored content of the caller: counts of encrypted, plain, plain-backup and restored-backup entries and the encryption mode (shadow, no or yes). Counts only; never text.',
     inputSchema: { type: 'object', properties: {} },
     run: (args, { rest }) => rest('GET', '/encryption')
   },

@@ -29,6 +29,7 @@ export default function EncryptionStatsSection() {
           { term: 'Encrypted', value: `${total.current + total.older}${old}` },
           { term: 'Plain', value: String(total.plain) },
           { term: 'With a plain copy kept', value: String(total.with_backup) },
+          { term: 'Restored plain copy kept', value: String(total.restored_backup) },
           { term: 'Locked drafts with a plain copy kept', value: String(total.locked_with_backup) },
           { term: 'Plain copy of old drafts', value: ENCRYPTION_MODE_LABELS[mode] ?? mode }
         ]}

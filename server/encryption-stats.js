@@ -4,7 +4,9 @@
 // A row counts once: `plain` when any of its values is plain, else `older` when any is sealed with a key that is not the user's
 // current one, else `current` when it holds sealed values. A row without text is only in `rows`. Locked drafts and their history are
 // sealed in the browser and are left out of those four counts (as in scripts/encrypt-drafts.mjs), but a plain copy kept for a locked draft
-// (shadow and no keep it when a draft is locked) is counted in `locked_with_backup`, so no plain copy goes unseen.
+// (shadow and no keep it when a draft is locked) is counted in `locked_with_backup`. `with_backup` follows the job's live-backup rule
+// (a restored copy is not live); a restored copy still holds plain text on disk, so rows that have one are counted in `restored_backup`.
+// Together no plain copy goes unseen.
 import { query } from './db.js'
 import { SEALED_RE } from './data-crypto.js'
 
@@ -43,7 +45,7 @@ const ROW = { drafts: 'r.id::text', draft_revisions: "r.draft_id::text || ':' ||
 
 const TABLES = Object.keys(SOURCES)
 
-const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0, locked_with_backup: 0 })
+const emptyCounts = () => ({ rows: 0, plain: 0, current: 0, older: 0, with_backup: 0, restored_backup: 0, locked_with_backup: 0 })
 
 // Rows of locked drafts (and their history) that still hold a live plain copy.
 const LOCKED = {
@@ -61,11 +63,12 @@ async function countsByUser(run, userId) {
             vals as (
               select ${OWNER[table]} as uid, ${ROW[table]} as row_id,
                      (r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true') as backup,
+                     (r.plain_backup is not null and r.plain_backup->>'restored' = 'true') as restored,
                      v.val, case when v.val ~ ${SEALED} then split_part(v.val, ':', 2)::int end as key_no
                 ${SOURCES[table]} and ($1::uuid is null or ${OWNER[table]} = $1::uuid)
             ),
             per_row as (
-              select uid, row_id, bool_or(backup) as backup,
+              select uid, row_id, bool_or(backup) as backup, bool_or(restored) as restored,
                      count(*) filter (where val is not null and key_no is null) as n_plain,
                      count(*) filter (where key_no is not null and key_no is distinct from k.current_no) as n_older,
                      count(*) filter (where key_no is not null and key_no = k.current_no) as n_current
@@ -76,13 +79,14 @@ async function countsByUser(run, userId) {
               (count(*) filter (where n_plain > 0))::int as plain,
               (count(*) filter (where n_plain = 0 and n_older > 0))::int as older,
               (count(*) filter (where n_plain = 0 and n_older = 0 and n_current > 0))::int as current,
-              (count(*) filter (where backup))::int as with_backup
+              (count(*) filter (where backup))::int as with_backup,
+              (count(*) filter (where restored))::int as restored_backup
          from per_row group by uid`,
       [userId ?? null]
     )
     for (const row of rows) {
       const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
-      entry[table] = { ...entry[table], rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup }
+      entry[table] = { ...entry[table], rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup, restored_backup: row.restored_backup }
       found.set(row.uid, entry)
     }
     const { rows: locked } = await run(

@@ -3,7 +3,7 @@
 - Your settings page now shows how many of your drafts are encrypted, how many are still plain, and how many keep a plain copy.
 - The admin sees the same counts for every account, and can set each account's old-draft mode (keep, skip or delete the copy).
 - Each mode change asks the admin to type the account's login.
-- Plain copies still kept for locked drafts are counted too. Only counts are shown, never your text.
+- Plain copies still kept for locked drafts or after a restore are counted too. Only counts are shown, never your text.
 
 Area: Security
 Screenshot: not needed, counts and a select on two existing pages

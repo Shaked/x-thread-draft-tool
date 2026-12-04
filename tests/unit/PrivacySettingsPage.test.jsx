@@ -14,7 +14,7 @@ import { proofInfo, sealJson } from '../../src/utils/sealedBox'
 vi.mock('../../src/utils/api', () => ({
   keysApi: { get: vi.fn(), put: vi.fn(), challenge: vi.fn() },
   authApi: { logout: vi.fn() },
-  encryptionApi: { stats: vi.fn().mockResolvedValue({ mode: 'shadow', tables: {}, total: { rows: 0, plain: 0, current: 0, older: 0, with_backup: 0 } }) }
+  encryptionApi: { stats: vi.fn().mockResolvedValue({ mode: 'shadow', tables: {}, total: { rows: 0, plain: 0, current: 0, older: 0, with_backup: 0, restored_backup: 0, locked_with_backup: 0 } }) }
 }))
 vi.mock('../../src/utils/draftCache', () => ({ clearCachedDrafts: vi.fn().mockResolvedValue(undefined) }))
 

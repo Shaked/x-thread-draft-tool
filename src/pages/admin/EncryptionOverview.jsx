@@ -18,6 +18,7 @@ const COLUMNS = [
   { key: 'older', label: 'Older key' },
   { key: 'plain', label: 'Plain' },
   { key: 'with_backup', label: 'Plain copy' },
+  { key: 'restored_backup', label: 'Restored plain copy' },
   { key: 'locked_with_backup', label: 'Plain copy of locked' }
 ]
 const USER_COLUMNS = [
@@ -26,6 +27,7 @@ const USER_COLUMNS = [
   { key: 'encrypted', label: 'Encrypted' },
   { key: 'plain', label: 'Plain' },
   { key: 'with_backup', label: 'Plain copy' },
+  { key: 'restored_backup', label: 'Restored plain copy' },
   { key: 'locked_with_backup', label: 'Plain copy of locked' }
 ]
 
@@ -84,6 +86,7 @@ export default function EncryptionOverview() {
     encrypted: user.total.current + user.total.older,
     plain: user.total.plain,
     with_backup: user.total.with_backup,
+    restored_backup: user.total.restored_backup,
     locked_with_backup: user.total.locked_with_backup
   }))
   return (
