@@ -171,6 +171,16 @@ describe('the dispatcher docs agree', () => {
     expect(flat('docs/operations/dispatcher-child-prompt.md')).toContain('Never merge a pull request.')
   })
 
+  it('never say that a task session or a dispatched session merges, unless the line also says never or not', () => {
+    for (const name of DISPATCH_DOCS) {
+      for (const line of readFileSync(join(ROOT, name), 'utf8').split('\n')) {
+        if (/\b(task session|child|session the dispatcher starts)\b[^.\n]*\bmerges?\b/i.test(line)) {
+          expect(line, name).toMatch(/\bnever\b|\bnot\b/i)
+        }
+      }
+    }
+  })
+
   it('say that a task session never uses send_later', () => {
     for (const name of DISPATCH_DOCS) {
       expect(flat(name), name).toMatch(/never uses? `?send_later`?/i)

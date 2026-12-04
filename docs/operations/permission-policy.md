@@ -16,8 +16,8 @@ Source of the owner's rules: the dispatcher board (`#653`, section "Never"), rea
   `BLOCKED <reason>`.
 - That comment alone does not reach the owner. The dispatcher asks him with the question tool (`AskUserQuestion`) in its next
   turn, not on its next poll; a session the owner talks to asks him the same way itself (`AGENTS.md`, "Talking to Shaked").
-- The dispatcher keeps `MAX_SESSIONS` sessions busy: a free slot stays empty only when no work on the list in `AGENTS.md`
-  ("Use the whole queue") exists. It never fills a slot with `#391`, with `#165` before 2026-12-17, with an issue labelled
+- The dispatcher keeps `MAX_SESSIONS` sessions busy: a free slot stays empty only when no work on the list in [`dispatcher.md`](./dispatcher.md)
+  ("Start and slots") exists. It never fills a slot with `#391`, with `#165` before 2026-12-17, with an issue labelled
   `owner`, `held` or `parked`, or with anything in section 3, and filling a slot never raises a limit and never skips a test.
 - The owner decided on 2026-12-02 not to add deny rules for these four tools in `.claude/settings.json`. This file and the
   `AGENTS.md` mirror are the policy.
