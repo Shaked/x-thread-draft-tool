@@ -199,6 +199,26 @@ describe('decide', () => {
     }
   })
 
+  it('recognises a [grokbot] prefix behind quote marks, emphasis, backticks or combining marks', () => {
+    for (const prefix of ['> ', '>> ', '**', '__', '_', '`', '\u034F', '\u3164', '\u115F', '*> `\u2060']) {
+      const body = `${prefix}[grokbot] hi\nMAX_SESSIONS: 5\nSTOP: no\nANSWER #9: yes`
+      const tick = decide({ state: parseState(BODY), comments: [{ id: 90, user: 'Shaked', body }], now: NOW })
+      expect(tick.state).toMatchObject({ max: 2, stop: false })
+      expect(tick.events.filter((event) => event.kind === 'SHAKED')).toEqual([])
+    }
+    const closing = { id: 91, user: 'Shaked', body: '**[grokbot]** hi\nPAUSE #5' }
+    expect(decide({ state: parseState(BODY), comments: [closing], now: NOW })
+      .events.filter((event) => event.kind === 'SHAKED').map((event) => event.text)).toEqual(['PAUSE #5'])
+  })
+
+  it('keeps a normal Shaked comment that mentions grokbot later as Shaked\'s own instruction', () => {
+    const body = 'Check the [grokbot] comment rules first\nMAX_SESSIONS: 4\nANSWER #9: yes'
+    const tick = decide({ state: parseState(BODY), comments: [{ id: 92, user: 'Shaked', body }], now: NOW })
+    expect(tick.state.max).toBe(4)
+    expect(tick.events.filter((event) => event.kind === 'SHAKED').map((event) => event.text))
+      .toEqual(['MAX_SESSIONS: 4', 'ANSWER #9: yes'])
+  })
+
   it('never lets a MAX_SESSIONS line fall through to "Apply as written"', () => {
     for (const line of ['MAX_SESSIONS: -3', 'MAX_SESSIONS 40', 'MAX_SESSIONS: 4 0', 'MAX_SESSIONS: 11']) {
       const tick = decide({ state: parseState(BODY), comments: [{ id: 70, user: 'Shaked', body: line }], now: NOW })
