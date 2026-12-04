@@ -34,6 +34,23 @@ const GROKBOT_PREFIX = /^(?:[\s>*_`~#\p{Cf}\p{Mn}\u115F\u1160\u3164\uFFA0\u2800]
 const MAX_RANGE = [1, 10]
 const DEFAULT_STATE = { last_id: 0, stop: false, max: 5, running: [], ready: [], queued: [], questions: {}, open: [] }
 
+// "Start and slots" (docs/operations/dispatcher.md, issue #776): the steps of a free slot, in order, and the rules the
+// picker never breaks. The picker reads open issues only, never board or Handoff text.
+const NEVER_PICK = new Map([[391, 'on the never-list: needs a written yes']])
+const NOT_BEFORE = new Map([[165, '2026-12-17']])
+// Trackers and epics the board never picks (board #653, "Trackers and epics, never picked").
+const TRACKERS = new Set([154, 156, 210, 273, 407, 497, 516, 640, 653])
+const SPEC_CAP = 2
+const HELD_LINES = /^\s*(?:[-*]\s*)?Held\b:?([^\n]*)/gim
+// A Held line may hold only dates, #n references and these words (issue #776, review round 1). Any other word keeps the item held.
+const HELD_WORDS = new Set(['until', 'not', 'before', 'after', 'on', 'and', 'or', 'closes', 'closed', 'merged', 'is', 'when'])
+// A written yes in any form: written yes, written "yes", written ‘yes’, Shaked's yes, owner's yes. A false skip is safe.
+const NEEDS_YES = /\bwritten[\s\-_*`"'‘’“”]*yes\b|\p{L}+['’]s[\s*_`"'‘’“”]+yes\b/iu
+const READY = [/^#+\s*Done when\b/im, /^#+\s*Files\b/im]
+const DEPENDS = /Depends on:?([^\n]*)/gi
+const dependsOn = (body) => [...(body || '').matchAll(DEPENDS)].flatMap((m) => [...m[1].matchAll(/#(\d+)/g)].map((x) => Number(x[1])))
+const mentions = (body, number) => new RegExp(`#${number}(?!\\d)`).test(body || '')
+
 /** Pure: the board state block of the board body. Throws when the block is missing. */
 export function parseState(body) {
   const match = STATE_RE.exec(body || '')
@@ -162,18 +179,178 @@ function tickEntry(entry, { pulls, checks, sessions }, next, events, actions) {
   return item
 }
 
-/** Records the free slots, or that nothing starts while STOP is yes. */
-function fillSlots(next, events, actions) {
+/** Pure: null when one Held line is due (only dates, #n and allowed words; the dates have passed; the #n are closed), else why not. */
+function heldLineReason(text, today, openNumbers) {
+  const dates = [...text.matchAll(/\d{4}-\d{2}-\d{2}/g)].map((m) => m[0])
+  const refs = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]))
+  // Any letter word that is not an allowed word blocks, in any script (Hebrew included).
+  const words = text.replace(/\d{4}-\d{2}-\d{2}|#\d+/g, ' ').match(/\p{L}+/gu) || []
+  if (words.some((word) => !HELD_WORDS.has(word))) return 'Held line says more than dates and dependencies'
+  if (dates.length === 0 && refs.length === 0) return 'Held line has no date or dependency'
+  if (dates.some((date) => date > today)) return 'Held date not reached'
+  if (refs.some((n) => openNumbers.has(n))) return 'a Held dependency still open'
+  return null
+}
+
+/** Pure: null when every Held line of the issue is due, else the first reason one is not. */
+function heldDue(issue, today, openNumbers) {
+  const lines = [...(issue.body || '').matchAll(HELD_LINES)]
+  if (lines.length === 0) return 'no Held line'
+  for (const [, text] of lines) {
+    const why = heldLineReason(text.toLowerCase(), today, openNumbers)
+    if (why) return why
+  }
+  return null
+}
+
+/**
+ * Pure: the start plan of the free slots, by the five steps of "Start and slots". `issues` are the open issues (no pull
+ * requests) and `openBranches` the head branches of the open pull requests. Each step takes its candidates lowest number
+ * first. A slot left empty gets one reason: every step checked and why it found nothing.
+ */
+export function plan({ state, issues = [], openBranches = [], openPulls = [], now }) {
+  const today = now.slice(0, 10)
+  const free = Math.max(0, state.max - state.running.length)
+  const slotOf = (k) => state.running.length + k + 1
+  const emptyFrom = (from, reason) => Array.from({ length: free - from }, (_, k) => ({ slot: slotOf(from + k), reason }))
+  if (state.stop) return { free, picks: [], steps: [], empty: emptyFrom(0, 'STOP is yes: nothing starts') }
+
+  const has = (issue, label) => issue.labels.includes(label)
+  const speedGate = (issue) => /speed gate/i.test(issue.title || '')
+  const isTask = (issue) => has(issue, 'task') && !speedGate(issue)
+  // Open issues and open pull requests: a reference to either one is still open.
+  const openNumbers = new Set([...issues.map((issue) => issue.number), ...openPulls])
+  const unmet = (issue) => dependsOn(issue.body).some((n) => n !== issue.number && openNumbers.has(n))
+  const busy = (issue) => openBranches.some((branch) => new RegExp(`^claude/${issue.number}(-|$)`).test(branch))
+  const gate = (issue) => {
+    if (unmet(issue)) return 'a Depends on issue still open'
+    return NEEDS_YES.test(`${issue.title || ''}\n${issue.body || ''}`) ? 'needs a written yes' : null
+  }
+  const taskBlock = (issue) => {
+    if (has(issue, 'held')) return 'held'
+    if (has(issue, 'parked')) return 'parked'
+    if (busy(issue)) return 'an open pull request'
+    return gate(issue)
+  }
+  const closedUnmerged = new Set((state.closed_unmerged || []).map((entry) => entry.issue))
+  const mergedPending = new Set((state.merged_pending_handoff || []).map((entry) => entry.issue))
+  const common = (issue) => {
+    if (state.running.some((entry) => entry.issue === issue.number)) return 'already running'
+    if (mergedPending.has(issue.number)) return 'its pull request merged: its Handoff is pending'
+    if (closedUnmerged.has(issue.number)) return 'its pull request closed without a merge: Shaked decides before it starts again'
+    if (NEVER_PICK.has(issue.number)) return NEVER_PICK.get(issue.number)
+    if (NOT_BEFORE.has(issue.number) && today < NOT_BEFORE.get(issue.number)) return `not before ${NOT_BEFORE.get(issue.number)}`
+    return has(issue, 'owner') ? 'labelled owner' : null
+  }
+  // A spec session is a running entry of kind spec, or a running entry whose issue is still an open epic.
+  const openEpics = new Set(issues.filter((issue) => issue.labels.includes('epic')).map((issue) => issue.number))
+  let specs = state.running.filter((entry) => entry.kind === 'spec' || openEpics.has(entry.issue)).length
+  const STEPS = [
+    {
+      name: 'due item',
+      kind: 'held task',
+      pool: (issue) => has(issue, 'held'),
+      check: (issue) => {
+        if (has(issue, 'parked')) return 'parked'
+        if (has(issue, 'epic')) return 'a held epic, never picked'
+        return heldDue(issue, today, openNumbers) ?? gate(issue)
+      }
+    },
+    {
+      name: 'Ready task',
+      kind: 'task',
+      pool: isTask,
+      check: (issue) => taskBlock(issue) ?? (READY.every((re) => re.test(issue.body || '')) ? null : 'no Done when and Files')
+    },
+    { name: 'unheld task', kind: 'task', pool: isTask, check: taskBlock },
+    {
+      name: 'spec session',
+      kind: 'epic',
+      pool: (issue) => has(issue, 'epic'),
+      check: (issue) => {
+        if (TRACKERS.has(issue.number)) return 'a tracker, never picked'
+        if (has(issue, 'held')) return 'held'
+        if (has(issue, 'parked')) return 'parked'
+        const blocked = gate(issue)
+        if (blocked) return blocked
+        if (specs >= SPEC_CAP) return `${SPEC_CAP} spec sessions already running`
+        return issues.some((other) => other.number !== issue.number && mentions(other.body, issue.number))
+          ? 'open issues already name it' : null
+      },
+      onPick: () => { specs += 1 }
+    },
+    { name: 'speed-gate fix', kind: 'speed-gate task', pool: (issue) => has(issue, 'task') && speedGate(issue), check: taskBlock }
+  ]
+
+  const picks = []
+  const picked = new Set()
+  const steps = []
+  STEPS.forEach((step, index) => {
+    const pool = issues.filter(step.pool).sort((a, b) => a.number - b.number)
+    const rejected = new Map()
+    const taken = []
+    for (const issue of pool) {
+      if (picks.length >= free || picked.has(issue.number)) continue
+      const reason = common(issue) ?? step.check(issue)
+      if (reason) {
+        rejected.set(reason, (rejected.get(reason) ?? 0) + 1)
+        continue
+      }
+      picked.add(issue.number)
+      picks.push({ slot: slotOf(picks.length), issue: issue.number, title: issue.title, step: index + 1, name: step.name })
+      taken.push(issue.number)
+      step.onPick?.()
+    }
+    const why = pool.length === 0
+      ? `no open ${step.kind}`
+      : [...rejected].map(([reason, count]) => `${count} ${reason}`).join(', ') || 'all picked'
+    steps.push(`step ${index + 1} ${step.name}: ${taken.length ? `picked ${taken.map((n) => `#${n}`).join(', ')}` : `none (${why})`}`)
+  })
+  return { free, picks, steps, empty: emptyFrom(picks.length, steps.join('; ')) }
+}
+
+/** Records the picks and the empty slots of the tick, or that nothing starts while STOP is yes. */
+function fillSlots(next, result, events, actions) {
   if (next.stop) {
     actions.push('STOP is yes: start nothing new; let running sessions finish.')
     return
   }
-  const free = Math.max(0, next.max - next.running.length)
-  if (free === 0) return
-  events.push({ kind: 'FILL', ref: 'slots', text: `${free} free` })
-  actions.push(`Fill ${free} free slot(s) now, in the order and with the exclusions in `
+  if (result.free === 0) return
+  events.push({ kind: 'FILL', ref: 'slots', text: `${result.free} free: ${result.picks.length} to start, ${result.empty.length} empty` })
+  actions.push(`Fill ${result.free} free slot(s) now, in the order and with the exclusions in `
     + 'docs/operations/dispatcher.md ("Start and slots"). Never fill a slot with #391, or with #165 before 2026-12-17. '
-    + 'Name what you took; if nothing exists, say so with the health line.')
+    + 'Never raise a limit or skip a test. Record each pick in running with the board edit.')
+  for (const pick of result.picks) {
+    const unhold = pick.step === 1 ? ' Remove the held label first (board rule 2).' : ''
+    const record = pick.name === 'spec session' ? ' Record it in running with kind: "spec".' : ''
+    actions.push(`PICK slot ${pick.slot}: #${pick.issue} ${pick.title} (step ${pick.step}, ${pick.name}).${unhold}${record}`)
+  }
+  for (const empty of result.empty) actions.push(`EMPTY slot ${empty.slot}: ${empty.reason}`)
+}
+
+/**
+ * Puts the question "eligible work ran out" in the state when the free slots are not all filled. It is asked once per
+ * empty episode (askQuestions asks it again only when its facts change) and dropped when the slots fill again.
+ */
+function askSlots(next, result, issues) {
+  const id = 'slots'
+  if (next.stop || result.picks.length >= result.free) {
+    delete next.questions[id]
+    return
+  }
+  const prior = next.questions[id] || {}
+  const epics = issues.filter((issue) => issue.labels.includes('epic') && !TRACKERS.has(issue.number)).map((issue) => `#${issue.number}`)
+  const text = `Your answer is needed: ${result.free - result.picks.length} slot(s) have nothing to start. `
+    + (epics.length ? `Should I write specs for the open epics (${epics.join(', ')})? ` : 'No open epic is left to spec. ')
+    + 'If nobody answers: the slots stay empty and the board health line says why.'
+  next.questions[id] = {
+    text,
+    open: true,
+    asked: prior.asked ?? null,
+    asked_facts: prior.asked_facts ?? null,
+    facts: epics.join(',') || 'none',
+    said: prior.said ?? null
+  }
 }
 
 /** Puts each open question to Shaked once, and again only when its facts changed since it was asked. */
@@ -192,7 +369,7 @@ function askQuestions(next, now, events, actions) {
  * Pure: the events and actions of one tick. `pulls[branch]` is {number, merged, closed, head_sha} or absent,
  * `checks[sha]` is [{status, conclusion}], `sessions[session]` is a session state. The input state is not changed.
  */
-export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, now }) {
+export function decide({ state, comments = [], pulls = {}, checks = {}, sessions = {}, issues = [], openBranches = [], openPulls = [], now }) {
   const next = structuredClone(state)
   const events = []
   const actions = []
@@ -200,12 +377,25 @@ export function decide({ state, comments = [], pulls = {}, checks = {}, sessions
   const input = { pulls, checks, sessions }
   const running = state.running.map((entry) => tickEntry(entry, input, next, events, actions))
   next.running = running.filter(Boolean)
-  fillSlots(next, events, actions)
+  const result = plan({ state: next, issues, openBranches, openPulls, now })
+  next.slots = { free: result.free, picks: result.picks, empty: result.empty }
+  fillSlots(next, result, events, actions)
+  askSlots(next, result, issues)
   askQuestions(next, now, events, actions)
   return { events, actions, state: next }
 }
 
 const cell = (text) => String(text ?? '').replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ')
+
+/** Pure: one health line per free slot: the pick for it, or the reason it stays empty. A free slot with no reason says so. */
+function slotReasons(state, free) {
+  if (free <= 0) return []
+  if (!state.slots) return [`- ${free} slot(s) free: no reason recorded, the tick did not run.`]
+  return [
+    ...state.slots.picks.map((pick) => `- Slot ${pick.slot}: start #${pick.issue} ${cell(pick.title)} (step ${pick.step}, ${pick.name}).`),
+    ...state.slots.empty.map((empty) => `- Slot ${empty.slot} empty: ${cell(empty.reason)}`)
+  ]
+}
 
 /** Pure: the text of each marked section, rendered from the state block. */
 export function renderSections(state, now) {
@@ -220,8 +410,10 @@ export function renderSections(state, now) {
   const inbox = openQuestions.length
     ? openQuestions.map(([id, q]) => `- ${id} ${cell(q.text)} (asked ${q.asked || 'not yet'})`).join('\n')
     : 'Nothing waits for you.'
-  const health = `Health (${now}): running ${running.length}, ready ${(state.ready || []).length}, `
-    + `waiting on Shaked ${openQuestions.length}, queued ${(state.queued || []).length}.`
+  const max = state.max ?? DEFAULT_STATE.max
+  const health = [`Health (${now}): running ${running.length} of ${max}, `
+    + `waiting on Shaked ${openQuestions.length}, queued ${(state.queued || []).length}.`, ...slotReasons(state, max - running.length)]
+    .join('\n')
   const open = (state.open || []).length
     ? state.open.map((group) => `- ${cell(group.group)}: ${group.issues.map((n) => `#${n}`).join(', ') || 'none'}`).join('\n')
     : 'None.'
@@ -303,7 +495,14 @@ export function fetchInput(state) {
     }
     if (!checks[pr.head.sha]) checks[pr.head.sha] = checkRunsOf(pr.head.sha)
   }
-  return { comments, pulls, checks }
+  // The picker reads open issues only (not pull requests) and the head branches of the open pull requests.
+  const issues = ghPages(`repos/${REPO}/issues?state=open`)
+    .filter((issue) => !issue.pull_request)
+    .map((issue) => ({ number: issue.number, title: issue.title || '', body: issue.body || '', labels: (issue.labels || []).map((label) => label.name) }))
+  const openPullRows = ghPages(`repos/${REPO}/pulls?state=open`)
+  const openBranches = openPullRows.map((pr) => pr.head.ref)
+  const openPulls = openPullRows.map((pr) => pr.number)
+  return { comments, pulls, checks, issues, openBranches, openPulls }
 }
 
 /**
@@ -351,7 +550,17 @@ function main(argv) {
   const body = snapshot ? snapshot.body : gh(`repos/${REPO}/issues/${BOARD}`).body || ''
   const state = parseState(body)
   const input = snapshot || fetchInput(state)
-  const tick = decide({ state, comments: input.comments, pulls: input.pulls, checks: input.checks, sessions, now })
+  const tick = decide({
+    state,
+    comments: input.comments,
+    pulls: input.pulls,
+    checks: input.checks,
+    issues: input.issues || [],
+    openBranches: input.openBranches || [],
+    openPulls: input.openPulls || [],
+    sessions,
+    now
+  })
   if (options.body) writeFileSync(options.body, renderBody(body, tick.state, now))
   process.stdout.write(renderTick({ events: tick.events, actions: tick.actions, now }))
 }

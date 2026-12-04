@@ -37,7 +37,7 @@ owner question uses one template below, follows the hard rules, and passes the l
 7. The lint rules, by name, so that each one is on this list: `bare-label`, `option-letters`, `unchanged`, `blocked`,
    `waiting-human`, `long-line`, `emoji`, `slop`, `headings`, `loose-label`, `empty-details`, `tldr`, `steps`,
    `session-link`, `evidence`, `internal-label`, `shape`, `app-name`, `empty-section`, `changelog-news`, `jargon`, `no-default`,
-   `question-start`, `option-effect`, `long-question`.
+   `question-start`, `option-effect`, `long-question`, `follow-up-issue`.
 
 ## Which template
 | You are writing | Template | Where it goes |

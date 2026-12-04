@@ -142,8 +142,8 @@ describe('decide', () => {
     const tick = decide({ state, pulls, now: NOW })
     expect(tick.state.running).toEqual([])
     expect(tick.state.merged_pending_handoff).toEqual([{ issue: 770, pr: 900 }])
-    expect(kinds(tick)).toEqual(['DONE', 'FILL'])
-    expect(tick.events.find((event) => event.kind === 'FILL').text).toBe('2 free')
+    expect(kinds(tick)).toEqual(['DONE', 'FILL', 'ASK'])
+    expect(tick.events.find((event) => event.kind === 'FILL').text).toBe('2 free: 0 to start, 2 empty')
   })
 
   it('reports a new push and a check result once, not on every tick', () => {
@@ -151,7 +151,7 @@ describe('decide', () => {
     const pulls = { [entry.branch]: { number: 900, merged: false, closed: false, head_sha: 'bbbbbbb2' } }
     const checks = { bbbbbbb2: [{ status: 'completed', conclusion: 'success' }] }
     const first = decide({ state, pulls, checks, now: NOW })
-    expect(kinds(first)).toEqual(['NEW', 'GREEN', 'FILL'])
+    expect(kinds(first)).toEqual(['NEW', 'GREEN', 'FILL', 'ASK'])
     expect(first.state.running[0]).toMatchObject({ sha: 'bbbbbbb2', checks: 'GREEN' })
     const second = decide({ state: first.state, pulls, checks, now: NOW })
     expect(kinds(second)).not.toContain('NEW')
@@ -164,7 +164,7 @@ describe('decide', () => {
     const tick = decide({ state, pulls, now: NOW })
     expect(tick.state.running).toEqual([])
     expect(tick.state.closed_unmerged).toEqual([{ issue: 770, pr: 901 }])
-    expect(kinds(tick)).toEqual(['CLOSED', 'FILL'])
+    expect(kinds(tick)).toEqual(['CLOSED', 'FILL', 'ASK'])
     expect(kinds(decide({ state: tick.state, pulls: {}, now: NOW }))).not.toContain('CLOSED')
   })
 
@@ -324,6 +324,231 @@ describe('decide', () => {
   })
 })
 
+describe('start and slots (plan)', () => {
+  const base = { last_id: 0, stop: false, max: 2, running: [], ready: [], queued: [], questions: {}, open: [] }
+  const task = (number, extra = {}) => ({
+    number,
+    title: `Task ${number}`,
+    body: '## Done when\nDone.\n\n## Files\nfile.mjs',
+    labels: ['task'],
+    ...extra
+  })
+  const reasonsOf = (tick) => tick.state.slots.empty.map((e) => e.reason).join(' ')
+
+  it('fills the free slots from 2 running, one speed-gate issue and two unstarted follow-ups with 3 picks', () => {
+    const state = { ...base, max: 5, running: [{ ...entry, issue: 770 }, { ...entry, issue: 771, session: 'session_01BBB' }] }
+    const issues = [
+      task(900, { body: 'Small follow-up from a Handoff, filed as an issue.' }),
+      task(901, { body: 'Small follow-up from a Handoff, filed as an issue.' }),
+      task(902, { title: 'Speed gate: delivery is over its limit', body: '' })
+    ]
+    const tick = decide({ state, issues, now: NOW })
+    expect(tick.state.slots.picks.map((p) => [p.issue, p.step])).toEqual([[900, 3], [901, 3], [902, 5]])
+    expect(tick.state.slots.empty).toEqual([])
+    expect(tick.actions).toContain('PICK slot 5: #902 Speed gate: delivery is over its limit (step 5, speed-gate fix).')
+    expect(kinds(tick)).not.toContain('ASK')
+  })
+
+  it('says why each slot stays empty when nothing is eligible, and asks Shaked once', () => {
+    const issues = [
+      task(391),
+      task(165),
+      task(902, { labels: ['task', 'held'] }),
+      task(903, { labels: ['task', 'owner'] }),
+      task(904, { labels: ['task', 'parked'] })
+    ]
+    const tick = decide({ state: base, issues, now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(tick.state.slots.empty.map((e) => e.slot)).toEqual([1, 2])
+    const reasons = reasonsOf(tick)
+    for (const step of ['step 1 due item', 'step 2 Ready task', 'step 3 unheld task', 'step 4 spec session', 'step 5 speed-gate fix']) {
+      expect(reasons).toContain(step)
+    }
+    expect(reasons).toMatch(/on the never-list/)
+    expect(reasons).toMatch(/not before 2026-12-17/)
+    expect(reasons).toMatch(/labelled owner/)
+    expect(tick.actions).toContain(`EMPTY slot 1: ${tick.state.slots.empty[0].reason}`)
+
+    const asked = decide({ state: base, issues, now: NOW })
+    expect(asked.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(1)
+    const again = decide({ state: asked.state, issues, now: NOW })
+    expect(again.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(0)
+  })
+
+  it('never picks #391, an owner, held, parked or needs-a-written-yes issue, and picks #165 only after its date', () => {
+    const yes = task(910, { body: 'Needs a written yes from Shaked before it starts.\n\n## Done when\nx\n## Files\ny' })
+    const tick = decide({ state: base, issues: [task(391), yes, task(911, { labels: ['task', 'held'] })], now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(decide({ state: base, issues: [task(165)], now: '2026-12-16T09:00Z' }).state.slots.picks).toEqual([])
+    expect(decide({ state: base, issues: [task(165)], now: '2026-12-18T09:00Z' }).state.slots.picks.map((p) => p.issue)).toEqual([165])
+    expect(decide({ state: base, issues: [task(391)], now: '2026-12-18T09:00Z' }).state.slots.picks).toEqual([])
+  })
+
+  it('waits for an open Depends on issue, and skips an issue with an open pull request', () => {
+    const issues = [
+      task(910, { body: 'Depends on #911.\n\n## Done when\nx\n## Files\ny' }),
+      task(911),
+      task(912)
+    ]
+    const tick = decide({ state: base, issues, openBranches: ['claude/912-some-fix'], now: NOW })
+    expect(tick.state.slots.picks.map((p) => p.issue)).toEqual([911])
+    expect(reasonsOf(tick)).toMatch(/1 an open pull request/)
+    // #911 is closed (not in the open issues), so its dependency is met
+    const done = decide({ state: base, issues: [task(910, { body: 'Depends on #911.\n\n## Done when\nx\n## Files\ny' })], now: NOW })
+    expect(done.state.slots.picks.map((p) => p.issue)).toEqual([910])
+  })
+
+  it('picks a spec session for a non-tracker epic with no open task, at most two at once', () => {
+    const issues = [{ number: 700, title: 'Epic: a new area', body: '', labels: ['epic'] }, { number: 154, title: 'Tracker', body: '', labels: ['epic'] }]
+    const tick = decide({ state: base, issues, now: NOW })
+    expect(tick.state.slots.picks).toEqual([{ slot: 1, issue: 700, title: 'Epic: a new area', step: 4, name: 'spec session' }])
+    expect(tick.state.slots.empty.map((e) => e.slot)).toEqual([2])
+  })
+
+  it('does not pick an issue whose pull request closed without a merge, or an epic that is held, parked or needs a written yes', () => {
+    const closed = { ...base, closed_unmerged: [{ issue: 900, pr: 901 }] }
+    expect(decide({ state: closed, issues: [task(900)], now: NOW }).state.slots.picks).toEqual([])
+    const epics = [
+      { number: 700, title: 'Epic held', body: '', labels: ['epic', 'held'] },
+      { number: 701, title: 'Epic parked', body: '', labels: ['epic', 'parked'] },
+      { number: 702, title: 'Epic yes', body: 'Needs a written yes from Shaked.', labels: ['epic'] }
+    ]
+    const tick = decide({ state: base, issues: epics, now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(reasonsOf(tick)).toMatch(/1 held/)
+    expect(reasonsOf(tick)).toMatch(/1 parked/)
+    expect(reasonsOf(tick)).toMatch(/1 needs a written yes/)
+  })
+
+  it('does not pick, in the same tick, an issue whose pull request just merged', () => {
+    const state = { ...base, running: [{ ...entry, issue: 807, branch: 'claude/807-fix' }] }
+    const tick = decide({ state, pulls: { 'claude/807-fix': { number: 900, merged: true, closed: false, head_sha: 'a1' } }, issues: [task(807)], now: NOW })
+    expect(kinds(tick)).toContain('DONE')
+    expect(tick.state.slots.picks.map((p) => p.issue)).not.toContain(807)
+    expect(decide({ state: { ...base, merged_pending_handoff: [{ issue: 807, pr: 900 }] }, issues: [task(807)], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('picks a held item only when its Held line holds dates and dependencies alone, and they have passed or closed', () => {
+    const pick = (line) => decide({
+      state: base,
+      issues: [task(950, { labels: ['task', 'held'], body: `${line}\n\n## Done when\nx\n## Files\ny` })],
+      now: NOW
+    }).state.slots.picks.map((p) => p.issue)
+    expect(pick('Held: until 2026-12-01 and Shaked answers the removed-image question')).toEqual([])
+    expect(pick('Held: 2026-12-01, then needs the owner yes')).toEqual([])
+    expect(pick('Held: until 2026-12-30')).toEqual([])
+    expect(pick('Held: until 2026-12-01')).toEqual([950])
+    expect(pick('Held: until #123 closes')).toEqual([950])
+  })
+
+  it('never picks a held epic, even with a passed date', () => {
+    const epic = { number: 960, title: 'Epic held', body: 'Held: until 2026-12-01', labels: ['epic', 'held'] }
+    expect(decide({ state: base, issues: [epic], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('skips an issue whose body says written yes anywhere in a line', () => {
+    const lines = [
+      "This needs Shaked's written yes.",
+      '**Needs a written yes**',
+      'Requires a written yes',
+      "Only with the owner's written yes",
+      '1. Needs a written yes',
+      '> Needs a written yes',
+      "- Starts only after Shaked's written yes"
+    ]
+    for (const line of lines) {
+      const body = `${line}\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(970, { body })], now: NOW }).state.slots.picks, line).toEqual([])
+    }
+  })
+
+  it('asks once, and does not ask again when a slot fills or an unrelated held issue opens', () => {
+    const first = decide({ state: base, issues: [], now: NOW })
+    expect(first.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(1)
+    const filled = { ...first.state, running: [{ ...entry, issue: 770 }] }
+    const second = decide({
+      state: filled,
+      issues: [task(980, { labels: ['task', 'held'], body: 'Held: until 2027-01-01' })],
+      now: NOW
+    })
+    expect(second.events.filter((e) => e.kind === 'ASK' && e.ref === 'slots')).toHaveLength(0)
+  })
+
+  it('counts a running open epic toward the two spec sessions, and tells the dispatcher to record kind spec', () => {
+    const epics = [700, 701, 702].map((number) => ({ number, title: `Epic ${number}`, body: '', labels: ['epic'] }))
+    const state = { ...base, max: 5, running: [{ ...entry, issue: 700 }, { ...entry, issue: 701, branch: 'claude/701-x', session: 'session_01CCC' }] }
+    const tick = decide({ state, issues: epics, now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(reasonsOf(tick)).toMatch(/2 spec sessions already running/)
+    const one = decide({ state: base, issues: [{ number: 700, title: 'Epic x', body: '', labels: ['epic'] }], now: NOW })
+    expect(one.actions.join('\n')).toMatch(/PICK slot 1: #700 .*kind: "spec"/)
+  })
+
+  it('does not pick a held issue whose Held line has a non-ASCII word that is not a date', () => {
+    const heldPick = (line) => decide({
+      state: base,
+      issues: [task(951, { labels: ['task', 'held'], body: `${line}\n\n## Done when\nx\n## Files\ny` })],
+      now: NOW
+    }).state.slots.picks
+    expect(heldPick('Held: until 2026-12-01 עד ששקד יאשר')).toEqual([])
+    expect(heldPick('Held: 2026-12-01 (שקד)')).toEqual([])
+    expect(heldPick('Held: until 2026-12-01')).toHaveLength(1)
+  })
+
+  it('blocks a Held line or a Depends on that names an open pull request', () => {
+    const held = task(990, { labels: ['task', 'held'], body: 'Held: until #812 merged\n\n## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [held], openPulls: [812], now: NOW }).state.slots.picks).toEqual([])
+    const dependent = task(991, { body: 'Depends on #812.\n\n## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [dependent], openPulls: [812], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('picks a held issue only when every Held line is due', () => {
+    const body = 'Held: until 2026-12-01\nHeld: owner decides\n\n## Done when\nx\n## Files\ny'
+    expect(decide({ state: base, issues: [task(995, { labels: ['task', 'held'], body })], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('skips an issue whose title or body gives a written yes in any form', () => {
+    const forms = [
+      'written "yes"',
+      'written ‘yes’',
+      "Shaked's yes",
+      "owner's yes",
+      'written-yes',
+      'written **yes**',
+      'written_yes',
+      'written `yes`',
+      "Shaked's \"yes\""
+    ]
+    // These must not skip: the words are not a written yes.
+    for (const line of ['written rules', 'the yes is written', 'yesterday written']) {
+      const body = `${line}\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(972, { body })], now: NOW }).state.slots.picks, line).toHaveLength(1)
+    }
+    for (const form of forms) {
+      const body = `Starts only after ${form}.\n\n## Done when\nx\n## Files\ny`
+      expect(decide({ state: base, issues: [task(970, { body })], now: NOW }).state.slots.picks, form).toEqual([])
+    }
+    const titled = task(971, { title: 'Needs a written yes from Shaked', body: '## Done when\nx\n## Files\ny' })
+    const hyphen = task(973, { title: 'Needs Written-Yes', body: '## Done when\nx\n## Files\ny' })
+    expect(decide({ state: base, issues: [hyphen], now: NOW }).state.slots.picks).toEqual([])
+    expect(decide({ state: base, issues: [titled], now: NOW }).state.slots.picks).toEqual([])
+  })
+
+  it('gives each free slot one health line, with its pick or its reason', () => {
+    const tick = decide({ state: base, issues: [task(391)], now: NOW })
+    const out = renderBody(BODY, tick.state, NOW)
+    expect(out).toContain(`Health (${NOW}): running 0 of 2, waiting on Shaked 1, queued 0.`)
+    expect(out.match(/^- Slot \d+ empty: /gm)).toHaveLength(2)
+  })
+
+  it('reports a stopped board: nothing starts and each free slot says so', () => {
+    const tick = decide({ state: { ...base, stop: true }, issues: [task(900)], now: NOW })
+    expect(tick.state.slots.picks).toEqual([])
+    expect(reasonsOf(tick)).toBe('STOP is yes: nothing starts STOP is yes: nothing starts')
+    expect(kinds(tick)).not.toContain('ASK')
+  })
+})
+
 describe('renderBody and renderTick', () => {
   it('renders the running row, the health line, the inbox and the open list from the state', () => {
     const out = renderBody(BODY, sample, NOW)
@@ -331,7 +556,7 @@ describe('renderBody and renderTick', () => {
       '| [session](https://claude.ai/code/session_01AAA) | [#770](https://github.com/Shaked/x-thread-draft-tool/issues/770) '
       + 'Preview works with its own master key | Opus | working |'
     )
-    expect(out).toContain(`Health (${NOW}): running 1, ready 1, waiting on Shaked 1, queued 0.`)
+    expect(out).toContain(`Health (${NOW}): running 1 of 2, waiting on Shaked 1, queued 0.`)
     expect(out).toContain('- #666 Keep the removed-image rule? Without an answer the image stays. (asked not yet)')
     expect(out).toContain('- Ready: #801, #802')
     expect(parseState(out)).toEqual(sample)
