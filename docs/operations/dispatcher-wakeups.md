@@ -73,9 +73,9 @@ Option 4 first, then option 1 for the dispatcher's own watchdog. Option 4 needs 
 
 - **What is decided:** whether option 4's fresh session may merge. Today AGENTS.md "Shipping" lets a session that was not dispatched merge, and the dispatcher merges the rest.
 - **Options:**
-  - Yes: option 4 merges after the validator judges the final head, and the dispatcher no longer merges.
+  - Yes: option 4 merges only when every check on the final head is green and the validator has judged that head. The dispatcher no longer merges.
   - No: option 4 only adds the label and posts the judgment; the dispatcher merges as today.
-- **Recommendation:** Yes, with the validator's judgment on the final head as the only gate.
+- **Recommendation:** Yes, with two gates on the final head: all checks green, and the validator's judgment on that same head. A push after the judgment means a new judgment. The `ready-to-judge` label alone does not allow a merge.
 - **If nobody answers:** No. The dispatcher keeps merging, and option 4 stops at the judgment.
 - **Where to answer:** a comment on #779 with `yes` or `no` and the question number.
 
