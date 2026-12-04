@@ -1,7 +1,7 @@
 # Dispatcher messages are checked for plain words
 
-- Comments that start with `[dispatcher]` are now checked by the same reply rules as the other agent comments.
-- Process words such as `sha` and `PASS` are flagged, with the plain words to write instead.
+- Comments that start with a dispatcher tag are now checked by the same reply rules as the other agent comments.
+- Process words, such as sha or PASS, are flagged, with plain words to write instead.
 - A question under "Blocked on you" must say what happens if nobody answers.
 
 Area: Docs
