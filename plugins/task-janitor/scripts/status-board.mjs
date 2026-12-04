@@ -458,10 +458,22 @@ function details(board) {
 }
 
 // Dispatcher flags. The rule (the project's dispatcher page, "Models"): Haiku executes every task; cleanup and weekly
-// issues run on Opus; any other model needs a line `Executor: <Model>. Why: <reason>` in the issue body and a
-// [dispatcher] DECISION comment that names that model. An issue whose comments are not loaded is never guessed at.
+// issues run on Opus; any other model needs a line `Executor: <Model>. Why: <reason>` in the issue body and an owner
+// decision comment whose first line is `Owner decision, YYYY-MM-DD (<the owner>): <Model> ...`. A [dispatcher] comment is a
+// record only: the dispatcher posts as the owner, so it never allows a model. An issue whose comments are not loaded is
+// never guessed at. A validator session (title `Validate #<n> PR <m>`) is not flagged: its review is not an executor.
 const FAMILY = /\b(haiku|sonnet|opus|fable)\b/i
 const WHY = /^Executor:\s*(haiku|sonnet|opus|fable)\.\s*Why:\s*\S/im
+const OWNER_DECISION = /^Owner decision, \d{4}-\d{2}-\d{2} \([^)\n]+\): (haiku|sonnet|opus|fable)\b/i
+const VALIDATOR = /^Validate #\d+ PR \d+\b/
+
+/** True when a loaded comment is the owner's own decision about a model: trusted, not a dispatcher post, and first line names the model. */
+const allows = (c, model) => {
+  const body = String(c.body || '')
+  if (body.startsWith('[dispatcher]') || FOOTER.test(body)) return false
+  const named = OWNER_DECISION.exec(body.split('\n')[0])
+  return Boolean(named) && named[1].toLowerCase() === model
+}
 
 /** The model the rule gives an issue, or null when the comments needed to decide are not loaded. */
 function expectedModel(issue, loaded, owner) {
@@ -471,17 +483,15 @@ function expectedModel(issue, loaded, owner) {
   if (!why) return 'haiku'
   if (!loaded) return null
   const model = why[1].toLowerCase()
-  const named = new RegExp(`\\b${model}\\b`, 'i')
-  // Only a trusted commenter (owner, member or collaborator) can decide; any other copy of the prefix is ignored.
-  const decided = trusted(loaded, owner).some((c) => (c.body || '').startsWith('[dispatcher] DECISION') && named.test(c.body))
-  return decided ? model : 'haiku'
+  // Only a trusted commenter (owner, member or collaborator) can decide, and only with the owner decision line.
+  return trusted(loaded, owner).some((c) => allows(c, model)) ? model : 'haiku'
 }
 
 /** Pure: the flags of the working sessions, in session order. Each flag is { kind, session, issue, text }. */
 export function dispatcherFlags(sessionsDoc, snapshot, { comments = {} } = {}) {
   const c = context(sessionsDoc, snapshot, comments)
   const flags = []
-  for (const s of c.workers.filter((w) => w.bucket === 'working')) {
+  for (const s of c.workers.filter((w) => w.bucket === 'working' && !VALIDATOR.test(w.title))) {
     const open = [...c.matches.get(s.id).keys()].filter((n) => c.byNum.get(n)?.state === 'open').sort((a, b) => a - b)
     if (open.length > 1) flags.push({ kind: 'two-issues', session: s.id, issue: open[0], text: `works on ${open.map((n) => `{#${n}}`).join(' and ')}` })
     for (const n of open) {

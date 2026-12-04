@@ -2,7 +2,7 @@
 
 ## 0.1.4
 
-- The status board flags a working session that runs on a model the rule does not give its issue, has no live claim of its own on the issue, or works on two open issues. A model other than the default needs an Executor line and a DECISION from a trusted commenter.
+- The status board flags a working session that runs on a model the rule does not give its issue, has no live claim of its own on the issue, or works on two open issues. A model other than the default needs an Executor line and an owner decision line from a trusted commenter. A validator session is not flagged.
 
 ## 0.1.3
 
