@@ -8,5 +8,5 @@ Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/777
 
 ## Technical details
-- Plugin reply-style 0.3.3: rules `jargon` and `no-default`; comment lint kind for `[dispatcher]`; `reply-style.jargon` in `.claude/agent-kit.json`.
+- Plugin reply-style 0.3.4: rules `jargon` and `no-default`; comment lint kind for `[dispatcher]`; `reply-style.jargon` in `.claude/agent-kit.json`.
 - Not wired (owner decision, `.claude/settings.json` and the environment): `REPLY_STYLE=owner` for the dispatcher, the Stop hook's no-repeat check, the `AskUserQuestion` hook.
