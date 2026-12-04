@@ -57,7 +57,15 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
 - Dispatcher comments (#777): a comment that starts with `[dispatcher]` is linted like the others: the template rules when it has a `## ` heading, the word rules otherwise.
 - Plain words (#777): `reply-style.jargon` in `.claude/agent-kit.json` lists process words (`sha`, `PASS`, `gate met`, `round-2`, `idle`) with the plain words to write instead. Rule `jargon` flags them in replies and comments (not in changelog entries). `head` is not in the list yet: the status board and the janitor summary print "final head", and changing that wording is an owner decision.
 - Questions (#777): rule `no-default` checks that a question under `Blocked on you` says what happens if nobody answers.
-- Not wired yet (#777, owner decision: `.claude/settings.json` and the environment are the owner's): the `REPLY_STYLE=owner` setting for the dispatcher session, the Stop hook's "no repeat" check, and a `PreToolUse` hook that lints `AskUserQuestion` text before it is shown.
+- Question hooks (#797, the owner's "Add both" on #777, 2026-12-04): `.claude/settings.json` runs two hooks from `plugins/reply-style/scripts/`:
+  - `question-hook.mjs`, a `PreToolUse` hook on `AskUserQuestion`. Each question and its `Option "<label>": <description>` lines go through the lint as kind `question`
+    (rules `question-start`, `option-effect`, `long-question`, `no-default`, and the word rules). A failing question exits 2 with the failing rules on stderr, so the session rewrites it.
+  - `no-repeat-stop.mjs`, a `Stop` hook. It blocks once when the reply's text restates (eight words in a row) a question asked with the question tool in the same turn.
+    One-line replies and a last line `PUSHED <sha> PR <n>` or `BLOCKED <reason>` are exempt. The turn's questions come from `transcript_path`.
+  - **Opt-in:** both hooks do nothing unless the marker file exists: `REPLY_STYLE_OWNER_MARKER` when set, else `~/.claude/reply-style-owner`. The dispatcher's tick script (#781) writes it in its own container. Task sessions have no marker, so they are not checked. `REPLY_STYLE=owner` is not used for these two checks.
+  - **Fail-open:** a missing marker, a missing or broken `.claude/agent-kit.json`, bad input, a thrown error or a timeout lets the question or the turn through. Both run in under 0.1 s.
+  - Test: `tests/unit/question-hooks.test.js` (fixtures in `tests/unit/fixtures/reply-lint/golden/question/`, exit codes out, no model).
+  - Not done here: the `REPLY_STYLE=owner` setting of the dispatcher's environment (no longer needed for these checks), and the tick script that writes the marker (#781).
 - Agent comments on GitHub (#486): `.github/workflows/reply-lint-comments.yml` runs `scripts/reply-lint-comment.mjs` on each new
   or edited comment that ends with the Claude Code footer and starts with `HANDOFF`, `Decision`, a question or the template heading `## TL;DR`. A `Decision` comment gets the word rules only (no headings required). A failure turns the
   run red and adds the label `reply-style-fail` to the issue or PR. Why a label: a check run attaches to a commit, so it cannot

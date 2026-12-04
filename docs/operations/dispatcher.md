@@ -27,7 +27,7 @@ The text is fixed. It carries no rule of its own: the rules are in this page, in
 It prints:
 
 - `EVENT` lines. `SHAKED` is an instruction line from Shaked's login (not a dispatcher post, not a comment that ends
-  with the Claude Code footer). A `[grokbot]` comment, under the same login (any case, spacing or zero-width prefix), counts only for `PRIORITY`, `PAUSE`, `VETO`
+  with the Claude Code footer). A `[grokbot]` comment, under the same login (any case, spacing or any invisible character or Markdown mark before it), counts only for `PRIORITY`, `PAUSE`, `VETO`
   and `STOP: yes`. `MAX_SESSIONS` applies only from 1 to 10. `NEW` is a new push, `GREEN` or `RED` the checks of a head
   commit once they are done (runs are read per name, and the latest run of each name decides; a Codex review that has not run yet and a cancelled Codex gate count as ok),
   `DONE` a merged pull request, `CLOSED` a pull request closed without a merge (its slot is freed and the item is kept

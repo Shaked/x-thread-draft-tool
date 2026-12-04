@@ -28,6 +28,11 @@
 //                     and no word of reply-style.changelogJargon.
 //   --kind=telegram:  line 1 is the emoji, the app name in bold, " · " and the headline; at most 5 lines (shape).
 //                     `--app=<name>` also requires that exact name.
+//   --kind=question:  a question for the owner asked with the question tool: its question lines, then one
+//                     `Option "<label>": <description>` line per option. Word rules on all of it, plus question-start (two
+//                     lines of 4 or more words, the first not a label), option-effect (each option says what happens: 4 or
+//                     more words and a verb of effect), long-question (question over 400 characters, option over 200), and
+//                     no-default (the question says what happens if nobody answers). The hooks build this text.
 // Fenced code blocks and `inline code` are not checked. A line matching reply-style.allowLines is not checked.
 //
 // Settings: the pure lint takes its config as the third argument (from loadConfig in config.mjs); only main reads a file.
@@ -43,7 +48,7 @@ export const HEADINGS = ['TL;DR', 'What you need to do', 'Waiting for', 'Blocked
 export const RULES = [
   'bare-label', 'option-letters', 'unchanged', 'blocked', 'waiting-human', 'long-line', 'emoji', 'slop', 'headings', 'loose-label',
   'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section',
-  'changelog-news', 'jargon', 'no-default'
+  'changelog-news', 'jargon', 'no-default', 'question-start', 'option-effect', 'long-question'
 ]
 
 // A session link has the shape the commit attribution uses: https://claude.ai/code/session_<id>. Opening it is not checked.
@@ -254,6 +259,37 @@ function checkChangelogNews(body, add, rules) {
   }
 }
 
+// A question asked with the question tool (kind question): `Option "<label>": <description>` lines, the rest is the question.
+const OPTION_LINE = /^Option "(.+?)":\s*(.*)$/
+// A cost or effect: the option says what happens when it is picked (a verb of effect, or "later", "nothing", "unmerged").
+const EFFECT = /\b(adds?|removes?|merges?|keeps?|stays?|stops?|sends?|costs?|takes?|waits?|runs?|deletes?|changes?|shows?|hides?|skips?|leaves?|moves?|ships?|opens?|closes?|blocks?|fixes?|tests?|checks?|reviews?|later|now|nothing|unmerged|follow-up|free)\b/i
+const QUESTION_LIMIT = 400
+const OPTION_LIMIT = 200
+const NO_DEFAULT = /\bif (?:nobody|no one|you (?:do not|don['’]?t)) answers?\b/i
+const LEADING_LABEL = /^(?:#\d+|PR \d+|[A-Z]\d+)(?!\w)/
+
+/** A question for the owner (kind question): its first two lines say what the item is and what is wrong, and what happens if nobody answers. */
+function checkAskedQuestion(prose, add) {
+  const lines = prose.map(({ text, n }) => ({ text: text.trim(), n })).filter(({ text }) => text)
+  const options = lines
+    .filter(({ text }) => OPTION_LINE.test(text))
+    .map(({ text, n }) => ({ label: OPTION_LINE.exec(text)[1], description: OPTION_LINE.exec(text)[2], n }))
+  const asked = lines.filter(({ text }) => !OPTION_LINE.test(text))
+  const first = asked[0] ?? { text: '', n: 1 }
+  if (asked.length < 2) add(first.n, 'question-start', 'write the question in 2 lines: what the item is, then what is wrong for the owner')
+  else if (LEADING_LABEL.test(first.text)) add(first.n, 'question-start', 'do not open with a label: say what the item is first')
+  else if (words(first.text) < 4 || words(asked[1].text) < 4) add(first.n, 'question-start', 'each of the first two lines needs 4 or more words')
+  if (asked.map(({ text }) => visible(text)).join(' ').length > QUESTION_LIMIT) {
+    add(first.n, 'long-question', `the question is over ${QUESTION_LIMIT} characters: cut it to what he needs to decide`)
+  }
+  if (!NO_DEFAULT.test(asked.map(({ text }) => text).join(' '))) add(first.n, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
+  if (!options.length) add(first.n, 'option-effect', 'list the options, one Option "label": description line each')
+  for (const o of options) {
+    if (o.description.length > OPTION_LIMIT) add(o.n, 'long-question', `option "${o.label}" is over ${OPTION_LIMIT} characters`)
+    if (words(o.description) < 4 || !EFFECT.test(o.description)) add(o.n, 'option-effect', `"${o.label}" needs its cost or effect in words: what happens if he picks it`)
+  }
+}
+
 /** Shape of a changelog entry or a Telegram message (the two kinds that are not replies). */
 function checkShape(lines, kind, add, app, rules) {
   const body = lines.filter(({ text }) => text.trim())
@@ -314,6 +350,7 @@ export function lint(text, { template = false, kind = 'reply', app = '' } = {}, 
     checkWords(raw, line, n, add, rules, kind, headlineAt)
   })
   if (kind === 'reply') checkTemplate(prose, template || findings.some((f) => f.rule === 'loose-label'), add, fencedLines)
+  else if (kind === 'question') checkAskedQuestion(prose, add)
   else checkShape(prose, kind, add, app, rules)
   return findings.sort((a, b) => a.line - b.line)
 }
@@ -322,7 +359,7 @@ export function lint(text, { template = false, kind = 'reply', app = '' } = {}, 
 export function main(argv = process.argv.slice(2)) {
   const template = argv.includes('--template')
   const kind = argv.find((a) => a.startsWith('--kind='))?.slice(7) || 'reply'
-  if (!['reply', 'changelog', 'telegram'].includes(kind)) throw new Error(`unknown --kind=${kind}`)
+  if (!['reply', 'changelog', 'telegram', 'question'].includes(kind)) throw new Error(`unknown --kind=${kind}`)
   const app = argv.find((a) => a.startsWith('--app='))?.slice(6) || ''
   const configAt = argv.indexOf('--config')
   const configFile = configAt === -1 ? undefined : argv[configAt + 1]
