@@ -27,7 +27,7 @@ const WANT = {
     'bad-no-evidence': 'evidence', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link',
     'bad-tldr': 'tldr', 'bad-long-line': 'long-line', 'bad-waiting-human': 'waiting-human', 'bad-jargon': 'jargon'
   },
-  handoff: { 'bad-session-link': 'session-link', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-wrong-order': 'headings' },
+  handoff: { 'bad-session-link': 'session-link', 'bad-follow-up-no-issue': 'follow-up-issue', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-wrong-order': 'headings' },
   'owner-question': {
     'bad-letter-options': 'option-letters', 'bad-loose-label': ['loose-label', 'headings'], 'bad-missing-heading': 'headings', 'bad-blocked-machine': 'blocked',
     'bad-no-default': 'no-default', 'bad-no-default-bold': 'no-default'

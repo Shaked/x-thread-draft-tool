@@ -48,7 +48,7 @@ export const HEADINGS = ['TL;DR', 'What you need to do', 'Waiting for', 'Blocked
 export const RULES = [
   'bare-label', 'option-letters', 'unchanged', 'blocked', 'waiting-human', 'long-line', 'emoji', 'slop', 'headings', 'loose-label',
   'empty-details', 'tldr', 'steps', 'session-link', 'evidence', 'internal-label', 'shape', 'app-name', 'empty-section',
-  'changelog-news', 'jargon', 'no-default', 'question-start', 'option-effect', 'long-question'
+  'changelog-news', 'jargon', 'no-default', 'question-start', 'option-effect', 'long-question', 'follow-up-issue'
 ]
 
 // A session link has the shape the commit attribution uses: https://claude.ai/code/session_<id>. Opening it is not checked.
@@ -71,6 +71,10 @@ const LOOSE_LABEL = /^\s*(?:(?:[-*+>]|\d+\.)\s+)*(?:\*\*|__|\*|_)?(?:TL;DR|What 
 const EMOJI = /\p{Extended_Pictographic}/u
 /** A section line that only says there is nothing: "Nothing needed.", "None", "Waiting for: nothing". Telegram messages never have one. */
 export const EMPTY_SECTION = /^(?:[^:]{0,40}:\s*)?(?:nothing(?: needed)?(?: from you)?|none|n\/a)\.?$/i
+// A follow-up that stays text: "Small follow-ups ... none started" with no issue link. Every follow-up becomes an issue, so the
+// dispatcher's picker can read it. A link is an issue number or an issues address.
+const FOLLOW_UP = /\bfollow-?ups?\b.*\bnone started\b|\bnone started\b.*\bfollow-?ups?\b/i
+const ISSUE_LINK = /#\d+|\/issues\/\d+/
 const SLOP = /\b(delve[sd]?|seamless(?:ly)?|leverag(?:e|es|ed|ing)|game[- ]changer|rest assured|it'?s worth noting|i hope this helps|great question|needless to say|in conclusion)\b/i
 const ACT = /\b(Nothing needed from you|You need to do (\d+|one|two|three|four|five) things?)\b/i
 const NUMBERS = { one: 1, two: 2, three: 3, four: 4, five: 5 }
@@ -235,6 +239,12 @@ function checkWords(raw, line, n, add, rules, kind = 'reply', headlineAt = 1) {
   if (kind === 'telegram' && EMPTY_SECTION.test(line.trim())) add(n, 'empty-section', 'leave out a section with nothing to say')
   const slop = SLOP.exec(line)
   if (slop) add(n, 'slop', `filler phrase "${slop[1]}"`)
+  checkFollowUp(line, n, add, kind)
+}
+
+/** A follow-up that stays text (rule follow-up-issue): "follow-up" and "none started" with no issue link. */
+function checkFollowUp(line, n, add, kind) {
+  if (kind === 'reply' && FOLLOW_UP.test(line) && !ISSUE_LINK.test(line)) add(n, 'follow-up-issue', 'file the follow-up as an issue and link it: "[#n title](link)"')
 }
 
 /** Line 1 of a Telegram message: the emoji, the app name in bold, " · " and the headline. */
