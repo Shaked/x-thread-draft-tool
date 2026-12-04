@@ -199,6 +199,19 @@ describe('locked-draft backup cleanup hardening (#765)', () => {
     expect(applied.tables.draft_revisions.backups_cleared).toBe(dry.locked_backups_to_clear.draft_revisions)
     expect(applied.tables.draft_post_versions.backups_cleared).toBe(dry.locked_backups_to_clear.draft_post_versions)
   })
+
+  it('dry run honours --batch and --max-batches, and reports the full count too', async () => {
+    await lockedYes()
+    const full = await run('dry-run')
+    expect(full.locked_backups_total).toBeUndefined()
+    const limited = await run('dry-run', { batch: 1, maxBatches: 1 })
+    expect(limited.locked_backups_to_clear.drafts).toBe(1)
+    expect(limited.locked_backups_total).toEqual(full.locked_backups_to_clear)
+    const applied = await run('apply', { batch: 1, maxBatches: 1 })
+    expect(applied.tables.drafts.backups_cleared).toBe(limited.locked_backups_to_clear.drafts)
+    expect(applied.tables.draft_revisions.backups_cleared).toBe(limited.locked_backups_to_clear.draft_revisions)
+    expect(applied.tables.draft_post_versions.backups_cleared).toBe(limited.locked_backups_to_clear.draft_post_versions)
+  })
 })
 
 describe('restore-plain', () => {

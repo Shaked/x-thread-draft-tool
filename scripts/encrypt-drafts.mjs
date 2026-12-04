@@ -541,14 +541,23 @@ async function clearLockedBackups(db, options, report) {
   }
 }
 
-/** Dry run: how many locked-draft backups an apply would clear (rows with a backup, of locked drafts of `yes` accounts). */
-async function countLockedBackups(db) {
+/**
+ * Dry run: how many locked-draft backups an apply would clear (rows with a backup, of locked drafts of `yes` accounts).
+ * `limit` is the number of drafts the cleanup pass can reach (batch size times the batches left after the unlocked ones),
+ * taken in the same id order the pass uses; null counts all of them.
+ */
+async function countLockedBackups(db, limit) {
   const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
-  const n = async (sql) => Number((await db.query(sql)).rows[0].n)
+  const picked = `select d.id from drafts d where ${yes}
+      and (d.plain_backup is not null
+           or exists (select 1 from draft_revisions r where r.draft_id = d.id and r.plain_backup is not null)
+           or exists (select 1 from draft_post_versions v where v.draft_id = d.id and v.plain_backup is not null))
+    order by d.id limit $1`
+  const n = async (sql) => Number((await db.query(sql, [limit])).rows[0].n)
   return {
-    drafts: await n(`select count(*) as n from drafts d where ${yes} and d.plain_backup is not null`),
-    draft_revisions: await n(`select count(*) as n from draft_revisions r join drafts d on d.id = r.draft_id where ${yes} and r.plain_backup is not null`),
-    draft_post_versions: await n(`select count(*) as n from draft_post_versions v join drafts d on d.id = v.draft_id where ${yes} and v.plain_backup is not null`)
+    drafts: await n(`select count(*) as n from drafts where plain_backup is not null and id in (${picked})`),
+    draft_revisions: await n(`select count(*) as n from draft_revisions where plain_backup is not null and draft_id in (${picked})`),
+    draft_post_versions: await n(`select count(*) as n from draft_post_versions where plain_backup is not null and draft_id in (${picked})`)
   }
 }
 
@@ -723,7 +732,9 @@ export async function runJob(db, { mode = 'dry-run', batch = 100, maxBatches = I
   }
   if (mode === 'dry-run') {
     await dryRun(db, options, report)
-    report.locked_backups_to_clear = await countLockedBackups(db)
+    const left = options.maxBatches - report.batches
+    report.locked_backups_to_clear = await countLockedBackups(db, Number.isFinite(left) ? Math.max(0, left) * options.batch : null)
+    if (Number.isFinite(left)) report.locked_backups_total = await countLockedBackups(db, null)
   }
   if (mode === 'apply') await apply(db, options, report)
   if (mode === 'verify') await verify(db, options, report)
@@ -754,6 +765,7 @@ export function parseArgs(argv) {
 export function formatReport(report) {
   const lines = [`mode: ${report.mode}`, `batches: ${report.batches} (size ${report.batch_size}), rolled back: ${report.rolled_back_batches}`, `locked drafts skipped: ${report.locked_drafts_skipped}`]
   if (report.locked_backups_to_clear) lines.push(`locked-draft backups an apply would clear: ${Object.entries(report.locked_backups_to_clear).map(([key, value]) => `${key}=${value}`).join(' ')}`)
+  if (report.locked_backups_total) lines.push(`locked-draft backups in all: ${Object.entries(report.locked_backups_total).map(([key, value]) => `${key}=${value}`).join(' ')}`)
   for (const [table, counts] of Object.entries(report.tables)) lines.push(`${table}: ${Object.entries(counts).map(([key, value]) => `${key}=${value}`).join(' ')}`)
   for (const item of report.other_columns?.user_text_unsealed ?? []) lines.push(`user text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
   for (const item of report.other_columns?.admin_text_unsealed ?? []) lines.push(`admin text still plain: ${item.column} (${item.non_empty_values} non-empty values)`)
