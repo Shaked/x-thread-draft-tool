@@ -64,6 +64,7 @@
     "manualTestsIssue": 430,
     "reportIssue": 497,
     "dispatcherIssue": 154,
+    "boardIssue": 653,
     "replyLint": "plugins/reply-style/scripts/reply-lint.mjs"
   },
   "metrics": {

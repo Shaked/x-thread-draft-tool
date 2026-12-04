@@ -25,5 +25,6 @@
   { "number": 212, "title": "Paused work", "body": "Implements #112 Task B2" }
  ],
  "markers": { "release": [101], "claim": [107, 108] },
- "comments": {}
+ "comments": {},
+ "board": { "running": [] }
 }

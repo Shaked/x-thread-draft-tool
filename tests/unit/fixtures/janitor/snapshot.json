@@ -260,5 +260,8 @@
     ],
     "12": []
   },
-  "open_pulls": []
+  "open_pulls": [],
+  "board": {
+    "running": []
+  }
 }
