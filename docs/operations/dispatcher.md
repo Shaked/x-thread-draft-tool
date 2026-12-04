@@ -96,9 +96,9 @@ Opus) are listed in `AGENTS.md` ("Where the work is"). Opus judges every pull re
 
 For each task, in this order:
 
-1. Post `CLAIM` on the task issue, with the session id and `model <Model>` on its first line.
-2. Start the session with the first prompt from `docs/operations/dispatcher-child-prompt.md`, on the model of the rule.
-3. Record the session link and the model in the "Running now" table of #653.
+1. Start the session with the first prompt from `docs/operations/dispatcher-child-prompt.md`, on the model of the rule.
+2. Record the session link and the model in the "Running now" table of #653. That table is the record of who works on
+   what. No `CLAIM` comment is posted (Shaked, 2026-12-04: "Drop it").
 
 A different executor needs two things: a line in the issue body, `Executor: <Model>. Why: <reason>`, and an owner
 decision comment on the issue whose first line reads `Owner decision, YYYY-MM-DD (Shaked): <Model> ...`, naming the same
@@ -109,8 +109,9 @@ The status board (`plugins/task-janitor/scripts/status-board.mjs`, the function 
 flags" in its Details) flags, for each working session:
 
 - a model that is not the one the rule gives its issue (`model-mismatch`);
-- no live `CLAIM` on its open issue (`no-claim`);
 - two open issues (`two-issues`).
+
+A working session with no `CLAIM` on its issue is not flagged: no session posts one any more.
 
 Its unit test is `tests/unit/dispatcher-flags.test.js`, one fixture for each flag. An issue whose comments are not loaded
 is skipped, not guessed. A validator session (see "Where validators run") is not flagged.
@@ -162,9 +163,9 @@ asks Shaked in chat with the question tool, one question with the steps above.
 
 ## Testing
 
-- `npm run test:unit` runs `tests/unit/dispatcher-flags.test.js`: one fixture for each status-board flag (no live CLAIM,
-  two open issues, a model the rule does not give), and the cases that must stay quiet (a named DECISION, cleanup on Opus,
-  comments not loaded, a session that is not working).
+- `npm run test:unit` runs `tests/unit/dispatcher-flags.test.js`: one fixture for each status-board flag (two open issues, a
+  model the rule does not give), and the cases that must stay quiet (a working session with no CLAIM, a named DECISION,
+  cleanup on Opus, comments not loaded, a session that is not working).
 - `npm run test:unit` runs `tests/unit/dispatcher-tick.test.js`: the state parser, the events and actions of a tick (a
   merged item, a new push, a check result reported once, an idle child, a stop, an owner question asked once, an answer),
   the rendered sections, the round trip of the state block, and the fixed wake-up text.

@@ -4,7 +4,7 @@ Reads an issue tracker and the Claude Code sessions that work on it, then report
 orphaned or waiting for the owner. It never writes to GitHub and never resumes or messages a session.
 
 - **Pass 1** (`scripts/janitor.mjs`): duplicates, shipped-but-open issues, dependencies, stale and orphaned tasks, limits, labels.
-- **Pass 2** (`scripts/session-janitor.mjs`): matches sessions with issues by the `#NNN` in a title, a `CLAIM` comment or a HANDOFF,
+- **Pass 2** (`scripts/session-janitor.mjs`): matches sessions with issues by the `#NNN` in a title, an old `CLAIM` comment or a HANDOFF,
   and finds done-but-open, stuck, orphaned and duplicate work.
 - **Status board** (`scripts/status-board.mjs`): one page of tickets, pull requests and sessions, and whether the owner is needed.
 - **Skill** (`skills/task-janitor`): the rules for acting on the report, the session dump shape (`sessions.schema.json`) and
