@@ -23,8 +23,9 @@ export async function dataKeysStatus() {
   )
   const scan = await collisionScan(query)
   return {
-    // 'on': new writes are sealed; 'off': plain writes; 'failed closed': writes answer 503 until the master is right.
-    sealing: gate.on ? 'on' : gate.failClosed ? 'failed closed' : 'off',
+    // 'on': new writes are sealed; 'off': plain writes; 'off (bad master value)': plain writes because a master value is
+    // not a key and the cutover has not happened; 'failed closed': writes answer 503 until the master is right.
+    sealing: gate.on ? 'on' : gate.failClosed ? 'failed closed' : gate.badMaster ? 'off (bad master value)' : 'off',
     sealing_reason: gate.reason, // names a variable or a count, never a value
     sealing_on_since: rows[0].sealing_on_since,
     masters_set: masters,
