@@ -1,0 +1,1 @@
+[dispatcher] I need your answer for PR 767 (#764 encryption stats for admin and users). Until you answer, it stays open and unmerged, and nothing else waits on it. Both fix rounds are used up. Opus found one gap left: after a restore-plain run, an unlocked draft keeps its old plain copy on disk.
