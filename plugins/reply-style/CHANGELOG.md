@@ -2,7 +2,7 @@
 
 ## 0.3.9
 
-- The question lint no longer refuses a real question. `fill-in-label` refuses a label only: a word or up to five words then a colon at a line start (`Item:`, `Context:`, `What is wrong for you:`), or `Your answer is needed`. A line that ends in `?` is never a label, so "What is wrong with keeping the old export format?" passes.
+- The question lint no longer refuses a real question. `fill-in-label` refuses a label only: a word or up to five words then a colon at a line start (`Item:`, `Context:`, `What is wrong for you:`), or `Your answer is needed`. A label line fails even when it ends in `?`. A plain question such as "What is wrong with keeping the old export format?" has no label and passes.
 - `question-mark` accepts a first sentence that ends in `?` and a closing quote or bracket (`Should the label say "Save?"`).
 - `question-link` checks the option lines too: an option with an issue number or a link fails.
 - Goldens `good-4` and `good-5` are the two real questions that were refused; `bad-label-what-is-wrong` and `bad-option-link` are the new failing cases. The repository's reply-style operations page lists every question rule.
