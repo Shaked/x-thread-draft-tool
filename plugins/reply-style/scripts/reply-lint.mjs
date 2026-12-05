@@ -285,7 +285,8 @@ const LEADING_LABEL = /^(?:#\d+|PR \d+|[A-Z]\d+)(?!\w)/
 // or the form line "Your answer is needed" (with or without a colon). A plain question such as "What is wrong with X?" is not a label.
 // A label line fails even when it ends in "?" ("Question: should we drop it?"). Not a label: a line that starts with the
 // default phrase ("If nobody answers: ...", "If you don't answer, ..."), which no-default asks for. The phrase must open the line.
-const FILL_IN = /^(?:[A-Z][\w'’-]*(?: [\w'’-]+){0,4}:(?=\s|$)|[Yy]our answer is needed\b)/
+const FILL_IN = /^[\p{L}][\p{L}'’-]*(?: [\p{L}'’-]+){0,4}:(?=\s|$)/u
+const ANSWER_NEEDED = /^your answer is needed\b/i
 const DEFAULT_LINE = /^if (?:nobody|no one|you (?:do not|don['’]?t)) answers?\b/i
 // A question ends in "?", or in "?" and a closing quote or bracket (Should the label say "Save?").
 const QUESTION_END = /\?["'’”)\]]*$/
@@ -294,7 +295,7 @@ const ITEM_REF = /#\d+|\bPRs?\s*\d+|https?:\/\/|\/(?:issues|pull)\/\d+/i
 
 /** One question line: a form label (a line that does not start with the default phrase), or an issue number or link. */
 function checkAskedLine(text, n, add) {
-  if (FILL_IN.test(text) && !DEFAULT_LINE.test(text)) {
+  if ((FILL_IN.test(text) || ANSWER_NEEDED.test(text)) && !DEFAULT_LINE.test(text)) {
     add(n, 'fill-in-label', 'write the question as sentences, not a form: no line that starts with a label and a colon ("Item:", "Context:", "What is wrong for you:")')
   }
   if (ITEM_REF.test(text)) add(n, 'question-link', 'no issue or PR number or link in the question: put the link in the chat line before it')
