@@ -1,10 +1,11 @@
 # The question lint no longer refuses real owner questions
 
-- A plain question such as "What is wrong with keeping the old export format?" passes. Before, the lint took any line that starts with "What is wrong" for a form label.
-- A question whose first sentence ends in `?"` (for example `Should the label say "Save?"`) passes.
-- An issue number or a link inside an option of an owner question is now refused, as it already was inside the question text.
+- A plain question such as "What is wrong with keeping the old export format?" now passes the lint.
+- A question whose first sentence ends in a quote mark after the question mark now passes.
+- An option of an owner question that links to an issue or pull request is now refused.
 
-Area: Reply style
+Area: Docs
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/829
 
 ## Technical details
 
