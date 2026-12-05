@@ -36,10 +36,16 @@ const WANT = {
   // A question asked with the question tool (#797, #817): the hook lints its text as kind question. good-1, good-2 and good-3 pass.
   // bad-claim-question is the question about the CLAIM comment as the dispatcher posted it (#817): a form, a link, no question mark.
   // bad-shaked-example is the question from #777 as Shaked sent it, on one line.
+  // good-4 and good-5 are the two real questions #828 found refused (a "What is wrong" question, a question ending in `?"`); they pass.
+  // good-6 (a period inside quoted text) and good-7 (`?"` followed by more text) pass; bad-label-lowercase and bad-answer-needed-caps are label variants in any letter case.
+  // bad-label-what-is-wrong has a label line; bad-label-default-line has a "Risk:" label in front of the default line;
+  // bad-label-question has a label line that ends in "?"; bad-option-link has an issue link in an option (#828).
   question: {
     'bad-bare-label': 'bare-label', 'bad-jargon': 'jargon', 'bad-letter-options': 'option-letters', 'bad-long-question': 'long-question',
     'bad-no-default': 'no-default', 'bad-option-effect': 'option-effect', 'bad-question-start': 'question-start',
     'bad-question-mark': 'question-mark', 'bad-question-link': 'question-link', 'bad-fill-in-label': 'fill-in-label',
+    'bad-label-what-is-wrong': 'fill-in-label', 'bad-label-default-line': 'fill-in-label', 'bad-label-question': 'fill-in-label',
+    'bad-label-lowercase': 'fill-in-label', 'bad-answer-needed-caps': 'fill-in-label', 'bad-option-link': 'question-link',
     'bad-claim-question': ['bare-label', 'fill-in-label', 'long-line', 'long-question', 'option-effect', 'question-link', 'question-mark'],
     'bad-shaked-example': ['bare-label', 'long-line', 'no-default', 'question-link', 'question-mark', 'question-start']
   }

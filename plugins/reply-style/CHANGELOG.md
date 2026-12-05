@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.9
+
+- The question lint no longer refuses a real question. `fill-in-label` refuses a label only: a word or up to five words then a colon at a line start (`Item:`, `Context:`, `What is wrong for you:`), or `Your answer is needed`, in any letter case (`risk:` and `YOUR ANSWER IS NEEDED` fail too). A label line fails even when it ends in `?`. A plain question such as "What is wrong with keeping the old export format?" has no label and passes.
+- `question-mark` accepts a first sentence that ends in `?` and a closing quote or bracket (`Should the label say "Save?"`). A period inside quoted text does not end the sentence (`Should the button say "Save now." instead of "Save draft"?`, golden `good-6`). A closing quote after the question mark is followed by more text (`Should the label say "Save?" The old label confuses people.`, golden `good-7`).
+- `question-link` checks the option lines too: an option with an issue number or a link fails.
+- Goldens `good-4`, `good-5`, `good-6` and `good-7` are real questions that pass. `bad-label-what-is-wrong`, `bad-label-default-line`, `bad-label-question`, `bad-label-lowercase`, `bad-answer-needed-caps` and `bad-option-link` are the new failing cases. The repository's reply-style operations page lists every question rule.
+
 ## 0.3.8
 
 - The question lint (kind `question`) has three rules. `fill-in-label` refuses a form label at a line start (`Item:`, `Context:`, `Risk:`, `Question:`, `Options:`, `Your answer is needed`, `What is wrong`). `question-mark` refuses a question whose first sentence does not end with `?`. `question-link` refuses an issue or PR number, or a link, inside the question: the link goes in the chat line before it.

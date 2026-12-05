@@ -34,7 +34,7 @@
 //                     more words and a verb of effect), long-question (question over 400 characters, option over 200), and
 //                     no-default (the question says what happens if nobody answers), question-mark (the first sentence is a
 //                     question, ending with "?"), fill-in-label (no form label such as "Item:", "Context:" or "Your answer is
-//                     needed" at a line start) and question-link (no issue or pull request number or link in the question).
+//                     needed" at a line start) and question-link (no issue or pull request number or link in the question or an option).
 //                     The hooks build this text.
 // Fenced code blocks and `inline code` are not checked. A line matching reply-style.allowLines is not checked.
 //
@@ -281,17 +281,32 @@ const QUESTION_LIMIT = 400
 const OPTION_LIMIT = 200
 const NO_DEFAULT = /\bif (?:nobody|no one|you (?:do not|don['’]?t)) answers?\b/i
 const LEADING_LABEL = /^(?:#\d+|PR \d+|[A-Z]\d+)(?!\w)/
-// A form label at a line start: the question is written as a note, not filled into a form.
-const FILL_IN = /^(?:(?:Item|Context|Risk|Question|Options|Recommendation|Background|Where to answer|Decision):|(?:Your answer is needed|What is wrong|What is decided)\b)/i
+// A form label at a line start: one to five words, then a colon and a space ("Item:", "Context:", "What is wrong for you:"),
+// or the form line "Your answer is needed" (with or without a colon). A plain question such as "What is wrong with X?" is not a label.
+// A label line fails even when it ends in "?" ("Question: should we drop it?"). Not a label: a line that starts with the
+// default phrase ("If nobody answers: ...", "If you don't answer, ..."), which no-default asks for. The phrase must open the line.
+const FILL_IN = /^[\p{L}][\p{L}'’-]*(?: [\p{L}'’-]+){0,4}:(?=\s|$)/u
+const ANSWER_NEEDED = /^your answer is needed\b/i
+const DEFAULT_LINE = /^if (?:nobody|no one|you (?:do not|don['’]?t)) answers?\b/i
+// A question ends in "?", or in "?" and a closing quote or bracket (Should the label say "Save?").
+const QUESTION_END = /\?["'’”)\]]*$/
 // An issue or pull request number, or a link to one: the link goes in the chat line before the question, not in it.
 const ITEM_REF = /#\d+|\bPRs?\s*\d+|https?:\/\/|\/(?:issues|pull)\/\d+/i
+
+/** One question line: a form label (a line that does not start with the default phrase), or an issue number or link. */
+function checkAskedLine(text, n, add) {
+  if ((FILL_IN.test(text) || ANSWER_NEEDED.test(text)) && !DEFAULT_LINE.test(text)) {
+    add(n, 'fill-in-label', 'write the question as sentences, not a form: no line that starts with a label and a colon ("Item:", "Context:", "What is wrong for you:")')
+  }
+  if (ITEM_REF.test(text)) add(n, 'question-link', 'no issue or PR number or link in the question: put the link in the chat line before it')
+}
 
 /** A question for the owner (kind question): its first two lines say what the item is and what is wrong, and what happens if nobody answers. */
 function checkAskedQuestion(prose, add) {
   const lines = prose.map(({ text, n }) => ({ text: text.trim(), n })).filter(({ text }) => text)
   const options = lines
     .filter(({ text }) => OPTION_LINE.test(text))
-    .map(({ text, n }) => ({ label: OPTION_LINE.exec(text)[1], description: OPTION_LINE.exec(text)[2], n }))
+    .map(({ text, n }) => ({ label: OPTION_LINE.exec(text)[1], description: OPTION_LINE.exec(text)[2], text, n }))
   const asked = lines.filter(({ text }) => !OPTION_LINE.test(text))
   const first = asked[0] ?? { text: '', n: 1 }
   if (asked.length < 2) add(first.n, 'question-start', 'write the question in 2 lines: what the item is, then what is wrong for the owner')
@@ -301,15 +316,13 @@ function checkAskedQuestion(prose, add) {
     add(first.n, 'long-question', `the question is over ${QUESTION_LIMIT} characters: cut it to what he needs to decide`)
   }
   if (!NO_DEFAULT.test(asked.map(({ text }) => text).join(' '))) add(first.n, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
-  if (asked.length && !/\?$/.test(first.text.split(/(?<=[.?!])\s/)[0])) {
+  if (asked.length && !QUESTION_END.test(first.text.split(/(?<=[.!]|\?["'’”)\]]*)\s+/)[0])) {
     add(first.n, 'question-mark', 'the first sentence is the question: write it as a question, ending with "?"')
   }
-  for (const { text, n } of asked) {
-    if (FILL_IN.test(text)) add(n, 'fill-in-label', 'write the question as sentences, not a form: no "Item:", "Context:" or "Your answer is needed" line')
-    if (ITEM_REF.test(text)) add(n, 'question-link', 'no issue or PR number or link in the question: put the link in the chat line before it')
-  }
+  for (const { text, n } of asked) checkAskedLine(text, n, add)
   if (!options.length) add(first.n, 'option-effect', 'list the options, one Option "label": description line each')
   for (const o of options) {
+    if (ITEM_REF.test(o.text)) add(o.n, 'question-link', `option "${o.label}" has an issue or PR number or a link: put the link in the chat line before the question`)
     if (o.description.length > OPTION_LIMIT) add(o.n, 'long-question', `option "${o.label}" is over ${OPTION_LIMIT} characters`)
     if (words(o.description) < 4 || !EFFECT.test(o.description)) add(o.n, 'option-effect', `"${o.label}" needs its cost or effect in words: what happens if he picks it`)
   }
