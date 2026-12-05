@@ -37,6 +37,7 @@ const WANT = {
   // bad-claim-question is the question about the CLAIM comment as the dispatcher posted it (#817): a form, a link, no question mark.
   // bad-shaked-example is the question from #777 as Shaked sent it, on one line.
   // good-4 and good-5 are the two real questions #828 found refused (a "What is wrong" question, a question ending in `?"`); they pass.
+  // good-6 (a period inside quoted text) and good-7 (`?"` followed by more text) pass; bad-label-lowercase and bad-answer-needed-caps are label variants in any letter case.
   // bad-label-what-is-wrong has a label line; bad-label-default-line has a "Risk:" label in front of the default line;
   // bad-label-question has a label line that ends in "?"; bad-option-link has an issue link in an option (#828).
   question: {

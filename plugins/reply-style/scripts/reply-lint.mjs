@@ -316,7 +316,7 @@ function checkAskedQuestion(prose, add) {
     add(first.n, 'long-question', `the question is over ${QUESTION_LIMIT} characters: cut it to what he needs to decide`)
   }
   if (!NO_DEFAULT.test(asked.map(({ text }) => text).join(' '))) add(first.n, 'no-default', 'say what happens if nobody answers: "If nobody answers: ..."')
-  if (asked.length && !QUESTION_END.test(first.text.split(/(?<=[.?!])\s+/)[0])) {
+  if (asked.length && !QUESTION_END.test(first.text.split(/(?<=[.!]|\?["'’”)\]]*)\s+/)[0])) {
     add(first.n, 'question-mark', 'the first sentence is the question: write it as a question, ending with "?"')
   }
   for (const { text, n } of asked) checkAskedLine(text, n, add)
