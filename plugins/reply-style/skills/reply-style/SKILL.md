@@ -31,8 +31,9 @@ owner question uses one template below, follows the hard rules, and passes the l
    returns the failing rules and you rewrite the reply.
 6b. A question with the question tool (`AskUserQuestion`) is linted before it is shown, when the owner's marker file is
    present (dispatcher sessions only). The first two lines of the question say what the item is and what is wrong for the
-   owner. Its first sentence is the question and ends with "?". No form label opens a line (`Item:`, `Context:`, `Risk:`,
-   `Your answer is needed`, `What is wrong`). No issue or PR number and no link is in it. The question says "If nobody
+   owner. Its first sentence is the question and ends with "?". No form label opens a line: a word or words then a colon
+   (`Item:`, `Context:`, `Risk:`, `What is wrong for you:`), or `Your answer is needed`. No issue or PR number and no link is in
+   it, or in an option. The question says "If nobody
    answers: ...", and every option says its cost or effect in 4 or more words. A question over 400 characters, or an option
    over 200, is too long. The "Owner questions" section below has six examples. Put the reasons in the question, not in the
    chat text above it: a reply that restates its question is sent back once (the no-repeat check).
