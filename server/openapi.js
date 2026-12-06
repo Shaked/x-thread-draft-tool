@@ -53,7 +53,7 @@ export const OPENAPI = {
     version: '1.0.0',
     description:
       'Create, edit, publish and share thread drafts. Authenticate with a personal API token ' +
-      '(Authorization: Bearer xt_...) or a browser session cookie. Same permissions as the web UI.'
+      '(Authorization: Bearer xt_...) or a browser session cookie. Same permissions as the web UI, except lock, unlock and share links of a locked draft: browser only.'
   },
   servers: [{ url: '/api' }],
   components: {

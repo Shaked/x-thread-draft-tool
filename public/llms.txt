@@ -1,7 +1,7 @@
 # X Thread Draft Tool
 
-> Compose and manage X/Twitter thread drafts. Everything the web UI does is available to agents
-> through a JSON API, with the same permissions as the signed-in GitHub user.
+> Compose and manage X/Twitter thread drafts. Agents can write, edit, share and export drafts through a
+> JSON API, as the signed-in GitHub user. Lock, unlock and share links of a locked draft are browser only (see "Browser only").
 
 ## Auth
 
@@ -42,7 +42,7 @@ curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
 # Export as text
 curl -s "$BASE/api/drafts/DRAFT_ID/export?format=text" -H "Authorization: Bearer $TOKEN"
 
-# Create a share link (one-time, expires in 1 hour by default), then read it once (second read returns 410)
+# Create a share link of a draft that is not locked (one-time, expires in 1 hour by default), then read it once (second read returns 410)
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/share-tokens -H "Authorization: Bearer $TOKEN"
 curl -s $BASE/api/share/SHARE_TOKEN.md
 
@@ -60,6 +60,13 @@ curl -s -X DELETE $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TO
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOKEN"
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
+
+## Browser only
+
+These need a signed-in browser session. An API token or an AI app cannot do them:
+
+- Lock and unlock a draft (`POST /api/drafts/{id}/lock` and `/unlock`): a token gets 403.
+- A share link of a locked draft: made in the browser only. A token gets 409, and no link is made.
 
 ## Reference
 
