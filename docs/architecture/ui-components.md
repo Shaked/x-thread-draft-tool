@@ -92,7 +92,7 @@ Some components have a second implementation behind the Components feature flag 
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
 
-- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. Order of the bar and what never goes in it: the style guide, "Header bar".
+- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge (admin only) is drawn here, after the logo or Back link. Order of the bar and what never goes in it: the style guide, "Header bar".
 - Example: `<PageHeader title="Changelog" subtitle="Version 1.2, deployed today" back={{ to: '/', label: '← Back to drafts' }} />`
 
 ## Section
