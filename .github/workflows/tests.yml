@@ -70,14 +70,28 @@ jobs:
 
           fail=0
           for f in "${files[@]}"; do
-            kept=$(grep -aviE "$allowed" "$f" || true)
+            # One text per file, as tests/api/oauth-migration.test.js reads it. Unicode spaces that JavaScript \s also
+            # matches become a space first (as UTF-8 bytes; under LC_ALL=C, [[:space:]] is ASCII only). Then the allowed
+            # whole lines go, and the rest is joined with spaces, so a statement split over two lines is matched as one.
+            # sed keeps a file without a final newline as it is. The text goes through a file, not a pipe into grep,
+            # so pipefail cannot hide a match.
+            flat=$(mktemp)
+            LC_ALL=C sed -E 's/\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80|\xef\xbb\xbf/ /g' "$f" \
+              | LC_ALL=C sed -E "/$allowed/Id" > "$flat"
+            # JS joins the kept lines with \n and adds none after the last. If the file has no final newline but sed's
+            # output ends in one, the allowed line was the last line and the newline before it is not in the JS text.
+            if [ "$(tail -c1 "$f" | od -An -tx1 | tr -d ' ')" != 0a ] && [ "$(tail -c1 "$flat" | od -An -tx1 | tr -d ' ')" = 0a ]; then
+              truncate -s -1 "$flat"
+            fi
+            LC_ALL=C tr '\n' ' ' < "$flat" > "$flat.1" && mv "$flat.1" "$flat"
             for p in "${patterns[@]}"; do
-              if printf '%s\n' "$kept" | grep -iE "$p" >/dev/null; then
+              if LC_ALL=C grep -qaiE "$p" "$flat"; then
                 echo "::error file=$f::Destructive pattern matched: $p"
-                printf '%s\n' "$kept" | grep -iE "$p" || true
+                LC_ALL=C grep -aoiE "$p" "$flat" || true
                 fail=1
               fi
             done
+            rm -f "$flat"
           done
 
           if [ "$fail" -ne 0 ]; then

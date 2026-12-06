@@ -153,7 +153,7 @@ export function userView(row) {
   const lastActive = row.last_active_at ?? row.last_sign_in_at
   return {
     id: row.id,
-    github_id: String(row.github_id),
+    github_id: row.github_id === null ? null : String(row.github_id),
     login: cleanLogin(row.login),
     name: cleanName(row.name),
     avatar_url: row.avatar_url,
@@ -178,6 +178,6 @@ export function userView(row) {
 
 // The SQL repeats the protection on purpose (plan A8 step 2): a protected user never matches, even if the check above is skipped.
 export const SUSPEND_SQL = `update users set suspended_at = now(), suspended_reason = $2
-   where id = $1 and suspended_at is null and github_id <> all($3::bigint[]) returning id`
+   where id = $1 and suspended_at is null and (github_id is null or github_id <> all($3::bigint[])) returning id`
 export const UNSUSPEND_SQL = `update users set suspended_at = null, suspended_reason = null
-   where id = $1 and suspended_at is not null and github_id <> all($2::bigint[]) returning id`
+   where id = $1 and suspended_at is not null and (github_id is null or github_id <> all($2::bigint[])) returning id`
