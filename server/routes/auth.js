@@ -101,7 +101,8 @@ async function callback({ request, url }) {
 export async function finishSignIn(request, user, linked = null, clear = []) {
   const cleared = [STATE_COOKIE, RETURN_COOKIE, POPUP_COOKIE, ...clear].map((name) => cookie(name, '', { maxAge: 0 }))
   // A suspended user gets no session cookie. The app shows the notice at /?suspended=1.
-  if (user.suspended_at !== null) {
+  // `user` is null when the verified email belongs to a suspended account (server/account-link.js): the same answer.
+  if (user === null || user.suspended_at !== null) {
     return redirect(`${appOrigin()}/?suspended=1`, cleared)
   }
 

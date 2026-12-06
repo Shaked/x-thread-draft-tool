@@ -239,8 +239,8 @@ describe('X sign-in rules (5a to 5c, 7)', () => {
     expect(await users()).toHaveLength(2)
   })
 
-  it('does not link to a suspended account, the admin or the CI identity', async () => {
-    for (const target of [{ github_id: 50, suspended: true }, { github_id: Number(protectedGithubIds()[0]) }, { github_id: -1 }]) {
+  it('does not link to the admin or the CI identity', async () => {
+    for (const target of [{ github_id: Number(protectedGithubIds()[0]) }, { github_id: -1 }]) {
       await db.reset()
       await insert({ ...target, login: 'target', github_email_hash: HASH })
       mockProviders({ xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
@@ -251,6 +251,44 @@ describe('X sign-in rules (5a to 5c, 7)', () => {
       expect(rows.find((r) => r.login === 'xperson')).toMatchObject({ github_id: null, x_id: '777' })
       expect(await audits()).toEqual([])
     }
+  })
+
+  it('refuses the X sign-in when the confirmed email belongs to a suspended account: no session, no account, no link, no audit', async () => {
+    for (const suspended of [{ github_id: 50, github_email_hash: HASH }, { x_id: '555', x_email_hash: HASH }]) {
+      await db.reset()
+      await insert({ ...suspended, login: 'suspended', suspended: true })
+      // A second, healthy holder does not change the answer.
+      await insert({ github_id: 51, login: 'other', github_email_hash: HASH })
+      mockProviders({ xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
+      const res = await xCallback()
+      expect(res.headers.get('location')).toBe('https://app.test/?suspended=1')
+      expect(sessionOf(res)).toBeNull()
+      const rows = await users()
+      expect(rows.map((r) => r.login).sort()).toEqual(['other', 'suspended'])
+      expect(rows.every((r) => r.x_id !== '777')).toBe(true)
+      expect(await audits()).toEqual([])
+      for (const name of ['xt_x_state', 'xt_x_pkce']) {
+        expect(res.headers.getSetCookie().some((c) => c.startsWith(`${name}=;`) && c.includes('Max-Age=0'))).toBe(true)
+      }
+    }
+  })
+
+  it('a non-suspended single match still links after the suspension rule', async () => {
+    const github = await insert({ github_id: 50, login: 'octo', github_email_hash: HASH })
+    await insert({ github_id: 60, login: 'unrelated', github_email_hash: 'f'.repeat(64), suspended: true })
+    mockProviders({ xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
+    const res = await xCallback()
+    expect(res.headers.get('location')).toBe('https://app.test/?linked=x')
+    expect((await users()).find((r) => r.id === github.id).x_id).toBe('777')
+    expect((await audits()).map((a) => a.action)).toEqual(['link_x'])
+  })
+
+  it('without a confirmed email the suspension rule does not apply: a separate account', async () => {
+    await insert({ github_id: 50, login: 'suspended', github_email_hash: HASH, suspended: true })
+    mockProviders()
+    const res = await xCallback()
+    expect(res.headers.get('location')).toBe('https://app.test/')
+    expect((await users()).find((r) => r.x_id === '777')).toMatchObject({ github_id: null })
   })
 
   it('7: two accounts with the same email hash: never link, sign in to a separate account', async () => {
@@ -334,15 +372,37 @@ describe('GitHub sign-in with user:email (4, 6)', () => {
     expect(log[0].details).toEqual({ provider: 'github', surface: 'web' })
   })
 
-  it('6 and 7: no link with two matches, to a suspended X-only account, or for the admin GitHub id', async () => {
+  it('refuses the GitHub sign-in when the verified email belongs to a suspended account: no session, no account, no link, no audit', async () => {
+    for (const existing of [null, { github_id: 4242, login: 'octo' }]) {
+      await db.reset()
+      await insert({ x_id: '777', login: 'x1', x_email_hash: HASH, suspended: true })
+      if (existing) await insert(existing)
+      mockProviders({ emails: verified })
+      const res = await githubCallback()
+      expect(res.headers.get('location')).toBe('https://app.test/?suspended=1')
+      expect(sessionOf(res)).toBeNull()
+      const rows = await users()
+      expect(rows.find((r) => r.login === 'x1').github_id).toBeNull()
+      expect(rows.filter((r) => String(r.github_id) === '4242')).toHaveLength(existing ? 1 : 0)
+      expect(rows.every((r) => r.github_email_hash === null)).toBe(true)
+      expect(await audits()).toEqual([])
+    }
+  })
+
+  it('a non-suspended X-only match still links on GitHub after the suspension rule', async () => {
+    const xOnly = await insert({ x_id: '777', login: 'xperson', x_email_hash: HASH })
+    await insert({ x_id: '999', login: 'unrelated', x_email_hash: 'e'.repeat(64), suspended: true })
+    mockProviders({ emails: verified })
+    const res = await githubCallback()
+    expect(res.headers.get('location')).toBe('https://app.test/?linked=github')
+    expect((await users()).find((r) => r.id === xOnly.id).github_id).toBe(4242)
+  })
+
+  it('6 and 7: no link with two matches or for the admin GitHub id', async () => {
     const cases = [
       async () => {
         await insert({ x_id: '777', login: 'x1', x_email_hash: HASH })
         await insert({ x_id: '778', login: 'x2', x_email_hash: HASH })
-        return {}
-      },
-      async () => {
-        await insert({ x_id: '777', login: 'x1', x_email_hash: HASH, suspended: true })
         return {}
       },
       async () => {
