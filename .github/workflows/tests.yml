@@ -63,12 +63,18 @@ jobs:
             'delete[[:space:]]+from'
           )
 
+          # The only line allowed past the patterns, matched as a whole line. Shaked approved exactly this one on
+          # 2026-12-06 (#830): it lifts the "must be filled" rule on users.github_id and deletes no data.
+          # Same rule as ALLOWED_LINES in tests/api/oauth-migration.test.js.
+          allowed='^[[:space:]]*alter[[:space:]]+table[[:space:]]+users[[:space:]]+alter[[:space:]]+column[[:space:]]+github_id[[:space:]]+drop[[:space:]]+not[[:space:]]+null[[:space:]]*;[[:space:]]*$'
+
           fail=0
           for f in "${files[@]}"; do
+            kept=$(grep -viE "$allowed" "$f" || true)
             for p in "${patterns[@]}"; do
-              if grep -inE "$p" "$f" >/dev/null; then
+              if printf '%s\n' "$kept" | grep -iE "$p" >/dev/null; then
                 echo "::error file=$f::Destructive pattern matched: $p"
-                grep -inE "$p" "$f" || true
+                printf '%s\n' "$kept" | grep -iE "$p" || true
                 fail=1
               fi
             done

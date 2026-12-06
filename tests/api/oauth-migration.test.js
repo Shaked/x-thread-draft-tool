@@ -18,6 +18,20 @@ const DESTRUCTIVE = [
   /delete\s+from/i
 ]
 
+// The only statements allowed past DESTRUCTIVE, each matched as a whole line. Shaked approved exactly this one on
+// 2026-12-06 (#830, sign in with X): it lifts the "must be filled" rule on users.github_id and deletes no data.
+// The same line is in the "Lint database migrations" step of .github/workflows/tests.yml.
+const ALLOWED_LINES = [/^\s*alter\s+table\s+users\s+alter\s+column\s+github_id\s+drop\s+not\s+null\s*;\s*$/i]
+
+/** The destructive patterns a migration's text matches, after removing the allowed whole lines. */
+function destructiveMatches(sql) {
+  const kept = sql
+    .split('\n')
+    .filter((line) => !ALLOWED_LINES.some((allowed) => allowed.test(line)))
+    .join('\n')
+  return DESTRUCTIVE.filter((pattern) => pattern.test(kept))
+}
+
 function pgliteQuery(pg) {
   return async (text, params) => {
     if (params === undefined) {
@@ -104,7 +118,23 @@ describe('003_oauth.sql', () => {
 
     for (const file of files) {
       const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8')
-      for (const pattern of DESTRUCTIVE) expect(sql, file).not.toMatch(pattern)
+      expect(destructiveMatches(sql), file).toEqual([])
+    }
+  })
+
+  it('allows only the approved github_id line and still refuses every other drop', () => {
+    expect(destructiveMatches('alter table users alter column github_id drop not null;')).toEqual([])
+    expect(destructiveMatches('  ALTER TABLE users\tALTER COLUMN github_id DROP NOT NULL ;  ')).toEqual([])
+    for (const sql of [
+      'alter table users alter column login drop not null;',
+      'alter table drafts alter column github_id drop not null;',
+      'alter table users alter column github_id drop default;',
+      'alter table users drop column github_id;',
+      'alter table users alter column github_id drop not null; drop table drafts;',
+      'alter table users alter column github_id drop not null;\ndrop table drafts;',
+      'alter table users\n  alter column github_id drop not null;'
+    ]) {
+      expect(destructiveMatches(sql), sql).not.toEqual([])
     }
   })
 
