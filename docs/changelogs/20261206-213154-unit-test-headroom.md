@@ -1,6 +1,6 @@
 # The automatic tests have more room under their time limits
 
-- Nothing changes in the app. The test run that guards every change finishes faster and no longer fails by a few hundred milliseconds.
+- Nothing changes in the app. The test run that guards every change now stays a few seconds under its time limit, so the checks stay green on a slow day.
 
 Area: Speed
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/882
