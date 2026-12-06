@@ -14,5 +14,8 @@
     "api/**",
     "scripts/**",
     "plugins/**"
+  ],
+  "ignoreDependencies": [
+    "promptfoo"
   ]
 }
