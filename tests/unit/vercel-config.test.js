@@ -12,6 +12,9 @@ const MAIN_BUILD_COMMAND =
 const MAIN_REWRITES = [
   { source: '/api/:path*', destination: '/api/handler?__path=:path*' },
   { source: '/.well-known/:path*', destination: '/api/handler?__path=.well-known/:path*' },
+  // #845: the two legal pages are static files, so a plain GET carries their text; they come before the catch-all.
+  { source: '/privacy', destination: '/privacy.html' },
+  { source: '/terms', destination: '/terms.html' },
   { source: '/((?!api/).*)', destination: '/index.html' },
 ]
 

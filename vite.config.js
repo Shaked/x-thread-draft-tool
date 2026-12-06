@@ -14,9 +14,23 @@ function readBuildInfo() {
   }
 }
 
+// /privacy and /terms are static files (public/privacy.html, public/terms.html) so a plain GET carries the legal text; vercel.json
+// rewrites them in production, and this does the same for `vite` and `vite preview`.
+const legalPages = {
+  name: 'legal-pages',
+  configureServer: (server) => { server.middlewares.use(legalRewrite) }, // a returned function would be a post hook
+  configurePreviewServer: (server) => { server.middlewares.use(legalRewrite) }
+}
+function legalRewrite(req, _res, next) {
+  const path = (req.url || '').split('?')[0]
+  if (path === '/privacy' || path === '/terms') req.url = `${path}.html`
+  next()
+}
+
 export default defineConfig({
   define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
   plugins: [
+    legalPages,
     react(),
     tailwindcss(),
     VitePWA({
@@ -70,7 +84,7 @@ export default defineConfig({
         ],
         // Without this, the service worker serves index.html for /api/auth/login and breaks sign-in
         // in an installed PWA.
-        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/]
+        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/, /^\/privacy$/, /^\/terms$/]
       }
     })
   ],

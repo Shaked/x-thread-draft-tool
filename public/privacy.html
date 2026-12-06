@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy — X Thread Draft Tool</title>
+<meta name="description" content="How X Thread Draft Tool handles information.">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#14171a;--muted:#536471;--link:#1a56c4}
+@media (prefers-color-scheme:dark){:root{--bg:#15202b;--fg:#e7e9ea;--muted:#8b98a5;--link:#7fb0ff}}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3rem}
+h1{font-size:1.75rem;line-height:1.25;margin:0 0 .5rem}h2{font-size:1.25rem;margin:2rem 0 .5rem}
+a{color:var(--link)}.muted{color:var(--muted)}
+.back{display:inline-block;min-height:44px;line-height:44px;margin-top:2rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy Policy — X Thread Draft Tool</h1>
+<p>Last updated: 6 December 2026.</p>
+<p>This policy describes how X Thread Draft Tool (<a href="https://x-thread-draft-tool.vercel.app">https://x-thread-draft-tool.vercel.app</a>) handles information. The app is operated by Shaked Klein. Questions: open an issue at <a href="https://github.com/Shaked/x-thread-draft-tool/issues">https://github.com/Shaked/x-thread-draft-tool/issues</a> or message @shakedko on X.</p>
+<h2>What the app is</h2>
+<p>A web app for composing, saving, sharing, and exporting X/Twitter thread drafts. It does not publish posts to X and does not read your X posts or timeline.</p>
+<h2>Sign-in</h2>
+<p>You can sign in with GitHub, with X, or both.</p>
+<ul>
+<li>GitHub: we read your public profile (id, username, name, avatar) and your verified primary email (GitHub sign-in always requests email access). We do not store the GitHub access token.</li>
+<li>X: we use OAuth 2.0 with PKCE. We request only <code>tweet.read</code>, <code>users.read</code>, and <code>users.email</code>. Those first two are required by X to call <code>GET /2/users/me</code>; we do not use them to read posts. We read your X id, username, name, and profile image, and (if X returns one) your confirmed email. The X access token is used once for that profile call and is never stored.</li>
+</ul>
+<h2>Email</h2>
+<p>We never store, log, return, or audit your email address. If a provider marks an email as verified, we store only a SHA-256 hash of the trimmed, lowercased address. That hash is used only to link a GitHub account and an X account that share the same verified email, and to refuse sign-in when a suspended account already holds that hash.</p>
+<h2>Account data we store</h2>
+<p>On your user record: provider ids, username, name, avatar URL, email hashes (not the address), and app settings. We keep a session cookie (<code>xt_session</code>, HttpOnly, Secure, SameSite=Lax, 30 days). API tokens and connected-app grants you create are stored so they can be used and revoked. We may keep a limited audit trail of account-link and admin actions (account id and action, not emails).</p>
+<h2>Drafts, images, and keys</h2>
+<p>Draft text and images you save are stored so you can edit them (Postgres and Vercel Blob). You can lock a draft in your browser so the stored copy is encrypted with a key we cannot open; details are in the <a href="#locked-drafts">Locked drafts</a> section below. Share links you create may be time-limited or one-time. If share-view logging is on, a successful open may record time, country, IP prefix, a browser summary, and, if the viewer is signed in, their GitHub name and picture, for up to 30 days after the last visit.</p>
+<h2>What we do not do with the X token</h2>
+<p>We do not post, like, follow, message, or read your posts, DMs, or timeline. We do not request <code>offline.access</code> or any write scope.</p>
+<h2 id="locked-drafts">Locked drafts</h2>
+<div lang="en" dir="ltr">
+<p>Locked: your browser encrypts this draft before it is saved. Only you, and people you send a share link to, can open it. We, including the app's owner and admin, cannot read what you write in it while the app runs its public code. Text and images an AI app adds pass through our server.</p>
+<p>Your browser locks this draft with a key that only your passphrase or recovery code can open. Our server keeps the locked copy, and your key only in locked form. AI apps you connected can add text, but they cannot read this draft; what they add, and any image added from a link, passes through our server and is not covered by this promise. If you lose both your passphrase and your recovery code, nobody can open it, not even us. This holds as long as the app runs the public code on GitHub.</p>
+</div>
+<h2 lang="he" dir="rtl">טיוטות נעולות</h2>
+<div lang="he" dir="rtl">
+<p>נעול: הדפדפן שלך מצפין את הטיוטה הזאת לפני שהיא נשמרת. רק את/ה, ומי ששלחת לו קישור שיתוף, יכולים לפתוח אותה. אנחנו, כולל הבעלים והמנהל של האפליקציה, לא יכולים לקרוא את מה שכתבת בה, כל עוד האפליקציה מריצה את הקוד הציבורי שלה. טקסט ותמונות שאפליקציית AI מוסיפה עוברים דרך השרת שלנו.</p>
+<p>הדפדפן שלך נועל את הטיוטה עם מפתח שרק הסיסמה שלך או קוד השחזור יכולים לפתוח. השרת שלנו שומר את העותק הנעול, ואת המפתח שלך רק בצורה נעולה. אפליקציות AI שחיברת יכולות להוסיף טקסט, אבל הן לא יכולות לקרוא את הטיוטה; מה שהן מוסיפות, וכל תמונה שנוספת מקישור, עובר דרך השרת שלנו ולא מכוסה בהבטחה הזאת. אם תאבד/י גם את הסיסמה וגם את קוד השחזור, אף אחד לא יוכל לפתוח אותה, גם לא אנחנו. זה נכון כל עוד האפליקציה מריצה את הקוד הציבורי שב-GitHub.</p>
+</div>
+<h2>Contact</h2>
+<p><a href="https://github.com/Shaked/x-thread-draft-tool/issues">https://github.com/Shaked/x-thread-draft-tool/issues</a> or @shakedko on X.</p>
+<p><a class="back" href="/">Back to the app</a></p>
+</main>
+</body>
+</html>

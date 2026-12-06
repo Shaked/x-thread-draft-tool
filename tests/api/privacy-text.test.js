@@ -213,10 +213,6 @@ describe('"cannot read" is said only on locked-draft screens', () => {
     expect(lockNotice).toMatch(SAYS)
   })
 
-  it('PrivacyPage.jsx never says "cannot read" itself: its sentences come only from LOCK_TEXT', () => {
-    expect(read('src/pages/PrivacyPage.jsx')).not.toMatch(SAYS)
-  })
-
   it('the settings page never says "cannot read" in English or Hebrew (it says nothing is locked yet)', () => {
     expect(read('src/pages/PrivacySettingsPage.jsx')).not.toMatch(SAYS)
   })
@@ -231,16 +227,9 @@ describe('"cannot read" is said only on locked-draft screens', () => {
   })
 })
 
-describe('the privacy page (#401)', () => {
-  it('shows the lock notice sentences from LOCK_TEXT, one copy, and is routed at /privacy', () => {
-    expect(read('src/pages/PrivacyPage.jsx')).toMatch(/import \{ LOCK_TEXT \} from '\.\.\/components\/LockNotice'/)
-    expect(read('src/App.jsx')).toMatch(/<Route path="\/privacy" element=\{<PrivacyPage \/>\} \/>/)
-  })
-})
-
-describe('LOCK_TEXT is read only by the two locked-draft pages (#401)', () => {
+describe('LOCK_TEXT is read only by the lock notice (#401, #845)', () => {
   it('no other file under src/ imports or uses LOCK_TEXT, so no other screen can say "cannot read" unseen by the pin', () => {
-    const OWN = new Set(['src/components/LockNotice.jsx', 'src/pages/PrivacyPage.jsx'])
+    const OWN = new Set(['src/components/LockNotice.jsx'])
     const hits = clientFiles(['src']).filter((file) => !OWN.has(file) && /LOCK_TEXT/.test(read(file)))
     expect(hits).toEqual([])
   })
