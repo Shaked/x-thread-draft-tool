@@ -43,5 +43,6 @@ The MCP connector also offers seven slash commands (prompts): `thread_from_notes
 
 ## Privacy page (#401)
 - `/privacy` and `/terms` are public, need no sign-in, and are static HTML (`public/privacy.html`, `public/terms.html`, #845): a plain GET returns the full Privacy Policy or Terms of Service text, readable with JavaScript off. `vercel.json` rewrites both before the catch-all; `vite.config.js` denylists them in the service worker and rewrites them for `vite` and `vite preview`. `/privacy` keeps the locked-draft sentences of plan 3.4 (`LOCK_TEXT`, English and Hebrew) as its Locked drafts section; `tests/api/legal-pages.test.js` checks they match `LockNotice.jsx`.
-- The sentences are the lock notice's own text (`LOCK_TEXT` in `src/components/LockNotice.jsx`); the page does not retype them.
+- The page carries its own copy of the sentences (the Locked drafts section). They are the lock notice's text (`LOCK_TEXT` in `src/components/LockNotice.jsx`); `tests/api/legal-pages.test.js` checks the copy matches word for word.
+- `/privacy/` and `/terms/` (trailing slash) open the same pages (#853: `vercel.json` rewrites, `vite.config.js` for `vite` and `vite preview`). `tests/e2e/legal-pages.spec.ts` opens both spellings and checks the pages with axe (light and dark), sideways scroll and 44 px targets at 390 px.
 - Private drafts settings links to it. The normal-draft sentence and the "30 days" backup sentence are not on the page yet.
