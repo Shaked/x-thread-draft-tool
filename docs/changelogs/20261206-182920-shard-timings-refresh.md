@@ -4,7 +4,7 @@
 - Every test file now has a measured time from recent CI runs, so new test files no longer get a guessed place.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/868
 
 ## Technical details
 
