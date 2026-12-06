@@ -109,7 +109,7 @@ export default function AdminUsersPage() {
           tone="danger"
           role="alert"
           actions={
-            <Button variant="secondary" size="sm" onClick={() => { setState({ status: 'loading', users: [], next: null }); load() }}>
+            <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', users: [], next: null }); load() }}>
               Try again
             </Button>
           }

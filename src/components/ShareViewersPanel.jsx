@@ -133,7 +133,7 @@ function ViewersBody({ draftId }) {
     <div className="viewers" dir="ltr">
       {status === 'loading' && <Skeleton lines={3} />}
       {status === 'error' && (
-        <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" onClick={retry}>Try again</Button>}>
+        <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" icon="sync" onClick={retry}>Try again</Button>}>
           Could not load the viewers.
         </Banner>
       )}
@@ -148,6 +148,7 @@ function ViewersBody({ draftId }) {
           <Button
             variant="danger-quiet"
             size="sm"
+            icon="trash"
             onClick={clear}
             loading={clearing}
             disabledReason={data.viewers.length > 0 ? undefined : 'No views to clear'}

@@ -14,11 +14,12 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` | required | Line icon from one set. |
+| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` \| `duplicate` | required | Line icon from one set. |
 | `size` | `md` \| `lg` | `md` | 20 px or 24 px (`--icon-size`, `--icon-size-lg`). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (arrows, chevrons). |
 
 - States: none. Drawn in the current text colour; decorative (`aria-hidden`).
+- `duplicate` (two pages with a plus) means make a copy of a draft; `copy` means copy text. Never use one for the other.
 - Example: `<Icon name="menu" />`
 
 ## Page
@@ -33,6 +34,18 @@ Some components have a second implementation behind the Components feature flag 
 
 - States: centred; gutter 16 px, 24 px from 768 px; top padding 24 px.
 - Example: `<Page width="narrow"><PageHeader title="About" /></Page>`
+
+## Logo
+- File: `src/ui/Logo.jsx` (+ `Logo.css`)
+- Status: built (#849)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
+
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header next to the menu button (name hidden under 600 px), above the sign-in heading and on the loading screen.
+- Example: `<Logo size="lg" />`
 
 ## PageHeader
 - File: `src/ui/PageHeader.jsx`

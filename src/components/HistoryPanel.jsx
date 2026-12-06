@@ -231,7 +231,7 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore, openState 
       <p className="history-revision" dir="auto">{rowTitle(row)}</p>
       <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} orientation="column" />
       {failure && (
-        <Banner tone="danger" role="alert" actions={<Button variant="secondary" onClick={failure.retry === 'restore' ? sendRestore : load}>Try again</Button>}>
+        <Banner tone="danger" role="alert" actions={<Button variant="secondary" icon="sync" onClick={failure.retry === 'restore' ? sendRestore : load}>Try again</Button>}>
           <span dir="auto">{failure.message}</span>
         </Banner>
       )}
@@ -334,7 +334,7 @@ function HistoryBody({ draftId, onRestore, restoring, onRestoring, openState }) 
       ) : (
         <Stack gap={3}>
           {error && (
-            <Banner tone="danger" role="alert" actions={<Button variant="secondary" onClick={loadFirst}>Try again</Button>}>
+            <Banner tone="danger" role="alert" actions={<Button variant="secondary" icon="sync" onClick={loadFirst}>Try again</Button>}>
               {error}
             </Banner>
           )}

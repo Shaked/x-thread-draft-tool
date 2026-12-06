@@ -141,7 +141,7 @@ describe('controls while viewing as a user', () => {
   it('disables create, duplicate and delete on the draft list, and does not call the API', async () => {
     wrap(<DraftList user={ADMIN} />)
     await screen.findByText('Private draft')
-    for (const name of ['New draft', 'Duplicate', 'Delete draft']) {
+    for (const name of ['New draft', 'Duplicate draft', 'Delete draft']) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveAttribute('aria-disabled', 'true')
       expect(button).toHaveAccessibleDescription(REASON)
