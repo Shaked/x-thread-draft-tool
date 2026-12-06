@@ -1,7 +1,7 @@
 # The "production is live" notice after a deploy arrives sooner
 
 - After each production deploy, the live smoke test run has less set-up work, so its notice reaches you sooner and the run's time varies less.
-- The same smoke checks run against production; nothing was removed, skipped or loosened, and the 25 s limit is unchanged.
+- The same smoke checks run against production, and the 25 s limit stays at 25 s; nothing was removed, skipped or loosened.
 
 Area: Speed
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/888
