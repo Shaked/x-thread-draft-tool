@@ -20,6 +20,17 @@ describe('llms.txt says what agents can and cannot do (#857)', () => {
     expect(llms).toMatch(/Agents can write, edit, share and export drafts through a\s+> JSON API, as the signed-in GitHub user\./)
   })
 
+  it('the Hebrew intro and the Hebrew browser-only list say the same (AGENTS.md: both languages)', () => {
+    expect(llms).toMatch(/> סוכנים יכולים לכתוב, לערוך, לשתף ולייצא טיוטות דרך JSON API/)
+    const start = llms.indexOf('## רק בדפדפן')
+    expect(start).toBeGreaterThan(-1)
+    const section = llms.slice(start, llms.indexOf('\n## ', start + 1))
+    const items = section.split('\n').filter((line) => line.startsWith('- '))
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatch(/403/)
+    expect(items[1]).toMatch(/409/)
+  })
+
   it('has a "Browser only" list with lock, unlock and share links of a locked draft, and the 403 and 409 answers', () => {
     const start = llms.indexOf('## Browser only')
     expect(start).toBeGreaterThan(-1)

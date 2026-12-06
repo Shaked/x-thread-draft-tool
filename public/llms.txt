@@ -2,6 +2,7 @@
 
 > Compose and manage X/Twitter thread drafts. Agents can write, edit, share and export drafts through a
 > JSON API, as the signed-in GitHub user. Lock, unlock and share links of a locked draft are browser only (see "Browser only").
+> סוכנים יכולים לכתוב, לערוך, לשתף ולייצא טיוטות דרך JSON API, בשם המשתמש המחובר. נעילה, פתיחת נעילה וקישורי שיתוף של טיוטה נעולה זמינים רק בדפדפן.
 
 ## Auth
 
@@ -67,6 +68,13 @@ These need a signed-in browser session. An API token or an AI app cannot do them
 
 - Lock and unlock a draft (`POST /api/drafts/{id}/lock` and `/unlock`): a token gets 403.
 - A share link of a locked draft: made in the browser only. A token gets 409, and no link is made.
+
+## רק בדפדפן
+
+אלה דורשים הפעלה בדפדפן מחובר. טוקן API או אפליקציית AI לא יכולים לבצע אותם:
+
+- נעילה ופתיחת נעילה של טיוטה (`POST /api/drafts/{id}/lock` ו-`/unlock`): טוקן מקבל 403.
+- קישור שיתוף לטיוטה נעולה: נוצר רק בדפדפן. טוקן מקבל 409, ולא נוצר קישור.
 
 ## Reference
 
