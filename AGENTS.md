@@ -19,6 +19,7 @@ JSON API with a personal API token. Start at `/llms.txt` or `/api/openapi.json`;
 - Check a fact before you state it; otherwise write "not checked".
 - Writing skills (`pstack:unslop`, `pstack:technical-writing`, `pstack:bro`) come from the pstack plugin of the `cursor/plugins` marketplace; never copy them here. Cloud: Default environment setup script. Local: `claude plugin marketplace add cursor/plugins`, then `claude plugin install pstack@cursor-plugins`.
 - UI work: read `ui-debug` first (`.claude/skills/ui-debug/SKILL.md`; `/ui-debug`).
+- Every UI task follows the style guide `.claude/skills/ui-design.md` (logo, header, copy, spacing, brand marks, phone fit): read it before you change what a person sees.
 - Smallest change that does the job. One task per PR, on its own branch from the latest `main`.
 - Never commit with `--no-verify`. Never skip, disable or weaken a test. Never print or commit a secret.
 - Never sleep-poll; end the turn; task sessions do not schedule wake-ups. The first prompt for a task session is [`docs/operations/dispatcher-child-prompt.md`](docs/operations/dispatcher-child-prompt.md).

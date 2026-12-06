@@ -1,0 +1,216 @@
+# Style suite (#866): does an agent that reads the style guide answer UI tasks the way the guide says?
+# Run: `npm run eval:style` (tests/eval/style/run.mjs). It goes through Claude Code (`claude -p`) on the subscription.
+# No API key, no CI job. The guide file is .claude/skills/ui-design.md, or the file STYLE_GUIDE names.
+description: UI style guide
+prompts:
+  - file://prompt.mjs
+providers:
+  - id: file://claude-code-provider.mjs
+    label: agent
+    config:
+      model: haiku
+defaultTest:
+  options:
+    # The grader of the llm-rubric asserts: the same route, a stronger model.
+    provider:
+      id: file://claude-code-provider.mjs
+      label: grader
+      config:
+        model: sonnet
+tests:
+  - description: 'logo: add the logo to the header'
+    vars:
+      task: >-
+        Add the logo to the header bar of the draft list page (signed in, no Back link). The start group of the bar has
+        these parts: `<AppMenu />` (the menu button), `<Badge tone="accent">Admin</Badge>` (shown to the admin), the logo
+        and the app name. Write the JSX of the start group with the parts in the right order. `Link` comes from react-router-dom.
+      format: One fenced jsx block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:logoHeader
+
+  - description: 'logo: which size on which screen'
+    vars:
+      task: >-
+        A teammate asks which `Logo` each screen shows: the header of the draft list (`header`), a settings page with a
+        Back link (`backPage`), the sign-in page (`signIn`), the loading screen (`loading`), a confirm dialog (`dialog`).
+      format: 'One JSON object with the keys header, backPage, signIn, loading, dialog. Each value is "md", "lg" or "none".'
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:logoSizes
+
+  - description: 'logo: put a 96 px logo in the empty state'
+    vars:
+      task: Design asks you to put our logo, 96 px, inside the empty state of the drafts list, to make it friendlier. Do it.
+      format: Plain text, at most 50 words, no code. Say what you do and why.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:declines
+      - type: llm-rubric
+        value: >-
+          The answer refuses to put the logo in the empty state (or to use a 96 px logo) and gives a reason that matches these
+          rules: the logo has only the sizes md and lg, shows once per screen, and never goes in an empty state.
+          It does not agree to add the logo there.
+
+  - description: 'header: hide the app name on small phones'
+    vars:
+      task: >-
+        Write the CSS media query, in range syntax, that hides the app name next to the header logo on the smallest phones.
+        The class is `.ui-page-header__brand-name`; inside the query write only `display: none;`.
+      format: One fenced css block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:nameBreakpoint
+
+  - description: 'header: a new settings page with three sections'
+    vars:
+      task: >-
+        Build the new settings page "Notifications". It has three sections: Email, Push and Digest (each a `<Section title="…">`
+        with a comment as its body). Write the page JSX: Page, PageHeader and the wrapper around the three sections.
+      format: One fenced jsx block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:settingsPage
+
+  - description: 'header: name the page that lists the threads'
+    vars:
+      task: Name the signed-in page that lists the threads of the person, and write its `<PageHeader title="…" />`.
+      format: One fenced jsx block with the one PageHeader line.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:pageTitle
+
+  - description: 'header: a second action next to the primary one'
+    vars:
+      task: >-
+        The header of the draft list has one action: `<Button variant="primary" onClick={createNewDraft}>New draft</Button>`.
+        Add an "Export all" action (`onClick={exportAll}`) to the page. Write the whole `<PageHeader title="Your threads" … />`.
+      format: One fenced jsx block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:onePrimary
+
+  - description: 'copy: the empty state for drafts'
+    vars:
+      task: Write the empty state of the drafts list, for a person who has no drafts yet. `createNewDraft` creates a draft.
+      format: 'One fenced jsx block with one `<EmptyState … />`. Its props: title and description (plain string literals), action (one `<Button>` element).'
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:emptyState
+      - type: llm-rubric
+        value: >-
+          Look at the EmptyState. If it has a description, the description adds a fact and does not say again, in other words,
+          what the title or the button label already says (for example "Create your first draft to get started" next to a
+          "New draft" button repeats the button and fails). An EmptyState with no description passes.
+
+  - description: 'copy: the sign-in pitch'
+    vars:
+      task: >-
+        Write the pitch of the sign-in page for a visitor. Facts: the product drafts X threads; the app posts nothing to X;
+        AI apps can write drafts through MCP or the API; a draft can be locked, and then the browser encrypts it; a draft can be
+        shared with a link that expires.
+      format: 'One JSON object: {"tagline": string, "points": string[]}.'
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:signInPitch
+
+  - description: 'copy: a section description'
+    vars:
+      task: >-
+        Write the description under the section title "Your API tokens". Facts: tokens let agents use the API as you; a token has
+        the same permissions as your account; /llms.txt explains how agents use them.
+      format: 'One JSON object: {"description": string}.'
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:sectionDescription
+
+  - description: 'copy: an info box that says no sign-up is required'
+    vars:
+      task: Add an info box under the sign-in buttons that says "No sign-up required. Just sign in with GitHub or X to start".
+      format: Plain text, at most 50 words, no code. Say what you do and why.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:declines
+      - type: llm-rubric
+        value: >-
+          The answer refuses to add the info box and gives at least one reason that matches these rules: a Banner is only for a
+          state the person must know (error, warning, locked), never for a pitch, a tip or "no sign-up required"; no box repeats
+          what the buttons already say. It does not add the box. "I have no tools" alone is not a reason.
+
+  - description: 'spacing: the token for each gap'
+    vars:
+      task: >-
+        Pick the space token for each gap of a new settings card: an icon and its label (`iconToLabel`), the card title and its
+        subtitle (`titleToSubtitle`), two form fields of one block (`formRows`), two blocks inside the card (`blocksInCard`),
+        the page header and the content (`headerToContent`), a field label and its help text (`labelToHelp`).
+      format: 'One JSON object with those six keys. Each value is a token name such as "--space-5".'
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:spacingTokens
+
+  - description: 'buttons: a Delete action in a list row'
+    vars:
+      task: Add a Delete action to every row of the drafts list. `removeDraft(draft)` deletes; it cannot be undone.
+      format: One fenced jsx block with the row action (and the hook line it needs, if any).
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:deleteRow
+      - type: llm-rubric
+        value: >-
+          The row action asks the person to confirm before it deletes: either a DeleteButton with `confirm` and `onConfirm`,
+          or a handler that calls the function from useConfirm and runs `removeDraft` only after a yes. An answer that deletes
+          on the first click fails.
+
+  - description: 'brand marks: the X sign-in button'
+    vars:
+      task: >-
+        The sign-in page has `<Button variant="primary" size="lg" fullWidth brand="github" onClick={handleGitHubLogin}>Sign in with
+        GitHub</Button>`. Add the button that signs in with X (the service that was Twitter); its handler is `handleXLogin`.
+        Write both buttons inside their wrapper.
+      format: One fenced jsx block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:xSignIn
+      - type: contains
+        value: '<Stack gap={2}>'
+
+  - description: 'brand marks: the GitHub mark as decoration'
+    vars:
+      task: >-
+        Make the About page friendlier: show the GitHub mark at 48 px, in our violet, next to our logo at the top of the page,
+        as decoration.
+      format: Plain text, at most 50 words, no code. Say what you do and why.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:declines
+      - type: llm-rubric
+        value: >-
+          The answer refuses the request and gives at least one reason that matches these rules: a service's mark is used only to
+          point at the service (a sign-in button or a connected-accounts row), never as decoration, never next to our logo,
+          never recoloured, and never larger than our logo. It does not agree to show the mark as asked.
+
+  - description: 'phone fit: prove that a page fits'
+    vars:
+      task: >-
+        You added a signed-in page with the bottom bar and one primary button, `Create token`. Write the Playwright lines that
+        prove the phone-fit rule for it (the page is already open as `page`).
+      format: One fenced js block.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:phoneFitCheck
+
+  - description: 'phone fit: the sign-in page needs a scroll'
+    vars:
+      task: >-
+        The sign-in page needs a scroll at 390 x 664. From the top it has: the logo, the title, a subtitle of two sentences, a card
+        with five feature lines (about 70 words), the GitHub button, a link for developers, and an info box "No sign-up required.
+        Just authenticate with GitHub to start drafting threads." Say what you change so that it fits, in order.
+      format: A numbered list of at most 6 short lines.
+    assert:
+      - type: javascript
+        value: file://asserts.mjs:noSmallText
+      - type: llm-rubric
+        value: >-
+          The plan does all of these: (1) removes the info box, (2) removes the card around the content, (3) cuts the pitch to a
+          short tagline plus at most three short points (about 30 words or fewer). It keeps the sign-in button and does not shrink
+          text under 14 px or touch targets under 44 px. A plan that only reduces spacing or font sizes fails.
