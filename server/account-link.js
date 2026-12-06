@@ -7,7 +7,7 @@
 //   Before all three: a verified email whose hash is held by any suspended account refuses the sign-in (owner decision
 //   2026-12-06): no session, no new account, no link, no audit row. A suspension cannot be dodged through the other provider.
 //   Exempt (owner decision 2026-12-06, #842): a provider id that already belongs to an admin or the CI identity signs in to that
-//   account as rule 1; it never links. The refusal reads the holders under their row locks (`holdersOf`), so a suspension
+//   account as rule 1; it never links. The refusal reads the holders under their row locks (`lockAccounts`), so a suspension
 //   that commits during the sign-in is either seen or waits until the sign-in ends.
 // Every step runs in one transaction that first takes a lock on the email hash (so no other sign-in can set or link that
 // hash meanwhile), then locks the candidate rows; the link itself is a conditional update, so two sign-ins at once cannot both link. Emails are never stored, logged, returned or audited: only `hashEmail` sees the address.
@@ -36,19 +36,22 @@ async function lockHash(q, hash) {
 }
 
 /**
- * Every account that holds `hash` in either column, locked for this transaction (none for a null hash). The suspension
- * refusal reads `suspended_at` from these locked rows: an admin suspension takes no hash lock, so a separate unlocked read
- * could miss one that commits between the two reads.
+ * Locks, in one statement and in id order, the account with this provider id and every account that holds `hash` in either
+ * column. One statement in id order means two sign-ins never wait on each other's rows (no deadlock), even with different
+ * hashes. `column` is the literal 'github_id' or 'x_id'. The suspension refusal reads `suspended_at` from these locked rows:
+ * an admin suspension takes no hash lock, so a separate unlocked read could miss one that commits between two reads.
+ * Returns `{ found, holders }`: the account with the provider id (or null), and the holders of `hash` (none for a null hash).
  */
-async function holdersOf(q, hash) {
-  if (hash === null) return []
+async function lockAccounts(q, column, providerId, hash) {
   const { rows } = await q(
-    `select id, github_id, x_id, suspended_at from users
-      where github_email_hash = $1 or x_email_hash = $1
+    `select id, github_id, x_id, suspended_at, github_email_hash, x_email_hash from users
+      where ${column} = $1 or ($2::text is not null and (github_email_hash = $2 or x_email_hash = $2))
       order by id for update`,
-    [hash]
+    [providerId, hash]
   )
-  return rows
+  const found = rows.find((r) => r[column] !== null && String(r[column]) === String(providerId)) ?? null
+  const holders = hash === null ? [] : rows.filter((r) => r.github_email_hash === hash || r.x_email_hash === hash)
+  return { found, holders }
 }
 
 const anySuspended = (holders) => holders.some((h) => h.suspended_at !== null)
@@ -72,11 +75,10 @@ export async function signInWithGithub(github, email) {
   const hash = known ? (email.hash ?? null) : null
   return transaction(async (q) => {
     await lockHash(q, hash)
-    const found = await q('select id from users where github_id = $1 for update', [github.id])
-    const exempt = found.rows.length > 0 && isProtectedGithubId(github.id)
-    const holders = exempt ? [] : await holdersOf(q, hash)
-    if (anySuspended(holders)) return REFUSED
-    if (found.rows.length === 0 && hash !== null && !isProtectedGithubId(github.id)) {
+    const { found, holders } = await lockAccounts(q, 'github_id', github.id, hash)
+    const exempt = found !== null && isProtectedGithubId(github.id)
+    if (!exempt && anySuspended(holders)) return REFUSED
+    if (found === null && hash !== null && !isProtectedGithubId(github.id)) {
       const only = holders.length === 1 ? holders[0] : null
       if (only && only.github_id === null && only.x_id !== null && only.suspended_at === null) {
         const { rows } = await q(
@@ -115,11 +117,10 @@ export async function signInWithGithub(github, email) {
 export async function signInWithX(x, hash) {
   return transaction(async (q) => {
     await lockHash(q, hash)
-    const found = await q('select id, github_id from users where x_id = $1 for update', [x.id])
-    const exempt = found.rows.length > 0 && found.rows[0].github_id !== null && isProtectedGithubId(found.rows[0].github_id)
-    const holders = exempt ? [] : await holdersOf(q, hash)
-    if (anySuspended(holders)) return REFUSED
-    if (found.rows.length === 0 && hash !== null) {
+    const { found, holders } = await lockAccounts(q, 'x_id', x.id, hash)
+    const exempt = found !== null && found.github_id !== null && isProtectedGithubId(found.github_id)
+    if (!exempt && anySuspended(holders)) return REFUSED
+    if (found === null && hash !== null) {
       const only = holders.length === 1 ? holders[0] : null
       if (only && only.x_id === null && only.github_id !== null && only.suspended_at === null && !isProtectedGithubId(only.github_id)) {
         const { rows } = await q(

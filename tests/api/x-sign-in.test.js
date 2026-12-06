@@ -495,9 +495,34 @@ describe('admin and CI exempt from the suspended-email refusal (#842)', () => {
     }
   })
 
+  it('no deadlock: each sign-in takes all its row locks in one statement, in id order', async () => {
+    // Two accounts that hold each other's hash in their other column, signing in at once with different hashes, would
+    // deadlock if each locked its own row first and the holders after. One locking statement per sign-in rules that out.
+    await insert({ github_id: 4242, x_id: '777', login: 'a', github_email_hash: HASH, x_email_hash: 'a'.repeat(64) })
+    await insert({ github_id: 50, x_id: '555', login: 'b', github_email_hash: 'a'.repeat(64), x_email_hash: HASH })
+    const pgQuery = async (text, params = []) => {
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    }
+    const locking = []
+    setQueryImpl(async (text, params) => {
+      if (/for update/.test(text)) locking.push(text)
+      return pgQuery(text, params)
+    })
+    try {
+      mockProviders({ emails: verified, xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
+      expect(sessionOf(await githubCallback())).not.toBeNull()
+      expect(sessionOf(await xCallback())).not.toBeNull()
+      expect(locking).toHaveLength(2)
+      for (const text of locking) expect(text).toMatch(/order by id for update/)
+    } finally {
+      setQueryImpl(pgQuery)
+    }
+  })
+
   it('race: a suspension that commits just before the holders are read still refuses the sign-in', async () => {
-    // The old code read suspensions once, unlocked, before holdersOf. Commit a suspension in that window: the refusal now reads
-    // suspended_at from the rows holdersOf locks, so it sees it, and no account is created.
+    // The old code read suspensions once, unlocked, before the holders query. Commit a suspension in that window: the refusal
+    // now reads suspended_at from the rows that query locks, so it sees it, and no account is created.
     const holder = await insert({ x_id: '555', login: 'holder', x_email_hash: HASH })
     const pgQuery = async (text, params = []) => {
       const result = await db.pg.query(text, params)
