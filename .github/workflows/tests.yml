@@ -77,7 +77,13 @@ jobs:
             # so pipefail cannot hide a match.
             flat=$(mktemp)
             LC_ALL=C sed -E 's/\xc2\xa0|\xe1\x9a\x80|\xe2\x80[\x80-\x8a\xa8\xa9\xaf]|\xe2\x81\x9f|\xe3\x80\x80|\xef\xbb\xbf/ /g' "$f" \
-              | LC_ALL=C sed -E "/$allowed/Id" | LC_ALL=C tr '\n' ' ' > "$flat"
+              | LC_ALL=C sed -E "/$allowed/Id" > "$flat"
+            # JS joins the kept lines with \n and adds none after the last. If the file has no final newline but sed's
+            # output ends in one, the allowed line was the last line and the newline before it is not in the JS text.
+            if [ "$(tail -c1 "$f" | od -An -tx1 | tr -d ' ')" != 0a ] && [ "$(tail -c1 "$flat" | od -An -tx1 | tr -d ' ')" = 0a ]; then
+              truncate -s -1 "$flat"
+            fi
+            LC_ALL=C tr '\n' ' ' < "$flat" > "$flat.1" && mv "$flat.1" "$flat"
             for p in "${patterns[@]}"; do
               if LC_ALL=C grep -qaiE "$p" "$flat"; then
                 echo "::error file=$f::Destructive pattern matched: $p"
