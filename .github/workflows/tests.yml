@@ -70,7 +70,7 @@ jobs:
 
           fail=0
           for f in "${files[@]}"; do
-            kept=$(grep -viE "$allowed" "$f" || true)
+            kept=$(grep -aviE "$allowed" "$f" || true)
             for p in "${patterns[@]}"; do
               if printf '%s\n' "$kept" | grep -iE "$p" >/dev/null; then
                 echo "::error file=$f::Destructive pattern matched: $p"
