@@ -48,6 +48,9 @@ pictures from the pull request's run" (`scripts/changelog-pictures.mjs`, in `smo
 secret) downloads it into `docs/changelogs/img/` before the live notice runs. The same checks apply: a regular PNG of at most
 200 KB, or text. The step never fails the deploy. Not checked: the first production notice with a page picture, which
 happens at the next deploy that changes a page.
+The step does nothing, and calls no API, when no added entry of the deployed commit names a picture (`findScreenshot` finds none): the
+notice could not use a picture then (#885). The job checks out the last 21 commits (`fetch-depth: 21`), the 20 of `RANGE_MAX` plus the
+parent of the last one; `tests/unit/smoke-checkout-depth.test.js` keeps the two in line.
 
 Nothing else sends a message. There is no message for a push, a new PR, a CI run, a merge, a preview build, or a docs-only merge. A failed Vercel deployment sends nothing either: the smoke job runs only when the deployment state is `success`. A docs-only merge creates no deployment (`scripts/vercel-ignore.mjs` skips the build).
 

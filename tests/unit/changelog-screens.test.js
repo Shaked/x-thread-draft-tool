@@ -155,7 +155,9 @@ describe('the picture job and the notice are wired without a secret and off the 
 })
 
 describe('fetchPictures (#805 task 2): the notice takes only new, safe pictures from the pull request run', async () => {
-  const { fetchPictures } = await import('../../scripts/changelog-pictures.mjs')
+  const { fetchPictures: fetchPicturesFor } = await import('../../scripts/changelog-pictures.mjs')
+  // The entry of the commit names a picture unless a test says otherwise (#885).
+  const fetchPictures = (opts) => fetchPicturesFor({ picture: () => 'docs/changelogs/img/entry.png', ...opts })
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -186,6 +188,16 @@ describe('fetchPictures (#805 task 2): the notice takes only new, safe pictures 
     const { img, cleanup, root } = setup()
     try {
       expect(fetchPictures({ repo: 'o/r', sha: SHA, dir: root, img, gh: fakeGh({ pulls: [] }) })).toEqual({ picked: 0, why: 'the commit has no pull request' })
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('makes no GitHub call when no entry of the commit names a picture (#885)', () => {
+    const { img, cleanup, root } = setup()
+    try {
+      const gh = () => { throw new Error('gh must not run') }
+      expect(fetchPicturesFor({ repo: 'o/r', sha: SHA, dir: root, img, gh, picture: () => '' })).toEqual({ picked: 0, why: 'no changelog entry of the commit names a picture' })
     } finally {
       cleanup()
     }
