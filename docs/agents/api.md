@@ -73,9 +73,15 @@ client id, the refresh token and the current access token. `xt-token` returns th
 token while it is valid, otherwise it refreshes, saves the rotated refresh token and prints the new
 access token. If it fails, it says to run `npm run agent:login` again. Set `XT_CREDENTIALS_FILE` to
 use another file. Do not run two refreshes at once: the second would reuse the first's spent token and
-revoke the connected app. `xt-token` guards this with a lock file next to the credentials file
-(`credentials.json.lock`), so several commands started together refresh once. A lock older than 60 seconds is
+revoke the connected app. `xt-token` guards this twice. A lock file next to the credentials file
+(`credentials.json.lock`) makes several commands started together refresh once. A lock older than 60 seconds is
 treated as left by a crashed command; one waiter at a time removes it (guard file `credentials.json.lock.break`).
+Lock and guard hold an owner token and are removed by renaming them to a private name and checking the file
+that was taken, so a newer file is put back, never deleted. The second guard is a claim file
+(`credentials.json.claim-<hash of the refresh token>`): a command creates it before it sends a refresh token, so
+each refresh token is sent once, even if a lock was lost. The request stops after 20 seconds. If it stops, the server answers 5xx, or
+a command is killed after claiming, the claim stays, the next command says an earlier command did not save its
+result, and you run `npm run agent:login` again.
 
 ## Error format and status codes
 
