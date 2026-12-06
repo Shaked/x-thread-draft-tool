@@ -106,7 +106,7 @@ const SHOW = { name: 'Show toolbar', exact: true }
 // Built inside the tests: the draft id exists only after beforeAll.
 function pagesFor() {
   return [
-    { name: 'draft list', path: '/', ready: (p: Page) => p.getByRole('heading', { name: 'Your Threads' }) },
+    { name: 'draft list', path: '/', ready: (p: Page) => p.getByRole('heading', { name: 'Your threads' }) },
     { name: 'editor', path: `/draft/${draftId}`, ready: (p: Page) => p.getByLabel('Draft title') },
     { name: 'settings', path: '/settings/tokens', ready: (p: Page) => p.getByRole('heading', { name: 'API tokens', level: 1 }) },
     { name: 'connected apps', path: '/settings/apps', ready: (p: Page) => p.getByRole('heading', { name: 'Connected apps', level: 1 }) }

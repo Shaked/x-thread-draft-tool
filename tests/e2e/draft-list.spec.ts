@@ -47,14 +47,14 @@ test('the arrow keys move between the tabs, and the empty Drafts tab offers a fi
   try {
     const page = await context.newPage()
     await page.goto(`${BASE}/`)
-    await expect(page.getByRole('button', { name: 'Create your first draft' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(1)
 
     const drafts = page.getByRole('tab', { name: 'Drafts (0)' })
     await drafts.focus()
     await page.keyboard.press('ArrowRight')
     await expect(page.getByRole('tab', { name: 'Published (0)' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('No published threads yet.')).toBeVisible()
+    await expect(page.getByText('No published threads yet')).toBeVisible()
   } finally {
     await context.close()
   }

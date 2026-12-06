@@ -489,7 +489,7 @@ export function registerComponentAudit() {
   // Escape closes, focus returns to the opener). The draft title is Hebrew, so the RTL pass shows real Hebrew text.
   for (const c of CASES) {
     test(`delete dialog at ${c.name}`, async ({ browser, request }) => {
-      const { context, page } = await openPage(browser, request, '/', c, { heading: 'Your Threads', drafts: [{ title: 'שרשור לדוגמה', posts: [{ id: 'h1', text: 'טקסט בעברית', images: [], embeddedTweet: null }] }] })
+      const { context, page } = await openPage(browser, request, '/', c, { heading: 'Your threads', drafts: [{ title: 'שרשור לדוגמה', posts: [{ id: 'h1', text: 'טקסט בעברית', images: [], embeddedTweet: null }] }] })
       try {
         const opener = page.getByRole('button', { name: 'Delete draft' }).first()
         await opener.click()

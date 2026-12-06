@@ -69,7 +69,7 @@ async function openMenu(page: Page) {
 }
 
 const pages = () => [
-  { name: 'list', path: '/', ready: (p: Page) => p.getByRole('heading', { name: 'Your Threads' }) },
+  { name: 'list', path: '/', ready: (p: Page) => p.getByRole('heading', { name: 'Your threads' }) },
   { name: 'editor', path: `/draft/${draftId}`, ready: (p: Page) => p.getByLabel('Draft title') },
   { name: 'settings', path: '/settings/tokens', ready: (p: Page) => p.getByRole('heading', { name: 'API tokens', level: 1 }) },
   { name: 'connected apps', path: '/settings/apps', ready: (p: Page) => p.getByRole('heading', { name: 'Connected apps', level: 1 }) }
@@ -142,7 +142,7 @@ for (const size of SIZES) {
       const { context, page } = await open(browser, size)
       try {
         await page.goto(`${BASE}/`)
-        await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+        await page.getByRole('heading', { name: 'Your threads' }).waitFor()
         await openMenu(page)
         await drawer(page).getByText('Dark', { exact: true }).click()
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -159,7 +159,7 @@ for (const size of SIZES) {
       const { context, page } = await open(browser, size)
       try {
         await page.goto(`${BASE}/`)
-        await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+        await page.getByRole('heading', { name: 'Your threads' }).waitFor()
         const header = page.locator('header.ui-page-header')
         await expect(header.getByText('Theme')).toHaveCount(0)
         await expect(header.getByRole('button', { name: 'API tokens' })).toHaveCount(0)
@@ -203,7 +203,7 @@ for (const size of SIZES) {
     const { context, page } = await open(browser, size, { cookie })
     try {
       await page.goto(`${BASE}/`)
-      await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+      await page.getByRole('heading', { name: 'Your threads' }).waitFor()
       await openMenu(page)
       await drawer(page).getByRole('button', { name: 'Sign out', exact: true }).click()
       await expect(page.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible()
@@ -217,7 +217,7 @@ test('with reduced motion the drawer does not animate', async ({ browser }) => {
   const { context, page } = await open(browser, SIZES[0], { reducedMotion: 'reduce' })
   try {
     await page.goto(`${BASE}/`)
-    await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+    await page.getByRole('heading', { name: 'Your threads' }).waitFor()
     await openMenu(page)
     expect(await drawer(page).evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
   } finally {
@@ -231,7 +231,7 @@ for (const size of SIZES) {
     try {
       await page.addInitScript(() => localStorage.setItem('xt-theme', 'dark'))
       await page.goto(`${BASE}/`)
-      await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+      await page.getByRole('heading', { name: 'Your threads' }).waitFor()
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
       await openMenu(page)
       const colours = await page.evaluate(() => ({
@@ -270,7 +270,7 @@ for (const size of SIZES) {
     const { context, page } = await open(browser, size)
     try {
       await page.goto(`${BASE}/`)
-      await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+      await page.getByRole('heading', { name: 'Your threads' }).waitFor()
       await openMenu(page)
       const line = drawer(page).getByRole('link', { name: /^Version / })
       await expect(line).toContainText('Version ')
@@ -346,7 +346,7 @@ for (const size of SIZES) {
       try {
         if (theme === 'dark') await page.addInitScript(() => localStorage.setItem('xt-theme', 'dark'))
         await page.goto(`${BASE}/`)
-        await page.getByRole('heading', { name: 'Your Threads' }).waitFor()
+        await page.getByRole('heading', { name: 'Your threads' }).waitFor()
         // The changelog lives inside the admin (#551): the drawer's one Admin link, then the admin menu.
         await openMenu(page)
         await drawer(page).getByRole('link', { name: 'Admin', exact: true }).click()
@@ -438,7 +438,7 @@ for (const size of SIZES) {
     const { context, page } = await open(browser, size, { cookie: adminCookie })
     try {
       await page.goto(`${BASE}/`)
-      await expect(page.getByRole('heading', { name: 'Your Threads' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads' })).toBeVisible()
       await openMenu(page)
       const adminLinks = drawer(page).locator('a[href^="/admin"]')
       await expect(adminLinks).toHaveCount(1)
@@ -466,10 +466,10 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { name: 'About', level: 1 })).toBeVisible()
       await expect(page.getByRole('link', { name: 'See what changed' })).toHaveCount(0)
       await page.goto(`${BASE}/changelog`)
-      await expect(page.getByRole('heading', { name: 'Your Threads' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads' })).toBeVisible()
       expect(new URL(page.url()).pathname).toBe('/')
       await page.goto(`${BASE}/admin/changelog`)
-      await expect(page.getByRole('heading', { name: 'Your Threads' })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads' })).toBeVisible()
       expect(new URL(page.url()).pathname).toBe('/')
       await openMenu(page)
       await expect(drawer(page).getByRole('link', { name: 'Changelog', exact: true })).toHaveCount(0)

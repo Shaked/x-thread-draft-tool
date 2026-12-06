@@ -77,7 +77,7 @@ export default function LoginPage({ suspended = false }) {
       authApi.login()
     } catch (err) {
       console.error('Login error:', err)
-      setError(err.message || 'Failed to login')
+      setError(err.message || 'Failed to sign in')
       setLoading(false)
     }
   }

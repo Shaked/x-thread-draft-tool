@@ -151,3 +151,16 @@ describe('the sign-in page pitch (#850)', () => {
     expect(container.textContent).not.toMatch(/posts? (it )?to X|publish to X/i)
   })
 })
+
+describe('the sign-in error text (#872)', () => {
+  it('says "Failed to sign in" when the GitHub redirect throws without a message', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    authApi.login.mockImplementationOnce(() => {
+      throw new Error('')
+    })
+    render(<LoginPage />)
+    const user = (await import('@testing-library/user-event')).default.setup()
+    await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to sign in')
+  })
+})
