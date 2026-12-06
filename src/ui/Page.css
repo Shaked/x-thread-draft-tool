@@ -11,6 +11,11 @@
   max-inline-size: var(--page-w-narrow);
 }
 
+/* A sign-in column: as wide as a dialog. */
+.ui-page--form {
+  max-inline-size: calc(var(--dialog-w) + 2 * var(--page-gutter));
+}
+
 .ui-page--wide {
   max-inline-size: var(--page-w-wide);
 }

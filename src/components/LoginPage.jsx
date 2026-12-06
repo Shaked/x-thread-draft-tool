@@ -2,21 +2,17 @@ import { useEffect, useState } from 'react'
 import { authApi } from '../utils/api'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
-import Card from '../ui/Card'
-import Icon from '../ui/Icon'
+import Hero from '../ui/Hero'
 import Inline from '../ui/Inline'
-import Logo from '../ui/Logo'
 import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
 
-// What a visitor gets. Each line has a line icon from src/ui/Icon. Every line is true on production today (#850).
-const FEATURES = [
-  { icon: 'compose', text: 'Write threads in English or Hebrew, with images and embedded tweets' },
-  { icon: 'agent', text: 'Connect your AI app as an MCP connector, and it writes and edits drafts for you' },
-  { icon: 'sync', text: 'Agents can write, edit, share and export drafts through the API' },
-  { icon: 'lock', text: 'Lock a draft: your browser encrypts it, and AI apps do not get what you wrote in it' },
-  { icon: 'share', text: 'Share a draft with a link that expires, or export and copy it' }
+// What a visitor gets, in three short points with a line icon each. Every point is true on production today (#850).
+const TAGLINE = 'Draft X threads. Nothing is posted to X.'
+const POINTS = [
+  { icon: 'agent', text: 'Write from your AI app (MCP) or the API' },
+  { icon: 'lock', text: 'Lock a draft: your browser encrypts it' },
+  { icon: 'share', text: 'Share with a link that expires' }
 ]
 
 // The last answer of GET /api/auth/providers is kept here, so the next visit paints both buttons at once (#847).
@@ -87,58 +83,41 @@ export default function LoginPage({ suspended = false }) {
   }
 
   return (
-    <Page width="narrow">
+    <Page width="form">
       <Stack gap={4}>
-        <Logo size="lg" />
-        <PageHeader
-          title="X Thread Draft Tool"
-          subtitle="Draft X threads on the web or from your AI app. Drafts stay private, and nothing is posted to X for you."
-          bar={false}
-        />
-        <Card padding="md">
-          <Stack gap={4}>
-            <Stack gap={3}>
-              {FEATURES.map((feature) => (
-                <Inline key={feature.text} gap={3} align="start" wrap={false}>
-                  <Icon name={feature.icon} />
-                  <span>{feature.text}</span>
-                </Inline>
-              ))}
-            </Stack>
-            {suspended && <Banner tone="danger" role="alert">This account is suspended.</Banner>}
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={loading}
-              reserve={xEnabled === null}
-              loadingLabel="Redirecting to GitHub…"
-              onClick={handleGitHubLogin}
-            >
-              Sign in with GitHub
+        <Hero title="X Thread Draft Tool" tagline={TAGLINE} points={POINTS} />
+        {suspended && <Banner tone="danger" role="alert">This account is suspended.</Banner>}
+        <Stack gap={2}>
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            brand="github"
+            loading={loading}
+            reserve={xEnabled === null}
+            loadingLabel="Redirecting to GitHub…"
+            onClick={handleGitHubLogin}
+          >
+            Sign in with GitHub
+          </Button>
+          {xEnabled === true && (
+            <Button variant="secondary" size="lg" fullWidth brand="x" disabled={loading} onClick={handleXLogin}>
+              Sign in with X
             </Button>
-            {xEnabled === true && (
-              <Button variant="secondary" size="lg" fullWidth disabled={loading} onClick={handleXLogin}>
-                Sign in with X
-              </Button>
-            )}
-            {xEnabled === null && (
-              // Nothing remembered yet: both buttons are held (hidden) until the answer arrives, so they appear on the same paint.
-              <Button variant="secondary" size="lg" fullWidth reserve>
-                Sign in with X
-              </Button>
-            )}
-            {error && <Banner tone="danger" role="alert">{error}</Banner>}
-          </Stack>
-        </Card>
+          )}
+          {xEnabled === null && (
+            // Nothing remembered yet: both buttons are held (hidden) until the answer arrives, so they appear on the same paint.
+            <Button variant="secondary" size="lg" fullWidth brand="x" reserve>
+              Sign in with X
+            </Button>
+          )}
+          {error && <Banner tone="danger" role="alert">{error}</Banner>}
+        </Stack>
         <Inline align="center">
           <Button variant="ghost" size="sm" href="/llms.txt">
             For AI agents and developers
           </Button>
         </Inline>
-        <Banner tone="info" role="none">
-          No sign-up required. Just authenticate with GitHub{xEnabled === true ? ' or X' : ''} to start drafting threads.
-        </Banner>
       </Stack>
     </Page>
   )
