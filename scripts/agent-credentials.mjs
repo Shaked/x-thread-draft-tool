@@ -7,7 +7,7 @@
 // access_expires_at is epoch milliseconds. Refreshing rotates refresh_token, so the file is rewritten
 // on every refresh.
 import { randomBytes } from 'node:crypto'
-import { chmod, link, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 
@@ -153,25 +153,44 @@ async function releaseLock(lockPath, owner) {
   }
 }
 
-/** Moves a lock older than staleMs out of the way. Returns true when it did. */
+/** Removes a file only when it is older than staleMs. Returns true when it did. */
+async function removeIfOlder(filePath, staleMs) {
+  try {
+    if (Date.now() - (await stat(filePath)).mtimeMs <= staleMs) return false
+    await unlink(filePath)
+    return true
+  } catch {
+    return false // Already gone, or a newer one took its place.
+  }
+}
+
+/**
+ * Removes a lock older than staleMs. Returns true when the caller should retry the exclusive create.
+ * Only the caller that creates the guard file (also with wx) may remove the stale lock. While the stale
+ * lock exists, no one can create a fresh one (wx fails with EEXIST), so a fresh lock is never mistaken
+ * for the stale one. Moving the lock with rename was not safe: rename acts on whatever sits at the path
+ * by then, and the put-back left a gap in which a second caller could take the lock.
+ */
 async function breakStaleLock(lockPath, staleMs) {
+  const guard = `${lockPath}.break`
+  const token = `${process.pid}:${randomBytes(8).toString('hex')}`
+  try {
+    await writeFile(guard, token, { flag: 'wx', mode: 0o600 })
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err
+    // Another waiter is breaking the lock. A guard that outlives the stale limit belongs to a crashed one.
+    await removeIfOlder(guard, staleMs)
+    return false
+  }
   try {
     const info = await stat(lockPath)
     if (Date.now() - info.mtimeMs <= staleMs) return false
-    // rename is atomic, so only one waiter removes the stale lock.
-    const moved = `${lockPath}.stale-${process.pid}-${randomBytes(4).toString('hex')}`
-    await rename(lockPath, moved)
-    // Another waiter may have replaced the stale lock with a fresh one since our stat. If we moved a fresh
-    // lock, put it back (link never overwrites) and wait instead of entering the refresh.
-    if (Date.now() - (await stat(moved)).mtimeMs <= staleMs) {
-      await link(moved, lockPath).catch(() => {})
-      await unlink(moved).catch(() => {})
-      return false
-    }
-    await unlink(moved).catch(() => {})
+    await unlink(lockPath)
     return true
-  } catch {
-    return true // It vanished meanwhile; retry the exclusive create.
+  } catch (err) {
+    return err.code === 'ENOENT' // It vanished meanwhile; retry the exclusive create.
+  } finally {
+    await releaseLock(guard, token)
   }
 }
 
