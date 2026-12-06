@@ -47,13 +47,22 @@ describe('/privacy and /terms are static pages (#845)', () => {
     expect(terms).not.toContain('id="root"')
   })
 
-  it('vercel.json rewrites /privacy and /terms before the catch-all, and the service worker leaves them alone', () => {
-    const rewrites = JSON.parse(read('vercel.json')).rewrites.map((r) => r.source)
-    const catchAll = rewrites.findIndex((s) => s.startsWith('/(('))
-    expect(rewrites.indexOf('/privacy')).toBeGreaterThanOrEqual(0)
-    expect(rewrites.indexOf('/privacy')).toBeLessThan(catchAll)
-    expect(rewrites.indexOf('/terms')).toBeGreaterThanOrEqual(0)
-    expect(rewrites.indexOf('/terms')).toBeLessThan(catchAll)
-    expect(read('vite.config.js')).toMatch(/navigateFallbackDenylist: \[[^\]]*\/\^\\\/privacy\(\\\?\|\$\)\/[^\]]*\/\^\\\/terms\(\\\?\|\$\)\//)
+  it('vercel.json rewrites both spellings of /privacy and /terms before the catch-all, and the service worker leaves them alone', () => {
+    const rewrites = JSON.parse(read('vercel.json')).rewrites
+    const sources = rewrites.map((r) => r.source)
+    const catchAll = sources.findIndex((s) => s.startsWith('/(('))
+    // #853: the trailing-slash spellings open the same files as the plain ones.
+    const target = { '/privacy': '/privacy.html', '/privacy/': '/privacy.html', '/terms': '/terms.html', '/terms/': '/terms.html' }
+    for (const [source, destination] of Object.entries(target)) {
+      const at = sources.indexOf(source)
+      expect(at, source).toBeGreaterThanOrEqual(0)
+      expect(at, source).toBeLessThan(catchAll)
+      expect(rewrites[at].destination, source).toBe(destination)
+    }
+    const viteConfig = read('vite.config.js')
+    expect(viteConfig).toContain('/^\\/privacy\\/?(\\?|$)/')
+    expect(viteConfig).toContain('/^\\/terms\\/?(\\?|$)/')
+    // The local server (vite, vite preview) answers the same spellings with the same files.
+    for (const [source, destination] of Object.entries(target)) expect(viteConfig, source).toContain(`'${source}': '${destination}'`)
   })
 })

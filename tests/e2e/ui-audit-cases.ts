@@ -139,7 +139,7 @@ const EXEMPT_TARGETS = [
 
 // No axe rule is disabled: index.html allows pinch zoom (plan task U5 removed maximum-scale and user-scalable=no).
 const AXE_DISABLED: string[] = []
-const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
+export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']
 
 // The scales from src/styles/tokens.css, in px (rem values in the file are 16 px).
 const FONT_PX = [12, 14, 16, 18, 20, 24, 28]
@@ -312,7 +312,8 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
 }
 
 // Phones only: every visible control is at least 44 x 44 (inline links inside text and EXEMPT_TARGETS excepted).
-async function smallTargets(page: Page): Promise<string[]> {
+// Exported for tests/e2e/legal-pages.spec.ts (#853): the same rule for the static legal pages.
+export async function smallTargets(page: Page): Promise<string[]> {
   return page.evaluate((exempt: string[]) => {
     const found: string[] = []
     const controls = 'button, a, input, select, textarea, [role=tab], [role=menuitem], [role=switch]'
