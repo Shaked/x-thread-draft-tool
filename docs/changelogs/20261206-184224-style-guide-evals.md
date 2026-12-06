@@ -1,11 +1,11 @@
 # One style guide for every screen
 
-- Agents now follow one style guide for the logo, the header, the amount of text, spacing, the GitHub and X marks, and phone fit, so new screens stop being built by guess.
+- Agents now follow one style guide for the logo, the header, the amount of text, spacing, the GitHub and X marks, and phone fit.
 - A set of 17 test tasks checks that an agent who reads the guide gets these answers right. It runs when the guide changes, on the Claude subscription.
 - Nothing in the app looks different yet: the places where today's screens break the guide are listed in it, to be fixed one by one.
 
 Area: Design
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/870
 
 ## Technical details
 
