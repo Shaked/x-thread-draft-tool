@@ -24,6 +24,7 @@ import Input from '../ui/Input'
 import { idsFromTheirs, mergeDraftEdits } from '../utils/draftMerge'
 import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
+import BrandLink from '../ui/BrandLink'
 import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
 import UnlockDraft from '../components/UnlockDraft'
@@ -794,7 +795,8 @@ function LoadScreen({ title, description, action, signedOut = false }) {
   return (
     <Page width="narrow">
       <Stack gap={4}>
-        <PageHeader title={title} subtitle={description} menu={false} bar={!signedOut} brand={signedOut} />
+        {signedOut && <BrandLink />}
+        <PageHeader title={title} subtitle={description} menu={false} bar={!signedOut} />
         {action}
       </Stack>
     </Page>

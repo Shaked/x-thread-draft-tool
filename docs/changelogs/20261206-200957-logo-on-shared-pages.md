@@ -9,5 +9,5 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/878
 
 ## Technical details
 
-- New `BrandLink` (moved out of `PageHeader`); `PageHeader` gets a `brand` prop for `bar={false}` screens; the shared preview has a fixed logo strip above the frame. The app name now shows from 360 px (it was 600 px), as the style guide says.
+- New `BrandLink` for the signed-out screens; `PageHeader` is not changed. The shared preview has a fixed logo strip about 60 px high above the frame.
 - Pictures: `docs/screenshots/871-logo-shared-pages/`.

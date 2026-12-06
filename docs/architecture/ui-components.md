@@ -46,7 +46,7 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
 
-- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen, and on the signed-out shared preview and sign-in draft screens. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen, and on the signed-out shared preview and sign-in draft screens (`BrandLink`). Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
 - Example: `<Logo size="lg" />`
 
 ## BrandLink
@@ -58,7 +58,7 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | none | | | The `md` `Logo` and the app name as one link to `/`. |
 
-- States: none. The name shows from 360 px; under 360 px it stays for screen readers only. Used by `PageHeader` (the header bar, and `brand` on a `bar={false}` screen) and in the signed-out shared preview.
+- States: none. The name shows from 360 px; under 360 px it stays for screen readers only. Used on the signed-out shared preview and the draft screen that asks for sign-in. The header bar has its own link (`PageHeader`).
 - Example: `<BrandLink />`
 
 ## Hero
@@ -104,7 +104,7 @@ Some components have a second implementation behind the Components feature flag 
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
 
-- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. Order of the bar and what never goes in it: the style guide, "Header bar".
+- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge (admin only) is drawn here, after the logo or Back link. Order of the bar and what never goes in it: the style guide, "Header bar".
 - Example: `<PageHeader title="Changelog" subtitle="Version 1.2, deployed today" back={{ to: '/', label: '← Back to drafts' }} />`
 
 ## Section

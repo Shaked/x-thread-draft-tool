@@ -6,9 +6,9 @@ import Logo from './Logo'
 // screens (a shared preview, a draft that needs sign-in). Size md only; style guide, "Logo".
 export default function BrandLink() {
   return (
-    <Link to="/" className="ui-page-header__brand">
+    <Link to="/" className="ui-brand-link">
       <Logo />
-      <span className="ui-page-header__brand-name">X Thread Draft Tool</span>
+      <span className="ui-brand-link__name">X Thread Draft Tool</span>
     </Link>
   )
 }

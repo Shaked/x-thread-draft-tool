@@ -1,5 +1,5 @@
-/* The logo and app name next to the menu button. Under 360 px only the logo shows (style guide, "Logo"); the name stays for screen readers. */
-.ui-page-header__brand {
+/* The logo and app name, one link to the home page (style guide, "Logo"). Under 360 px only the logo shows; the name stays for screen readers. */
+.ui-brand-link {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -11,12 +11,12 @@
 }
 
 @media (width < 360px) {
-  .ui-page-header__brand {
+  .ui-brand-link {
     min-inline-size: var(--hit-min);
     justify-content: center;
   }
 
-  .ui-page-header__brand-name {
+  .ui-brand-link__name {
     position: absolute;
     inline-size: 0;
     block-size: 0;
