@@ -1,6 +1,14 @@
-The database migration check now lets one approved line through, so accounts can exist without a GitHub id (for sign in with X).
+# Accounts can now exist without a GitHub sign-in, ready for sign in with X
 
-- Allowed, as a whole line only: `alter table users alter column github_id drop not null;`. It deletes no data.
-- Shaked approved exactly this line on 2026-12-06, for [#830 sign in with X](https://github.com/Shaked/x-thread-draft-tool/issues/830).
-- Every other `drop`, `truncate` and `delete from` is still refused, in `tests/api/oauth-migration.test.js` and in CI.
-- New test: the approved line passes; another column, another table, `drop default`, `drop column`, and the line with a second statement all fail.
+- The database safety check now lets through one change that Shaked approved on 2026-12-06: an account no longer needs a GitHub id.
+- That change deletes nothing. Every other change that could delete data is still refused.
+- Nothing changes for people yet. Sign in with X uses this in a later change.
+
+Area: Docs
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/832
+
+## Technical details
+
+- `tests/api/oauth-migration.test.js`: `ALLOWED_LINES` holds one whole-line pattern, `alter table users alter column github_id drop not null;`. `destructiveMatches(sql)` drops allowed whole lines, then runs every `DESTRUCTIVE` pattern on the rest. Issue #830.
+- `.github/workflows/tests.yml`, step "Lint database migrations": the same whole line is removed with `grep -viE` before the same patterns run.
+- New test: the approved line passes (also in capitals with extra spaces). Another column, another table, `drop default`, `drop column`, a second statement on the same or the next line, and the statement split over two lines all fail.
