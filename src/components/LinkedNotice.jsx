@@ -12,7 +12,9 @@ export default function LinkedNotice() {
   const toast = useToast()
   useEffect(() => {
     const url = new URL(window.location.href)
-    const message = LINKED_TEXT[url.searchParams.get('linked')]
+    const key = url.searchParams.get('linked')
+    // Only the two known keys: a name such as __proto__ must never reach the toast.
+    const message = Object.hasOwn(LINKED_TEXT, key) ? LINKED_TEXT[key] : null
     if (!url.searchParams.has('linked')) return
     url.searchParams.delete('linked')
     window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)

@@ -46,4 +46,20 @@ describe('the linked notice', () => {
     expect(LINKED_TEXT.x).toBe('Your X account is now linked to this account.')
     expect(window.location.search).toBe('')
   })
+
+  it('shows nothing for an unknown or inherited key such as __proto__, and still clears it', async () => {
+    for (const value of ['__proto__', 'constructor', 'toString', 'other']) {
+      window.history.replaceState(null, '', `/?linked=${value}`)
+      render(
+        <ToastProvider>
+          <LinkedNotice />
+          <p>page</p>
+        </ToastProvider>
+      )
+      expect(await screen.findByText('page')).toBeTruthy()
+      expect(window.location.search).toBe('')
+      expect(screen.queryByText(/is now linked/)).toBeNull()
+      cleanup()
+    }
+  })
 })
