@@ -4,7 +4,7 @@
 
 Area: Docs
 Screenshot: not needed, a docs change with no page change
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/891
 
 ## Technical details
 
