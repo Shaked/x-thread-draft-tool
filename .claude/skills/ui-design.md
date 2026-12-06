@@ -1,101 +1,125 @@
 ---
 name: ui-design
-description: How to add or change a page, component, colour, spacing, text size, icon or interaction with the design system (tokens, src/ui components, checklist before the PR). Read it before any UI change; read ui-debug for running the app, screenshots and error capture.
+description: The style guide for every UI change. It decides where the logo goes, the header order, how much text a screen carries, which space token fits which gap, how other services' marks are used, phone fit, and the button, icon and component rules. Read it before any UI change; read ui-debug for running the app, screenshots and error capture.
 ---
 
 # Skill: UI design with the design system
-Use this skill for any change to a page, component, colour, spacing, text size, icon or interaction in src/,
-and for new pages (admin, view-as bar).
+The one style guide for any change a person sees in `src/`. Do not guess: if this guide does not decide it, ask Opus, then add the rule here.
+- Tokens: `src/styles/tokens.css` is the only place for colour, size, font, time, shadow and z-index values.
+- Components: `src/ui/`, with props, states and examples in [`docs/architecture/ui-components.md`](../../docs/architecture/ui-components.md) (the reference; the rules are here). Pages only compose them.
+- Run the app, sign in, take screenshots and capture errors with `.claude/skills/ui-debug/SKILL.md`. This guide does not repeat it.
 
-## The system in one screen
-- Tokens: src/styles/tokens.css is the only place for colour, size, font, time, shadow and z-index values.
-- Components: src/ui/, listed with props in docs/architecture/ui-components.md. Pages only compose them.
-- Plan and decisions: docs/plans/ui-design-system.md (sections 2 to 4).
+## Logo
+Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an `<img>`, a third size, a new colour, a stretch or a `style`.
+| Screen | Logo | Where |
+|---|---|---|
+| Signed-in page without a Back link (draft list) | `md` + the app name | In the header bar, right after the menu button. Together they are one link to `/`. |
+| Signed-in page with a Back link (settings, admin, editor) | none | The Back link takes the logo's place. |
+| Sign-in | `lg` | Centred, above the `h1` (the app name), nothing above it. |
+| Loading screen | `lg` + the app name | Start of the page, name beside it. |
+| Other signed-out screen (shared preview, a draft that needs sign-in) | `md` + the app name | Top of the page, above the title, one link to `/`. |
+- The logo is decorative (`aria-hidden`), so the text "X Thread Draft Tool" always sits beside it or directly under it.
+- Once per screen. Never in a dialog, the menu drawer, a card, a banner, a toast, an empty state or a list row, and never as decoration.
+- At least `--space-2` of clear space on every side. Nothing sits between the logo and the app name.
+- The app name beside the header logo shows from 360 px; under 360 px only the logo shows and the name stays for screen readers.
 
-## Debugging and screenshots
-- Run the app, sign in, take screenshots and capture errors with `.claude/skills/ui-debug/SKILL.md`. This skill does not repeat it.
+## Header bar (signed-in pages)
+One bar, `PageHeader`. Order from the inline start: 1) Menu button, 2) the logo and app name, or the Back link, 3) status badges (Admin).
+At the inline end: the page actions, then Sign out (from 768 px; under 768 px they are in the bottom bar, which `AppBar` does itself).
+- Nothing goes between the menu button and the logo. A badge never comes before the logo or the Back link.
+- The page title (`h1`) is under the bar, never in it. Title 1 to 4 words, sentence case: "Your threads", "API tokens".
+- A new page action goes in PageHeader `actions`, never in `status` (text and badges only) and never next to the logo.
+- Signed-out screens use `bar={false}`: no menu, no actions, no bottom bar.
+- A settings page: `<Page width="narrow">`, `<PageHeader title="…" back={{ to: '/', label: 'Back to drafts' }} />`, no logo.
 
-## Add or change a page
-1. Start from Page + PageHeader + Section. Pick the page width (narrow, default, wide).
-2. Use only src/ui components and their props. No CSS file in src/pages. No style= prop.
-3. Need something the kit does not have? First check the component list. Then add a prop to an existing component,
-   or a new component in src/ui with a row in the list (props, states, example) in the same PR.
-4. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm.
-5. User text gets dir="auto".
+## Copy: how much text a screen carries
+A screen says one thing and has one primary action. Cut before you add.
+| Part | Limit |
+|---|---|
+| Page title, empty-state title, section title | 1 to 5 words, sentence case, no full stop |
+| Subtitle, empty-state description | One sentence, at most 12 words |
+| Section description, banner, help text | One sentence, at most 20 words; link to the docs for the rest |
+| Dialog body | At most 30 words |
+| Button | Verb first, 1 to 3 words, sentence case: "New draft", "Create token". "Sign in with GitHub" is the one longer form |
+| Signed-out pitch (sign-in) | One tagline of at most 8 words and up to 3 points of at most 40 characters each, before the first button: about 30 words, never above 35. Count them. Tagline today: "Draft X threads. Nothing is posted to X." (8 words) |
+- Never say one thing twice on a screen: a description does not repeat its title or its button, and no box repeats what the buttons say.
+- A `Banner` is for a state the person must know (error, warning, locked). Never for a pitch, a tip or "no sign-up required".
+- Empty state: what is empty, at most one line that adds a fact, and one primary text button. No second button, no icon, no logo, no picture.
+  Write the variant (a Button is secondary by default): `<EmptyState title="No drafts yet" action={<Button variant="primary" onClick={createNewDraft}>New draft</Button>} />`
+- Words: draft, thread, post (never "tweet"); "Sign in" and "Sign out" (never "log in"); "X" (never "Twitter"). Never say the app posts to X.
+- No "please", "simply", "just", "click here", "welcome", exclamation marks or emoji. User text gets `dir="auto"`.
+- Interface text is English: no Hebrew string in the web app until it has a translation table. MCP views have both languages: a control added there needs both.
 
-## Add or change a component
-1. One file src/ui/<Name>.jsx (+ <Name>.css). Class names ui-<name>, ui-<name>--<variant>.
-2. Values only from tokens. Logical CSS properties only.
-3. Write every state: default, hover (inside @media (hover: hover)), pressed, focus-visible, disabled
-   (disabledReason), loading (same width).
-4. Touch target 44 px. Transitions name their properties and use the duration tokens.
-5. Update docs/architecture/ui-components.md.
+## Spacing: which token for which gap
+Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer element or `style` on a page.
+| Gap | Token | Step |
+|---|---|---|
+| A label and its help or error text; lines of one item | `--space-1` (4 px) | 1 |
+| Parts of one group: icon and label, buttons of one group, title and subtitle, logo and name, points of a list | `--space-2` (8 px) | 2 |
+| Rows of one block: form fields, lines of a card | `--space-3` (12 px) | 3 |
+| Blocks in a section or a card; two groups of buttons; card padding; the phone gutter | `--space-4` (16 px) | 4 |
+| The header and the content; the page top; parts of one section | `--space-6` (24 px) | 6 |
+| Two `Section`s of a page: `<Stack gap={8}>` | `--space-8` (32 px) | 8 |
+- `--space-12` (48 px) is only the room inside `EmptyState`. `--space-10` and `--space-16` are not for page layout.
+- Never stack two paddings (a card in a card, a padded box in a card). A single action needs no card around it.
+- On a phone no gap between two parts is above 24 px, except inside `EmptyState`.
+
+## Marks of other services (GitHub, X)
+- Only the service's official mark, through `Button` `brand="github"` or `brand="x"` (`BrandMark`, built by #864). Never draw one, never use `Icon` for it (`Icon` `x` is not the X mark), never paste an `<svg>`.
+- Only to point at the service: its sign-in button or its row in a list of connected accounts. Never as decoration and never next to our logo.
+- Unaltered: 20 px, one flat colour (the button's text colour), never mirrored, tilted, outlined or recoloured, and never larger than our logo.
+- Wording: "Sign in with GitHub", "Sign in with X". GitHub is the primary button; X is `variant="secondary"` right under it, gap `--space-2`.
+- A new service: copy the path byte for byte from simple-icons, and write its version and licence in the reference doc.
+
+## Phone fit (390 x 664)
+- The first screen at 390 x 664 (iPhone Safari) shows the main action in full: the primary button's bottom edge is at most 664 px, or 608 px on a page with the bottom bar (56 px).
+- A signed-out screen fits whole: `scrollHeight <= 664`. Check 375 x 548 too. No sideways scroll at 320 px.
+- Prove it with Playwright: `setViewportSize({ width: 390, height: 664 })`, then `boundingBox()` of the primary action: `y + height <= 664` (or 608).
+- When it does not fit, cut in this order: 1) a box that repeats the buttons, 2) a card around one action, 3) second sentences, 4) gaps down to `--space-2`.
+  Never shrink text under 14 px (`--font-size-sm`) or a target under 44 px, and never hide the primary action.
+- Never wrap a button label onto two lines. When a row does not fit, drop in this order: 1) the text of secondary buttons (the icon stays),
+  2) secondary actions move into one "More" menu (icon `more`), 3) the primary action keeps its text down to 360 px.
+  Destructive and primary actions never go behind "More" alone; navigation (Back, Menu) never moves.
+- Bottom bar: at most 5 icons plus the primary action. A sixth action means two of them become one Menu.
+
+## Add or change a page or a component
+1. A page starts from Page + PageHeader + Section. Widths: `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
+2. Only `src/ui` components and their props. No CSS file in `src/pages`. No `style=` prop. Something missing: add a prop or a component in `src/ui`
+   with a row in the reference doc (props, states, example) in the same PR.
+3. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm (`DeleteButton` does both).
+4. A component is one file `src/ui/<Name>.jsx` (+ `<Name>.css`), classes `ui-<name>`, `ui-<name>--<variant>`, values only from tokens, logical CSS properties only.
+5. Write every state: default, hover (inside `@media (hover: hover)`), pressed, focus-visible, disabled (disabledReason), loading (same width).
+   Touch target 44 px. Transitions name their properties and use the duration tokens.
 
 ## Buttons: icon, icon + text, or text
 Pick the form by the control's job, not by the space left over.
-1. Icon only (IconButton): a tool the user presses often and that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is one of the known ones: copy, duplicate, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus, sync. Examples: History, Copy, Duplicate draft, Remove post, Remove image, carousel arrows. Per-row actions in a list (Duplicate draft, Delete draft, Revoke token) are icon only with a label. `duplicate` means make a copy of a draft; `copy` means copy text (#849).
-2. Icon + text (Button with icon): page-level actions in the header on screens from 768 px, and the one primary action. Under 768 px they sit in the bottom bar and show the icon only (AppBar.css does this; do not redo it).
-3. Text only (Button): an action that happens once on the screen and has no known icon, every button in a dialog, banner or empty state (Restore this version, Keep mine, Close), and any destructive action that cannot be undone (Delete user). A retry or reload button in a banner (Try again, Reload) is text plus the `sync` icon (#849).
-4. Never put a text button on top of a picture. Over media use IconButton only.
-5. A new action in the editor header goes in PageHeader `actions`, never in `status`. `status` holds text and badges only.
-
-### Size and spacing
-- IconButton is 44 x 44 with a 20 px icon. Do not make a smaller one. No size prop.
-- Text buttons in a row or card header use size="sm" (36 px with a mouse, 44 px on touch). Page actions use md.
-- Gap between buttons in one group: --space-2. Between two groups: --space-4 or a divider. Destructive buttons sit last (inline end) in their group.
-
-### Grouping
-- Three or more actions of one kind on the same object (copy text / link / image; share links) become ONE Menu with a trigger named by the verb (Copy, Share, Export). Two actions may stay as two buttons.
-- At most 2 controls in a post header besides the drag handle and the number. More go into a menu.
-- Menu items are text, start with the verb, and say the object: "Copy text", "Copy link", "Copy image 2".
-
-### Name and tooltip
-- Every icon-only control has `label`. It is the accessible name and the tooltip. Verb first, then the object, 2 to 4 words, no full stop: "History", "Copy post 2", "Remove image".
-- When the same control repeats, the label carries the number: "Remove post 3".
-- A Button with visible text: do not set ariaLabel unless it adds the number ("Remove" -> "Remove post 3"), and then it must start with the visible text. `title` is only for an extra explanation, never a second name.
-- Interface text is English. Do not add a Hebrew string to the web app until it has a translation table; then every label goes through it. MCP views already have both languages: a control added there needs both.
+1. Icon only (IconButton): a tool pressed often that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is a known one: copy, duplicate, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus, sync. Per-row actions in a list (Duplicate draft, Delete draft, Revoke token) are icon only with a label. `duplicate` copies a draft; `copy` copies text.
+2. Icon + text (Button with icon): page-level actions in the header from 768 px, and the one primary action.
+3. Text only (Button): an action that happens once on the screen and has no known icon, every button in a dialog, banner or empty state, and a destructive action that cannot be undone (Delete user). A retry or reload button in a banner is text plus the `sync` icon.
+4. Never a text button on top of a picture: over media use IconButton only.
+- Size: IconButton is 44 x 44 with a 20 px icon, no size prop. Text buttons in a row or card header use `size="sm"`; page actions use md. Destructive buttons sit last (inline end) in their group.
+- Grouping: three or more actions of one kind on one object become ONE Menu named by the verb (Copy, Share, Export). At most 2 controls in a post header besides the drag handle and the number. Menu items are text, verb first, with the object: "Copy text", "Copy link".
+- Name: every icon-only control has `label` (the accessible name and the tooltip): verb, then object, 2 to 4 words, no full stop; a repeated control carries the number: "Remove post 3". A Button with visible text sets `ariaLabel` only to add the number, starting with the visible text. `title` is never a second name.
 - A control that opens a dialog or menu sets haspopup ("dialog" or "menu") and, for a menu, expanded.
+- Right to left: icons that point (prev, next, back, chevron) get `mirror`; icons that do not point, the logo and brand marks are never mirrored. Never type an arrow or a tick as text ("←", "✓"): use Icon.
+- Copied: the icon becomes `check` for 2 seconds, the label "Copied", a polite live region says "Copied"; a failed copy shows a danger toast.
+- Loading: the spinner replaces the icon, same size, aria-busy. Disabled: prefer disabledReason; hide a control only when it can never apply on this screen.
+- Destructive icon-only buttons only when the action can be undone (History) or asks with useConfirm; they use the danger tone.
+- A new icon: one path in PATHS in `src/ui/Icon.jsx` (24 x 24, line only, one lowercase word) and its name in the Icon row of the reference doc. One icon means one thing everywhere.
 
-### Right to left
-- Logical CSS properties only. Icons that point (prev, next, back, chevron, undo-style arrows) get `mirror`. Icons that do not point (copy, trash, history clock, link, image) are never mirrored.
-- Never type an arrow or a tick as text ("←", "✓"). Use Icon.
+## Where main breaks these rules (follow-ups, not part of a guide change)
+- Header: the Admin badge sits between the menu button and the logo (`src/components/AppMenu.jsx`); the app name hides under 600 px, not 360 px (`src/ui/PageHeader.css`).
+- Sign-in: the logo is at the start, the pitch is about 70 words in a card with an info box, and the buttons have no marks. #864 fixes all of it and adds `Hero`, `BrandMark`, `Button` `brand` and `Page width="form"`.
+- The shared preview (`src/pages/XThreadPreviewPage.jsx`) and the draft that needs sign-in (`src/pages/DraftEditor.jsx`) show no logo.
+- Copy: "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
+- Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0.
 
-### States
-- Copied: the icon changes to `check` for 2 seconds, the label becomes "Copied", and a polite live region says "Copied". The button keeps its size. A failed copy shows a danger toast (never silent).
-- Loading: the spinner replaces the icon, same size, aria-busy, clicks ignored.
-- Disabled: prefer disabledReason (the button stays focusable and the reason shows as tooltip and help text). Hide a control only when it can never apply on this screen (read-only view); otherwise disable it.
-- Destructive icon-only buttons are allowed only when the action can be undone (History restores it) or asks with useConfirm. They use the danger tone.
-
-### Phone width and short space
-- Never wrap a button label onto two lines and never let a row scroll sideways at 320 px.
-- When a row does not fit, drop things in this order: 1) text of secondary buttons (icon stays), 2) secondary actions move into one "More" menu (icon `more`), 3) the primary action keeps its text down to 360 px. Destructive and primary actions never go behind "More" alone; navigation (Back, Menu) never moves.
-- Bottom bar: at most 5 icons plus the primary action. A sixth action means two of them become one Menu.
-
-### Adding an icon
-- One path in PATHS in src/ui/Icon.jsx: 24 x 24 viewBox, line only (stroke, no fill), same stroke as the rest, name is one lowercase word. Add the name to the Icon row in docs/architecture/ui-components.md in the same PR.
-- Reuse before adding: one icon means one thing everywhere (link = embed link, share = share link).
-
-## Checklist before the PR (copy into the PR body)
-- [ ] npm run test:unit passes (token lint, contrast, component list).
-- [ ] npx playwright test -g "UI audit" passes (it runs both audit-early.spec.ts and ui-audit.spec.ts); the page is in MIGRATED in tests/e2e/ui-audit-cases.ts.
-- [ ] New scenes added to tests/e2e/screens.spec.ts; before (from a main worktree) and after shots at 390 light and
-      1280 dark in docs/screenshots/ui-<task>/; the rest in the ui-audit CI artifact.
+## Checks
+- Changed this guide or `tests/eval/style/`: run `npm run eval:style` and paste the pass count in the PR (for example "16 of 16 passed"). It runs through Claude Code on the subscription: no API key, never in CI.
+- [ ] `npm run test:unit` passes (token lint, contrast, component list).
+- [ ] `npx playwright test -g "UI audit"` passes; the page is in MIGRATED in `tests/e2e/ui-audit-cases.ts` (how to run it: ui-debug, section 6).
+- [ ] New scenes in `tests/e2e/screens.spec.ts`; before and after shots at 390 light and 1280 dark in `docs/screenshots/ui-<task>/`.
+- [ ] Phone fit measured at 390 x 664; one RTL screenshot for a page that shows user text.
 - [ ] No text or behaviour change beyond what the task says.
-- [ ] Hebrew text checked (one RTL screenshot for a page that shows user text).
-
-## How to run the checks
-- npm run test:unit
-- npm run build && npx vite preview --host 127.0.0.1 --port 4173 & npm run dev:api &
-  then XT_BASE_URL=http://127.0.0.1:4173 npx playwright test -g "UI audit"
-- npm run screens (all screenshots, see tests/e2e/screens.spec.ts)
-- In a cloud session the pre-installed Chromium needs launchOptions.executablePath '/opt/pw-browsers/chromium'
-  when the repo's Playwright version differs.
-
-## Keeping this skill current
-- The weekly review (#294: .claude/skills/product-care.md and docs/operations/weekly-review.md, both created by #294)
-  reads this file. It checks: browser support of the CSS
-  features used (light-dark(), :focus-visible, logical properties, dvh), the axe-core version and its WCAG tags,
-  and the WCAG version.
-- Each fact it checks gets a source URL and a "last checked" date. Facts it did not check say "not checked".
-- Small text fixes: the weekly run edits and merges them after Opus validation. Any change to a rule, a token value
-  or a component contract: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner` (Shaked approves).
+- The weekly review (`docs/operations/weekly-review.md`) re-checks the facts here (browser support, axe-core and WCAG versions). A change to a rule,
+  a token value or a component contract is a PR that waits for Shaked: say so in the Handoff.

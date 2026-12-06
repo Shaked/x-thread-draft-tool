@@ -51,6 +51,7 @@ For each meaningful code change, update docs in the same PR/commit set:
 5. Run `npm run docs:refresh` so this file reflects the latest feature/skill map and timestamp.
 
 ## Workflow rules
+- Every UI task follows the style guide [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md): read it before you change what a person sees.
 - Run pre-commit checks (`npm run precommit:checks`) before pushing.
 - Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md) and use `scripts/agent-pr.sh`.
 - Keep E2E as a GitHub Actions gate unless debugging a specific E2E failure.
