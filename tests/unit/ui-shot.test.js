@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { STALE_MESSAGES, buildCases, formatReport, isAllowed, judge, parseArgs, shotName, slug, summarize } from '../../scripts/ui-shot.mjs'
+import { STALE_MESSAGES, buildCases, formatReport, isAllowed, judge, parseArgs, shotName, slug, summarize, viewportFor } from '../../scripts/ui-shot.mjs'
 
 const clean = { route: '/', width: 390, theme: 'light', lang: 'en', file: 'home-390-light-en.png', consoleErrors: [], pageErrors: [], failedRequests: [], overflowX: 0, blank: false, smallTargets: [] }
 
@@ -22,6 +22,30 @@ describe('ui-shot arguments', () => {
     expect(() => parseArgs(['--routes', '/', '--scale', '5'])).toThrow('--scale')
     expect(() => parseArgs(['--routes', '/', '--nope'])).toThrow('Unknown option')
     expect(() => parseArgs(['--routes'])).toThrow('needs a value')
+  })
+  it('reads --height and rejects a bad one', () => {
+    expect(parseArgs(['--routes', '/']).height).toBeNull()
+    expect(parseArgs(['--routes', '/', '--height', '844']).height).toBe(844)
+    expect(() => parseArgs(['--routes', '/', '--height', 'tall'])).toThrow('--height takes whole numbers from 200 to 4000')
+    expect(() => parseArgs(['--routes', '/', '--height', '100'])).toThrow('--height')
+    expect(() => parseArgs(['--routes', '/', '--height', '664.5'])).toThrow('--height')
+  })
+})
+
+describe('ui-shot screen size', () => {
+  it('uses 390 x 664 for a phone by default', () => {
+    expect(viewportFor(390)).toEqual({ width: 390, height: 664 })
+    expect(viewportFor(320)).toEqual({ width: 320, height: 664 })
+    expect(viewportFor(799)).toEqual({ width: 799, height: 664 })
+  })
+  it('uses 800 high for a wider screen by default', () => {
+    expect(viewportFor(800)).toEqual({ width: 800, height: 800 })
+    expect(viewportFor(1280)).toEqual({ width: 1280, height: 800 })
+  })
+  it('takes --height for one run, on every width', () => {
+    expect(viewportFor(390, 844)).toEqual({ width: 390, height: 844 })
+    expect(viewportFor(1280, 900)).toEqual({ width: 1280, height: 900 })
+    expect(viewportFor(390, parseArgs(['--routes', '/', '--height', '700']).height)).toEqual({ width: 390, height: 700 })
   })
 })
 
