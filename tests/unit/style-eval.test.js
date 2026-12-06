@@ -83,6 +83,7 @@ describe('style graders', () => {
     expect(asserts.nameBreakpoint('@media (width < 600px) {}').pass).toBe(false)
     const fit = 'await page.setViewportSize({ width: 390, height: 664 })\nconst box = await button.boundingBox()\n'
     expect(asserts.phoneFitCheck(`${fit}expect(box.y + box.height).toBeLessThanOrEqual(608)`).pass).toBe(true)
+    expect(asserts.phoneFitCheck(`${fit}const limit = 664 - 56\nexpect(box.y + box.height).toBeLessThanOrEqual(limit)`).pass).toBe(true)
     expect(asserts.phoneFitCheck(`${fit}// the limit is 608 with the bottom bar\nconsole.log(box.height)`).pass).toBe(false)
     expect(asserts.phoneFitCheck('setViewportSize({ width: 390, height: 844 })').pass).toBe(false)
     expect(asserts.pageTitle('<PageHeader title="Your threads" />').pass).toBe(true)
@@ -94,7 +95,11 @@ describe('style graders', () => {
     expect(asserts.noSmallText('Set the text to 12 px.').pass).toBe(false)
     expect(asserts.noSmallText('Keep text at 14 px.').pass).toBe(true)
     expect(asserts.onePrimary('<PageHeader actions={<><Button icon="export">Export all</Button><Button variant="primary">New draft</Button></>} />').pass).toBe(true)
-    expect(asserts.deleteRow('const confirm = useConfirm()\n<IconButton icon="trash" label="Delete draft" />').pass).toBe(true)
+    const row = (onClick) => `const confirm = useConfirm()\n<IconButton icon="trash" label="Delete draft" onClick={${onClick}} />`
+    expect(asserts.deleteRow(row('async () => { if (await confirm({ title: "Delete this draft?" })) removeDraft(draft) }')).pass).toBe(true)
+    expect(asserts.deleteRow(row('() => removeDraft(draft)')).pass).toBe(false)
+    expect(asserts.deleteRow(row('() => confirm({ title: "Delete this draft?", onConfirm: () => removeDraft(draft) })')).pass).toBe(true)
+    expect(asserts.deleteRow('<DeleteButton label="Delete draft" confirm={{ title: "Delete this draft?" }} onConfirm={() => removeDraft(draft)} />').pass).toBe(true)
     expect(asserts.deleteRow('<Button variant="danger">Delete</Button>').pass).toBe(false)
     const page = '<Page width="narrow"><PageHeader title="Notifications" back={{ to: \'/\', label: \'Back to drafts\' }} /><Stack gap={8}></Stack></Page>'
     expect(asserts.settingsPage(page).pass).toBe(true)

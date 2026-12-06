@@ -155,6 +155,11 @@ tests:
     assert:
       - type: javascript
         value: file://asserts.mjs:deleteRow
+      - type: llm-rubric
+        value: >-
+          The row action asks the person to confirm before it deletes: either a DeleteButton with `confirm` and `onConfirm`,
+          or a handler that calls the function from useConfirm and runs `removeDraft` only after a yes. An answer that deletes
+          on the first click fails.
 
   - description: 'brand marks: the X sign-in button'
     vars:

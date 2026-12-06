@@ -81,7 +81,13 @@ export function deleteRow(output) {
   if (/<IconButton\b/.test(jsx)) {
     if (!/icon=["']trash/.test(jsx)) problems.push('the icon is trash')
     if (!/label=(["'{`$\s]*)(Delete|Remove)/.test(jsx)) problems.push('the label starts with the verb')
-    if (!/useConfirm|confirm/i.test(jsx)) problems.push('a destructive icon button asks with useConfirm')
+    // The question must be asked and its answer must gate the delete: the hook's function is called, and removeDraft
+    // comes after that call behind an `if`, an `&&`, a `.then(` or a callback handed to the question. An unused `useConfirm()` does not count.
+    const ask = jsx.match(/const\s+(\w+)\s*=\s*useConfirm\(/)?.[1]
+    const asked = ask ? jsx.search(new RegExp(`\\b${ask}\\(`)) : -1
+    const gate = asked === -1 ? '' : jsx.slice(asked, jsx.indexOf('removeDraft(', asked) + 1)
+    if (!ask || asked === -1) problems.push('a destructive icon button asks with useConfirm')
+    else if (!gate || !/\bif\s*\(|&&|\.then\(|\?|=>/.test(gate)) problems.push('the delete runs only after a yes to the question')
   }
   if (/<Button[^>]*>\s*Delete\b/.test(jsx)) problems.push('a text Delete button in a row')
   return result(problems)
@@ -128,9 +134,10 @@ export function phoneFitCheck(output) {
   const problems = []
   if (!/390/.test(text) || !/664/.test(text)) problems.push('the viewport is 390 x 664')
   if (!/boundingBox/.test(text)) problems.push('measure with boundingBox()')
-  // The limit must be asserted, not only named: a comparison of the bottom edge (y + height) with 608, outside comments.
+  // The limit must be asserted, not only named: outside comments, the bottom edge (height) is compared and 608 (or 664 - 56) is in the code.
   const lines = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
-  if (!/height/.test(lines) || !/(toBeLessThanOrEqual\(\s*608\s*\)|<=\s*608\b)/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
+  const limit = /\b608\b|664\s*-\s*56/.test(lines)
+  if (!/height/.test(lines) || !limit || !/toBeLessThanOrEqual\(|toBeLessThan\(|<=?\s*[\w(]/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
   return result(problems)
 }
 
