@@ -53,15 +53,50 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_COMMITS: ${{ github.event.pull_request.commits }}
     steps:
+      # Not a pull request: the full history, as before (issue #839).
       - name: Check out (full history)
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      # Pull request: only the head commit now; the pull request's own commits are fetched below.
+      - name: Check out (pull request head, shallow)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      # The depth is the pull request's commit count plus one (GitHub expressions cannot add 1), so the base commit is
+      # the boundary. The count check fails the job if the range does not hold every pull request commit.
+      - name: Fetch the pull request's commits only
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth="$((PR_COMMITS + 1))" origin "$BASE_SHA" "$HEAD_SHA"
+          COUNT="$(git rev-list --count "$BASE_SHA..$HEAD_SHA")"
+          echo "Pull request commits (from the event): $PR_COMMITS. Commits in $BASE_SHA..$HEAD_SHA: $COUNT."
+          if [ "$COUNT" != "$PR_COMMITS" ]; then
+            echo "::error::The scan range holds $COUNT commits, the pull request has $PR_COMMITS. Not scanned."
+            exit 1
+          fi
+
       - name: Scan for secrets
-        run: >-
-          docker run --rm -v "$PWD:/repo"
-          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
-          git /repo --redact --exit-code 1 --config /repo/.gitleaks.toml
+        run: |
+          RANGE_ARG=""
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            RANGE_ARG="--log-opts=$BASE_SHA..$HEAD_SHA"
+            echo "Scanning only $BASE_SHA..$HEAD_SHA"
+          else
+            echo "Scanning the full history"
+          fi
+          docker run --rm -v "$PWD:/repo" \
+            zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            git /repo --redact --exit-code 1 --config /repo/.gitleaks.toml $RANGE_ARG
