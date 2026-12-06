@@ -66,7 +66,7 @@ export default function LoginPage({ suspended = false }) {
           <Stack gap={4}>
             <Stack gap={3}>
               {FEATURES.map((feature) => (
-                <Inline key={feature.text} gap={3} align="start">
+                <Inline key={feature.text} gap={3} align="start" wrap={false}>
                   <Icon name={feature.icon} />
                   <span>{feature.text}</span>
                 </Inline>
