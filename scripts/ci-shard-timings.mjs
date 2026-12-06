@@ -74,13 +74,18 @@ function fetchJobLogs({ runs, branch, event }) {
   return logs
 }
 
+/** Which CI runs to read when no flag says otherwise: the last 20 Tests runs on main from a push (#865). */
+export function sourceDefaults(args) {
+  return { runs: Number(args.runs ?? 20), branch: args.branch ?? 'main', event: args.event ?? 'push' }
+}
+
 function main() {
   const args = Object.fromEntries(process.argv.slice(2).map((arg) => arg.replace(/^--/, '').split('=')))
-  const runs = Number(args.runs ?? 20)
+  const source = sourceDefaults(args)
   const shards = Number(args.shards ?? currentShardCount())
   const texts = args.logs
     ? readdirSync(args.logs).filter((name) => name.endsWith('.log')).map((name) => readFileSync(join(args.logs, name), 'utf8'))
-    : fetchJobLogs({ runs, branch: args.branch, event: args.event })
+    : fetchJobLogs(source)
   const jobs = texts.map(parseJobLog).filter(Boolean)
   if (jobs.length < shards) throw new Error(`ci-shard-timings: only ${jobs.length} job log(s) with test-budget-file lines; need at least ${shards}`)
   const totals = jobs.map((job) => job.totalMs).filter((ms) => ms !== null)

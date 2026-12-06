@@ -1,7 +1,17 @@
 // @vitest-environment node
 // Guard for #634: the shard table is rebuilt from the `test-budget-file:` lines the CI unit shards print.
 import { describe, expect, it } from 'vitest'
-import { median, medianTimings, parseJobLog } from '../../scripts/ci-shard-timings.mjs'
+import { median, medianTimings, parseJobLog, sourceDefaults } from '../../scripts/ci-shard-timings.mjs'
+
+describe('sourceDefaults', () => {
+  it('reads the last 20 Tests runs on main from push events when no flag is given (#865)', () => {
+    expect(sourceDefaults({})).toEqual({ runs: 20, branch: 'main', event: 'push' })
+  })
+
+  it('takes the flags when they are given', () => {
+    expect(sourceDefaults({ runs: '5', branch: 'claude/x', event: 'pull_request' })).toEqual({ runs: 5, branch: 'claude/x', event: 'pull_request' })
+  })
+})
 
 const log = (rows, total) =>
   [
