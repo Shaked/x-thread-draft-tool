@@ -3,7 +3,7 @@
 - Nothing changes in the app. The test run that guards every change finishes faster and no longer fails by a few hundred milliseconds.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PR_NUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/882
 
 ## Technical details
 
