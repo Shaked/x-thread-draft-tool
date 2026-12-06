@@ -29,7 +29,7 @@ Run servers in the background and stop them when you finish. Never point these t
 
 ## 4. Screenshots: `scripts/ui-shot.mjs` (or `/ui-debug`)
 `node scripts/ui-shot.mjs --user admin --routes /,/admin --widths 390,1280 --themes light,dark --langs en,he --scale 2 --out test-results/ui-shot`
-- Screen size: a width under 800 px is a phone and gets 390 x 664 (the iPhone Safari size in `ui-design.md`, "Phone fit"); a wider width gets 800 high. `--height <px>` sets the height for one run (for example `--height 844`).
+- Screen size: a width under 800 px is a phone and is 664 px high (the iPhone Safari height in `ui-design.md`, "Phone fit"); a wider width gets 800 high. `--height <px>` sets the height for one run (for example `--height 844`).
 - `--user admin|user|out` signs in as the fixture user or stays signed out. `--langs he` sets `dir=rtl` and `lang=he` on the page root; add Hebrew text through seeded content.
 - Writes `<route>-<width>-<theme>-<lang>.png` and `report.json`. The exit code is 1 when a case has a problem.
 - Full-page shots of a page with a fixed bar show the bar once, in the middle of the page. That is how the capture works, not a bug: look at a viewport shot to see the real screen.
