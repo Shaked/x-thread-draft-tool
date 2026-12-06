@@ -155,6 +155,7 @@
     "tests/unit/status-board.test.js": 3,
     "tests/unit/version.test.js": 3,
     "tests/unit/weekly-review-check.test.js": 3,
+    "tests/unit/style-eval.test.js": 3,
     "tests/api/admin-flags-bundle.test.js": 4,
     "tests/api/admin-flags.test.js": 4,
     "tests/api/admin-mcp.test.js": 4,

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import * as asserts from '../eval/style/asserts.mjs'
@@ -74,12 +75,15 @@ describe('style graders', () => {
     expect(asserts.signInPitch(JSON.stringify(good)).pass).toBe(true)
     expect(asserts.signInPitch(JSON.stringify({ ...good, points: [...good.points, 'One more'] })).reason).toContain('4 points')
     expect(asserts.signInPitch(JSON.stringify({ ...good, tagline: 'The app posts to X for you' })).pass).toBe(false)
+    expect(asserts.signInPitch(JSON.stringify({ tagline: 'Draft threads. We never post to X.', points: [] })).pass).toBe(true)
   })
 
   it('the other graders tell a right answer from a wrong one', () => {
     expect(asserts.nameBreakpoint('@media (width < 360px) {}').pass).toBe(true)
     expect(asserts.nameBreakpoint('@media (width < 600px) {}').pass).toBe(false)
-    expect(asserts.phoneFitCheck('setViewportSize({ width: 390, height: 664 }); boundingBox(); 608').pass).toBe(true)
+    const fit = 'await page.setViewportSize({ width: 390, height: 664 })\nconst box = await button.boundingBox()\n'
+    expect(asserts.phoneFitCheck(`${fit}expect(box.y + box.height).toBeLessThanOrEqual(608)`).pass).toBe(true)
+    expect(asserts.phoneFitCheck(`${fit}// the limit is 608 with the bottom bar\nconsole.log(box.height)`).pass).toBe(false)
     expect(asserts.phoneFitCheck('setViewportSize({ width: 390, height: 844 })').pass).toBe(false)
     expect(asserts.pageTitle('<PageHeader title="Your threads" />').pass).toBe(true)
     expect(asserts.pageTitle('<PageHeader title="Your Threads" />').pass).toBe(false)

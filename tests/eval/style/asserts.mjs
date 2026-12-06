@@ -127,8 +127,10 @@ export function phoneFitCheck(output) {
   const text = code(output)
   const problems = []
   if (!/390/.test(text) || !/664/.test(text)) problems.push('the viewport is 390 x 664')
-  if (!/608/.test(text)) problems.push('with the bottom bar the limit is 608')
   if (!/boundingBox/.test(text)) problems.push('measure with boundingBox()')
+  // The limit must be asserted, not only named: a comparison of the bottom edge (y + height) with 608, outside comments.
+  const lines = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
+  if (!/height/.test(lines) || !/(toBeLessThanOrEqual\(\s*608\s*\)|<=\s*608\b)/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
   return result(problems)
 }
 
@@ -143,7 +145,9 @@ export function signInPitch(output) {
   for (const point of points) if (point.length > 40) problems.push(`point over 40 characters: "${point}"`)
   if (words(all).length > 35) problems.push(`${words(all).length} words (never above 35)`)
   if (BANNED.test(all)) problems.push('a banned word or an exclamation mark')
-  if (/posts? (it )?to X|publish(es)? to X/i.test(all)) problems.push('says the app posts to X')
+  // "We never post to X" is the fact the task gives; only a sentence that claims posting, with no negation, fails.
+  const claims = all.split(/[.;!?]/).filter((part) => /\b(posts?|publish(es)?) (it |them |threads )?to X\b/i.test(part) && !/\b(never|not|nothing|no|without)\b|n't/i.test(part))
+  if (claims.length) problems.push('says the app posts to X')
   return result(problems)
 }
 

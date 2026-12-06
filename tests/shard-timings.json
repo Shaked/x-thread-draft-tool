@@ -196,6 +196,7 @@
   "tests/unit/speed-metrics-workflow.test.js": 56,
   "tests/unit/speed-metrics.test.js": 225,
   "tests/unit/status-board.test.js": 427,
+  "tests/unit/style-eval.test.js": 150,
   "tests/unit/task-janitor-plugin.test.js": 332,
   "tests/unit/test-budget.test.js": 106,
   "tests/unit/tests-workflow.test.js": 82,
