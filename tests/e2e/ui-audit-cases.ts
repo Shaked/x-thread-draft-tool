@@ -129,10 +129,7 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
     path: '/',
     menu: true,
     drafts: [{ title: 'Second thread', posts: [{ id: 'e1', text: 'Some text', images: [], embeddedTweet: null }] }]
-  },
-  // The public privacy page (#401): the locked-draft sentences in English and Hebrew. Last on purpose: no case moves across the
-  // split index of audit-early.spec.ts (MIGRATED.slice(0, 13)).
-  { name: 'privacy-public', path: '/privacy', signedOut: true }
+  }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.

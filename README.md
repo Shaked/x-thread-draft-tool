@@ -24,7 +24,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Private drafts, share links** - A draft opens only for its owner. Other people see it through a share link that expires (1 hour by default, up to 7 days) or works once
 - **Lock a draft you already have** - In the editor, the lock button encrypts the draft and its whole history, images included, in your browser. Unlock turns it back into a normal draft. AI apps cannot do either
 - **Share a locked draft** - Only your browser makes the link: it encrypts the thread with a new key that stays in the part of the link after `#`, which is never sent to the server. AI apps and the markdown link cannot read it
-- **Privacy page** `/privacy` - Public. Shows the locked-draft privacy sentences in English and Hebrew; linked from the Private drafts settings
+- **Privacy Policy and Terms** `/privacy` and `/terms` - Public static pages (text in the HTML, no JavaScript needed). `/privacy` includes the locked-draft privacy sentences in English and Hebrew; linked from the Private drafts settings
 - **JSON export** - Download drafts for backup
 - **Markdown export** - Export threads with formatting
 - **Copy to clipboard** - The whole draft (every post with its text, link and images, as text and HTML), all text, with numbering, all links, or all image addresses
