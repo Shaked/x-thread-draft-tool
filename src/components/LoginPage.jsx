@@ -9,13 +9,13 @@ import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
 
-// What a visitor gets. Each line has a line icon from src/ui/Icon.
+// What a visitor gets. Each line has a line icon from src/ui/Icon. Every line is true on production today (#850).
 const FEATURES = [
-  { icon: 'compose', text: 'Compose multi-tweet threads' },
-  { icon: 'image', text: 'Add images and embed tweets' },
-  { icon: 'sync', text: 'Auto-save and cloud sync' },
-  { icon: 'share', text: 'Share drafts with unique links' },
-  { icon: 'export', text: 'Export to JSON or Markdown' }
+  { icon: 'compose', text: 'Write threads in English or Hebrew, with images and embedded tweets' },
+  { icon: 'agent', text: 'Connect your AI app as an MCP connector, and it writes and edits drafts for you' },
+  { icon: 'sync', text: 'Everything in the web app is also open to agents through the API' },
+  { icon: 'lock', text: 'Lock a draft: your browser encrypts it, and AI apps do not get what you wrote in it' },
+  { icon: 'share', text: 'Share a draft with a link that expires, or export and copy it' }
 ]
 
 export default function LoginPage({ suspended = false }) {
@@ -59,7 +59,7 @@ export default function LoginPage({ suspended = false }) {
       <Stack gap={4}>
         <PageHeader
           title="X Thread Draft Tool"
-          subtitle="Compose, manage, and export Twitter/X threads with ease"
+          subtitle="Draft X threads on the web or from your AI app. Drafts stay private, and nothing is posted to X for you."
           bar={false}
         />
         <Card padding="md">
@@ -91,6 +91,11 @@ export default function LoginPage({ suspended = false }) {
             {error && <Banner tone="danger" role="alert">{error}</Banner>}
           </Stack>
         </Card>
+        <Inline align="center">
+          <Button variant="ghost" size="sm" href="/llms.txt">
+            For AI agents and developers
+          </Button>
+        </Inline>
         <Banner tone="info" role="none">
           No sign-up required. Just authenticate with GitHub{xEnabled ? ' or X' : ''} to start drafting threads.
         </Banner>

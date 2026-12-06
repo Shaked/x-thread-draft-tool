@@ -63,3 +63,24 @@ describe('the linked notice', () => {
     }
   })
 })
+
+describe('the sign-in page pitch (#850)', () => {
+  it('says what the product is now, in plain lines', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    render(<LoginPage />)
+    expect(await screen.findByText(/Draft X threads on the web or from your AI app/)).toBeTruthy()
+    expect(screen.getByText(/in English or Hebrew/)).toBeTruthy()
+    expect(screen.getByText(/Connect your AI app as an MCP connector/)).toBeTruthy()
+    expect(screen.getByText(/open to agents through the API/)).toBeTruthy()
+    expect(screen.getByText(/your browser encrypts it, and AI apps do not get what you wrote in it/)).toBeTruthy()
+    expect(screen.getByText(/link that expires/)).toBeTruthy()
+  })
+
+  it('never says the app posts to X, and has a quiet link for agent builders', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    const { container } = render(<LoginPage />)
+    const link = await screen.findByRole('link', { name: 'For AI agents and developers' })
+    expect(link.getAttribute('href')).toBe('/llms.txt')
+    expect(container.textContent).not.toMatch(/posts? (it )?to X|publish to X/i)
+  })
+})
