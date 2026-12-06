@@ -115,6 +115,7 @@ export default function AdminMetricsPage() {
             <Button
               variant="secondary"
               size="sm"
+              icon="sync"
               onClick={() => {
                 setState({ status: 'loading' })
                 setAttempt(attempt + 1)

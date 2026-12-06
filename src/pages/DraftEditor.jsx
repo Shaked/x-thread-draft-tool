@@ -723,7 +723,7 @@ function DraftEditorBody({ user }) {
                 role="status"
                 actions={
                   <>
-                    <Button variant="secondary" onClick={copyMyText}>
+                    <Button variant="secondary" icon="copy" onClick={copyMyText}>
                       Copy
                     </Button>
                     <Button variant="ghost" onClick={() => {

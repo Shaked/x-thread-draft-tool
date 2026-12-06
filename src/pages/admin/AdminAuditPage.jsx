@@ -93,6 +93,7 @@ export default function AdminAuditPage() {
           <Button
             variant="secondary"
             size="sm"
+            icon="sync"
             onClick={() => {
               setStatus('loading')
               setAttempt((count) => count + 1)

@@ -342,7 +342,7 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
       )}
       <div className="embed-actions">
         {!readOnly && (
-          <Button variant="danger-quiet" size="sm" onClick={onRemove}>
+          <Button variant="danger-quiet" size="sm" icon="trash" onClick={onRemove}>
             Remove embed
           </Button>
         )}

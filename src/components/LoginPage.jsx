@@ -5,6 +5,7 @@ import Button from '../ui/Button'
 import Card from '../ui/Card'
 import Icon from '../ui/Icon'
 import Inline from '../ui/Inline'
+import Logo from '../ui/Logo'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
@@ -57,6 +58,7 @@ export default function LoginPage({ suspended = false }) {
   return (
     <Page width="narrow">
       <Stack gap={4}>
+        <Logo size="lg" />
         <PageHeader
           title="X Thread Draft Tool"
           subtitle="Draft X threads on the web or from your AI app. Drafts stay private, and nothing is posted to X for you."

@@ -243,7 +243,7 @@ export default function PrivacySettingsPage() {
             <p>Six random words. Write them down; you need them to open your private drafts on a new tab or device.</p>
             <CodeBlock code={suggestion} copyLabel="Copy passphrase" onCopyFail={() => setCopyFailed(true)} />
             {copyFailed && <p>Select the passphrase above and copy it.</p>}
-            <Button size="sm" onClick={() => setSuggestion(generatePassphrase())}>New suggestion</Button>
+            <Button size="sm" icon="sync" onClick={() => setSuggestion(generatePassphrase())}>New suggestion</Button>
           </Stack>
         ) : (
           <Stack gap={3}>

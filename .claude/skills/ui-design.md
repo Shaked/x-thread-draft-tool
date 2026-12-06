@@ -33,9 +33,9 @@ and for new pages (admin, view-as bar).
 
 ## Buttons: icon, icon + text, or text
 Pick the form by the control's job, not by the space left over.
-1. Icon only (IconButton): a tool the user presses often and that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is one of the known ones: copy, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus. Examples: History, Copy, Remove post, Remove image, carousel arrows.
+1. Icon only (IconButton): a tool the user presses often and that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is one of the known ones: copy, duplicate, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus, sync. Examples: History, Copy, Duplicate draft, Remove post, Remove image, carousel arrows. Per-row actions in a list (Duplicate draft, Delete draft, Revoke token) are icon only with a label. `duplicate` means make a copy of a draft; `copy` means copy text (#849).
 2. Icon + text (Button with icon): page-level actions in the header on screens from 768 px, and the one primary action. Under 768 px they sit in the bottom bar and show the icon only (AppBar.css does this; do not redo it).
-3. Text only (Button): an action that happens once on the screen and has no known icon, every button in a dialog, banner or empty state (Restore this version, Keep mine, Try again, Close), and any destructive action that cannot be undone.
+3. Text only (Button): an action that happens once on the screen and has no known icon, every button in a dialog, banner or empty state (Restore this version, Keep mine, Close), and any destructive action that cannot be undone (Delete user). A retry or reload button in a banner (Try again, Reload) is text plus the `sync` icon (#849).
 4. Never put a text button on top of a picture. Over media use IconButton only.
 5. A new action in the editor header goes in PageHeader `actions`, never in `status`. `status` holds text and badges only.
 

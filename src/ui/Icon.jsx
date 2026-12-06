@@ -33,6 +33,8 @@ const PATHS = {
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   back: 'M19 12H5M11 6l-6 6 6 6',
+  // Duplicate (#849): two pages with a plus. `copy` means copy text.
+  duplicate: 'M8 8V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3M5 8h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM10 11.5v5M7.5 14h5',
   sync: 'M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4'
 }
 

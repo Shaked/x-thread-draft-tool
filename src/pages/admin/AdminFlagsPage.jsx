@@ -71,7 +71,7 @@ export default function AdminFlagsPage() {
         tone="danger"
         role="alert"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => { setState({ status: 'loading', flags: [] }); load() }}>
+          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', flags: [] }); load() }}>
             Try again
           </Button>
         }

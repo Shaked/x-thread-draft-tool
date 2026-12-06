@@ -53,7 +53,7 @@ export default function AdminStatsPage() {
         tone="danger"
         role="alert"
         actions={
-          <Button variant="secondary" size="sm" onClick={retry}>
+          <Button variant="secondary" size="sm" icon="sync" onClick={retry}>
             Try again
           </Button>
         }

@@ -22,6 +22,9 @@ import { ConfirmProvider } from './ui/Dialog'
 import LoadBoundary, { ReloadNotice } from './ui/LoadBoundary'
 import Page from './ui/Page'
 import Skeleton from './ui/Skeleton'
+import Inline from './ui/Inline'
+import Logo from './ui/Logo'
+import Stack from './ui/Stack'
 import PageHeader from './ui/PageHeader'
 
 // The admin area is its own chunk that only an admin's browser asks for (#285). Keep this the only import of it.
@@ -68,7 +71,13 @@ function App() {
     return (
       <div className="app">
         <Page width="narrow">
-          <Skeleton lines={3} />
+          <Stack gap={4}>
+            <Inline gap={3} align="center">
+              <Logo size="lg" />
+              <strong>X Thread Draft Tool</strong>
+            </Inline>
+            <Skeleton lines={3} />
+          </Stack>
         </Page>
       </div>
     )

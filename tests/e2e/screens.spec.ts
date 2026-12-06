@@ -299,7 +299,7 @@ test.describe('screens', () => {
       }
       const openRevoke = async (p: Page) => {
         await createToken(p)
-        await p.getByRole('button', { name: 'Revoke' }).first().click()
+        await p.getByRole('button', { name: 'Revoke token' }).first().click()
         await p.getByRole('dialog', { name: 'Revoke this token?' }).or(p.getByRole('group', { name: 'Revoke this token?' })).first().waitFor()
         await p.waitForTimeout(400)
       }

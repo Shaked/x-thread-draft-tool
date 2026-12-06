@@ -59,6 +59,7 @@ export default function DeliverySection() {
           <Button
             variant="secondary"
             size="sm"
+            icon="sync"
             onClick={() => {
               setState({ status: 'loading' })
               setAttempt(attempt + 1)
