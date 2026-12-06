@@ -2,7 +2,8 @@
 
 - A killed xt command or a slow refresh can no longer make a second command reuse a spent refresh token.
 - A refresh that takes over 20 seconds now stops with a clear message.
-- After a stopped refresh, a killed command or a server error, the next xt command asks you to sign in again, because the server may already have used the sign-in.
+- After a stopped refresh, a killed command or a server error, the next xt command asks you to sign in again.
+- The reason: the server may already have used the old sign-in, and sending it twice would end the connection.
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/844
