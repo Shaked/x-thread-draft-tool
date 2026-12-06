@@ -5,16 +5,29 @@ import XThreadPreviewPage from '../../src/pages/XThreadPreviewPage.jsx'
 
 afterEach(() => vi.restoreAllMocks())
 
+// Style guide, "Logo": a signed-out screen shows the md logo and the app name once, as one link to `/` (#871).
+function expectBrandLinkHome(container) {
+  const link = screen.getByRole('link', { name: 'X Thread Draft Tool' })
+  expect(link.getAttribute('href')).toBe('/')
+  const logos = container.querySelectorAll('svg.ui-logo')
+  expect(logos).toHaveLength(1)
+  expect(logos[0].classList.contains('ui-logo--md')).toBe(true)
+  expect(logos[0].getAttribute('aria-hidden')).toBe('true')
+  expect(link.contains(logos[0])).toBe(true)
+}
+
+
 describe('XThreadPreviewPage', () => {
   it('shows the share HTML in a sandboxed iframe and never calls document.write', async () => {
     const write = vi.spyOn(document, 'write')
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<p>hello</p>', { status: 200 })))
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/x-thread-preview/tok']}>
         <Routes><Route path="/x-thread-preview/:token" element={<XThreadPreviewPage />} /></Routes>
       </MemoryRouter>
     )
     const frame = await screen.findByTitle('Thread preview')
+    expectBrandLinkHome(container)
     const sandbox = frame.getAttribute('sandbox')
     expect(sandbox).not.toBeNull()
     expect(sandbox).not.toContain('allow-same-origin')
@@ -65,8 +78,9 @@ describe('XThreadPreviewPage with a locked draft link', () => {
   it('shows an error when the link has no key', async () => {
     const fetchMock = vi.fn(async () => new Response('<h1>Private draft</h1><p>This draft is private. Open the link in a browser.</p>', { status: 410 }))
     vi.stubGlobal('fetch', fetchMock)
-    renderAt('')
+    const { container } = renderAt('')
     expect(await screen.findByRole('alert')).toHaveTextContent('missing its key')
+    expectBrandLinkHome(container)
     expect(screen.getByRole('alert')).toHaveTextContent('בקישור הזה חסר המפתח')
     expect(fetchMock.mock.calls[0][0]).toBe('/api/share/tok?format=html')
   })
