@@ -1,0 +1,7 @@
+# CodeQL scope, used by .github/workflows/codeql.yml (issue #839; owner decision 2026-12-06, #576).
+# Tests and docs are not scanned. The shipped code (src/, server/, api/, scripts/, plugins/) is scanned in full.
+# Languages, queries and triggers are not set here.
+name: Shipped code only
+paths-ignore:
+  - 'tests/**'
+  - 'docs/**'

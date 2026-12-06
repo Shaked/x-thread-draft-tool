@@ -254,6 +254,12 @@ Change (PR 631): `e2e-shard` runs 4 shards (`--shard=n/4`), and the UI audit is 
 
 What this does not fix: the stage is the latest end of `Tests`, `Security`, `CodeQL` and `Net lines`. The unit shards (up to about 75 s wall) and CodeQL (58 to 95 s on first attempts) are now as long as the E2E shards, so the margin under 90 s is thin. CI runs `retries: 2` for Playwright, so one flaky test can stretch a shard by a retry. A follow-up, if the gate stays open: balance the unit shards further (`npm run shard-timings`), and measure what in CodeQL is slow. CodeQL is not weakened and no limit changes.
 
+### Update 2026-12-06 (#839): CodeQL skips tests and docs; the pull request secret scan reads only its commits
+
+Shaked approved both on 2026-12-06 (#576, decision comment 7458727423). CodeQL now ignores `tests/**` and `docs/**` (`.github/codeql/codeql-config.yml`); `src/`, `server/`, `api/`, `scripts/` and `plugins/` are still scanned, and languages, queries and triggers are unchanged. The gitleaks job on a pull request fetches and scans only that pull request's commits (`base..head`). Every push to main runs the full-history secret scan (decision 839-1, 2026-12-06): `security.yml` has a `push` trigger for `main`, and only its gitleaks job runs on push. Dependency review and audit stay on pull requests.
+
+Before the change, the median run time over the last 12 runs was 113 s for CodeQL on main, 92 s for CodeQL on pull requests, and 25.5 s for Security on pull requests. The after numbers are in the pull request. The limits and `scripts/speed-metrics.mjs` are unchanged.
+
 ## 4. Metrics solution
 
 `scripts/speed-metrics.mjs` (task S5). No model, no new paid service, no new secret.
