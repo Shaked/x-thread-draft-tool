@@ -153,3 +153,36 @@ describe('XThreadPreviewPage with a locked draft link', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('format=sealed'))).toHaveLength(1)
   })
 })
+
+// Style guide, "Logo": a signed-out screen shows the md logo and the app name once, as one link to `/` (#871).
+describe('XThreadPreviewPage logo', () => {
+  const renderPreview = () =>
+    render(
+      <MemoryRouter initialEntries={['/x-thread-preview/tok']}>
+        <Routes><Route path="/x-thread-preview/:token" element={<XThreadPreviewPage />} /></Routes>
+      </MemoryRouter>
+    )
+  const expectBrandLinkHome = (container) => {
+    const link = screen.getByRole('link', { name: 'X Thread Draft Tool' })
+    expect(link.getAttribute('href')).toBe('/')
+    const logos = container.querySelectorAll('svg.ui-logo')
+    expect(logos).toHaveLength(1)
+    expect(logos[0].classList.contains('ui-logo--md')).toBe(true)
+    expect(logos[0].getAttribute('aria-hidden')).toBe('true')
+    expect(link.contains(logos[0])).toBe(true)
+  }
+
+  it('shows the logo linking home above the thread', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<p>hello</p>', { status: 200 })))
+    const { container } = renderPreview()
+    await screen.findByTitle('Thread preview')
+    expectBrandLinkHome(container)
+  })
+
+  it('shows the logo when the link fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('nope', { status: 404 })))
+    const { container } = renderPreview()
+    await screen.findByRole('alert')
+    expectBrandLinkHome(container)
+  })
+})

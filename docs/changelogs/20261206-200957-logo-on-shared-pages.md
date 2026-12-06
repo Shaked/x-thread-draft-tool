@@ -4,7 +4,7 @@
 - A draft that asks you to sign in shows the logo and the app name above its title, also linking home.
 
 Area: Design
-Screens: /x-thread-preview/demo signed out
+Screenshot: img/20261206-200957-logo-on-shared-pages.png
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/878
 
 ## Technical details
