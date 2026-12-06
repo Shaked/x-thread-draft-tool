@@ -4,7 +4,7 @@
 - The same smoke checks run against production; nothing was removed, skipped or loosened, and the 25 s limit is unchanged.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/888
 Screenshot: not needed, a CI change with no page change
 
 ## Technical details
