@@ -4,7 +4,7 @@
 - On the start screen, the logo and the app name sit closer together.
 
 Area: Design
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/876
 
 ## Technical details
 
