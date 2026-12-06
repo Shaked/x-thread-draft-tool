@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
+import BrandLink from '../ui/BrandLink'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Stack from '../ui/Stack'
@@ -93,6 +94,7 @@ export default function XThreadPreviewPage() {
     return (
       <Page width="narrow">
         <Stack gap={4}>
+          <BrandLink />
           <Banner tone="danger" role="alert">{error}</Banner>
           <Button variant="secondary" to="/">Back to Home</Button>
         </Stack>
@@ -105,9 +107,12 @@ export default function XThreadPreviewPage() {
   // The loading state is announced to screen readers (it was a status line before the Skeleton).
   return (
     <Page width="narrow">
-      <div role="status" aria-live="polite">
-        <Skeleton lines={3} />
-      </div>
+      <Stack gap={4}>
+        <BrandLink />
+        <div role="status" aria-live="polite">
+          <Skeleton lines={3} />
+        </div>
+      </Stack>
     </Page>
   )
 }
