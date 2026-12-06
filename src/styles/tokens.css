@@ -215,7 +215,7 @@
 /* Breakpoints (media queries cannot read custom properties): 360 px, 600 px and 768 px only, always in range
    syntax, (width < 768px) or (width >= 768px), so no width matches both sides. */
 @media (width >= 768px) {
-  :root { --page-gutter: var(--space-6); --card-pad: var(--space-5); }
+  :root { --page-gutter: var(--space-6); --card-pad: var(--space-4); }
 }
 
 /* Touch screens and phones (under 768 px): every control is at least 44 px. */
