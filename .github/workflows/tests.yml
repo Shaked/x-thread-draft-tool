@@ -144,8 +144,12 @@ jobs:
             exit 1
           fi
 
+  # Starts after `checks` so that fewer jobs wait for a runner at the start of a run (#576): a job that waits for a runner
+  # counts in the stage time. `!cancelled()` keeps it running when `checks` fails, as before.
   smoke-local:
     name: Smoke test against the local API
+    needs: [checks]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -175,14 +179,15 @@ jobs:
           echo "::add-mask::$token"
           XT_BASE_URL=http://127.0.0.1:8787 XT_TOKEN="$token" npm run smoke
 
-  # E2E runs in five shards (#470 split one job into three; #631 made four; #576 again: shard 2/4 took 51 to 55 s of tests and set the pace of the whole run, 80 s in total).
+  # E2E runs in four shards (#470 split one job into three; #576: shard 3/3 took 69 s of tests and set the pace of the whole run).
+  # A fifth shard was tried (#576, PR 875): about 20 jobs start at once on a pull request, and the extra job only made the others wait longer for a runner.
   e2e-shard:
-    name: E2E tests shard ${{ matrix.shard }}/5
+    name: E2E tests shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -213,7 +218,7 @@ jobs:
         run: npx playwright install chromium --only-shell
 
       - name: Run E2E tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/5
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
       - name: Upload E2E artifacts
         if: always()
@@ -249,7 +254,8 @@ jobs:
   # The deploy notice downloads the pictures from this run (scripts/changelog-pictures.mjs). No secret is used.
   changelog-screens:
     name: Changelog screenshots (pages the entries name)
-    if: github.event_name == 'pull_request'
+    needs: [checks]
+    if: github.event_name == 'pull_request' && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # This job runs the pull request's own code (npm ci, build): the token gets read access to the code and nothing else.
