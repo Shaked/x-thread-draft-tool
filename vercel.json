@@ -25,6 +25,14 @@
       "destination": "/api/handler?__path=.well-known/:path*"
     },
     {
+      "source": "/privacy",
+      "destination": "/privacy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/terms.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }

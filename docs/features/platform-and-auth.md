@@ -43,6 +43,6 @@ The MCP connector also offers seven slash commands (prompts): `thread_from_notes
 - Nothing calls it yet: no table, route, page or MCP tool, and no draft is locked. Rollback: nothing to undo. PR 2 adds the migration, `GET` and `PUT /keys/me`, and the `/settings/privacy` page.
 
 ## Privacy page (#401)
-- `/privacy` is public and needs no sign-in. It shows only the locked-draft sentences of plan 3.4, in English and Hebrew.
+- `/privacy` and `/terms` are public, need no sign-in, and are static HTML (`public/privacy.html`, `public/terms.html`, #845): a plain GET returns the full Privacy Policy or Terms of Service text, readable with JavaScript off. `vercel.json` rewrites both before the catch-all; `vite.config.js` denylists them in the service worker and rewrites them for `vite` and `vite preview`. `/privacy` keeps the locked-draft sentences of plan 3.4 (`LOCK_TEXT`, English and Hebrew) as its Locked drafts section; `tests/api/legal-pages.test.js` checks they match `LockNotice.jsx`.
 - The sentences are the lock notice's own text (`LOCK_TEXT` in `src/components/LockNotice.jsx`); the page does not retype them.
 - Private drafts settings links to it. The normal-draft sentence and the "30 days" backup sentence are not on the page yet.

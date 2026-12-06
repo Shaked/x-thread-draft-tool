@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router-dom'
 import { keysApi } from '../utils/api'
 import {
   changePassphrase, checkPassphrase, generatePassphrase, keyProof, makeKeys, recoverWithCode, unlock
@@ -353,7 +352,7 @@ export default function PrivacySettingsPage() {
             <p>Changing your passphrase does not change your key. A copy of your key record made before the change still opens with the old passphrase.</p>
             <p>Your recovery code stays valid after you use it. If it leaks, treat your key as leaked.</p>
             <p>Your passphrase, your recovery code and your private key never leave this browser.</p>
-            <p><Link to="/privacy">How locked drafts are kept private</Link></p>
+            <p><a href="/privacy">How locked drafts are kept private</a></p>
           </Stack>
         </Section>
       </Stack>

@@ -12,7 +12,7 @@ Cell format: comma separated. API items are route keys as in `server/router.js` 
 
 | Capability | API | MCP | UI | Notes |
 |---|---|---|---|---|
-| Privacy page (locked-draft sentences) | `no: a static page, no data` | `no: a static page, no data` | `/privacy` | Public page (#401): the lock notice's sentences in English and Hebrew, shown word for word. Linked from Private drafts settings. |
+| Privacy Policy and Terms pages | `no: a static page, no data` | `no: a static page, no data` | `no: static HTML files, not app routes` | Public static HTML at `/privacy` and `/terms` (#845). `/privacy` has the full policy plus the lock notice sentences (Locked drafts section). Linked from Private drafts settings. |
 | List drafts | `GET /drafts` | `list_drafts` | `/` | Home page Locked (#397): a locked draft is the row "Locked draft, 7 posts" with no title; `detail=full` adds the locked sentence (English, then Hebrew) and the X length of each post, no text. |
 | Create draft | `POST /drafts` | `create_draft` | `/` | Locked (#397): `locked: true` makes a locked draft; the result says "Saved to a locked draft. You cannot read it back." and the thread view gets no `x-thread/posts`. |
 | Read draft | `GET /drafts/:id` | `get_draft` | `/draft/:id` | Editor page Locked (#397): `get_draft` says "This draft is locked. Open it in the browser to read it. You can still add a post or replace a post's text." (and Hebrew); the structure only, no post text, and the thread view `_meta` has no `x-thread/posts`. |
