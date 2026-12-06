@@ -4,7 +4,7 @@
 - Agents can write, edit, share and export drafts through the API, as the signed-in user.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/858
 
 ## Technical details
 
