@@ -80,7 +80,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 5. Open http://localhost:5173
 
 Tests run without any external service: `npm run test:unit` (React and helper tests) and `npm run test:api` (API routes against an in-process Postgres, PGlite).
-The UI style guide is `.claude/skills/ui-design.md`. After a change to it, an agent runs `npm run eval:style` (promptfoo through Claude Code, on the Claude subscription; never in CI).
+The UI style guide is `.claude/skills/ui-design.md`. After a change to it, an agent runs `npm run eval:style` (promptfoo through Claude Code, on the Claude subscription; never in CI; `npx` fetches promptfoo on first use, it is not installed with `npm ci`).
 
 ## API & agents
 
