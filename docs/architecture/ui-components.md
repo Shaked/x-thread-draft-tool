@@ -29,7 +29,7 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `width` | `narrow` \| `default` \| `wide` | `default` | 640, 880 or 1200 px (`--page-w-narrow`, `--page-w`, `--page-w-wide`). |
+| `width` | `form` \| `narrow` \| `default` \| `wide` | `default` | 480 (`--dialog-w`, the sign-in column), 640, 880 or 1200 px (`--page-w-narrow`, `--page-w`, `--page-w-wide`). |
 | `children` | node | | One `Page` per route. |
 
 - States: centred; gutter 16 px, 24 px from 768 px; top padding 24 px.
@@ -46,6 +46,32 @@ Some components have a second implementation behind the Components feature flag 
 
 - States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header next to the menu button (name hidden under 600 px), above the sign-in heading and on the loading screen.
 - Example: `<Logo size="lg" />`
+
+## Hero
+- File: `src/ui/Hero.jsx` (+ `Hero.css`)
+- Status: built (sign-in page)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `title` | string | required | The app name, as the page `h1`. |
+| `tagline` | string | | One short sentence under the title. |
+| `points` | `[{ icon, text }]` | `[]` | At most 3; `icon` is an `Icon` name, `text` at most 40 characters. |
+
+- States: none. Centred column with the `Logo` (48 px) on top; text has `dir="auto"`. Used only on a signed-out screen.
+- Example: `<Hero title="X Thread Draft Tool" tagline="Draft X threads. Nothing is posted to X." points={[{ icon: 'lock', text: 'Lock a draft: your browser encrypts it' }]} />`
+
+## BrandMark
+- File: `src/ui/BrandMark.jsx` (+ `BrandMark.css`)
+- Status: built (sign-in page)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `name` | `github` \| `x` | required | The provider's official mark, one filled path. |
+
+- States: none. 20 px, pure black or white only (`--color-brand-mark`, flipped to `--color-brand-mark-on-accent` on a primary button), never mirrored, redrawn or recoloured; decorative (`aria-hidden`). Use it through `Button` `brand`, only on a button that signs in with that provider.
+- Example: `<Button variant="primary" size="lg" brand="github">Sign in with GitHub</Button>`
 
 ## PageHeader
 - File: `src/ui/PageHeader.jsx`
@@ -136,6 +162,7 @@ Some components have a second implementation behind the Components feature flag 
 | `variant` | `primary` \| `secondary` \| `ghost` \| `danger` \| `danger-quiet` | `secondary` | One `primary` per screen. |
 | `size` | `sm` \| `md` \| `lg` | `md` | 36 (44 on touch), 44 or 52 px high. |
 | `icon` | icon name | | Shown before the label. |
+| `brand` | `github` \| `x` | | A `BrandMark` before the label instead of an icon (sign-in buttons only). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (the Back link). |
 | `loading` | boolean | `false` | Same width; a spinner replaces the icon; clicks ignored; `aria-busy`. |
 | `loadingLabel` | string | the label | Shown while loading. |
