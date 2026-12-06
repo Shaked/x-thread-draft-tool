@@ -108,7 +108,6 @@ Pick the form by the control's job, not by the space left over.
 - A new icon: one path in PATHS in `src/ui/Icon.jsx` (24 x 24, line only, one lowercase word) and its name in the Icon row of the reference doc. One icon means one thing everywhere.
 
 ## Where main breaks these rules (follow-ups, not part of a guide change)
-- Header: the Admin badge sits between the menu button and the logo (`src/components/AppMenu.jsx`); the app name hides under 600 px, not 360 px (`src/ui/PageHeader.css`).
 - The shared preview (`src/pages/XThreadPreviewPage.jsx`) and the draft that needs sign-in (`src/pages/DraftEditor.jsx`) show no logo.
 - Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0. The loading screen puts the logo and the name `gap={3}` apart, not `--space-2` (`src/App.jsx`). Card padding is `--space-5` from 768 px, not `--space-4` (`--card-pad` in `src/styles/tokens.css`).
 

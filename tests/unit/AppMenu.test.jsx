@@ -76,10 +76,9 @@ describe('AppMenu', () => {
     expect(screen.queryByRole('heading', { name: 'Admin' })).toBeNull()
   })
 
-  it('shows the Admin badge and the Admin link only for role admin (#282)', async () => {
+  it('shows the Admin link only for role admin (#282; the badge is in PageHeader)', async () => {
     const user = userEvent.setup()
     const { unmount } = renderMenu({ login: 'owner', admin: true, role: 'admin' })
-    expect(screen.getByRole('status', { name: 'You are the admin' })).toHaveTextContent('Admin')
     await user.click(screen.getByRole('button', { name: 'Menu' }))
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
     unmount()
@@ -87,7 +86,6 @@ describe('AppMenu', () => {
     cleanup()
     const normal = renderMenu({ login: 'bob', role: 'user' })
     expect(screen.queryByText('Admin')).toBeNull()
-    expect(screen.queryByRole('status', { name: 'You are the admin' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Menu' }))
     expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
     expect(screen.getAllByRole('link').filter((link) => link.getAttribute('href').startsWith('/admin'))).toEqual([])
