@@ -331,32 +331,41 @@ export async function getAccessToken({
   return withCredentialsLock(
     file,
     async () => {
-      // Re-read under the lock: a command that held it first has already spent the old refresh token.
-      const current = await readCredentials(file)
-      if (!current) throw new CredentialsError(`No credentials in ${file}. ${HINT}`)
-      if (isFresh(current)) return current.access_token
+      for (;;) {
+        // Re-read under the lock: a command that held it first has already spent the old refresh token.
+        const current = await readCredentials(file)
+        if (!current) throw new CredentialsError(`No credentials in ${file}. ${HINT}`)
+        if (isFresh(current)) return current.access_token
 
-      const claim = claimPath(file, current.refresh_token)
-      const claimToken = `${process.pid}:${randomBytes(8).toString('hex')}`
-      try {
-        await writeFile(claim, claimToken, { flag: 'wx', mode: 0o600 })
-      } catch (err) {
-        if (err.code !== 'EEXIST') throw err
-        return waitForClaimant(file, claim, current.refresh_token, { isFresh, refreshTimeoutMs })
-      }
+        const claim = claimPath(file, current.refresh_token)
+        const claimToken = `${process.pid}:${randomBytes(8).toString('hex')}`
+        try {
+          await writeFile(claim, claimToken, { flag: 'wx', mode: 0o600 })
+        } catch (err) {
+          if (err.code !== 'EEXIST') throw err
+          return waitForClaimant(file, claim, current.refresh_token, { isFresh, refreshTimeoutMs })
+        }
+        // A command that paused after reading may find its claim already pruned. A rotation writes the
+        // file before it prunes, so if the file still holds this token now, no one has spent it.
+        const again = await readCredentials(file)
+        if (again?.refresh_token !== current.refresh_token) {
+          await releaseLock(claim, claimToken)
+          continue
+        }
 
-      let fresh
-      try {
-        fresh = await refreshCredentials(current, { fetchImpl, now: now(), timeoutMs: refreshTimeoutMs })
-      } catch (err) {
-        // The server answered with a refusal: the token was not rotated, so the claim is released.
-        // A timeout or a lost answer leaves the claim: the token may be spent and must not be sent again.
-        if (!err.outcomeUnknown) await releaseLock(claim, claimToken)
-        throw err
+        let fresh
+        try {
+          fresh = await refreshCredentials(current, { fetchImpl, now: now(), timeoutMs: refreshTimeoutMs })
+        } catch (err) {
+          // The server answered with a refusal: the token was not rotated, so the claim is released.
+          // A timeout or a lost answer leaves the claim: the token may be spent and must not be sent again.
+          if (!err.outcomeUnknown) await releaseLock(claim, claimToken)
+          throw err
+        }
+        await writeCredentials(file, fresh)
+        await pruneClaims(file, claim)
+        return fresh.access_token
       }
-      await writeCredentials(file, fresh)
-      await pruneClaims(file, claim)
-      return fresh.access_token
     },
     { waitMs: lockWaitMs, staleMs: lockStaleMs }
   )

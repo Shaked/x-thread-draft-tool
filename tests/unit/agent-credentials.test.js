@@ -2,6 +2,7 @@
 // Agent scripts (plan Task 7.7): the device login stores a pair, and the access token refreshes
 // when it expires. fetch is always a mock; nothing touches the network.
 import { execFile } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -329,6 +330,24 @@ describe('getAccessToken', () => {
       'An earlier xt command started refreshing this sign-in'
     )
     expect(later).not.toHaveBeenCalled()
+  })
+
+  it('a caller that read the credentials before another command rotated them does not send the spent token', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    let calls = 0
+    // The second now() call is the paused caller's freshness check, right after it read REFRESH_1.
+    // At that point another command rotates the file, as happens while a caller is paused.
+    const pausedNow = () => {
+      calls += 1
+      if (calls === 2) writeFileSync(file, JSON.stringify({ ...storedAt(NOW - 1000), refresh_token: REFRESH_2 }))
+      return NOW
+    }
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(new URLSearchParams(init.body).get('refresh_token')).toBe(REFRESH_2)
+      return jsonResponse(200, pair(ACCESS_2, `xtr_${'e'.repeat(43)}`))
+    })
+    expect(await getAccessToken({ file, fetchImpl, now: pausedNow })).toBe(ACCESS_2)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
   it('a refusal from the server releases the claim, so the next caller may try again', async () => {
