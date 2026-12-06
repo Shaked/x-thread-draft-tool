@@ -22,6 +22,7 @@ import {
   signInHeaders,
   signInPage
 } from '../oauth/consent.js'
+import { xConfigured } from '../x-user.js'
 
 const CODE_TTL = "interval '60 seconds'"
 const FORM_MAX_BYTES = 16 * 1024
@@ -254,7 +255,8 @@ async function authorizeGet({ request, url }) {
     forward.delete('__path')
     const returnTo = `/api/oauth/authorize?${forward}`
     const loginUrl = `${base}/api/auth/login?return_to=${encodeURIComponent(returnTo)}`
-    return new Response(signInPage({ link, loginUrl }), { status: 200, headers: signInHeaders() })
+    const xLoginUrl = xConfigured() ? `${base}/api/auth/x/login?return_to=${encodeURIComponent(returnTo)}` : null
+    return new Response(signInPage({ link, loginUrl, xLoginUrl }), { status: 200, headers: signInHeaders() })
   }
 
   const requestToken = await sealDecision({

@@ -299,7 +299,7 @@ describe('GitHub sign-in with user:email (4, 6)', () => {
     await githubCallback()
     const row = (await users())[0]
     expect(row.github_email_hash).toBe(HASH)
-    expect(JSON.stringify((await db.pg.query('select * from users')).rows)).not.toMatch(/example\.com/i)
+    expect(JSON.stringify((await db.pg.query('select * from users')).rows).toLowerCase()).not.toContain('example.com')
   })
 
   it('4: an unverified primary email stores nothing', async () => {
@@ -392,5 +392,41 @@ describe('an X-only account elsewhere in the app', () => {
 
   it('the database refuses an account with neither a GitHub id nor an X id', async () => {
     await expect(db.pg.query("insert into users (login) values ('nobody')")).rejects.toThrow(/users_has_identity/)
+  })
+})
+
+describe('the AI app connection sign-in page', () => {
+  async function signedOutAuthorizePage() {
+    const reg = await route(
+      apiRequest('/api/oauth/register', { method: 'POST', body: { client_name: 'Test Client', redirect_uris: ['http://localhost:4000/cb'] } })
+    )
+    const clientId = (await reg.json()).client_id
+    const query = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: 'http://localhost:4000/cb',
+      code_challenge: createHash('sha256').update('v'.repeat(43)).digest('base64url'),
+      code_challenge_method: 'S256',
+      state: 'st-1',
+      resource: 'https://app.test/api'
+    }).toString()
+    const res = await route(apiRequest(`/api/oauth/authorize?${query}&__path=oauth/authorize`))
+    expect(res.status).toBe(200)
+    return { html: await res.text(), returnTo: encodeURIComponent(`/api/oauth/authorize?${query}`) }
+  }
+
+  it('offers X next to GitHub with the same return_to when the X keys are set', async () => {
+    const { html, returnTo } = await signedOutAuthorizePage()
+    expect(html).toContain(`href="https://app.test/api/auth/login?return_to=${returnTo}"`)
+    expect(html).toContain(`href="https://app.test/api/auth/x/login?return_to=${returnTo}"`)
+    expect(html).toContain('Continue with X')
+  })
+
+  it('offers only GitHub without the X keys', async () => {
+    delete process.env.X_CLIENT_ID
+    const { html } = await signedOutAuthorizePage()
+    expect(html).toContain('Continue with GitHub')
+    expect(html).not.toContain('Continue with X')
+    expect(html).not.toContain('/api/auth/x/login')
   })
 })

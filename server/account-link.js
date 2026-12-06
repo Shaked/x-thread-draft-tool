@@ -4,8 +4,8 @@
 //   2. Else, with a verified email whose hash is held by exactly one account in total (either hash column), and that account
 //      has only the other provider, is not suspended and is not an admin or the CI identity: set the new provider id on it.
 //   3. Else create a separate account. Two existing accounts are never merged.
-// Every step runs in one transaction with the candidate rows locked, and the link itself is a conditional update, so two
-// sign-ins at once cannot both link. Emails are never stored, logged, returned or audited: only `hashEmail` sees the address.
+// Every step runs in one transaction that first takes a lock on the email hash (so no other sign-in can set or link that
+// hash meanwhile), then locks the candidate rows; the link itself is a conditional update, so two sign-ins at once cannot both link. Emails are never stored, logged, returned or audited: only `hashEmail` sees the address.
 import { createHash } from 'node:crypto'
 import { transaction } from './db.js'
 import { recordAdminAction } from './admin/audit.js'
@@ -17,6 +17,14 @@ export function hashEmail(email) {
   const normal = email.trim().toLowerCase()
   if (normal === '' || !normal.includes('@')) return null
   return createHash('sha256').update(normal).digest('hex')
+}
+
+/**
+ * Serializes every sign-in that sets or links on this hash, across server instances, until the transaction ends.
+ * Row locks alone cannot keep "exactly one holder" true: another account could take the same hash meanwhile.
+ */
+async function lockHash(q, hash) {
+  if (hash !== null) await q('select pg_advisory_xact_lock(hashtextextended($1, 830))', [hash])
 }
 
 /** Every account that holds `hash` in either column, locked for this transaction. */
@@ -48,6 +56,7 @@ export async function signInWithGithub(github, email) {
   const known = email?.known === true
   const hash = known ? (email.hash ?? null) : null
   return transaction(async (q) => {
+    await lockHash(q, hash)
     const found = await q('select id from users where github_id = $1 for update', [github.id])
     if (found.rows.length === 0 && hash !== null && !isProtectedGithubId(github.id)) {
       const holders = await holdersOf(q, hash)
@@ -88,6 +97,7 @@ export async function signInWithGithub(github, email) {
  */
 export async function signInWithX(x, hash) {
   return transaction(async (q) => {
+    await lockHash(q, hash)
     const found = await q('select id from users where x_id = $1 for update', [x.id])
     if (found.rows.length === 0 && hash !== null) {
       const holders = await holdersOf(q, hash)

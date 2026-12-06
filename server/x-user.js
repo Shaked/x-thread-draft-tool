@@ -3,8 +3,8 @@ import { hashEmail } from './account-link.js'
 import { HttpError } from './http.js'
 
 export const X_AUTHORIZE_URL = 'https://x.com/i/oauth2/authorize'
-export const X_TOKEN_URL = 'https://api.x.com/2/oauth2/token'
-export const X_ME_URL = 'https://api.x.com/2/users/me?user.fields=confirmed_email,profile_image_url'
+const X_TOKEN_URL = 'https://api.x.com/2/oauth2/token'
+const X_ME_URL = 'https://api.x.com/2/users/me?user.fields=confirmed_email,profile_image_url'
 // GET /2/users/me needs tweet.read and users.read; users.email lets it return confirmed_email. Nothing else is asked.
 export const X_SCOPES = 'tweet.read users.read users.email'
 
