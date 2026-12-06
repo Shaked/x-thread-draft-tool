@@ -38,6 +38,9 @@ function writeKnownX(on) {
   }
 }
 
+// The longest the page holds both buttons back while it waits for the providers answer (nothing remembered yet).
+export const PROVIDERS_WAIT_MS = 1500
+
 export default function LoginPage({ suspended = false }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -47,6 +50,8 @@ export default function LoginPage({ suspended = false }) {
 
   useEffect(() => {
     let live = true
+    // Do not wait for ever: after this long without an answer, GitHub shows alone (an answer that comes later still wins).
+    const cap = setTimeout(() => live && setXEnabled((known) => known ?? false), PROVIDERS_WAIT_MS)
     authApi
       .providers()
       .then((res) => {
@@ -54,9 +59,10 @@ export default function LoginPage({ suspended = false }) {
         writeKnownX(on)
         if (live) setXEnabled(on)
       })
-      .catch(() => live && setXEnabled((known) => known === true ? known : false))
+      .catch(() => live && setXEnabled((known) => known ?? false))
     return () => {
       live = false
+      clearTimeout(cap)
     }
   }, [])
 
@@ -103,6 +109,7 @@ export default function LoginPage({ suspended = false }) {
               size="lg"
               fullWidth
               loading={loading}
+              reserve={xEnabled === null}
               loadingLabel="Redirecting to GitHub…"
               onClick={handleGitHubLogin}
             >
@@ -114,7 +121,7 @@ export default function LoginPage({ suspended = false }) {
               </Button>
             )}
             {xEnabled === null && (
-              // Nothing remembered yet: keep the X button's space until the server answers, so nothing below moves.
+              // Nothing remembered yet: both buttons are held (hidden) until the answer arrives, so they appear on the same paint.
               <Button variant="secondary" size="lg" fullWidth reserve>
                 Sign in with X
               </Button>
