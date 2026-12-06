@@ -25,7 +25,7 @@ export default defineConfig({
       // waiting worker only activated after every tab was closed, so stale tabs kept old builds.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'app-icon.png'],
       manifest: {
         name: 'X Thread Draft Tool',
         short_name: 'Thread Draft',

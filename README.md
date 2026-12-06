@@ -30,7 +30,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 - **Copy to clipboard** - The whole draft (every post with its text, link and images, as text and HTML), all text, with numbering, all links, or all image addresses
 
 ### User Experience
-- **PWA support** - Install as mobile app
+- **PWA support** - Install as mobile app, with a needle-and-thread app icon
 - **Mobile responsive** - Works on all devices
 - **GitHub or X sign-in** - Sign in with GitHub, or with X once its keys are set; the same verified email on both links them to one account
 - **Draft management** - List, edit, and delete drafts
