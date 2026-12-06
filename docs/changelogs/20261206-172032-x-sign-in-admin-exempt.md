@@ -4,7 +4,7 @@
 - Everyone else whose email belongs to a suspended account is still refused, now also when the suspension happens during the sign-in.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/859
 
 ## Technical details
 
