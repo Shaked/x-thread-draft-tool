@@ -12,9 +12,14 @@ import { apiRequest } from './helpers/db.js'
 useEncryptSetup()
 
 const HEADER = { 'x-xt-admin': '1' }
+// The admin row and its cookie are made once per test: the seed deletes every user before each test, so each test starts without one.
+let adminCookie
+beforeEach(() => {
+  adminCookie = undefined
+})
 const asAdmin = async (path, init = {}) => {
-  const admin = await t.insertUser({ github_id: 960015, login: 'shaked' }).catch(async () => (await q('select * from users where github_id = 960015')).rows[0])
-  return route(apiRequest(path, { cookie: await t.cookieFor(admin), headers: HEADER, ...init }))
+  adminCookie ??= await t.cookieFor(await t.insertUser({ github_id: 960015, login: 'shaked' }))
+  return route(apiRequest(path, { cookie: adminCookie, headers: HEADER, ...init }))
 }
 
 describe('counts', () => {
