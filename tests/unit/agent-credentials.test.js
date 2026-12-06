@@ -242,6 +242,18 @@ describe('getAccessToken', () => {
     await expect(stat(`${file}.lock`)).rejects.toThrow()
   })
 
+  it('clears the guard left by a breaker that crashed, then takes over the stale lock', async () => {
+    await writeStored(storedAt(NOW - 1))
+    const old = new Date(Date.now() - 10 * 60 * 1000)
+    for (const name of [`${file}.lock`, `${file}.lock.break`]) {
+      await writeFile(name, '99999')
+      await utimes(name, old, old)
+    }
+    const ok = vi.fn(async () => jsonResponse(200, pair(ACCESS_2, REFRESH_2)))
+    expect(await getAccessToken({ file, fetchImpl: ok, now: () => NOW })).toBe(ACCESS_2)
+    await expect(stat(`${file}.lock.break`)).rejects.toThrow()
+  })
+
   it('gives up with a CredentialsError when a live lock is never released', async () => {
     await writeStored(storedAt(NOW - 1))
     await writeFile(`${file}.lock`, '99999')
