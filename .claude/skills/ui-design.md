@@ -15,7 +15,7 @@ Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an 
 |---|---|---|
 | Signed-in page without a Back link (draft list) | `md` + the app name | In the header bar, right after the menu button. Together they are one link to `/`. |
 | Signed-in page with a Back link (settings, admin, editor) | none | The Back link takes the logo's place. |
-| Sign-in | `lg` | Centred, above the `h1` (the app name), nothing above it. |
+| Sign-in | `lg` | Centred, above the `h1` (the app name), nothing above it (`Hero` does it). |
 | Loading screen | `lg` + the app name | Start of the page, name beside it. |
 | Other signed-out screen (shared preview, a draft that needs sign-in) | `md` + the app name | Top of the page, above the title, one link to `/`. |
 - The logo is decorative (`aria-hidden`), so the text "X Thread Draft Tool" always sits beside it or directly under it.
@@ -65,9 +65,9 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 - On a phone no gap between two parts is above 24 px, except inside `EmptyState`.
 
 ## Marks of other services (GitHub, X)
-- Only the service's official mark, through `Button` `brand="github"` or `brand="x"` (`BrandMark`, built by #864). Never draw one, never use `Icon` for it (`Icon` `x` is not the X mark), never paste an `<svg>`.
+- Only the service's official mark, through `Button` `brand="github"` or `brand="x"` (`BrandMark`). Never draw one, never use `Icon` for it (`Icon` `x` is not the X mark), never paste an `<svg>`.
 - Only to point at the service: its sign-in button or its row in a list of connected accounts. Never as decoration and never next to our logo.
-- Unaltered: 20 px, one flat colour, never mirrored, tilted, outlined or recoloured, and never larger than our logo. The colour is the button's text colour on the primary button, and `--color-brand-mark` (black in light, white in dark; #864 adds the token) on the secondary button.
+- Unaltered: 20 px, one flat colour, never mirrored, tilted, outlined or recoloured, and never larger than our logo. The colour is pure black or white, never the accent: `--color-brand-mark` on a secondary button, `--color-brand-mark-on-accent` on the primary one. `BrandMark` sets it; a page never does.
 - Wording: "Sign in with GitHub", "Sign in with X". GitHub is the primary button; X is `variant="secondary"` right under it, gap `--space-2`.
 - A new service: copy the path byte for byte from simple-icons, and write its version and licence in the reference doc.
 
@@ -83,7 +83,7 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 - Bottom bar: at most 5 icons plus the primary action. A sixth action means two of them become one Menu.
 
 ## Add or change a page or a component
-1. A page starts from Page + PageHeader + Section. Widths: `form` (sign-in; built by #864), `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
+1. A page starts from Page + PageHeader + Section. Widths: `form` (sign-in), `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
 2. Only `src/ui` components and their props. No CSS file in `src/pages`. No `style=` prop. Something missing: add a prop or a component in `src/ui`
    with a row in the reference doc (props, states, example) in the same PR.
 3. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm (`DeleteButton` does both).
@@ -109,7 +109,6 @@ Pick the form by the control's job, not by the space left over.
 
 ## Where main breaks these rules (follow-ups, not part of a guide change)
 - Header: the Admin badge sits between the menu button and the logo (`src/components/AppMenu.jsx`); the app name hides under 600 px, not 360 px (`src/ui/PageHeader.css`).
-- Sign-in: the logo is at the start, the pitch is about 70 words in a card with an info box, and the buttons have no marks. #864 fixes all of it and adds `Hero`, `BrandMark`, `Button` `brand` and `Page width="form"`.
 - The shared preview (`src/pages/XThreadPreviewPage.jsx`) and the draft that needs sign-in (`src/pages/DraftEditor.jsx`) show no logo.
 - Copy: "Failed to login" in `src/components/LoginPage.jsx` (the rule says "sign in"), "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
 - Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0. The loading screen puts the logo and the name `gap={3}` apart, not `--space-2` (`src/App.jsx`). Card padding is `--space-5` from 768 px, not `--space-4` (`--card-pad` in `src/styles/tokens.css`).
