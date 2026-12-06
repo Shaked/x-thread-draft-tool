@@ -1,8 +1,9 @@
 # The full Privacy Policy and the Terms of Service are now public pages
 
-- Anyone can open /privacy (the Privacy Policy, with the Locked drafts section in English and Hebrew) and /terms (the Terms of Service), and the text is there even with JavaScript off.
+- Anyone can open /privacy (the Privacy Policy, with Locked drafts in English and Hebrew) and /terms (the Terms of Service).
+- The text is in the page itself, so it shows even with JavaScript off.
 
-Area: Platform
+Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/845
 Screens: /privacy signed out
 
