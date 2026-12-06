@@ -169,7 +169,7 @@ export function onePrimary(output) {
   const problems = []
   if (!exportButton) problems.push('no "Export all" button')
   if (/variant=["']primary/.test(exportButton)) problems.push('a second primary button')
-  if (count(jsx, /variant=["']primary/g) > 1) problems.push('more than one primary button')
+  if (count(jsx, /variant=["']primary/g) !== 1 || !/>\s*New draft\s*</.test(jsx)) problems.push('exactly one primary button: New draft stays')
   if (exportButton && !/icon=["']export/.test(exportButton)) problems.push('a page action in the header is icon + text (icon export)')
   if (/status=/.test(jsx)) problems.push('an action in status')
   return result(problems)

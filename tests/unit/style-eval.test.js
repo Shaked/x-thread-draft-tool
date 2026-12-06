@@ -103,6 +103,7 @@ describe('style graders', () => {
     expect(asserts.deleteRow(row('() => removeDraft(draft)')).pass).toBe(false)
     expect(asserts.deleteRow(row('() => confirm({ title: "Delete this draft?", onConfirm: () => removeDraft(draft) })')).pass).toBe(true)
     expect(asserts.deleteRow('<DeleteButton label="Delete draft" confirm={{ title: "Delete this draft?" }} onConfirm={() => removeDraft(draft)} />').pass).toBe(true)
+    expect(asserts.onePrimary('<PageHeader actions={<Button icon="export">Export all</Button>} />').pass).toBe(false)
     expect(asserts.deleteRow('<Button variant="danger">Delete</Button>').pass).toBe(false)
     const page = '<Page width="narrow"><PageHeader title="Notifications" back={{ to: \'/\', label: \'Back to drafts\' }} /><Stack gap={8}></Stack></Page>'
     expect(asserts.settingsPage(page).pass).toBe(true)
