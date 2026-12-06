@@ -4,7 +4,7 @@
 - Nothing else changes: the one approved change (users.github_id, no longer required) still passes, and no other change is let through.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/833
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/837
 
 ## Technical details
 
