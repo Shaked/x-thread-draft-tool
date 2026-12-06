@@ -106,8 +106,7 @@ export default function TokensPage() {
           title="Your API tokens"
           description={
             <>
-              Tokens let agents use the API as you. Each token has the same permissions as your account in the app. See{' '}
-              <code>/llms.txt</code> for how agents use them.
+              Tokens let agents use the API with your permissions, as described in <code>/llms.txt</code>.
             </>
           }
         >

@@ -63,7 +63,7 @@ for (const size of SIZES) {
     const { context, page, answered } = await openAsAdmin(browser, size, ADMIN_FILES)
     try {
       await page.goto(`${BASE}/`)
-      await expect(page.getByRole('heading', { name: 'Your Threads', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
       await openMenu(page)
       await page.locator('#app-menu').getByRole('link', { name: /^Admin/ }).first().click()
 
@@ -95,7 +95,7 @@ for (const size of SIZES) {
         return route.fulfill({ json: { flags: [flag('look', 'default'), flag('components', 'rare')] } })
       })
       await page.goto(`${BASE}/`)
-      await expect(page.getByRole('heading', { name: 'Your Threads', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
       await openMenu(page)
       const menu = page.locator('#app-menu')
       // The plain choice: three radios (styled labels; the inputs are visually hidden), and no Rare UI element.

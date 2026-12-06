@@ -114,7 +114,7 @@ export default function DraftList({ user }) {
   return (
     <Page width="default">
       <PageHeader
-        title="Your Threads"
+        title="Your threads"
         actions={showNewDraft ? <Button variant="primary" onClick={createNewDraft} disabledReason={reason}>New draft</Button> : null}
       />
       <Stack gap={4}>
@@ -136,12 +136,11 @@ export default function DraftList({ user }) {
         ) : currentList.length === 0 ? (
           activeTab === 'drafts' ? (
             <EmptyState
-              title="No drafts yet."
-              description="Create your first thread to get started."
-              action={<Button variant="primary" onClick={createNewDraft} disabledReason={reason}>Create your first draft</Button>}
+              title="No drafts yet"
+              action={<Button variant="primary" onClick={createNewDraft} disabledReason={reason}>New draft</Button>}
             />
           ) : (
-            <EmptyState title="No published threads yet." />
+            <EmptyState title="No published threads yet" />
           )
         ) : (
           <Card padding="none">

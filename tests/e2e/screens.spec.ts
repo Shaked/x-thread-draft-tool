@@ -139,7 +139,7 @@ test.describe('screens', () => {
 
       // Empty list: a user with no drafts.
       await shoot(browser, width, 'drafts-empty', '/', { token: empty })
-      await shoot(browser, width, 'drafts-empty-dark', '/', { token: empty, theme: 'dark', ready: (p) => p.getByRole('button', { name: 'Create your first draft' }) })
+      await shoot(browser, width, 'drafts-empty-dark', '/', { token: empty, theme: 'dark', ready: (p) => p.getByRole('button', { name: 'New draft' }) })
 
       // Three drafts for the owner; the editor draft has three posts, one with an image.
       const imageUrl = `${BASE}/pwa-192x192.png`

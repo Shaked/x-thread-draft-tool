@@ -485,7 +485,7 @@ Some components have a second implementation behind the Components feature flag 
 | `action` | node | | One button, under the text. |
 
 - States: none of its own. 48 px of room around the text.
-- Example: `<EmptyState title="No drafts yet." description="Create your first thread to get started." action={<Button variant="primary">Create your first draft</Button>} />`
+- Example: `<EmptyState title="No drafts yet" action={<Button variant="primary">New draft</Button>} />`
 
 ## ThemePicker
 - File: `src/ui/ThemePicker.jsx` (flag on: `src/ui/rare/ThemeSelector.jsx`, from Rare UI)
