@@ -1,4 +1,4 @@
-# The sign-in page now says what the product is: AI apps, the API, private drafts
+# The sign-in page now says what the product is: AI apps, the API for agents, private drafts
 
 - A signed-out visitor sees five short lines: English and Hebrew, AI apps over MCP, the API, locked drafts, links that expire.
 - A quiet link under the buttons, "For AI agents and developers", opens the page for agent builders.

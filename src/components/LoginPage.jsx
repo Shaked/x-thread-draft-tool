@@ -13,7 +13,7 @@ import Stack from '../ui/Stack'
 const FEATURES = [
   { icon: 'compose', text: 'Write threads in English or Hebrew, with images and embedded tweets' },
   { icon: 'agent', text: 'Connect your AI app as an MCP connector, and it writes and edits drafts for you' },
-  { icon: 'sync', text: 'Everything in the web app is also open to agents through the API' },
+  { icon: 'sync', text: 'Agents can write, edit, share and export drafts through the API' },
   { icon: 'lock', text: 'Lock a draft: your browser encrypts it, and AI apps do not get what you wrote in it' },
   { icon: 'share', text: 'Share a draft with a link that expires, or export and copy it' }
 ]

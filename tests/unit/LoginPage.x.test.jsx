@@ -71,7 +71,7 @@ describe('the sign-in page pitch (#850)', () => {
     expect(await screen.findByText(/Draft X threads on the web or from your AI app/)).toBeTruthy()
     expect(screen.getByText(/in English or Hebrew/)).toBeTruthy()
     expect(screen.getByText(/Connect your AI app as an MCP connector/)).toBeTruthy()
-    expect(screen.getByText(/open to agents through the API/)).toBeTruthy()
+    expect(screen.getByText(/Agents can write, edit, share and export drafts through the API/)).toBeTruthy()
     expect(screen.getByText(/your browser encrypts it, and AI apps do not get what you wrote in it/)).toBeTruthy()
     expect(screen.getByText(/link that expires/)).toBeTruthy()
   })
