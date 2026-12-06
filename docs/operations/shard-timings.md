@@ -48,7 +48,11 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
 
 ## What to check after a refresh
 
-- `git diff --stat tests/shard-assignment.json` shows a handful of lines, not dozens.
+- `npm run shard-timings:ci -- --dry-run` prints the predicted shard totals before and after, both on the CI times: before
+  is the split the sequencer makes today from the committed table, after is the split the refresh writes. The heaviest
+  shard should be lower after, and the four totals within about 1 % of each other.
+- `git diff --stat tests/shard-assignment.json` shows a handful of lines, not dozens: a file that had no pin yet adds one
+  line, and a file that moves changes two.
 - The four CI shards stay at least 3 s under 52 s on five runs in a row; the check is the `test-budget:` line of each
   shard job. Do not raise a limit or change the budget to hide a slow shard.
 - The Tests workflow log shows no `shard-sequencer:` warning.

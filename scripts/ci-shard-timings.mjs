@@ -9,7 +9,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { currentShardCount, currentTimings, saveTables } from './shard-tables.mjs'
+import { placeItems } from '../tests/shard-balance.mjs'
+import { currentAssignmentFiles, currentShardCount, currentTimings, planShards, saveTables, shardTotals } from './shard-tables.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const REPO = process.env.GITHUB_REPOSITORY ?? 'Shaked/x-thread-draft-tool'
@@ -91,6 +92,21 @@ function main() {
   const changed = Object.keys(next).filter((key) => previous[key] !== next[key]).length
   if ('dry-run' in args) {
     console.log(`ci-shard-timings: dry run, ${changed} of ${Object.keys(next).length} times would change`)
+    // Both sides are measured with the CI times. Before: the split the sequencer makes today from the committed table
+    // (pins, then a file with no time counts as the table's median). After: the split saveTables would write.
+    // Nothing is written here.
+    const committed = currentTimings()
+    const fallback = median(Object.values(committed))
+    const placedToday = placeItems(
+      Object.keys(next).map((key) => ({ key, ms: committed[key] ?? fallback })),
+      shards,
+      currentAssignmentFiles(shards)
+    )
+    const before = placedToday.map((bin) => bin.reduce((sum, item) => sum + Math.round(next[item.key]), 0))
+    const { sorted, assignment } = planShards(next, shards)
+    const after = shardTotals(sorted, assignment.files, shards)
+    console.log(`ci-shard-timings: predicted shard totals before ${before.join(' / ')} ms (heaviest ${Math.max(...before)})`)
+    console.log(`ci-shard-timings: predicted shard totals after ${after.join(' / ')} ms (heaviest ${Math.max(...after)})`)
     return
   }
   const saved = saveTables(next, shards)
