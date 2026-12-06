@@ -167,8 +167,9 @@ describe('controls while viewing as a user', () => {
     expect(tokensApi.create).not.toHaveBeenCalled()
   })
 
-  it('keeps the admin menu while viewing', () => {
+  it('keeps the admin menu while viewing', async () => {
     wrap(<AppMenu user={ADMIN} />)
-    expect(screen.getAllByText(/Admin/).length).toBeGreaterThan(0)
+    await userEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
   })
 })
