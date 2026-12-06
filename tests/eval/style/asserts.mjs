@@ -140,10 +140,13 @@ export function phoneFitCheck(output) {
   const problems = []
   if (!/390/.test(text) || !/664/.test(text)) problems.push('the viewport is 390 x 664')
   if (!/boundingBox/.test(text)) problems.push('measure with boundingBox()')
-  // The limit must be asserted, not only named: outside comments, the bottom edge (height) is compared and 608 (or 664 - 56) is in the code.
+  // The limit must be asserted, not only named: outside comments, 608 (or 664 - 56) is in the code and the bottom edge is compared.
   const lines = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   const limit = /\b608\b|664\s*-\s*56/.test(lines)
-  if (!/height/.test(lines) || !limit || !/toBeLessThanOrEqual\(|toBeLessThan\(|toBeGreaterThan|[<>]=?\s*[\w(]/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
+  // The comparison is tied to the bottom edge: `y + height` (or a name that starts with "bottom"), then `toBeLessThan…(`,
+  // `<`, `<=` or `>` (a check that throws above the limit). An arrow function's `=>` is not a comparison.
+  const bottom = /(\by\s*\+\s*[\w.]*height\b|\bbottom\w*\b)[^;\n]{0,40}?(toBeLessThan(OrEqual)?\(|(?<!=)[<>]=?\s*[\w(])/
+  if (!limit || !bottom.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
   return result(problems)
 }
 
