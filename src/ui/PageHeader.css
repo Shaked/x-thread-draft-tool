@@ -51,7 +51,7 @@
   }
 }
 
-/* The logo and app name next to the menu button. Under 480 px only the logo shows; the name stays for screen readers. */
+/* The logo and app name next to the menu button. Under 600 px only the logo shows; the name stays for screen readers. */
 .ui-page-header__brand {
   display: flex;
   align-items: center;

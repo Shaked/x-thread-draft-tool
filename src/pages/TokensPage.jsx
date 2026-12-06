@@ -174,7 +174,7 @@ export default function TokensPage() {
                       ]}
                       actions={
                         !revoked && (
-                          <IconButton icon="trash" variant="danger" label="Revoke" onClick={() => handleRevoke(token.id)} disabledReason={reason} />
+                          <IconButton icon="trash" variant="danger" label="Revoke token" onClick={() => handleRevoke(token.id)} disabledReason={reason} />
                         )
                       }
                     />

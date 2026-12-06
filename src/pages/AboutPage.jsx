@@ -98,7 +98,7 @@ export default function AboutPage() {
               tone="info"
               role="status"
               actions={
-                <Button variant="primary" size="sm" onClick={() => reloadToNewest()}>
+                <Button variant="primary" size="sm" icon="sync" onClick={() => reloadToNewest()}>
                   Reload
                 </Button>
               }
