@@ -220,14 +220,31 @@ export function renderMarkdown({ mode, summary, prs }) {
   return `${lines.join('\n')}\n`
 }
 
+// A GET is tried at most 3 times: a 502, 503 or 504 answer or a network error waits 1 s, then 3 s, and tries again.
+// Other answers are not retried. The wait is `sleep`, so tests take no real time.
+const GET_RETRY_STATUS = new Set([502, 503, 504])
+const GET_WAITS_MS = [1000, 3000]
+const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
 // The GitHub REST client. Only read calls; the token is never printed. Errors carry the status and path.
-export function githubApi({ token, repo, fetchImpl = fetch }) {
+export function githubApi({ token, repo, fetchImpl = fetch, sleep = realSleep }) {
   const base = `https://api.github.com/repos/${repo}`
   const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', authorization: `Bearer ${token}` }
   async function get(path) {
-    const res = await fetchImpl(`${base}${path}`, { headers })
-    if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
-    return res.json()
+    for (let attempt = 0; ; attempt++) {
+      const canRetry = attempt < GET_WAITS_MS.length
+      let res
+      try {
+        res = await fetchImpl(`${base}${path}`, { headers })
+      } catch (err) {
+        if (!canRetry) throw err
+        await sleep(GET_WAITS_MS[attempt])
+        continue
+      }
+      if (res.ok) return res.json()
+      if (!canRetry || !GET_RETRY_STATUS.has(res.status)) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
+      await sleep(GET_WAITS_MS[attempt])
+    }
   }
   // Writes are used only by the per-merge gate (issues: write). The token is never printed.
   async function send(method, path, payload) {
