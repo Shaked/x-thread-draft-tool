@@ -275,7 +275,11 @@ jobs:
       - name: Install the browser (headless shell)
         run: npx playwright install chromium --only-shell
 
+      # Non-secret placeholders turn the X button on, so the pictures match production (#847). No real key is used.
       - name: Start the local servers
+        env:
+          X_CLIENT_ID: ci-placeholder
+          X_CLIENT_SECRET: ci-placeholder
         run: |
           npm run dev:api > api.log 2>&1 &
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &
@@ -320,7 +324,11 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # Non-secret placeholders turn the X button on, so the pictures match production (#847). No real key is used.
       - name: Build the app and start the local servers
+        env:
+          X_CLIENT_ID: ci-placeholder
+          X_CLIENT_SECRET: ci-placeholder
         run: |
           npm run build
           npm run dev:api > api.log 2>&1 &

@@ -152,6 +152,8 @@ export const adminApi = {
   }
 }
 
+let providersCall = null
+
 export const authApi = {
   me() {
     return request('/auth/me')
@@ -166,9 +168,13 @@ export const authApi = {
     window.location.href = '/api/auth/x/login'
   },
 
-  /** Which sign-in buttons to show: `{ github, x }`. */
+  /** Which sign-in buttons to show: `{ github, x }`. One request is shared, so App can start it with /auth/me (#847); a failure is not kept. */
   providers() {
-    return request('/auth/providers')
+    providersCall ??= request('/auth/providers').catch((error) => {
+      providersCall = null
+      throw error
+    })
+    return providersCall
   },
 
   logout() {

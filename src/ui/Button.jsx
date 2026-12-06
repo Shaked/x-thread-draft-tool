@@ -19,8 +19,13 @@ function ButtonContent({ icon, mirror, loading, loadingLabel, children }) {
   )
 }
 
+function buttonClass({ variant, size, fullWidth, reserve }) {
+  return ['ui-button', `ui-button--${variant}`, `ui-button--${size}`, fullWidth && 'ui-button--full', reserve && 'ui-button--reserve'].filter(Boolean).join(' ')
+}
+
 // A button, or a link that looks like one (`to` or `href`). `loading` keeps the width and ignores clicks.
 // `disabledReason` keeps the button focusable (aria-disabled) and shows the reason as help text.
+// `reserve` keeps the button's space but shows nothing (visibility: hidden also hides it from screen readers and the tab key) (a place held for a button that may come, #847).
 // `haspopup`, `expanded` and `controls` describe a button that opens a menu (see Menu). `ariaCurrent` ("page") marks the link of the open page.
 export default function Button({
   variant = 'secondary',
@@ -32,6 +37,7 @@ export default function Button({
   disabled = false,
   disabledReason,
   fullWidth = false,
+  reserve = false,
   type = 'button',
   to,
   href,
@@ -46,7 +52,7 @@ export default function Button({
 }) {
   const reasonId = useId()
   const blocked = disabled || loading || !!disabledReason
-  const className = ['ui-button', `ui-button--${variant}`, `ui-button--${size}`, fullWidth ? 'ui-button--full' : ''].filter(Boolean).join(' ')
+  const className = buttonClass({ variant, size, fullWidth, reserve })
 
   const handleClick = (event) => {
     if (blocked) {

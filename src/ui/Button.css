@@ -121,6 +121,10 @@
   grid-area: 1 / 1;
 }
 
+.ui-button--reserve {
+  visibility: hidden;
+}
+
 .ui-button__text--inactive {
   visibility: hidden;
 }
