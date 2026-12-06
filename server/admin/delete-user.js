@@ -30,7 +30,7 @@ const COUNTS_SQL = `select
     (select count(*)::int from user_keys where user_id = $1) as user_keys`
 
 // The SQL repeats the protection on purpose: a protected or unsuspended user never matches.
-export const DELETE_SQL = `delete from users where id = $1 and suspended_at is not null and github_id <> all($2::bigint[]) returning id`
+export const DELETE_SQL = `delete from users where id = $1 and suspended_at is not null and (github_id is null or github_id <> all($2::bigint[])) returning id`
 
 const bad = (message) => new HttpError(400, message)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)

@@ -3,6 +3,7 @@ import { logError } from './log-error.js'
 import { adminPathOpen } from './admin/guard.js'
 import { adminRoutes } from './routes/admin.js'
 import { authRoutes } from './routes/auth.js'
+import { authXRoutes } from './routes/auth-x.js'
 import { deviceRoutes } from './routes/device.js'
 import { draftRoutes } from './routes/drafts.js'
 import { draftEditRoutes } from './routes/draft-edits.js'
@@ -39,6 +40,7 @@ function health() {
 export const ROUTES = [
   ...adminRoutes,
   ...authRoutes,
+  ...authXRoutes,
   ...deviceRoutes,
   ...draftRoutes,
   ...draftEditRoutes,
