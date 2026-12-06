@@ -40,6 +40,8 @@ function App() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    // Start the sign-in buttons' answer with the session check, so the signed-out page does not wait for it (#847).
+    authApi.providers().catch(() => {}) // slop-ok: the sign-in page asks again and handles the failure
     authApi
       .me()
       .then(async (res) => {

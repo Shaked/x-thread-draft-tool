@@ -251,7 +251,11 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
       // The notice renders after the failed import settles; a page with no alert is judged after the wait.
       await page.waitForFunction(() => document.querySelector('[role=alert]'), null, { timeout: 3000 }).catch(() => {})
     } else {
+      // Signed out, the sign-in buttons depend on the providers answer: wait for it, so the picture shows them (#847).
+      const providers = opts.user === 'out' ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/providers', { timeout: 5000 }).catch(() => {}) : null
       await page.goto(`${opts.base}${c.route}`, { waitUntil: 'networkidle' })
+      if (providers) await providers
+      if (providers) await page.waitForLoadState('networkidle').catch(() => {})
     }
     Object.assign(entry, await measure(page, opts.inspect))
     await page.screenshot({ path: path.join(opts.out, c.file), fullPage: true })

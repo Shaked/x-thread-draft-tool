@@ -19,20 +19,51 @@ const FEATURES = [
   { icon: 'share', text: 'Share a draft with a link that expires, or export and copy it' }
 ]
 
+// The last answer of GET /api/auth/providers is kept here, so the next visit paints both buttons at once (#847).
+export const X_KNOWN_KEY = 'xt-signin-x'
+
+function readKnownX() {
+  try {
+    const value = localStorage.getItem(X_KNOWN_KEY)
+    return value === '1' ? true : value === '0' ? false : null
+  } catch {
+    return null // slop-ok: storage can be blocked; the page then waits for the server
+  }
+}
+
+function writeKnownX(on) {
+  try {
+    localStorage.setItem(X_KNOWN_KEY, on ? '1' : '0')
+  } catch {
+    // slop-ok: storage can be blocked; the answer is only a head start
+  }
+}
+
+// The longest the page holds both buttons back while it waits for the providers answer (nothing remembered yet).
+export const PROVIDERS_WAIT_MS = 1500
+
 export default function LoginPage({ suspended = false }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  // The X button shows only when the server says Sign in with X is set up (#830).
-  const [xEnabled, setXEnabled] = useState(false)
+  // Sign in with X (#830). true: show the button, false: hide it, null: not known yet. The remembered answer paints
+  // first; the server's answer then wins, and the button is never left showing once the server says x:false (#847).
+  const [xEnabled, setXEnabled] = useState(readKnownX)
 
   useEffect(() => {
     let live = true
+    // Do not wait for ever: after this long without an answer, GitHub shows alone (an answer that comes later still wins).
+    const cap = setTimeout(() => live && setXEnabled((known) => known ?? false), PROVIDERS_WAIT_MS)
     authApi
       .providers()
-      .then((res) => live && setXEnabled(res?.x === true))
-      .catch(() => {})
+      .then((res) => {
+        const on = res?.x === true
+        writeKnownX(on)
+        if (live) setXEnabled(on)
+      })
+      .catch(() => live && setXEnabled((known) => known ?? false))
     return () => {
       live = false
+      clearTimeout(cap)
     }
   }, [])
 
@@ -80,13 +111,20 @@ export default function LoginPage({ suspended = false }) {
               size="lg"
               fullWidth
               loading={loading}
+              reserve={xEnabled === null}
               loadingLabel="Redirecting to GitHub…"
               onClick={handleGitHubLogin}
             >
               Sign in with GitHub
             </Button>
-            {xEnabled && (
+            {xEnabled === true && (
               <Button variant="secondary" size="lg" fullWidth disabled={loading} onClick={handleXLogin}>
+                Sign in with X
+              </Button>
+            )}
+            {xEnabled === null && (
+              // Nothing remembered yet: both buttons are held (hidden) until the answer arrives, so they appear on the same paint.
+              <Button variant="secondary" size="lg" fullWidth reserve>
                 Sign in with X
               </Button>
             )}
@@ -99,7 +137,7 @@ export default function LoginPage({ suspended = false }) {
           </Button>
         </Inline>
         <Banner tone="info" role="none">
-          No sign-up required. Just authenticate with GitHub{xEnabled ? ' or X' : ''} to start drafting threads.
+          No sign-up required. Just authenticate with GitHub{xEnabled === true ? ' or X' : ''} to start drafting threads.
         </Banner>
       </Stack>
     </Page>
