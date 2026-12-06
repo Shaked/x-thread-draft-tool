@@ -79,7 +79,7 @@ treated as left by a crashed command; one waiter at a time removes it (guard fil
 Lock and guard hold an owner token and are removed by renaming them to a private name and checking the file
 that was taken, so a newer file is put back, never deleted. The second guard is a claim file
 (`credentials.json.claim-<hash of the refresh token>`): a command creates it before it sends a refresh token, so
-each refresh token is sent once, even if a lock was lost. The request stops after 20 seconds. If it stops, or
+each refresh token is sent once, even if a lock was lost. The request stops after 20 seconds. If it stops, the server answers 5xx, or
 a command is killed after claiming, the claim stays, the next command says an earlier command did not save its
 result, and you run `npm run agent:login` again.
 

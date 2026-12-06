@@ -369,12 +369,25 @@ describe('getAccessToken', () => {
   it('a refusal from the server releases the claim, so the next caller may try again', async () => {
     await writeStored(storedAt(NOW - 1))
     await expect(
-      getAccessToken({ file, fetchImpl: vi.fn(async () => jsonResponse(500, {})), now: () => NOW })
-    ).rejects.toThrow('HTTP 500')
+      getAccessToken({ file, fetchImpl: vi.fn(async () => jsonResponse(400, { error: 'invalid_grant' })), now: () => NOW })
+    ).rejects.toThrow('invalid_grant')
     expect((await readdir(path.dirname(file))).filter((name) => name.includes('.claim-'))).toEqual([])
   })
 
-  it('several node processes under CPU load refresh once', async () => {
+  it('a 502 answer keeps the claim, because the server may have spent the token, and the next caller never sends it', async () => {
+    await writeStored(storedAt(NOW - 1))
+    await expect(
+      getAccessToken({ file, fetchImpl: vi.fn(async () => jsonResponse(502, {})), now: () => NOW, refreshTimeoutMs: 50 })
+    ).rejects.toThrow('HTTP 502')
+    expect((await readdir(path.dirname(file))).filter((name) => name.includes('.claim-'))).toHaveLength(1)
+    const later = vi.fn()
+    await expect(getAccessToken({ file, fetchImpl: later, now: () => NOW, refreshTimeoutMs: 50 })).rejects.toThrow(
+      'An earlier xt command started refreshing this sign-in'
+    )
+    expect(later).not.toHaveBeenCalled()
+  })
+
+  it('six node processes started together refresh once', async () => {
     await writeStored(storedAt(Date.now() - 1000))
     const state = { current: REFRESH_1, revoked: false, issued: 0, requests: 0 }
     const server = createServer((req, res) => {

@@ -165,7 +165,11 @@ export async function refreshCredentials(stored, { fetchImpl = fetch, now = Date
     clearTimeout(timer)
   }
   if (!response.ok) {
-    throw new CredentialsError(`Could not refresh the access token (${data.error || `HTTP ${response.status}`}). ${HINT}`)
+    const error = new CredentialsError(`Could not refresh the access token (${data.error || `HTTP ${response.status}`}). ${HINT}`)
+    // A 5xx can follow a committed rotation (the server fails after it, or a proxy gives up while it
+    // is slow), so the token may be spent. Only a 4xx is a refusal that leaves it unspent.
+    error.outcomeUnknown = response.status >= 500
+    throw error
   }
   if (!data.access_token || !data.refresh_token) {
     const error = new CredentialsError(`Could not refresh the access token (the answer had no new tokens). ${HINT}`)
