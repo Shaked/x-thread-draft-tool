@@ -46,7 +46,7 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
 
-- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 600 px today; the guide says 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
 - Example: `<Logo size="lg" />`
 
 ## Hero
