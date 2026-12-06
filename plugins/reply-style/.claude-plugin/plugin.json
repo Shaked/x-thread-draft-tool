@@ -1,8 +1,0 @@
-{
-  "name": "reply-style",
-  "version": "0.3.9",
-  "description": "Reply templates for agents that report to a repository owner, with a lint and a Stop hook.",
-  "author": { "name": "Shaked" },
-  "license": "MIT",
-  "network": { "hosts": [] }
-}

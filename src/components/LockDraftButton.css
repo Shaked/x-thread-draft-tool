@@ -1,6 +1,0 @@
-/* On a phone the composer below has no side gutter of its own beyond its padding: the button lines up with it. */
-@media (width < 768px) {
-  .lock-draft {
-    padding-inline: var(--space-2);
-  }
-}

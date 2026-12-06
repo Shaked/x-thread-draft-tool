@@ -1,8 +1,0 @@
-{
-  "repo": "acme/sample-app",
-  "metrics": {
-    "app": "Sample app",
-    "siteUrl": "https://sample-app.example.com",
-    "ingestUrl": "https://sample-app.example.com/api/ops/events"
-  }
-}
