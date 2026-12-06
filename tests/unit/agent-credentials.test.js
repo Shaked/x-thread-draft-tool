@@ -2,7 +2,8 @@
 // Agent scripts (plan Task 7.7): the device login stores a pair, and the access token refreshes
 // when it expires. fetch is always a mock; nothing touches the network.
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -252,6 +253,132 @@ describe('getAccessToken', () => {
     const ok = vi.fn(async () => jsonResponse(200, pair(ACCESS_2, REFRESH_2)))
     expect(await getAccessToken({ file, fetchImpl: ok, now: () => NOW })).toBe(ACCESS_2)
     await expect(stat(`${file}.lock.break`)).rejects.toThrow()
+  })
+
+  // A stand-in for the server's rotation: presenting a spent refresh token revokes the grant.
+  function rotatingServer(delayMs, { honorSignal = false } = {}) {
+    const state = { current: REFRESH_1, revoked: false, issued: 0 }
+    const fetchImpl = vi.fn(
+      (_url, init) =>
+        new Promise((resolve, reject) => {
+          const presented = new URLSearchParams(init.body).get('refresh_token')
+          if (honorSignal) init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          setTimeout(() => {
+            if (state.revoked || presented !== state.current) {
+              state.revoked = true
+              return resolve(jsonResponse(400, { error: 'invalid_grant' }))
+            }
+            state.issued += 1
+            state.current = `xtr_${String(state.issued).repeat(43)}`
+            resolve(jsonResponse(200, pair(`xta_${String(state.issued).repeat(43)}`, state.current)))
+          }, delayMs)
+        })
+    )
+    return { state, fetchImpl }
+  }
+
+  it('callers that meet a stale lock and a stale guard left by a killed breaker refresh once', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    const old = new Date(Date.now() - 10 * 60 * 1000)
+    for (const name of [`${file}.lock`, `${file}.lock.break`]) {
+      await writeFile(name, '99999')
+      await utimes(name, old, old)
+    }
+    const { state, fetchImpl } = rotatingServer(50)
+    const results = await Promise.all([1, 2, 3, 4, 5].map(() => getAccessToken({ file, fetchImpl, now: () => NOW })))
+    expect(state.revoked).toBe(false)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(new Set(results)).toEqual(new Set([`xta_${'1'.repeat(43)}`]))
+    await expect(stat(`${file}.lock`)).rejects.toThrow()
+    await expect(stat(`${file}.lock.break`)).rejects.toThrow()
+  })
+
+  it('a refresh slower than the stale time is not repeated by a waiter that takes the lock over', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    const { state, fetchImpl } = rotatingServer(400)
+    const options = { file, fetchImpl, now: () => NOW, lockStaleMs: 100, refreshTimeoutMs: 3000 }
+    const results = await Promise.all([1, 2, 3, 4, 5].map(() => getAccessToken(options)))
+    expect(state.revoked).toBe(false)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(new Set(results)).toEqual(new Set([`xta_${'1'.repeat(43)}`]))
+    expect((await readCredentials(file)).refresh_token).toBe(state.current)
+  })
+
+  it('a lock that vanishes during a refresh does not let a second caller send the same refresh token', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    const { state, fetchImpl } = rotatingServer(150)
+    const first = getAccessToken({ file, fetchImpl, now: () => NOW })
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+    await unlink(`${file}.lock`) // what a wrongly broken lock looks like to the next caller
+    const second = getAccessToken({ file, fetchImpl, now: () => NOW })
+    expect(await Promise.all([first, second])).toEqual([`xta_${'1'.repeat(43)}`, `xta_${'1'.repeat(43)}`])
+    expect(state.revoked).toBe(false)
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops a refresh that takes too long, says so, and never sends the same refresh token again', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    const { fetchImpl } = rotatingServer(60_000, { honorSignal: true })
+    const slow = await getAccessToken({ file, fetchImpl, now: () => NOW, refreshTimeoutMs: 100 }).catch((err) => err)
+    expect(slow).toBeInstanceOf(CredentialsError)
+    expect(slow.message).toContain('it took longer than 0.1 s and was stopped')
+    expect((await readCredentials(file)).refresh_token).toBe(REFRESH_1)
+    await expect(stat(`${file}.lock`)).rejects.toThrow() // the lock is released
+    const later = vi.fn()
+    await expect(getAccessToken({ file, fetchImpl: later, now: () => NOW, refreshTimeoutMs: 100 })).rejects.toThrow(
+      'An earlier xt command started refreshing this sign-in'
+    )
+    expect(later).not.toHaveBeenCalled()
+  })
+
+  it('a refusal from the server releases the claim, so the next caller may try again', async () => {
+    await writeStored(storedAt(NOW - 1))
+    await expect(
+      getAccessToken({ file, fetchImpl: vi.fn(async () => jsonResponse(500, {})), now: () => NOW })
+    ).rejects.toThrow('HTTP 500')
+    expect((await readdir(path.dirname(file))).filter((name) => name.includes('.claim-'))).toEqual([])
+  })
+
+  it('several node processes under CPU load refresh once', async () => {
+    await writeStored(storedAt(Date.now() - 1000))
+    const state = { current: REFRESH_1, revoked: false, issued: 0, requests: 0 }
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (chunk) => (body += chunk))
+      req.on('end', () => {
+        state.requests += 1
+        const presented = new URLSearchParams(body).get('refresh_token')
+        setTimeout(() => {
+          const ok = !state.revoked && presented === state.current
+          if (ok) {
+            state.issued += 1
+            state.current = `xtr_${String(state.issued).repeat(43)}`
+          } else state.revoked = true
+          res.writeHead(ok ? 200 : 400, { 'content-type': 'application/json' })
+          res.end(JSON.stringify(ok ? { access_token: `xta_${String(state.issued).repeat(43)}`, refresh_token: state.current, expires_in: 3600 } : { error: 'invalid_grant' }))
+        }, 100)
+      })
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const base = `http://127.0.0.1:${server.address().port}`
+    await writeStored({ ...storedAt(Date.now() - 1000), base_url: base })
+    const module = new URL('../../scripts/agent-credentials.mjs', import.meta.url).href
+    const child = `import { getAccessToken } from ${JSON.stringify(module)}; process.stdout.write(await getAccessToken({ file: process.env.XT_CREDENTIALS_FILE }))`
+    const run = () =>
+      new Promise((resolve) => {
+        execFile(process.execPath, ['--input-type=module', '-e', child], { env: { ...process.env, XT_CREDENTIALS_FILE: file } }, (error, stdout) =>
+          resolve({ code: error ? 1 : 0, stdout })
+        )
+      })
+    try {
+      const results = await Promise.all([1, 2, 3, 4, 5, 6].map(run))
+      expect(state.revoked).toBe(false)
+      expect(state.requests).toBe(1)
+      expect(results.map((r) => r.code)).toEqual([0, 0, 0, 0, 0, 0])
+      expect(new Set(results.map((r) => r.stdout))).toEqual(new Set([`xta_${'1'.repeat(43)}`]))
+    } finally {
+      await new Promise((resolve) => server.close(resolve))
+    }
   })
 
   it('gives up with a CredentialsError when a live lock is never released', async () => {
