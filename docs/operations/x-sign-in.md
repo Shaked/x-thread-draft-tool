@@ -12,6 +12,11 @@ answer 404 and the sign-in page shows no X button. Only the owner does these ste
 - Scopes `tweet.read users.read users.email`: the smallest set that returns the X id, the username and the confirmed email.
 - One call to `GET /2/users/me?user.fields=confirmed_email,profile_image_url`. The X access token is used once and never stored.
 
+## Where the X button shows
+- The app's sign-in page, next to GitHub.
+- The signed-out page of an AI app connection (`/api/oauth/authorize`): "Continue with X" next to "Continue with GitHub", with the same
+  return address. That page is English only, for every client (client matrix row "Connection sign-in with X").
+
 ## How accounts are linked
 - An account with this X id: sign in to it.
 - Else, a confirmed X email whose hash is held by exactly one account (GitHub or X hash), and that account has a GitHub id,
