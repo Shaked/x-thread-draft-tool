@@ -349,7 +349,7 @@ Update 2026-11-28 (#634): the unit tests run in 4 shards behind the same `Unit t
 speed (1.8x between jobs) put 5 of 90 shard jobs over the 52 s limit. The split is pinned in `tests/shard-assignment.json`
 and calibrated from CI logs (`npm run shard-timings:ci`). Limits unchanged.
 
-### Update 2026-12-06 (#576): fewer jobs wait for a runner, unit shards re-measured
+### Update 2026-12-06 (#576): fewer packages to install, fewer jobs wait for a runner
 
 The alarm came back on 2026-12-06 18:22 UTC (CI stage 1 min 31 s against 1 min 30 s). On the last 4 main runs the longest job was E2E shard 2/4 (73 to 80 s; "Run E2E tests" 51 to 55 s, against 32 to 47 s in the other shards) or unit shard 3/4 (up to 77 s; tests 51 s against 33 s in shard 4/4). Every job also spends 12 to 17 s on checkout, Node and `npm ci`. CodeQL took 56 to 85 s and is mostly runner noise now that tests and docs are skipped.
 
@@ -357,4 +357,4 @@ Tried first: `e2e-shard` with 5 shards. On the pull request run the tests balanc
 
 Found on the second look: since the style guide work (#866) `promptfoo` is a dev dependency. It adds about 480 packages: `node_modules` 477 MB to 1.3 GB, `npm ci` about 9 s to 19 s locally, and 10 to 20 s in every CI job's "Install dependencies" step (5 to 9 s before). It is only used by the manual `npm run eval:style`.
 
-Change: `promptfoo` is no longer installed (`npm run eval:style` runs `npx --yes promptfoo@0.126.0`, same version); the unit split is refreshed with `npm run shard-timings:ci`, and `smoke-local` and `changelog-screens` start after `checks` (`needs: [checks]`, `if: !cancelled()`), which takes two jobs out of the start. No test, scan, limit or measurement changes. A cache of `node_modules` was not used: it is 477 MB, and restoring it likely costs about what `npm ci` does.
+Change: `promptfoo` is no longer installed (`npm run eval:style` runs `npx --yes promptfoo@0.126.0`, same version); `smoke-local` and `changelog-screens` start after `checks` (`needs: [checks]`, `if: !cancelled()`), which takes two jobs out of the start. No test, scan, limit or measurement changes. A cache of `node_modules` was not used: it is 477 MB, and restoring it likely costs about what `npm ci` does.
