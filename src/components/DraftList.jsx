@@ -9,6 +9,7 @@ import Button from '../ui/Button'
 import Card from '../ui/Card'
 import DeleteButton from '../ui/DeleteButton'
 import EmptyState from '../ui/EmptyState'
+import IconButton from '../ui/IconButton'
 import { List, ListItem } from '../ui/List'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
@@ -158,9 +159,7 @@ export default function DraftList({ user }) {
                   ]}
                   actions={
                     <>
-                      <Button variant="ghost" size="sm" onClick={() => duplicateDraft(draft)} disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)}>
-                        Duplicate
-                      </Button>
+                      <IconButton icon="duplicate" label="Duplicate draft" onClick={() => duplicateDraft(draft)} disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)} />
                       <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft.id)} />
                     </>
                   }

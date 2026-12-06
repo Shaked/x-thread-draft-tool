@@ -66,7 +66,7 @@ export default function AdminKeysPage() {
         tone="danger"
         role="alert"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => { setStatus({ state: 'loading' }); load() }}>
+          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setStatus({ state: 'loading' }); load() }}>
             Try again
           </Button>
         }

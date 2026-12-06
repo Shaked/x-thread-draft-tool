@@ -4,9 +4,9 @@ import { grantsApi } from '../utils/api'
 import { connectEntries, PASTE_IN, PASTE_PLACES } from '../utils/connectApps'
 import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
-import Button from '../ui/Button'
 import Card from '../ui/Card'
 import { useConfirm } from '../ui/Dialog'
+import IconButton from '../ui/IconButton'
 import Inline from '../ui/Inline'
 import { useViewAsReason } from '../utils/viewAs'
 import CodeBlock from '../ui/CodeBlock'
@@ -151,15 +151,13 @@ export default function AppsPage() {
                       ]}
                       actions={
                         !revoked && (
-                          <Button
-                            variant="danger-quiet"
-                            size="sm"
-                            ariaLabel={`Revoke access for ${grant.client_name}`}
+                          <IconButton
+                            icon="trash"
+                            variant="danger"
+                            label={`Revoke access for ${grant.client_name}`}
                             onClick={() => handleRevokeGrant(grant)}
                             disabledReason={reason}
-                          >
-                            Revoke access
-                          </Button>
+                          />
                         )
                       }
                     />

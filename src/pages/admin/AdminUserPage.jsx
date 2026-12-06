@@ -74,7 +74,7 @@ function UserDetails({ id }) {
         tone="danger"
         role="alert"
         actions={
-          <Button variant="secondary" size="sm" onClick={() => { setState({ status: 'loading', user: null }); load() }}>
+          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', user: null }); load() }}>
             Try again
           </Button>
         }

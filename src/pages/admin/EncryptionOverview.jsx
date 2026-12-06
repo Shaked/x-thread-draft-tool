@@ -71,7 +71,7 @@ export default function EncryptionOverview() {
   if (state.state === 'loading') return <Skeleton variant="card" lines={4} />
   if (state.state === 'error') {
     return (
-      <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" onClick={() => { setState({ state: 'loading' }); load() }}>Try again</Button>}>
+      <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ state: 'loading' }); load() }}>Try again</Button>}>
         Could not load the encryption statistics.
       </Banner>
     )

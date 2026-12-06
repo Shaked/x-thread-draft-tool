@@ -1,0 +1,11 @@
+/* The app logo: fixed square sizes from the icon size tokens. */
+.ui-logo {
+  flex: none;
+  inline-size: var(--icon-size-lg);
+  block-size: var(--icon-size-lg);
+}
+
+.ui-logo--lg {
+  inline-size: calc(var(--icon-size-lg) * 2);
+  block-size: calc(var(--icon-size-lg) * 2);
+}

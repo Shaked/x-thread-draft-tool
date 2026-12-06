@@ -8,6 +8,7 @@ import Card from '../ui/Card'
 import { useConfirm } from '../ui/Dialog'
 import CodeBlock from '../ui/CodeBlock'
 import Field from '../ui/Field'
+import IconButton from '../ui/IconButton'
 import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import { List, ListItem } from '../ui/List'
@@ -173,9 +174,7 @@ export default function TokensPage() {
                       ]}
                       actions={
                         !revoked && (
-                          <Button variant="danger-quiet" size="sm" onClick={() => handleRevoke(token.id)} disabledReason={reason}>
-                            Revoke
-                          </Button>
+                          <IconButton icon="trash" variant="danger" label="Revoke" onClick={() => handleRevoke(token.id)} disabledReason={reason} />
                         )
                       }
                     />

@@ -25,7 +25,7 @@ function CopyVersionButton({ info }) {
   }
   const label = state === 'copied' ? 'Copied!' : state === 'failed' ? 'Copy failed' : 'Copy commit and deploy time'
   return (
-    <Button variant="secondary" size="sm" onClick={copy}>
+    <Button variant="secondary" size="sm" icon="copy" onClick={copy}>
       {label}
     </Button>
   )

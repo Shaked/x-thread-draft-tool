@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { getKit } from '../utils/skin'
-import Button from './Button'
+import IconButton from './IconButton'
 import { useConfirm } from './Dialog'
 import LoadBoundary from './LoadBoundary'
 
@@ -17,9 +17,7 @@ export default function DeleteButton({ label, confirm, onConfirm, disabledReason
     if (await ask({ ...confirm, tone: 'danger' })) onConfirm()
   }
   const current = (
-    <Button variant="danger-quiet" size="sm" onClick={askFirst} disabledReason={disabledReason}>
-      {label}
-    </Button>
+    <IconButton icon="trash" variant="danger" label={label} onClick={askFirst} disabledReason={disabledReason} />
   )
   if (getKit() !== 'rare' || disabledReason) return current
   return (
