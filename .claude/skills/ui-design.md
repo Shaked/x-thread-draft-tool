@@ -110,7 +110,7 @@ Pick the form by the control's job, not by the space left over.
 ## Where main breaks these rules (follow-ups, not part of a guide change)
 - The shared preview (`src/pages/XThreadPreviewPage.jsx`) and the draft that needs sign-in (`src/pages/DraftEditor.jsx`) show no logo.
 - Copy: "Failed to login" in `src/components/LoginPage.jsx` (the rule says "sign in"), "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
-- Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0. The loading screen puts the logo and the name `gap={3}` apart, not `--space-2` (`src/App.jsx`). Card padding is `--space-5` from 768 px, not `--space-4` (`--card-pad` in `src/styles/tokens.css`).
+- Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0. The loading screen puts the logo and the name `gap={3}` apart, not `--space-2` (`src/App.jsx`).
 
 ## Checks
 - Changed this guide or `tests/eval/style/`: run `npm run eval:style` and paste the pass count in the PR (for example "16 of 16 passed"). It runs through Claude Code on the subscription: no API key, never in CI.
