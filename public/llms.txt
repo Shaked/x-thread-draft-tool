@@ -68,13 +68,15 @@ These need a signed-in browser session. An API token or an AI app cannot do them
 
 - Lock and unlock a draft (`POST /api/drafts/{id}/lock` and `/unlock`): a token gets 403.
 - A share link of a locked draft: made in the browser only. A token gets 409, and no link is made.
+- Export or duplicate a locked draft (`GET /api/drafts/{id}/export`, `POST /api/drafts/{id}/duplicate`): 409, so do it in the browser.
 
 ## רק בדפדפן
 
-אלה דורשים הפעלה בדפדפן מחובר. טוקן API או אפליקציית AI לא יכולים לבצע אותם:
+אלה דורשים חיבור בדפדפן. טוקן API או אפליקציית AI לא יכולים לבצע אותם:
 
 - נעילה ופתיחת נעילה של טיוטה (`POST /api/drafts/{id}/lock` ו-`/unlock`): טוקן מקבל 403.
 - קישור שיתוף לטיוטה נעולה: נוצר רק בדפדפן. טוקן מקבל 409, ולא נוצר קישור.
+- ייצוא או שכפול של טיוטה נעולה (`GET /api/drafts/{id}/export`, `POST /api/drafts/{id}/duplicate`): 409, ולכן עושים זאת בדפדפן.
 
 ## Reference
 

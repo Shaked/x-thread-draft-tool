@@ -8,7 +8,7 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/858
 
 ## Technical details
 
-- `public/llms.txt`: the intro no longer says everything the web UI does is available through the API; a "Browser only" list names lock, unlock (403 for a token) and a share link of a locked draft (409 for a token, no link made). The quickstart share-link example says it is for a draft that is not locked.
+- `public/llms.txt`: the intro no longer says everything the web UI does is available through the API; a "Browser only" list names lock, unlock (403 for a token) a share link of a locked draft (409 for a token, no link made), and export or duplicate of a locked draft (409). The quickstart share-link example says it is for a draft that is not locked.
 - `docs/agents/api.md` and the `/api/openapi.json` description say the same.
 - `tests/api/llms-txt.test.js` reads `public/llms.txt` and fails if the old sentence returns or the browser-only list is missing.
 - Issue #857.
