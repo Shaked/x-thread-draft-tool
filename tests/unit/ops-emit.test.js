@@ -201,6 +201,23 @@ describe('ops-emit: counters, cursor and the overlap', () => {
   })
 })
 
+describe('ops-emit: restGet retries a 502 on the run list (#861)', () => {
+  it('502 then 200 on /actions/runs succeeds on the second try, after one 1 s wait, with no real time', async () => {
+    const answers = [502, 200]
+    const calls = []
+    const waits = []
+    const fetchImpl = async (url) => {
+      calls.push(url)
+      const status = answers[calls.length - 1]
+      return { ok: status === 200, status, headers: { get: () => null }, json: async () => ({ workflow_runs: [] }) }
+    }
+    const get = restGet({ fetchImpl, repo: FULL, token: 'test-token', sleep: async (ms) => waits.push(ms) })
+    expect(await get('/actions/runs?created=2026-12-06..2026-12-06&per_page=100&page=1')).toEqual({ workflow_runs: [] })
+    expect(calls).toHaveLength(2)
+    expect(waits).toEqual([1000])
+  })
+})
+
 describe('ops-emit: rate limit', () => {
   it('stops cleanly below the floor: no counters and no cursor are sent, and the run is marked incomplete', async () => {
     const { fetchImpl } = fakeGitHub({ remaining: RATE_FLOOR - 1 })

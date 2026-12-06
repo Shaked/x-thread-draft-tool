@@ -396,6 +396,14 @@ describe('githubApi retries a GET on 502, 503, 504 and network errors', () => {
     expect(waits).toEqual([])
   })
 
+  it('a plain Error thrown by fetch (such as the rate floor) is rethrown at once: 1 call, no wait', async () => {
+    const floor = new Error('rate floor reached')
+    const { api, calls, waits } = scripted([floor])
+    await expect(api.jobsForRun(7)).rejects.toBe(floor)
+    expect(calls).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
   it('a write (send) makes one call on a 502 and throws, with no retry', async () => {
     const { api, calls, waits } = scripted([502])
     await expect(api.createGateIssue('body')).rejects.toThrow('GitHub API 502 for /issues')

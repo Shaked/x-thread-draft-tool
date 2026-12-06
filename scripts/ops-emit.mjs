@@ -25,7 +25,7 @@
 
 import { pathToFileURL } from 'node:url'
 import { SOURCES, fullName } from '../server/ops/sources.js'
-import { githubApi, measurePull, LIMITS, stableJson, CI_WORKFLOWS, SMOKE_WORKFLOW } from './speed-metrics.mjs'
+import { githubApi, getWithRetry, measurePull, LIMITS, stableJson, CI_WORKFLOWS, SMOKE_WORKFLOW } from './speed-metrics.mjs'
 
 export const WINDOW_DAYS = 3
 export const RATE_FLOOR = 100
@@ -79,12 +79,14 @@ export function countedFetch(fetchImpl) {
   return { fetch: fetchCounted, budget }
 }
 
-/** GET of one REST path of the repo, for the lists githubApi() does not have. Errors carry status and path only. */
-export function restGet({ fetchImpl, repo, token }) {
+/** GET of one REST path of the repo, for the lists githubApi() does not have. Same retry as githubApi().get. Errors carry status and path only. */
+export function restGet({ fetchImpl, repo, token, sleep }) {
   return async (path) => {
-    const res = await fetchImpl(`https://api.github.com/repos/${repo}${path}`, {
-      headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', authorization: `Bearer ${token}` }
-    })
+    const res = await getWithRetry(
+      `https://api.github.com/repos/${repo}${path}`,
+      { headers: { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', authorization: `Bearer ${token}` } },
+      { fetchImpl, sleep }
+    )
     if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
     return res.json()
   }
