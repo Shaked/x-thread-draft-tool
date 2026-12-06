@@ -1,4 +1,4 @@
-/* Card: a surface, a 1 px soft border, radius 14, the card padding (16, 20 from 768 px). */
+/* Card: a surface, a 1 px soft border, radius 14, the card padding (16 px on every width, `--space-4`). */
 .ui-card {
   min-inline-size: 0;
   background-color: var(--color-surface);
