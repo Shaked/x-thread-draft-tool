@@ -21,6 +21,10 @@ answer 404 and the sign-in page shows no X button. Only the owner does these ste
 - First: a verified email (X confirmed email, or GitHub verified primary email) whose hash is held by any suspended account
   refuses the sign-in with the same suspended page as GitHub (`/?suspended=1`). No session, no new account, no link, no audit row
   (owner decision 2026-12-06: a suspension cannot be dodged through the other provider).
+  Exempt (owner decision 2026-12-06, #842): a GitHub id or X id that already belongs to the admin or the CI identity signs in to
+  that account as usual. It still never links or merges anything. A new admin GitHub id with no account yet is not exempt.
+  The check reads the email holders under their row locks, so an admin suspension that commits during a sign-in is either
+  seen by it or waits until it ends.
 - An account with this X id: sign in to it.
 - Else, a confirmed X email whose hash is held by exactly one account (GitHub or X hash), and that account has a GitHub id,
   no X id, is not suspended and is not the admin or the CI identity: the X id is set on it, one audit row `link_x` is written,

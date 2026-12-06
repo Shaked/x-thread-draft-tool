@@ -6,6 +6,9 @@
 //   3. Else create a separate account. Two existing accounts are never merged.
 //   Before all three: a verified email whose hash is held by any suspended account refuses the sign-in (owner decision
 //   2026-12-06): no session, no new account, no link, no audit row. A suspension cannot be dodged through the other provider.
+//   Exempt (owner decision 2026-12-06, #842): a provider id that already belongs to an admin or the CI identity signs in to that
+//   account as rule 1; it never links. The refusal reads the holders under their row locks (`holdersOf`), so a suspension
+//   that commits during the sign-in is either seen or waits until the sign-in ends.
 // Every step runs in one transaction that first takes a lock on the email hash (so no other sign-in can set or link that
 // hash meanwhile), then locks the candidate rows; the link itself is a conditional update, so two sign-ins at once cannot both link. Emails are never stored, logged, returned or audited: only `hashEmail` sees the address.
 import { createHash } from 'node:crypto'
@@ -32,18 +35,13 @@ async function lockHash(q, hash) {
   if (hash !== null) await q('select pg_advisory_xact_lock(hashtextextended($1, 830))', [hash])
 }
 
-/** True when a suspended account holds `hash` in either column. */
-async function suspendedHolder(q, hash) {
-  if (hash === null) return false
-  const { rows } = await q(
-    'select 1 from users where (github_email_hash = $1 or x_email_hash = $1) and suspended_at is not null limit 1',
-    [hash]
-  )
-  return rows.length > 0
-}
-
-/** Every account that holds `hash` in either column, locked for this transaction. */
+/**
+ * Every account that holds `hash` in either column, locked for this transaction (none for a null hash). The suspension
+ * refusal reads `suspended_at` from these locked rows: an admin suspension takes no hash lock, so a separate unlocked read
+ * could miss one that commits between the two reads.
+ */
 async function holdersOf(q, hash) {
+  if (hash === null) return []
   const { rows } = await q(
     `select id, github_id, x_id, suspended_at from users
       where github_email_hash = $1 or x_email_hash = $1
@@ -52,6 +50,8 @@ async function holdersOf(q, hash) {
   )
   return rows
 }
+
+const anySuspended = (holders) => holders.some((h) => h.suspended_at !== null)
 
 async function auditLink(q, user, provider) {
   await recordAdminAction(q, {
@@ -72,10 +72,11 @@ export async function signInWithGithub(github, email) {
   const hash = known ? (email.hash ?? null) : null
   return transaction(async (q) => {
     await lockHash(q, hash)
-    if (await suspendedHolder(q, hash)) return REFUSED
     const found = await q('select id from users where github_id = $1 for update', [github.id])
+    const exempt = found.rows.length > 0 && isProtectedGithubId(github.id)
+    const holders = exempt ? [] : await holdersOf(q, hash)
+    if (anySuspended(holders)) return REFUSED
     if (found.rows.length === 0 && hash !== null && !isProtectedGithubId(github.id)) {
-      const holders = await holdersOf(q, hash)
       const only = holders.length === 1 ? holders[0] : null
       if (only && only.github_id === null && only.x_id !== null && only.suspended_at === null) {
         const { rows } = await q(
@@ -114,10 +115,11 @@ export async function signInWithGithub(github, email) {
 export async function signInWithX(x, hash) {
   return transaction(async (q) => {
     await lockHash(q, hash)
-    if (await suspendedHolder(q, hash)) return REFUSED
-    const found = await q('select id from users where x_id = $1 for update', [x.id])
+    const found = await q('select id, github_id from users where x_id = $1 for update', [x.id])
+    const exempt = found.rows.length > 0 && found.rows[0].github_id !== null && isProtectedGithubId(found.rows[0].github_id)
+    const holders = exempt ? [] : await holdersOf(q, hash)
+    if (anySuspended(holders)) return REFUSED
     if (found.rows.length === 0 && hash !== null) {
-      const holders = await holdersOf(q, hash)
       const only = holders.length === 1 ? holders[0] : null
       if (only && only.x_id === null && only.github_id !== null && only.suspended_at === null && !isProtectedGithubId(only.github_id)) {
         const { rows } = await q(

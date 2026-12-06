@@ -8,6 +8,7 @@ import { hashEmail } from '../../server/account-link.js'
 import { SUSPEND_SQL } from '../../server/admin/queries.js'
 import { protectedGithubIds } from '../../server/admin/identity.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
+import { setQueryImpl } from '../../server/db.js'
 
 let db
 
@@ -427,6 +428,98 @@ describe('GitHub sign-in with user:email (4, 6)', () => {
     mockProviders({ emails: [{ email: EMAIL, primary: true, verified: false }] })
     await githubCallback()
     expect(await users()).toHaveLength(2)
+  })
+})
+
+describe('admin and CI exempt from the suspended-email refusal (#842)', () => {
+  const verified = [{ email: EMAIL, primary: true, verified: true }]
+  const ADMIN = Number(protectedGithubIds()[0])
+  const protectedIds = [ADMIN, -1]
+
+  it('GitHub: an existing admin or CI account signs in past a suspended holder in either column; nothing links', async () => {
+    for (const id of protectedIds) {
+      for (const suspended of [{ x_id: '555', x_email_hash: HASH }, { github_id: 50, github_email_hash: HASH }]) {
+        await db.reset()
+        await db.pg.exec('delete from admin_audit')
+        const own = await insert({ github_id: id, login: 'own' })
+        await insert({ ...suspended, login: 'suspended', suspended: true })
+        mockProviders({ emails: verified, github: { id, login: 'own', name: null, avatar_url: null } })
+        const res = await githubCallback()
+        expect(res.headers.get('location')).toBe('https://app.test/')
+        expect(sessionOf(res)).toMatchObject({ uid: own.id, gh: String(id) })
+        const rows = await users()
+        expect(rows).toHaveLength(2)
+        expect(rows.find((r) => r.login === 'suspended')).toMatchObject({ github_id: suspended.github_id ?? null, x_id: suspended.x_id ?? null })
+        expect(rows.find((r) => r.id === own.id).x_id).toBeNull()
+        expect(await audits()).toEqual([])
+      }
+    }
+  })
+
+  it('X: an X id that belongs to an admin or CI account signs in past a suspended holder; nothing links', async () => {
+    for (const id of protectedIds) {
+      for (const suspended of [{ x_id: '555', x_email_hash: HASH }, { github_id: 50, github_email_hash: HASH }]) {
+        await db.reset()
+        await db.pg.exec('delete from admin_audit')
+        const own = await insert({ github_id: id, x_id: '777', login: 'own' })
+        await insert({ ...suspended, login: 'suspended', suspended: true })
+        mockProviders({ xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
+        const res = await xCallback()
+        expect(res.headers.get('location')).toBe('https://app.test/')
+        expect(sessionOf(res)).toMatchObject({ uid: own.id })
+        const rows = await users()
+        expect(rows).toHaveLength(2)
+        expect(rows.find((r) => r.id === own.id)).toMatchObject({ login: 'own', x_id: '777' })
+        expect(rows.find((r) => r.login === 'suspended')).toMatchObject({ github_id: suspended.github_id ?? null, x_id: suspended.x_id ?? null })
+        expect(await audits()).toEqual([])
+      }
+    }
+  })
+
+  it('is not exempt: an existing normal account (GitHub or X), and an admin GitHub id with no account yet', async () => {
+    const cases = [
+      { setup: { github_id: 4242, login: 'octo' }, run: () => githubCallback(), mock: { emails: verified } },
+      { setup: { x_id: '777', login: 'xperson' }, run: () => xCallback(), mock: { xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } } },
+      { setup: { github_id: 4243, x_id: '777', login: 'linked' }, run: () => xCallback(), mock: { xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } } },
+      { setup: null, run: () => githubCallback(), mock: { emails: verified, github: { id: ADMIN, login: 'Shaked' } } }
+    ]
+    for (const c of cases) {
+      await db.reset()
+      if (c.setup) await insert(c.setup)
+      await insert({ x_id: '555', login: 'suspended', x_email_hash: HASH, suspended: true })
+      mockProviders(c.mock)
+      const res = await c.run()
+      expect(res.headers.get('location')).toBe('https://app.test/?suspended=1')
+      expect(sessionOf(res)).toBeNull()
+      expect(await users()).toHaveLength(c.setup ? 2 : 1)
+    }
+  })
+
+  it('race: a suspension that commits just before the holders are read still refuses the sign-in', async () => {
+    // The old code read suspensions once, unlocked, before holdersOf. Commit a suspension in that window: the refusal now reads
+    // suspended_at from the rows holdersOf locks, so it sees it, and no account is created.
+    const holder = await insert({ x_id: '555', login: 'holder', x_email_hash: HASH })
+    const pgQuery = async (text, params = []) => {
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    }
+    let suspendedInWindow = false
+    setQueryImpl(async (text, params) => {
+      if (!suspendedInWindow && /order by id for update/.test(text)) {
+        suspendedInWindow = true
+        await pgQuery(SUSPEND_SQL, [holder.id, 'test', protectedGithubIds()])
+      }
+      return pgQuery(text, params)
+    })
+    try {
+      mockProviders({ xUser: { id: '777', username: 'xperson', confirmed_email: EMAIL } })
+      const res = await xCallback()
+      expect(suspendedInWindow).toBe(true)
+      expect(res.headers.get('location')).toBe('https://app.test/?suspended=1')
+      expect((await users()).map((r) => r.login)).toEqual(['holder'])
+    } finally {
+      setQueryImpl(pgQuery)
+    }
   })
 })
 
