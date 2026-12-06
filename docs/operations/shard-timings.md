@@ -1,6 +1,6 @@
 # Shard timings table
 
-The unit and API tests run in four `--shard=n/4` jobs of the Tests workflow (three until #634). Two tables in
+The unit and API tests run in five `--shard=n/5` jobs of the Tests workflow (three until #634, four until #881). Two tables in
 `tests/` decide which file runs where:
 
 - `tests/shard-timings.json`: each test file's worker time in milliseconds (environment setup, setup, import,
@@ -37,7 +37,7 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
 - Calibrate from CI, not from a laptop: `npm run shard-timings:ci` (`scripts/ci-shard-timings.mjs`) reads the
   `test-budget-file: <ms> <file>` lines that every unit shard prints (`scripts/test-budget.mjs`) from the job logs of
   the last 20 Tests runs through `gh api`, keeps each file's median, and writes both tables. Options:
-  `--runs=20 --shards=4 --branch=main --event=push --dry-run`, or `--logs=<dir>` for logs you downloaded.
+  `--runs=20 --shards=5 --branch=main --event=push --dry-run`, or `--logs=<dir>` for logs you downloaded.
 - The refresh drops a test file that is not on disk any more (deleted or renamed) from both tables and says so. The
   sequencer warns in the CI log about a pinned file that is gone.
 - Do it once a month, or when the CI log shows a `shard-sequencer:` warning, or when the guard test

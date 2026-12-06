@@ -53,6 +53,7 @@ beforeAll(async () => {
   draft = rows[0]
   stored.set(1, { title, posts })
   let nextId = 0
+  const writes = []
   for (let step = 0; step < STEPS - 1; step++) {
     const kind = Math.floor(rand() * 5)
     const at = Math.floor(rand() * posts.length)
@@ -62,12 +63,13 @@ beforeAll(async () => {
     else if (kind === 3 && posts.length > 1) posts = [...posts.slice(1), posts[0]]
     else title = `Title ${step}`
     // A label makes every write its own revision (writes with a label never merge).
-    await db.pg.query(
-      'update drafts set title = $2, posts = $3::jsonb, version = version + 1, last_actor_kind = $4, last_actor_name = $5, last_label = $6 where id = $1',
-      [draft.id, title, j(posts), 'user', 'alice', `step ${step}`]
+    writes.push(
+      `update drafts set title = $t$${title}$t$, posts = $p$${j(posts)}$p$::jsonb, version = version + 1, last_actor_kind = 'user', last_actor_name = 'alice', last_label = 'step ${step}' where id = '${draft.id}';`
     )
     stored.set(step + 2, { title, posts })
   }
+  // One script, one round trip: the 99 writes run in order, each its own statement, so each is its own revision.
+  await db.pg.exec(writes.join('\n'))
   nowState = { title, posts }
 })
 
