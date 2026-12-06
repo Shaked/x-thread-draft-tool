@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { withoutGitEnv } from '../helpers/git-env.js'
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const HELPER = join(REPO_ROOT, 'plugins', 'pr-workflow', 'scripts', 'agent-pr.sh')
@@ -36,7 +37,7 @@ function stubBin() {
 /** A git repository with one commit on `branch`. `origin` sets an origin remote; `config` writes .claude/agent-kit.json. */
 function repo({ branch = 'feature', origin, config } = {}) {
   const dir = tempDir()
-  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' })
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: withoutGitEnv() })
   git('init', '-q', '-b', branch)
   git('config', 'user.email', 'test@example.invalid')
   git('config', 'user.name', 'test')
@@ -204,7 +205,7 @@ describe('calls to GitHub, through a stub gh', () => {
 
   it('checks reads the check runs of HEAD by default, and of the commit given', () => {
     const dir = repo()
-    const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' }).stdout.trim()
+    const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: withoutGitEnv() }).stdout.trim()
     const first = git('rev-parse', 'HEAD')
     writeFileSync(join(dir, 'second.txt'), 'two\n')
     git('add', '.')
@@ -258,5 +259,38 @@ describe('the project wrapper and the marketplace entry', () => {
     const entry = market.plugins.find((p) => p.name === 'pr-workflow')
     expect(entry.source).toBe('./plugins/pr-workflow')
     expect(entry.version).toBe(manifest.version)
+  })
+})
+
+describe('git calls in a temporary repository never reach the caller\'s repository', () => {
+  it('a GIT_DIR set by a commit hook does not redirect the helper, and the decoy is unchanged', () => {
+    const decoy = tempDir()
+    const git = (cwd, ...args) => spawnSync('git', args, { cwd, encoding: 'utf8', env: withoutGitEnv() }).stdout.trim()
+    git(decoy, 'init', '-q', '-b', 'decoy')
+    git(decoy, 'config', 'user.email', 'decoy@example.invalid')
+    git(decoy, 'config', 'user.name', 'decoy')
+    writeFileSync(join(decoy, 'decoy.txt'), 'decoy\n')
+    git(decoy, 'add', '.')
+    git(decoy, 'commit', '-q', '-m', 'decoy')
+    const before = { head: git(decoy, 'rev-parse', 'HEAD'), config: git(decoy, 'config', '--local', '--list') }
+
+    const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE }
+    process.env.GIT_DIR = join(decoy, '.git')
+    process.env.GIT_INDEX_FILE = join(decoy, '.git', 'index')
+    let dir
+    try {
+      dir = repo({ branch: 'feature' })
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+
+    expect(git(decoy, 'rev-parse', 'HEAD')).toBe(before.head)
+    expect(git(decoy, 'config', '--local', '--list')).toBe(before.config)
+    expect(git(decoy, 'rev-list', '--count', 'HEAD')).toBe('1')
+    expect(git(dir, 'rev-list', '--count', 'HEAD')).toBe('1')
+    expect(git(dir, 'config', '--local', 'core.bare')).toBe('false')
   })
 })

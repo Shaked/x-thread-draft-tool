@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { checkBatch, inWindow, originalFromGit, originalOf, planBatch, rewriteText } from '../../scripts/changelog-rewrite.mjs'
+import { withoutGitEnv } from '../helpers/git-env.js'
 
 const file = 'docs/changelogs/20261112-120000-old-thing.md'
 const original = '# Faster saves\n- A draft opens sooner.\n- Fixed in #359.\n'
@@ -119,7 +120,7 @@ describe('originalFromGit', () => {
   it('reads the text an entry had before its rewrite, from its own history', () => {
     const dir = mkdtempSync(join(tmpdir(), 'changelog-origin-'))
     try {
-      const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+      const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', env: withoutGitEnv() })
       const write = (name, text) => writeFileSync(join(dir, name), text)
       const commit = (message) => {
         git('add', '-A')
@@ -161,7 +162,7 @@ describe('originalFromGit', () => {
   it('takes the original from the base only: an edit committed after the base is not the original', () => {
     const dir = mkdtempSync(join(tmpdir(), 'changelog-base-'))
     try {
-      const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8' })
+      const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', env: withoutGitEnv() })
       const commit = (name, text, message) => {
         writeFileSync(join(dir, name), text)
         git('add', '-A')

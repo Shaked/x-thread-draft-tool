@@ -2,6 +2,7 @@
 // Task 23 (docs/plans/hardening-finish.md): production skips builds for docs, CI and test-only merges.
 import { describe, expect, it } from 'vitest'
 import { shouldSkip } from '../../scripts/vercel-ignore.mjs'
+import { withoutGitEnv } from '../helpers/git-env.js'
 
 const PROD = { VERCEL_ENV: 'production' }
 const PREVIEW = { VERCEL_ENV: 'preview' }
@@ -52,7 +53,7 @@ describe('vercel-ignore script on a real git diff', () => {
     const dir = mkdtempSync(join(tmpdir(), 'xt-ignore-'))
     try {
       // A git hook exports GIT_DIR / GIT_INDEX_FILE; without this the test commits into the hooked repo.
-      const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')))
+      const cleanEnv = withoutGitEnv()
       const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', env: cleanEnv }).toString().trim()
       git('init', '-q')
       git('config', 'user.email', 't@example.com')
