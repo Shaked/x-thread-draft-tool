@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import LoginPage from '../../src/components/LoginPage.jsx'
+import LoginPage, { X_KNOWN_KEY } from '../../src/components/LoginPage.jsx'
 import LinkedNotice, { LINKED_TEXT } from '../../src/components/LinkedNotice.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { authApi } from '../../src/utils/api'
@@ -11,6 +11,7 @@ vi.mock('../../src/utils/api', () => ({
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   window.history.replaceState(null, '', '/')
 })
 
@@ -31,6 +32,42 @@ describe('Sign in with X button (#830)', () => {
       expect(screen.queryByRole('button', { name: 'Sign in with X' })).toBeNull()
       cleanup()
     }
+  })
+})
+
+describe('both buttons together on first paint (#847)', () => {
+  it('paints GitHub and X at once when the remembered answer says X is on', () => {
+    localStorage.setItem(X_KNOWN_KEY, '1')
+    authApi.providers.mockReturnValue(new Promise(() => {}))
+    render(<LoginPage />)
+    expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in with X' })).toBeTruthy()
+    expect(screen.getByText(/GitHub or X to start/)).toBeTruthy()
+  })
+
+  it('removes the X button and the "or X" text when the server says x:false, and remembers that', async () => {
+    localStorage.setItem(X_KNOWN_KEY, '1')
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    render(<LoginPage />)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in with X' })).toBeNull())
+    expect(screen.queryByText(/or X/)).toBeNull()
+    expect(localStorage.getItem(X_KNOWN_KEY)).toBe('0')
+  })
+
+  it('shows no X button when nothing is remembered and the server says x:false; the space is only held until then', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    render(<LoginPage />)
+    // The held space is the reserve button: visibility hidden in the browser (jsdom has no CSS), so no one can use it.
+    expect(screen.getByText('Sign in with X').closest('button').className).toContain('ui-button--reserve')
+    await waitFor(() => expect(localStorage.getItem(X_KNOWN_KEY)).toBe('0'))
+    expect(screen.queryByText('Sign in with X')).toBeNull()
+  })
+
+  it('remembers x:true from the server for the next visit', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: true })
+    render(<LoginPage />)
+    expect(await screen.findByRole('button', { name: 'Sign in with X' })).toBeTruthy()
+    expect(localStorage.getItem(X_KNOWN_KEY)).toBe('1')
   })
 })
 

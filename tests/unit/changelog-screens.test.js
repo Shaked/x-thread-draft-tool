@@ -130,6 +130,14 @@ describe('the picture job and the notice are wired without a secret and off the 
     expect(block).not.toMatch(/write|pull-requests|id-token/)
   })
 
+  it('starts the servers of both picture jobs with the non-secret X placeholders (#847)', () => {
+    for (const [from, to] of [['\n  changelog-screens:', '\n  screens:'], ['\n  screens:', undefined]]) {
+      const block = tests.slice(tests.indexOf(from), to ? tests.indexOf(to) : undefined)
+      expect(block).toMatch(/X_CLIENT_ID: ci-placeholder/)
+      expect(block).toMatch(/X_CLIENT_SECRET: ci-placeholder/)
+    }
+  })
+
   it('never reads a secret in the picture job', () => {
     const block = tests.slice(tests.indexOf('\n  changelog-screens:'), tests.indexOf('\n  screens:'))
     expect(block).not.toMatch(/secrets\./)

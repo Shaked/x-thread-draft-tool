@@ -18,18 +18,43 @@ const FEATURES = [
   { icon: 'export', text: 'Export to JSON or Markdown' }
 ]
 
+// The last answer of GET /api/auth/providers is kept here, so the next visit paints both buttons at once (#847).
+export const X_KNOWN_KEY = 'xt-signin-x'
+
+function readKnownX() {
+  try {
+    const value = localStorage.getItem(X_KNOWN_KEY)
+    return value === '1' ? true : value === '0' ? false : null
+  } catch {
+    return null // slop-ok: storage can be blocked; the page then waits for the server
+  }
+}
+
+function writeKnownX(on) {
+  try {
+    localStorage.setItem(X_KNOWN_KEY, on ? '1' : '0')
+  } catch {
+    // slop-ok: storage can be blocked; the answer is only a head start
+  }
+}
+
 export default function LoginPage({ suspended = false }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  // The X button shows only when the server says Sign in with X is set up (#830).
-  const [xEnabled, setXEnabled] = useState(false)
+  // Sign in with X (#830). true: show the button, false: hide it, null: not known yet. The remembered answer paints
+  // first; the server's answer then wins, and the button is never left showing once the server says x:false (#847).
+  const [xEnabled, setXEnabled] = useState(readKnownX)
 
   useEffect(() => {
     let live = true
     authApi
       .providers()
-      .then((res) => live && setXEnabled(res?.x === true))
-      .catch(() => {})
+      .then((res) => {
+        const on = res?.x === true
+        writeKnownX(on)
+        if (live) setXEnabled(on)
+      })
+      .catch(() => live && setXEnabled((known) => known === true ? known : false))
     return () => {
       live = false
     }
@@ -83,8 +108,14 @@ export default function LoginPage({ suspended = false }) {
             >
               Sign in with GitHub
             </Button>
-            {xEnabled && (
+            {xEnabled === true && (
               <Button variant="secondary" size="lg" fullWidth disabled={loading} onClick={handleXLogin}>
+                Sign in with X
+              </Button>
+            )}
+            {xEnabled === null && (
+              // Nothing remembered yet: keep the X button's space until the server answers, so nothing below moves.
+              <Button variant="secondary" size="lg" fullWidth reserve>
                 Sign in with X
               </Button>
             )}
@@ -92,7 +123,7 @@ export default function LoginPage({ suspended = false }) {
           </Stack>
         </Card>
         <Banner tone="info" role="none">
-          No sign-up required. Just authenticate with GitHub{xEnabled ? ' or X' : ''} to start drafting threads.
+          No sign-up required. Just authenticate with GitHub{xEnabled === true ? ' or X' : ''} to start drafting threads.
         </Banner>
       </Stack>
     </Page>
