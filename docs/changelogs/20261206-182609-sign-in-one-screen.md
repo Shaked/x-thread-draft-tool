@@ -5,7 +5,7 @@
 
 Area: Design
 Screens: / signed out
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/868
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/869
 
 ## Technical details
 
