@@ -32,7 +32,7 @@ A modern web app for composing, managing, and exporting Twitter/X threads with c
 ### User Experience
 - **PWA support** - Install as mobile app
 - **Mobile responsive** - Works on all devices
-- **GitHub OAuth** - Simple authentication
+- **GitHub or X sign-in** - Sign in with GitHub, or with X once its keys are set; the same verified email on both links them to one account
 - **Draft management** - List, edit, and delete drafts
 
 ## Tech Stack
@@ -153,7 +153,9 @@ The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
 
 ### `users`
 - `id` - UUID (primary key); users migrated from Supabase keep their original UUID
-- `github_id` - Unique GitHub account id (users are matched on this at sign-in)
+- `github_id` - Unique GitHub account id (users are matched on this at sign-in); null for an account made by X sign-in
+- `x_id` - Unique X account id, or null
+- `github_email_hash`, `x_email_hash` - SHA-256 of the verified email from each provider (never the address)
 - `login`, `name`, `avatar_url` - Profile fields from GitHub
 
 ### `drafts`
@@ -240,6 +242,7 @@ The app works offline using:
 ### Vercel (set by you, per environment)
 
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` - GitHub OAuth App credentials
+- `X_CLIENT_ID`, `X_CLIENT_SECRET` - optional, X OAuth 2.0 app (Sign in with X); without them the X button does not show. Steps: [docs/operations/x-sign-in.md](./docs/operations/x-sign-in.md)
 - `SESSION_SECRET` - 32+ random bytes, e.g. `openssl rand -base64 48`
 - `PUBLIC_APP_URL` - Public origin of the deployment, no trailing slash
 

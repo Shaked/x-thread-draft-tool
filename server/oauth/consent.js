@@ -140,11 +140,13 @@ ${copyBlock(link, `Hi @${login}: click Approve to continue here, or copy this li
 }
 
 /** Shown to a signed-out visitor instead of a redirect to GitHub. `loginUrl` is the sign-in address with return_to. */
-export function signInPage({ link, loginUrl }) {
+export function signInPage({ link, loginUrl, xLoginUrl = null }) {
+  // Sign in with X (#830): offered only when the X keys are set; the same return_to brings the visitor back here.
+  const x = xLoginUrl ? `\n<p><a class="continue" href="${escapeHtml(xLoginUrl)}">Continue with X</a></p>` : ''
   return page(
     'Sign in to continue',
     `<h1>Sign in to continue</h1>
-<p><a class="continue" href="${escapeHtml(loginUrl)}">Continue with GitHub</a></p>
+<p><a class="continue" href="${escapeHtml(loginUrl)}">Continue with GitHub</a></p>${x}
 ${copyBlock(link, 'Wrong browser? Copy this link and open it in the browser where you are signed in.')}`
   )
 }

@@ -7,7 +7,7 @@
 ## Build and migrations
 - `vercel.json` build command: `node scripts/migrate.mjs && vite build`. Migrations run on every Vercel build (Production and Preview each use their own Neon database).
 - `scripts/migrate.mjs` warns and skips when `DATABASE_URL_UNPOOLED` is not set, so local builds still work. `npm run db:migrate` runs it with `--strict`, which fails instead.
-- Migrations are additive only; the `unit` job in CI fails on destructive SQL in `db/migrations/`.
+- Migrations are additive only; the `checks` job (step "Lint database migrations") fails on destructive SQL in `db/migrations/`. It reads each file as one text, so a statement split over lines is refused, as in the unit test `tests/api/oauth-migration.test.js`.
 
 ## GitHub Actions
 - `.github/workflows/tests.yml`: the `checks` job lints migrations and runs the static checks; the unit and API tests run in four `Unit tests shard n/4` jobs (`npm run test:budget -- --shard=n/4`, split by `tests/shard-assignment.json`, see `docs/operations/shard-timings.md`); the `unit` job (`Unit tests (vitest)`, the required check) fails unless all of them passed. E2E is the default gate and runs in four shards (`e2e-shard`, `--shard=n/4`, #576) behind the one required check `E2E tests (playwright)`, which never skips. The `chromium` Playwright project starts the local API (`npm run dev:api`, port 8787) and the built app (`vite preview`, port 4173) itself, unless `XT_BASE_URL` points at a deployment. On a laptop an already running preview on port 4173 is reused, so stop it first to test a fresh build.

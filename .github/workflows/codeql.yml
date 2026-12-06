@@ -35,3 +35,5 @@ jobs:
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           category: /language:javascript-typescript
+          # Stop once the results are uploaded; GitHub files the alerts either way (#836).
+          wait-for-processing: false
