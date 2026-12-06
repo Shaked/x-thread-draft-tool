@@ -1,10 +1,10 @@
 # The sign-in page now says what the product is: AI apps, the API, private drafts
 
-- A signed-out visitor sees five short lines: write in English or Hebrew, connect your AI app as an MCP connector, everything in the web app is also open to agents through the API, locked drafts are encrypted by your browser, share with a link that expires.
+- A signed-out visitor sees five short lines: English and Hebrew, AI apps over MCP, the API, locked drafts, links that expire.
 - A quiet link under the buttons, "For AI agents and developers", opens the page for agent builders.
 - The page says nothing posts to X for you.
 
-Area: UI
+Area: Design
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/850
 Screens: / signed out
 
