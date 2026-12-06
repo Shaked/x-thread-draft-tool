@@ -67,7 +67,7 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 ## Marks of other services (GitHub, X)
 - Only the service's official mark, through `Button` `brand="github"` or `brand="x"` (`BrandMark`, built by #864). Never draw one, never use `Icon` for it (`Icon` `x` is not the X mark), never paste an `<svg>`.
 - Only to point at the service: its sign-in button or its row in a list of connected accounts. Never as decoration and never next to our logo.
-- Unaltered: 20 px, one flat colour (the button's text colour), never mirrored, tilted, outlined or recoloured, and never larger than our logo.
+- Unaltered: 20 px, one flat colour, never mirrored, tilted, outlined or recoloured, and never larger than our logo. The colour is the button's text colour on the primary button, and `--color-brand-mark` (black in light, white in dark; #864 adds the token) on the secondary button.
 - Wording: "Sign in with GitHub", "Sign in with X". GitHub is the primary button; X is `variant="secondary"` right under it, gap `--space-2`.
 - A new service: copy the path byte for byte from simple-icons, and write its version and licence in the reference doc.
 
@@ -83,7 +83,7 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 - Bottom bar: at most 5 icons plus the primary action. A sixth action means two of them become one Menu.
 
 ## Add or change a page or a component
-1. A page starts from Page + PageHeader + Section. Widths: `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
+1. A page starts from Page + PageHeader + Section. Widths: `form` (sign-in; built by #864), `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
 2. Only `src/ui` components and their props. No CSS file in `src/pages`. No `style=` prop. Something missing: add a prop or a component in `src/ui`
    with a row in the reference doc (props, states, example) in the same PR.
 3. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm (`DeleteButton` does both).
@@ -111,8 +111,8 @@ Pick the form by the control's job, not by the space left over.
 - Header: the Admin badge sits between the menu button and the logo (`src/components/AppMenu.jsx`); the app name hides under 600 px, not 360 px (`src/ui/PageHeader.css`).
 - Sign-in: the logo is at the start, the pitch is about 70 words in a card with an info box, and the buttons have no marks. #864 fixes all of it and adds `Hero`, `BrandMark`, `Button` `brand` and `Page width="form"`.
 - The shared preview (`src/pages/XThreadPreviewPage.jsx`) and the draft that needs sign-in (`src/pages/DraftEditor.jsx`) show no logo.
-- Copy: "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
-- Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0.
+- Copy: "Failed to login" in `src/components/LoginPage.jsx` (the rule says "sign in"), "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
+- Spacing: `Stack gap={5}` in `src/pages/ChangelogPage.jsx` has no class, so that gap is 0. The loading screen puts the logo and the name `gap={3}` apart, not `--space-2` (`src/App.jsx`). Card padding is `--space-5` from 768 px, not `--space-4` (`--card-pad` in `src/styles/tokens.css`).
 
 ## Checks
 - Changed this guide or `tests/eval/style/`: run `npm run eval:style` and paste the pass count in the PR (for example "16 of 16 passed"). It runs through Claude Code on the subscription: no API key, never in CI.
