@@ -355,4 +355,6 @@ The alarm came back on 2026-12-06 18:22 UTC (CI stage 1 min 31 s against 1 min 3
 
 Tried first: `e2e-shard` with 5 shards. On the pull request run the tests balanced a little (29 to 48 s) but the stage was 145 s: about 22 jobs started at once, runners started 20 to 55 s after job creation, and that wait counts in the stage. The fifth shard went back to four.
 
-Change: the unit split is refreshed with `npm run shard-timings:ci`, and `smoke-local` and `changelog-screens` start after `checks` (`needs: [checks]`, `if: !cancelled()`), which takes two jobs out of the start. No test, scan, limit or measurement changes. A cache of `node_modules` was not used: it is 477 MB, and restoring it likely costs about what `npm ci` does.
+Found on the second look: since the style guide work (#866) `promptfoo` is a dev dependency. It adds about 480 packages: `node_modules` 477 MB to 1.3 GB, `npm ci` about 9 s to 19 s locally, and 10 to 20 s in every CI job's "Install dependencies" step (5 to 9 s before). It is only used by the manual `npm run eval:style`.
+
+Change: `promptfoo` is no longer installed (`npm run eval:style` runs `npx --yes promptfoo@0.126.0`, same version); the unit split is refreshed with `npm run shard-timings:ci`, and `smoke-local` and `changelog-screens` start after `checks` (`needs: [checks]`, `if: !cancelled()`), which takes two jobs out of the start. No test, scan, limit or measurement changes. A cache of `node_modules` was not used: it is 477 MB, and restoring it likely costs about what `npm ci` does.
