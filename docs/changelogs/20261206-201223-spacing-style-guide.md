@@ -8,7 +8,7 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/876
 
 ## Technical details
 
-Screens: /admin/changelog
+Screenshot: img/20261206-201223-spacing-style-guide.png
 
 - `src/pages/ChangelogPage.jsx`: the day stack goes from `Stack gap={5}` (no CSS class, so 0 px) to `gap={4}` (16 px, `--space-4`).
 - `src/App.jsx`: the loading row goes from `Inline gap={3}` to `gap={2}` (12 px to 8 px, `--space-2`).
