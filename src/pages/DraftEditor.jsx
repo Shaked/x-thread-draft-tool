@@ -794,7 +794,7 @@ function LoadScreen({ title, description, action, signedOut = false }) {
   return (
     <Page width="narrow">
       <Stack gap={4}>
-        <PageHeader title={title} subtitle={description} menu={false} bar={!signedOut} />
+        <PageHeader title={title} subtitle={description} menu={false} bar={!signedOut} brand={signedOut} />
         {action}
       </Stack>
     </Page>
