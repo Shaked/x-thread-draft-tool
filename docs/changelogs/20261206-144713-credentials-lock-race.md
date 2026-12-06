@@ -3,7 +3,7 @@
 - Several `xt` commands started at the same moment now refresh the access token once, so you are not asked to sign in again.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PR_NUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/843
 
 ## Technical details
 
