@@ -1,0 +1,12 @@
+/* Brand mark: the icon size, filled pure black or white. */
+.ui-brand-mark {
+  flex: none;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  fill: var(--color-brand-mark);
+}
+
+/* On the accent (primary) button the mark flips: white on the light accent, black on the dark one. */
+.ui-button--primary .ui-brand-mark {
+  fill: var(--color-brand-mark-on-accent);
+}

@@ -1,0 +1,43 @@
+/* Hero: a centred column (logo, title, tagline), then the points as one block, each an icon and a few words. */
+.ui-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.ui-hero__title {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.ui-hero__tagline {
+  color: var(--color-text-soft);
+  overflow-wrap: anywhere;
+}
+
+.ui-hero__points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+  padding: var(--space-0);
+  list-style: none;
+  font-size: var(--font-size-sm);
+  text-align: start;
+}
+
+.ui-hero__point {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.ui-hero__point .ui-icon {
+  color: var(--color-accent-soft-text);
+}

@@ -44,15 +44,13 @@ describe('both buttons together on first paint (#847)', () => {
     render(<LoginPage />)
     expect(screen.getByRole('button', { name: 'Sign in with GitHub' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Sign in with X' })).toBeTruthy()
-    expect(screen.getByText(/GitHub or X to start/)).toBeTruthy()
   })
 
-  it('removes the X button and the "or X" text when the server says x:false, and remembers that', async () => {
+  it('removes the X button when the server says x:false, and remembers that', async () => {
     localStorage.setItem(X_KNOWN_KEY, '1')
     authApi.providers.mockResolvedValue({ github: true, x: false })
     render(<LoginPage />)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Sign in with X' })).toBeNull())
-    expect(screen.queryByText(/or X/)).toBeNull()
     expect(localStorage.getItem(X_KNOWN_KEY)).toBe('0')
   })
 
@@ -125,15 +123,24 @@ describe('the linked notice', () => {
 })
 
 describe('the sign-in page pitch (#850)', () => {
-  it('says what the product is now, in plain lines', async () => {
+  it('says what the product is in one tagline and three short points', async () => {
     authApi.providers.mockResolvedValue({ github: true, x: false })
+    const { container } = render(<LoginPage />)
+    expect(await screen.findByText('Draft X threads. Nothing is posted to X.')).toBeTruthy()
+    const points = [...container.querySelectorAll('.ui-hero__point')].map((el) => el.textContent)
+    expect(points).toEqual(['Write from your AI app (MCP) or the API', 'Lock a draft: your browser encrypts it', 'Share with a link that expires'])
+    for (const point of points) expect(point.length).toBeLessThanOrEqual(40)
+    expect(container.querySelector('.ui-logo')).toBeTruthy()
+    expect(container.querySelector('.ui-card')).toBeNull()
+  })
+
+  it('puts the GitHub and X marks on their buttons, hidden from screen readers', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: true })
     render(<LoginPage />)
-    expect(await screen.findByText(/Draft X threads on the web or from your AI app/)).toBeTruthy()
-    expect(screen.getByText(/in English or Hebrew/)).toBeTruthy()
-    expect(screen.getByText(/Connect your AI app as an MCP connector/)).toBeTruthy()
-    expect(screen.getByText(/Agents can write, edit, share and export drafts through the API/)).toBeTruthy()
-    expect(screen.getByText(/your browser encrypts it, and AI apps do not get what you wrote in it/)).toBeTruthy()
-    expect(screen.getByText(/link that expires/)).toBeTruthy()
+    const x = await screen.findByRole('button', { name: 'Sign in with X' })
+    const github = screen.getByRole('button', { name: 'Sign in with GitHub' })
+    expect(github.querySelector('[data-brand="github"]').getAttribute('aria-hidden')).toBe('true')
+    expect(x.querySelector('[data-brand="x"]').getAttribute('aria-hidden')).toBe('true')
   })
 
   it('never says the app posts to X, and has a quiet link for agent builders', async () => {

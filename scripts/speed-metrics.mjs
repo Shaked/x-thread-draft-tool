@@ -220,12 +220,35 @@ export function renderMarkdown({ mode, summary, prs }) {
   return `${lines.join('\n')}\n`
 }
 
+// A GET is tried at most 3 times. A 502, 503 or 504 answer, or a network failure (fetch throws a TypeError), waits
+// 1 s, then 3 s, and is tried again. Any other thrown error (such as countedFetch's RateFloor) is rethrown at once,
+// and any other answer is returned as it is. The wait is `sleep`, so tests take no real time.
+const GET_RETRY_STATUS = new Set([502, 503, 504])
+const GET_WAITS_MS = [1000, 3000]
+const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export async function getWithRetry(url, init, { fetchImpl = fetch, sleep = realSleep } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const canRetry = attempt < GET_WAITS_MS.length
+    let res
+    try {
+      res = await fetchImpl(url, init)
+    } catch (err) {
+      if (!canRetry || !(err instanceof TypeError)) throw err
+      await sleep(GET_WAITS_MS[attempt])
+      continue
+    }
+    if (res.ok || !canRetry || !GET_RETRY_STATUS.has(res.status)) return res
+    await sleep(GET_WAITS_MS[attempt])
+  }
+}
+
 // The GitHub REST client. Only read calls; the token is never printed. Errors carry the status and path.
-export function githubApi({ token, repo, fetchImpl = fetch }) {
+export function githubApi({ token, repo, fetchImpl = fetch, sleep = realSleep }) {
   const base = `https://api.github.com/repos/${repo}`
   const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', authorization: `Bearer ${token}` }
   async function get(path) {
-    const res = await fetchImpl(`${base}${path}`, { headers })
+    const res = await getWithRetry(`${base}${path}`, { headers }, { fetchImpl, sleep })
     if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
     return res.json()
   }
