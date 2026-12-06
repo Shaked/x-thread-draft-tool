@@ -297,14 +297,20 @@ function claimPath(file, refreshToken) {
   return `${file}.claim-${createHash('sha256').update(refreshToken).digest('hex').slice(0, 16)}`
 }
 
-/** Removes the claims of older, spent refresh tokens. The claim of the token just used stays. */
+// A claim of a spent token is only kept as a record, so it is removed by age, never by "not mine":
+// another command may have claimed a later token and be waiting for the server right now. Tokens
+// rotate every hour and a request stops after 20 s, so a claim a day old is never in flight.
+const CLAIM_KEEP_MS = 24 * 60 * 60 * 1000
+
+/** Removes claims older than CLAIM_KEEP_MS, except the one named by keep (the current token's). */
 async function pruneClaims(file, keep) {
+  const dir = path.dirname(file)
   const prefix = `${path.basename(file)}.claim-`
-  const names = await readdir(path.dirname(file)).catch(() => [])
+  const names = await readdir(dir).catch(() => [])
   await Promise.all(
-    names.filter((name) => name.startsWith(prefix) && path.join(path.dirname(file), name) !== keep).map((name) =>
-      unlink(path.join(path.dirname(file), name)).catch(() => {})
-    )
+    names
+      .filter((name) => name.startsWith(prefix) && path.join(dir, name) !== keep)
+      .map((name) => removeIfOlder(path.join(dir, name), CLAIM_KEEP_MS))
   )
 }
 
@@ -363,7 +369,7 @@ export async function getAccessToken({
           throw err
         }
         await writeCredentials(file, fresh)
-        await pruneClaims(file, claim)
+        await pruneClaims(file, claimPath(file, fresh.refresh_token))
         return fresh.access_token
       }
     },

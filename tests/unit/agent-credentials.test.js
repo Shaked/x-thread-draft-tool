@@ -350,6 +350,22 @@ describe('getAccessToken', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1)
   })
 
+  it('pruning removes only day-old claims, so the claim of a later in-flight refresh survives', async () => {
+    await writeStored(storedAt(NOW - 1000))
+    const dirName = path.dirname(file)
+    const oldClaim = `${file}.claim-0000000000000000`
+    const inFlight = `${file}.claim-1111111111111111` // a later rotation another command is waiting on
+    await writeFile(oldClaim, 'x')
+    await writeFile(inFlight, 'y')
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    await utimes(oldClaim, old, old)
+    const fetchImpl = vi.fn(async () => jsonResponse(200, pair(ACCESS_2, REFRESH_2)))
+    expect(await getAccessToken({ file, fetchImpl, now: () => NOW })).toBe(ACCESS_2)
+    const claims = (await readdir(dirName)).filter((name) => name.includes('.claim-'))
+    expect(claims).toContain('credentials.json.claim-1111111111111111')
+    expect(claims).not.toContain('credentials.json.claim-0000000000000000')
+  })
+
   it('a refusal from the server releases the claim, so the next caller may try again', async () => {
     await writeStored(storedAt(NOW - 1))
     await expect(
