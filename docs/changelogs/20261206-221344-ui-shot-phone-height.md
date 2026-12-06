@@ -3,7 +3,7 @@
 - Phone pictures of a page are taken at 390 x 664, the size the design guide measures, without any extra step.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/886
 Screenshot: not needed, a script change with no page change
 
 ## Technical details
