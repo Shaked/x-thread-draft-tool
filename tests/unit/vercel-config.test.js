@@ -15,6 +15,9 @@ const MAIN_REWRITES = [
   // #845: the two legal pages are static files, so a plain GET carries their text; they come before the catch-all.
   { source: '/privacy', destination: '/privacy.html' },
   { source: '/terms', destination: '/terms.html' },
+  // #853: the trailing-slash spellings open the same static pages.
+  { source: '/privacy/', destination: '/privacy.html' },
+  { source: '/terms/', destination: '/terms.html' },
   { source: '/((?!api/).*)', destination: '/index.html' },
 ]
 

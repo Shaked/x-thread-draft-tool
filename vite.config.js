@@ -15,15 +15,16 @@ function readBuildInfo() {
 }
 
 // /privacy and /terms are static files (public/privacy.html, public/terms.html) so a plain GET carries the legal text; vercel.json
-// rewrites them in production, and this does the same for `vite` and `vite preview`.
+// rewrites them in production, and this does the same for `vite` and `vite preview`. The trailing-slash spellings (#853) open the same files.
 const legalPages = {
   name: 'legal-pages',
   configureServer: (server) => { server.middlewares.use(legalRewrite) }, // a returned function would be a post hook
   configurePreviewServer: (server) => { server.middlewares.use(legalRewrite) }
 }
+const LEGAL_FILES = { '/privacy': '/privacy.html', '/privacy/': '/privacy.html', '/terms': '/terms.html', '/terms/': '/terms.html' }
 function legalRewrite(req, _res, next) {
   const path = (req.url || '').split('?')[0]
-  if (path === '/privacy' || path === '/terms') req.url = `${path}.html`
+  if (LEGAL_FILES[path]) req.url = LEGAL_FILES[path]
   next()
 }
 
@@ -84,7 +85,7 @@ export default defineConfig({
         ],
         // Without this, the service worker serves index.html for /api/auth/login and breaks sign-in
         // in an installed PWA.
-        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/, /^\/privacy(\?|$)/, /^\/terms(\?|$)/] // Workbox tests path + query string
+        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/, /^\/privacy\/?(\?|$)/, /^\/terms\/?(\?|$)/] // Workbox tests path + query string (with or without the trailing slash)
       }
     })
   ],
