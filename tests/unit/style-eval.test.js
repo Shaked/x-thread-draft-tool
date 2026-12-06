@@ -97,6 +97,9 @@ describe('style graders', () => {
     expect(asserts.onePrimary('<PageHeader actions={<><Button icon="export">Export all</Button><Button variant="primary">New draft</Button></>} />').pass).toBe(true)
     const row = (onClick) => `const confirm = useConfirm()\n<IconButton icon="trash" label="Delete draft" onClick={${onClick}} />`
     expect(asserts.deleteRow(row('async () => { if (await confirm({ title: "Delete this draft?" })) removeDraft(draft) }')).pass).toBe(true)
+    expect(asserts.deleteRow(row('async () => { if (await confirm({ title: "Delete draft" })) removeDraft(draft) }')).pass).toBe(true)
+    expect(asserts.deleteRow(row('async () => { const ok = await confirm({ title: "Delete draft" }); if (ok) removeDraft(draft) }')).pass).toBe(true)
+    expect(asserts.deleteRow(row('async () => { await confirm({ title: "Delete this draft?" }); removeDraft(draft) }')).pass).toBe(false)
     expect(asserts.deleteRow(row('() => removeDraft(draft)')).pass).toBe(false)
     expect(asserts.deleteRow(row('() => confirm({ title: "Delete this draft?", onConfirm: () => removeDraft(draft) })')).pass).toBe(true)
     expect(asserts.deleteRow('<DeleteButton label="Delete draft" confirm={{ title: "Delete this draft?" }} onConfirm={() => removeDraft(draft)} />').pass).toBe(true)

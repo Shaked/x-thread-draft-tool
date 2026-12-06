@@ -85,9 +85,14 @@ export function deleteRow(output) {
     // comes after that call behind an `if`, an `&&`, a `.then(` or a callback handed to the question. An unused `useConfirm()` does not count.
     const ask = jsx.match(/const\s+(\w+)\s*=\s*useConfirm\(/)?.[1]
     const asked = ask ? jsx.search(new RegExp(`\\b${ask}\\(`)) : -1
-    const gate = asked === -1 ? '' : jsx.slice(asked, jsx.indexOf('removeDraft(', asked) + 1)
+    // Gated when the call sits in a condition (`if (await confirm(…))`, `confirm(…) &&`), or when an `if`, `&&`, `.then(`,
+    // a ternary or a callback stands between the call and removeDraft. String literals are emptied first.
+    const plain = (text) => text.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""')
+    const before = asked === -1 ? '' : plain(jsx.slice(Math.max(0, asked - 24), asked))
+    const after = asked === -1 ? '' : plain(jsx.slice(asked, jsx.indexOf('removeDraft(', asked) + 1))
+    const gated = /\bif\s*\(\s*!?\s*\(?\s*(await\s+)?$/.test(before) || /\bif\s*\(|&&|\.then\(|\?\s|=>/.test(after)
     if (!ask || asked === -1) problems.push('a destructive icon button asks with useConfirm')
-    else if (!gate || !/\bif\s*\(|&&|\.then\(|\?|=>/.test(gate)) problems.push('the delete runs only after a yes to the question')
+    else if (!after || !gated) problems.push('the delete runs only after a yes to the question')
   }
   if (/<Button[^>]*>\s*Delete\b/.test(jsx)) problems.push('a text Delete button in a row')
   return result(problems)
