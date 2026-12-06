@@ -128,7 +128,7 @@ export default function ChangelogPage() {
         {list.status === 'ready' &&
           groupByDay(list.entries).map(({ day, entries }) => (
             <Section key={day} title={dayText.format(new Date(`${day}T00:00:00Z`))}>
-              <Stack gap={5}>
+              <Stack gap={4}>
                 {groupByArea(entries.filter((entry) => entry.area)).map(({ area, entries: items }) => (
                   <Section key={area} title={area} headingLevel={3}>
                     <Stack gap={3}>

@@ -46,7 +46,7 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
 
-- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 600 px today; the guide says 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
 - Example: `<Logo size="lg" />`
 
 ## Hero
@@ -92,7 +92,7 @@ Some components have a second implementation behind the Components feature flag 
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
 
-- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. Order of the bar and what never goes in it: the style guide, "Header bar".
+- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge (admin only) is drawn here, after the logo or Back link. Order of the bar and what never goes in it: the style guide, "Header bar".
 - Example: `<PageHeader title="Changelog" subtitle="Version 1.2, deployed today" back={{ to: '/', label: '← Back to drafts' }} />`
 
 ## Section
