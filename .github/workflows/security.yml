@@ -2,6 +2,9 @@ name: Security
 
 on:
   pull_request:
+  # Decision 839-1 (2026-12-06, #839): every push to main runs the full secret scan. Only the gitleaks job runs on push.
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -9,6 +12,7 @@ permissions:
 jobs:
   dependency-review:
     name: dependency-review
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,6 +28,7 @@ jobs:
 
   audit:
     name: audit
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -76,16 +81,16 @@ jobs:
           persist-credentials: false
 
       # Start at the pull request's commit count plus one (GitHub expressions cannot add 1). Then deepen both sides,
-      # doubling each time, until the fork point (the merge base) is reachable: main may have moved far past it.
-      # The count check fails the job if the range does not hold every pull request commit.
+      # doubling each time, until base..head holds the pull request's commit count: main may have moved far past the
+      # fork point, or merged in later. The final count check fails the job if the range still differs.
       - name: Fetch the pull request's commits only
         if: github.event_name == 'pull_request'
         run: |
           DEPTH="$((PR_COMMITS + 1))"
           git fetch --no-tags --depth="$DEPTH" origin "$BASE_SHA" "$HEAD_SHA"
-          until git merge-base "$BASE_SHA" "$HEAD_SHA" >/dev/null 2>&1; do
+          until [ "$(git rev-list --count "$BASE_SHA..$HEAD_SHA")" = "$PR_COMMITS" ]; do
             if [ "$(git rev-parse --is-shallow-repository)" != "true" ]; then
-              echo "::error::No common ancestor of base and head in the full history. Not scanned."
+              echo "::error::Range still differs in full history. Not scanned."
               exit 1
             fi
             DEPTH="$((DEPTH * 2))"

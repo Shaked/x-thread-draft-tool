@@ -256,7 +256,7 @@ What this does not fix: the stage is the latest end of `Tests`, `Security`, `Cod
 
 ### Update 2026-12-06 (#839): CodeQL skips tests and docs; the pull request secret scan reads only its commits
 
-Shaked approved both on 2026-12-06 (#576, decision comment 7458727423). CodeQL now ignores `tests/**` and `docs/**` (`.github/codeql/codeql-config.yml`); `src/`, `server/`, `api/`, `scripts/` and `plugins/` are still scanned, and languages, queries and triggers are unchanged. The gitleaks job on a pull request fetches and scans only that pull request's commits (`base..head`). The full-history path for other events is kept. `security.yml` runs on pull requests only, so today no secret scan runs on push to main.
+Shaked approved both on 2026-12-06 (#576, decision comment 7458727423). CodeQL now ignores `tests/**` and `docs/**` (`.github/codeql/codeql-config.yml`); `src/`, `server/`, `api/`, `scripts/` and `plugins/` are still scanned, and languages, queries and triggers are unchanged. The gitleaks job on a pull request fetches and scans only that pull request's commits (`base..head`). Every push to main runs the full-history secret scan (decision 839-1, 2026-12-06): `security.yml` has a `push` trigger for `main`, and only its gitleaks job runs on push. Dependency review and audit stay on pull requests.
 
 Before the change, the median run time over the last 12 runs was 113 s for CodeQL on main, 92 s for CodeQL on pull requests, and 25.5 s for Security on pull requests. The after numbers are in the pull request. The limits and `scripts/speed-metrics.mjs` are unchanged.
 
