@@ -1,14 +1,21 @@
 import { useId } from 'react'
 import { Link } from 'react-router-dom'
+import BrandMark from './BrandMark'
 import Icon from './Icon'
 import './Button.css'
 
 // The inside of a button: its icon (or the spinner while loading) and its label. Both labels share one grid cell,
 // so the button keeps its width; the one not shown is hidden from screen readers too.
-function ButtonContent({ icon, mirror, loading, loadingLabel, children }) {
+function ButtonContent({ icon, brand, mirror, loading, loadingLabel, children }) {
   return (
     <>
-      {loading ? <span className="ui-button__spinner" aria-hidden="true" /> : icon && <Icon name={icon} mirror={mirror} />}
+      {loading ? (
+        <span className="ui-button__spinner" aria-hidden="true" />
+      ) : brand ? (
+        <BrandMark name={brand} />
+      ) : (
+        icon && <Icon name={icon} mirror={mirror} />
+      )}
       <span className="ui-button__stack">
         <span className={`ui-button__text${loading ? ' ui-button__text--inactive' : ''}`} aria-hidden={loading || undefined}>
           {children}
@@ -24,6 +31,7 @@ function buttonClass({ variant, size, fullWidth, reserve }) {
 }
 
 // A button, or a link that looks like one (`to` or `href`). `loading` keeps the width and ignores clicks.
+// `brand` ("github" or "x") puts that provider's mark before the text (sign-in buttons only).
 // `disabledReason` keeps the button focusable (aria-disabled) and shows the reason as help text.
 // `reserve` keeps the button's space but shows nothing (visibility: hidden also hides it from screen readers and the tab key) (a place held for a button that may come, #847).
 // `haspopup`, `expanded` and `controls` describe a button that opens a menu (see Menu). `ariaCurrent` ("page") marks the link of the open page.
@@ -31,6 +39,7 @@ export default function Button({
   variant = 'secondary',
   size = 'md',
   icon,
+  brand,
   mirror = false,
   loading = false,
   loadingLabel,
@@ -74,7 +83,7 @@ export default function Button({
     'aria-describedby': disabledReason ? reasonId : undefined,
     title: disabledReason || title
   }
-  const content = <ButtonContent icon={icon} mirror={mirror} loading={loading} loadingLabel={loadingLabel}>{children}</ButtonContent>
+  const content = <ButtonContent icon={icon} brand={brand} mirror={mirror} loading={loading} loadingLabel={loadingLabel}>{children}</ButtonContent>
 
   let control
   if (to) control = <Link to={to} {...shared}>{content}</Link>

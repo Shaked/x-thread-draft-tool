@@ -19,6 +19,9 @@
   --color-text: light-dark(#1d1730, #eeeaf7);
   --color-text-soft: light-dark(#5c5273, #aca3c4);
   --color-text-on-accent: light-dark(#ffffff, #1b0f3d);
+  /* Brand marks (GitHub, X) are pure black or pure white, never a theme colour: black on a light button, white on a dark one. */
+  --color-brand-mark: light-dark(#000000, #ffffff);
+  --color-brand-mark-on-accent: light-dark(#ffffff, #000000);
 
   /* Colour: lines */
   --color-border: light-dark(#8b80a6, #776c99);

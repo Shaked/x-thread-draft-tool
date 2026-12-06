@@ -1,6 +1,6 @@
 # X Thread Draft Tool
 
-A web app for drafting X threads, on the web or from your AI app. AI apps connect through the MCP connector, agents use the JSON API, drafts stay private (locked drafts are encrypted by your browser), and nothing is posted to X for you. The sign-in page says this in six short lines.
+A web app for drafting X threads, on the web or from your AI app. AI apps connect through the MCP connector, agents use the JSON API, drafts stay private (locked drafts are encrypted by your browser), and nothing is posted to X for you. The sign-in page says this in a tagline and three short points, with both sign-in buttons on one phone screen.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/YOUR_USERNAME/x-thread-draft-tool&env=GITHUB_CLIENT_ID,GITHUB_CLIENT_SECRET,SESSION_SECRET,PUBLIC_APP_URL)
 

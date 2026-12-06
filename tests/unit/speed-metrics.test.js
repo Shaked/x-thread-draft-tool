@@ -344,6 +344,75 @@ describe('githubApi.recentMergedPulls paging', () => {
   })
 })
 
+describe('githubApi retries a GET on 502, 503, 504 and network errors', () => {
+  // Answers come from a list: a number is a status, an Error is a network failure. Waits are recorded, never slept.
+  function scripted(answers) {
+    const calls = []
+    const waits = []
+    const fetchImpl = async (url, init) => {
+      calls.push({ url, method: init?.method ?? 'GET' })
+      const next = answers[calls.length - 1]
+      if (next instanceof Error) throw next
+      return { ok: next === 200, status: next, json: async () => ({ ok: true }) }
+    }
+    const sleep = async (ms) => {
+      waits.push(ms)
+    }
+    return { api: githubApi({ token: 'test-token', repo: 'owner/repo', fetchImpl, sleep }), calls, waits }
+  }
+
+  it('a 502 then a 200 succeeds on the second try, after a 1 s wait', async () => {
+    const { api, calls, waits } = scripted([502, 200])
+    expect(await api.jobsForRun(1)).toEqual([])
+    expect(calls).toHaveLength(2)
+    expect(waits).toEqual([1000])
+  })
+
+  it('a network error then a 200 succeeds on the second try', async () => {
+    const { api, calls, waits } = scripted([new TypeError('fetch failed'), 200])
+    await api.jobsForRun(1)
+    expect(calls).toHaveLength(2)
+    expect(waits).toEqual([1000])
+  })
+
+  it('three 503 answers throw the same error text as before, after waits of 1 s and 3 s', async () => {
+    const { api, calls, waits } = scripted([503, 503, 503])
+    await expect(api.jobsForRun(7)).rejects.toThrow('GitHub API 503 for /actions/runs/7/jobs')
+    expect(calls).toHaveLength(3)
+    expect(waits).toEqual([1000, 3000])
+  })
+
+  it('a 504 is retried too, and a network error on the last try is thrown as it is', async () => {
+    const network = new TypeError('fetch failed')
+    const { api, calls } = scripted([504, 504, network])
+    await expect(api.jobsForRun(7)).rejects.toBe(network)
+    expect(calls).toHaveLength(3)
+  })
+
+  it('a 404 throws at once, with one call and no wait', async () => {
+    const { api, calls, waits } = scripted([404])
+    await expect(api.jobsForRun(7)).rejects.toThrow('GitHub API 404 for /actions/runs/7/jobs')
+    expect(calls).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
+  it('a plain Error thrown by fetch (such as the rate floor) is rethrown at once: 1 call, no wait', async () => {
+    const floor = new Error('rate floor reached')
+    const { api, calls, waits } = scripted([floor])
+    await expect(api.jobsForRun(7)).rejects.toBe(floor)
+    expect(calls).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
+  it('a write (send) makes one call on a 502 and throws, with no retry', async () => {
+    const { api, calls, waits } = scripted([502])
+    await expect(api.createGateIssue('body')).rejects.toThrow('GitHub API 502 for /issues')
+    expect(calls).toHaveLength(1)
+    expect(calls[0].method).toBe('POST')
+    expect(waits).toEqual([])
+  })
+})
+
 describe('githubApi.commitFiles renames', () => {
   it('a rename from a deployed path into docs/ keeps the old path, so the merge is not called docs-only', async () => {
     const fetchImpl = async () => ({
