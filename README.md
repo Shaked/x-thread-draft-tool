@@ -1,6 +1,6 @@
 # X Thread Draft Tool
 
-A modern web app for composing, managing, and exporting Twitter/X threads with cloud sync, image uploads, and shareable draft links.
+A web app for drafting X threads, on the web or from your AI app. AI apps connect through the MCP connector, agents use the JSON API, drafts stay private (locked drafts are encrypted by your browser), and nothing is posted to X for you. The sign-in page says this in six short lines.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/YOUR_USERNAME/x-thread-draft-tool&env=GITHUB_CLIENT_ID,GITHUB_CLIENT_SECRET,SESSION_SECRET,PUBLIC_APP_URL)
 
