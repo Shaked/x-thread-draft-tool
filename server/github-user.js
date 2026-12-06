@@ -1,5 +1,6 @@
 import { query } from './db.js'
 import { HttpError } from './http.js'
+import { hashEmail } from './account-link.js'
 
 const UPSERT_USER = `
   insert into users (github_id, login, name, avatar_url)
@@ -34,4 +35,28 @@ export async function upsertGithubUser(github) {
     github.avatar_url ?? null
   ])
   return rows[0]
+}
+
+/**
+ * The verified primary email of the signed-in GitHub account, as a hash (scope `user:email`, #830).
+ * `{ known: true, hash }`: hash of the primary email when GitHub marks it verified, else null.
+ * `{ known: false }`: the call failed; the stored hash is kept and nothing is linked. The address itself is never kept.
+ */
+export async function fetchGithubEmailHash(accessToken) {
+  try {
+    const response = await fetch('https://api.github.com/user/emails', {
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        'user-agent': 'x-thread-draft-tool',
+        accept: 'application/vnd.github+json'
+      }
+    })
+    if (!response.ok) return { known: false }
+    const list = await response.json().catch(() => null)
+    if (!Array.isArray(list)) return { known: false }
+    const primary = list.find((entry) => entry?.primary === true)
+    return { known: true, hash: primary?.verified === true ? hashEmail(primary.email) : null }
+  } catch {
+    return { known: false }
+  }
 }

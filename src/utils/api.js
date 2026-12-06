@@ -161,6 +161,16 @@ export const authApi = {
     window.location.href = '/api/auth/login'
   },
 
+  // Sign in with X (#830): GET /api/auth/x/login answers 404 until the owner sets the X keys.
+  loginWithX() {
+    window.location.href = '/api/auth/x/login'
+  },
+
+  /** Which sign-in buttons to show: `{ github, x }`. */
+  providers() {
+    return request('/auth/providers')
+  },
+
   logout() {
     return request('/auth/logout', { method: 'POST' })
   }

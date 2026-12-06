@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { authApi } from '../utils/api'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
@@ -21,6 +21,25 @@ const FEATURES = [
 export default function LoginPage({ suspended = false }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  // The X button shows only when the server says Sign in with X is set up (#830).
+  const [xEnabled, setXEnabled] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    authApi
+      .providers()
+      .then((res) => live && setXEnabled(res?.x === true))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const handleXLogin = () => {
+    setLoading(true)
+    setError(null)
+    authApi.loginWithX()
+  }
 
   const handleGitHubLogin = () => {
     try {
@@ -64,11 +83,16 @@ export default function LoginPage({ suspended = false }) {
             >
               Sign in with GitHub
             </Button>
+            {xEnabled && (
+              <Button variant="secondary" size="lg" fullWidth disabled={loading} onClick={handleXLogin}>
+                Sign in with X
+              </Button>
+            )}
             {error && <Banner tone="danger" role="alert">{error}</Banner>}
           </Stack>
         </Card>
         <Banner tone="info" role="none">
-          No sign-up required. Just authenticate with GitHub to start drafting threads.
+          No sign-up required. Just authenticate with GitHub{xEnabled ? ' or X' : ''} to start drafting threads.
         </Banner>
       </Stack>
     </Page>

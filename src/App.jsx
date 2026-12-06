@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { adminApi, authApi } from './utils/api'
 import { CurrentUserContext, isAdmin } from './utils/currentUser'
 import ViewAsBar from './components/ViewAsBar'
+import LinkedNotice from './components/LinkedNotice'
 import { ViewAsContext } from './utils/viewAs'
 import LoginPage from './components/LoginPage'
 import DraftList from './components/DraftList'
@@ -81,6 +82,7 @@ function App() {
     <BrowserRouter>
     <ConfirmProvider>
       <ViewAsBar />
+      {user && <LinkedNotice />}
       <div className="app">
         <Routes>
           <Route

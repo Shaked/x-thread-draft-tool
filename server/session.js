@@ -215,7 +215,7 @@ export async function authenticate(request) {
   noteCaller('web')
   const target = state.target
   // A gone, suspended (owner decision O2) or protected (admin, CI) target, or one whose id differs from the claim: the admin stays the caller.
-  if (target && !target.suspended && target.github_id === claim.target_gh && !isProtectedGithubId(target.github_id)) {
+  if (target && !target.suspended && String(target.github_id) === claim.target_gh && !isProtectedGithubId(target.github_id)) {
     const viewing = {
       uid: target.id,
       gh: target.github_id,

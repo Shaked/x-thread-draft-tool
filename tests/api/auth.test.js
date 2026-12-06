@@ -62,7 +62,7 @@ describe('GET /api/auth/login', () => {
     expect(location.origin + location.pathname).toBe('https://github.com/login/oauth/authorize')
     expect(location.searchParams.get('client_id')).toBe('test-client-id')
     expect(location.searchParams.get('redirect_uri')).toBe('https://app.test/api/auth/callback')
-    expect(location.searchParams.get('scope')).toBe('read:user')
+    expect(location.searchParams.get('scope')).toBe('read:user user:email')
     expect(location.searchParams.get('state')).toMatch(/^[0-9a-f-]{36}$/)
 
     const cookie = res.headers.get('set-cookie')

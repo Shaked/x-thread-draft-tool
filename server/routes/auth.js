@@ -1,7 +1,8 @@
 import { adminField } from '../admin/guard.js'
 import { roleOf } from '../admin/role.js'
 import { query } from '../db.js'
-import { fetchGithubUser, upsertGithubUser } from '../github-user.js'
+import { signInWithGithub } from '../account-link.js'
+import { fetchGithubEmailHash, fetchGithubUser } from '../github-user.js'
 import { HttpError, cookie, json, parseCookies } from '../http.js'
 import { SUSPENDED_MESSAGE } from '../suspension.js'
 import { clearViewAsCookie } from '../admin/view-as.js'
@@ -21,7 +22,7 @@ export function safeReturnTo(value) {
   }
   return value
 }
-function appOrigin() {
+export function appOrigin() {
   return process.env.PUBLIC_APP_URL.replace(/\/$/, '')
 }
 
@@ -29,7 +30,7 @@ function callbackUrl() {
   return `${appOrigin()}/api/auth/callback`
 }
 
-function redirect(location, cookies = []) {
+export function redirect(location, cookies = []) {
   const headers = new Headers({ location })
   for (const value of cookies) headers.append('set-cookie', value)
   return new Response(null, { status: 302, headers })
@@ -46,18 +47,14 @@ async function login({ request, url }) {
     return redirect(`${appOrigin()}/api/auth/login${url.searchParams.get('popup') === '1' ? '?popup=1' : ''}`)
   }
   const state = crypto.randomUUID()
-  const returnTo = safeReturnTo(url.searchParams.get('return_to'))
   const params = new URLSearchParams({
     client_id: process.env.GITHUB_CLIENT_ID,
     redirect_uri: callbackUrl(),
-    scope: 'read:user',
+    // user:email (#830): the verified primary email, kept only as a hash, links an X account to this one.
+    scope: 'read:user user:email',
     state
   })
-  const cookies = [cookie(STATE_COOKIE, state, { maxAge: 600 })]
-  if (returnTo) cookies.push(cookie(RETURN_COOKIE, returnTo, { maxAge: 600 }))
-  // `popup=1`: the admin pages open the sign-in in a pop-up (#552). The callback then answers a page that closes the pop-up.
-  // Any other sign-in clears it, so an abandoned pop-up cannot turn a later normal sign-in into the pop-up page.
-  cookies.push(url.searchParams.get('popup') === '1' ? cookie(POPUP_COOKIE, '1', { maxAge: 600 }) : cookie(POPUP_COOKIE, '', { maxAge: 0 }))
+  const cookies = [cookie(STATE_COOKIE, state, { maxAge: 600 }), ...startCookies(url)]
   return redirect(`https://github.com/login/oauth/authorize?${params}`, cookies)
 }
 
@@ -91,11 +88,21 @@ async function callback({ request, url }) {
 
   const accessToken = await exchangeCode(code)
   const github = await fetchGithubUser(accessToken)
-  const user = await upsertGithubUser(github)
+  const email = await fetchGithubEmailHash(accessToken)
+  const { user, linked } = await signInWithGithub(github, email)
+  return finishSignIn(request, user, linked)
+}
 
+/**
+ * The end of every web sign-in (GitHub and X): a suspended account gets no session and lands on /?suspended=1; otherwise
+ * the session cookie, then the pop-up page, the `return_to` page or the app. After a link (#830) the app shows the notice
+ * once, from `/?linked=x` or `/?linked=github`. Every one-time sign-in cookie is cleared.
+ */
+export async function finishSignIn(request, user, linked = null, clear = []) {
+  const cleared = [STATE_COOKIE, RETURN_COOKIE, POPUP_COOKIE, ...clear].map((name) => cookie(name, '', { maxAge: 0 }))
   // A suspended user gets no session cookie. The app shows the notice at /?suspended=1.
   if (user.suspended_at !== null) {
-    return redirect(`${appOrigin()}/?suspended=1`, [cookie(STATE_COOKIE, '', { maxAge: 0 }), cookie(RETURN_COOKIE, '', { maxAge: 0 }), cookie(POPUP_COOKIE, '', { maxAge: 0 })])
+    return redirect(`${appOrigin()}/?suspended=1`, cleared)
   }
 
   const token = await createSession(user)
@@ -107,19 +114,24 @@ async function callback({ request, url }) {
         ['content-type', 'text/html; charset=utf-8'],
         ['cache-control', 'no-store'],
         ['set-cookie', sessionCookie(token)],
-        ['set-cookie', cookie(STATE_COOKIE, '', { maxAge: 0 })],
-        ['set-cookie', cookie(RETURN_COOKIE, '', { maxAge: 0 })],
-        ['set-cookie', cookie(POPUP_COOKIE, '', { maxAge: 0 })]
+        ...cleared.map((value) => ['set-cookie', value])
       ])
     })
   }
   const returnTo = safeReturnTo(cookies[RETURN_COOKIE])
-  return redirect(`${appOrigin()}${returnTo ?? '/'}`, [
-    sessionCookie(token),
-    cookie(STATE_COOKIE, '', { maxAge: 0 }),
-    cookie(RETURN_COOKIE, '', { maxAge: 0 }),
-    cookie(POPUP_COOKIE, '', { maxAge: 0 })
-  ])
+  const landing = returnTo ?? (linked ? `/?linked=${linked}` : '/')
+  return redirect(`${appOrigin()}${landing}`, [sessionCookie(token), ...cleared])
+}
+
+/** The return_to and pop-up cookies of a sign-in start, shared by the GitHub and X flows. */
+export function startCookies(url) {
+  const cookies = []
+  const returnTo = safeReturnTo(url.searchParams.get('return_to'))
+  if (returnTo) cookies.push(cookie(RETURN_COOKIE, returnTo, { maxAge: 600 }))
+  // `popup=1`: the admin pages open the sign-in in a pop-up (#552). The callback then answers a page that closes the pop-up.
+  // Any other sign-in clears it, so an abandoned pop-up cannot turn a later normal sign-in into the pop-up page.
+  cookies.push(url.searchParams.get('popup') === '1' ? cookie(POPUP_COOKIE, '1', { maxAge: 600 }) : cookie(POPUP_COOKIE, '', { maxAge: 0 }))
+  return cookies
 }
 
 // The page a sign-in pop-up lands on: it tells the page that opened it and closes itself. No script source but this inline one is needed.
