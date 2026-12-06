@@ -74,7 +74,7 @@ function App() {
       <div className="app">
         <Page width="narrow">
           <Stack gap={4}>
-            <Inline gap={3} align="center">
+            <Inline gap={2} align="center">
               <Logo size="lg" />
               <strong>X Thread Draft Tool</strong>
             </Inline>

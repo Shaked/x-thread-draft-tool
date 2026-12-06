@@ -56,6 +56,16 @@ describe('ChangelogPage', () => {
     expect(changelogApi.list).toHaveBeenCalledWith()
   })
 
+  it('spaces the area blocks of a day by 16 px (Stack gap 4, the style guide blocks-in-a-section step)', async () => {
+    changelogApi.list.mockResolvedValue(FIRST)
+    renderPage()
+    await screen.findByText('Newest change')
+    const day = screen.getAllByRole('region').slice(1)[0]
+    const stack = day.querySelector(':scope > .ui-section__body > .ui-stack')
+    expect(stack).toHaveClass('ui-stack--gap-4')
+    expect(stack).not.toHaveClass('ui-stack--gap-5')
+  })
+
   it('shows Show older, appends the next page and moves focus to its first entry', async () => {
     const user = userEvent.setup()
     changelogApi.list.mockResolvedValueOnce(FIRST).mockResolvedValueOnce(SECOND)
