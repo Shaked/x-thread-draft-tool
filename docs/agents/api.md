@@ -1,7 +1,7 @@
 # Using X Thread Draft Tool as an agent
 
-Everything the web UI does is available as JSON over HTTP, with the same permissions as the
-signed-in GitHub user. Start with `/llms.txt` (short) or `/api/openapi.json` (every endpoint).
+Agents can write, edit, share and export drafts as JSON over HTTP, as the signed-in GitHub user. Lock, unlock and share
+links of a locked draft are browser only (`/llms.txt` lists them). Start with `/llms.txt` (short) or `/api/openapi.json` (every endpoint).
 
 - Preview: `https://x-thread-draft-tool-preview.vercel.app`
 - Local: `npm run dev:api` → `http://127.0.0.1:8787`
@@ -224,7 +224,8 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOK
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
-Lock and unlock (`POST /api/drafts/:id/lock`, `/unlock`, browser session only): readable image copies are cleared by the image ledger first, then a folder listing. If the listing fails or is cut off at 1000 files, the swap still succeeds and the answer has `cleanup_incomplete: true` and a `notice` that says "Some old image copies of this draft may remain"; the next lock or unlock clears them (#733).
+Export and duplicate of a locked draft (`GET /api/drafts/:id/export`, `POST /api/drafts/:id/duplicate`) answer 409 for every caller: do it in the browser.
+Lock and unlock (`POST /api/drafts/:id/lock`, `/unlock`, browser session only; a token gets 403): readable image copies are cleared by the image ledger first, then a folder listing. If the listing fails or is cut off at 1000 files, the swap still succeeds and the answer has `cleanup_incomplete: true` and a `notice` that says "Some old image copies of this draft may remain"; the next lock or unlock clears them (#733).
 
 #### Locked drafts (write-only for a token, #394)
 A locked draft is a private draft: its text is sealed to the user's key, and a token reads only its structure (ids, order,
@@ -258,6 +259,7 @@ curl -s $BASE/api/threads/split -H 'content-type: application/json' \
 
 ```bash
 # Create (owner) → { token, expires_at, one_time }. No body: one-time, expires in 1 hour.
+# On a locked draft the link is made in the browser only: a token gets 409 and no link is made.
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/share-tokens -H "Authorization: Bearer $TOKEN"
 
 # Options, all optional: expires_in is 60 to 604800 seconds; one_time false means readable until it expires
