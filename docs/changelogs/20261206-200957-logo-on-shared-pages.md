@@ -5,7 +5,7 @@
 
 Area: Design
 Screens: /x-thread-preview/demo signed out
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/878
 
 ## Technical details
 
