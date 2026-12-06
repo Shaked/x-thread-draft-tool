@@ -3,7 +3,7 @@
 - Nothing changes in the app: the test suite now ignores git settings that a commit hook passes, so its temporary repositories stay separate.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/833
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/834
 
 ## Technical details
 
