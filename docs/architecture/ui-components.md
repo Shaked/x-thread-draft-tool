@@ -46,8 +46,20 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
 
-- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen, and on the signed-out shared preview and sign-in draft screens (`BrandLink`). Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
 - Example: `<Logo size="lg" />`
+
+## BrandLink
+- File: `src/ui/BrandLink.jsx` (+ `BrandLink.css`)
+- Status: built (#871)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| none | | | The `md` `Logo` and the app name as one link to `/`. |
+
+- States: none. The name shows from 360 px; under 360 px it stays for screen readers only. Used on the signed-out shared preview and the draft screen that asks for sign-in. The header bar has its own link (`PageHeader`).
+- Example: `<BrandLink />`
 
 ## Hero
 - File: `src/ui/Hero.jsx` (+ `Hero.css`)

@@ -107,3 +107,13 @@ describe('DraftEditor when the session has ended', () => {
     expect(idbSet).toHaveBeenCalledWith('draft-d1', expect.objectContaining({ title: 'Draft one!' }))
   })
 })
+
+describe('DraftEditor when the draft needs sign-in', () => {
+  it('shows the logo as a link home on the sign-in screen', async () => {
+    draftsApi.get.mockRejectedValue(httpError(401, 'Unauthorized'))
+    const { container } = renderEditor()
+    await screen.findByRole('heading', { name: 'Sign in to open this draft' })
+    expect(screen.getByRole('link', { name: 'X Thread Draft Tool' }).getAttribute('href')).toBe('/')
+    expect(container.querySelectorAll('svg.ui-logo')).toHaveLength(1)
+  })
+})
