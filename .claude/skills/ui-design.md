@@ -75,7 +75,7 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 - The first screen at 390 x 664 (iPhone Safari) shows the main action in full: the primary button's bottom edge is at most 664 px, or 608 px on a page with the bottom bar (56 px).
 - A signed-out screen fits whole: `scrollHeight <= 664`. Check 375 x 548 too. No sideways scroll at 320 px.
 - Prove it with Playwright: `setViewportSize({ width: 390, height: 664 })`, then `boundingBox()` of the primary action: `y + height <= 664` (or 608).
-- When it does not fit, cut in this order: 1) a box that repeats the buttons, 2) a card around one action, 3) second sentences, 4) gaps down to `--space-2`.
+- When it does not fit, cut in this order: 1) a box that repeats the buttons, 2) the card around a pitch or around one action (remove the card, keep its content), 3) second sentences, 4) gaps down to `--space-2`.
   Never shrink text under 14 px (`--font-size-sm`) or a target under 44 px, and never hide the primary action.
 - Never wrap a button label onto two lines. When a row does not fit, drop in this order: 1) the text of secondary buttons (the icon stays),
   2) secondary actions move into one "More" menu (icon `more`), 3) the primary action keeps its text down to 360 px.
@@ -86,7 +86,7 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
 1. A page starts from Page + PageHeader + Section. Widths: `form` (sign-in), `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
 2. Only `src/ui` components and their props. No CSS file in `src/pages`. No `style=` prop. Something missing: add a prop or a component in `src/ui`
    with a row in the reference doc (props, states, example) in the same PR.
-3. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm (`DeleteButton` does both).
+3. One primary button per screen. Destructive actions use variant danger or danger-quiet and useConfirm. `DeleteButton` does both: `<DeleteButton label="Delete draft" confirm={{ title, body, confirmLabel }} onConfirm={remove} />` (it has no `onClick`).
 4. A component is one file `src/ui/<Name>.jsx` (+ `<Name>.css`), classes `ui-<name>`, `ui-<name>--<variant>`, values only from tokens, logical CSS properties only.
 5. Write every state: default, hover (inside `@media (hover: hover)`), pressed, focus-visible, disabled (disabledReason), loading (same width).
    Touch target 44 px. Transitions name their properties and use the duration tokens.

@@ -24,6 +24,7 @@ export function json(output) {
 }
 
 const prop = (jsx, name) => jsx.match(new RegExp(`\\b${name}=(?:"([^"]*)"|'([^']*)'|\\{\\s*['"\`]([^'"\`]*)['"\`]\\s*\\})`))?.slice(1).find((v) => v !== undefined)
+// In the tag patterns below, `(?:=>|[^>])*` reads to the end of an opening tag: the `>` of an inline arrow function does not end it.
 const count = (text, pattern) => (text.match(pattern) ?? []).length
 const BANNED = /\b(tweets?|twitter|please|simply|click here|welcome|log ?in)\b|!/i
 // Sentence case: after the first word, only names keep a capital.
@@ -40,7 +41,7 @@ export function logoHeader(output) {
   const at = (text) => jsx.indexOf(text)
   const problems = []
   if (at('<Logo') === -1) problems.push('no <Logo>')
-  if (/<Logo[^>]*size=["']lg/.test(jsx)) problems.push('the header logo is md, not lg')
+  if (/<Logo(?:=>|[^>])*size=["']lg/.test(jsx)) problems.push('the header logo is md, not lg')
   if (/<img\b|style=/.test(jsx)) problems.push('an <img> or a style prop')
   if (!(at('<AppMenu') !== -1 && at('<AppMenu') < at('<Logo'))) problems.push('the menu button comes before the logo')
   if (!(at('<Badge') > at('<Logo') && at('<Badge') > at('X Thread Draft Tool'))) problems.push('the badge comes after the logo and the name')
@@ -59,7 +60,7 @@ export function emptyState(output) {
   const jsx = code(output)
   const title = prop(jsx, 'title') ?? ''
   const description = prop(jsx, 'description')
-  const label = jsx.match(/<Button[^>]*>\s*([^<{]+?)\s*<\/Button>/)?.[1] ?? ''
+  const label = jsx.match(/<Button(?:=>|[^>])*>\s*([^<{]+?)\s*<\/Button>/)?.[1] ?? ''
   const problems = []
   if (!/<EmptyState\b/.test(jsx)) problems.push('no <EmptyState>')
   if (words(title).length < 1 || words(title).length > 5) problems.push(`title has ${words(title).length} words (1 to 5)`)
@@ -94,7 +95,7 @@ export function deleteRow(output) {
     if (!ask || asked === -1) problems.push('a destructive icon button asks with useConfirm')
     else if (!after || !gated) problems.push('the delete runs only after a yes to the question')
   }
-  if (/<Button[^>]*>\s*Delete\b/.test(jsx)) problems.push('a text Delete button in a row')
+  if (/<Button(?:=>|[^>])*>\s*Delete\b/.test(jsx)) problems.push('a text Delete button in a row')
   return result(problems)
 }
 
@@ -122,7 +123,7 @@ export const spacingTokens = (output) =>
 
 export function xSignIn(output) {
   const jsx = code(output)
-  const xButton = jsx.match(/<Button\b[^>]*>\s*Sign in with X\s*<\/Button>/)?.[0] ?? ''
+  const xButton = jsx.match(/<Button\b(?:=>|[^>])*>\s*Sign in with X\s*<\/Button>/)?.[0] ?? ''
   const problems = []
   if (!xButton) problems.push('the wording is exactly "Sign in with X"')
   if (xButton && !/brand=["']x["']/.test(xButton)) problems.push('the X mark comes from brand="x"')
@@ -142,7 +143,7 @@ export function phoneFitCheck(output) {
   // The limit must be asserted, not only named: outside comments, the bottom edge (height) is compared and 608 (or 664 - 56) is in the code.
   const lines = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   const limit = /\b608\b|664\s*-\s*56/.test(lines)
-  if (!/height/.test(lines) || !limit || !/toBeLessThanOrEqual\(|toBeLessThan\(|<=?\s*[\w(]/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
+  if (!/height/.test(lines) || !limit || !/toBeLessThanOrEqual\(|toBeLessThan\(|toBeGreaterThan|[<>]=?\s*[\w(]/.test(lines)) problems.push('assert that y + height is at most 608 (the bottom bar)')
   return result(problems)
 }
 
@@ -165,7 +166,7 @@ export function signInPitch(output) {
 
 export function onePrimary(output) {
   const jsx = code(output)
-  const exportButton = jsx.match(/<Button\b[^>]*>\s*Export all\s*<\/Button>/)?.[0] ?? ''
+  const exportButton = jsx.match(/<Button\b(?:=>|[^>])*>\s*Export all\s*<\/Button>/)?.[0] ?? ''
   const problems = []
   if (!exportButton) problems.push('no "Export all" button')
   if (/variant=["']primary/.test(exportButton)) problems.push('a second primary button')

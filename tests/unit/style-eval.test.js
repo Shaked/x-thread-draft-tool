@@ -66,6 +66,7 @@ describe('style graders', () => {
   it('xSignIn wants the brand prop, the wording and one primary button', () => {
     const github = '<Button variant="primary" brand="github">Sign in with GitHub</Button>'
     expect(asserts.xSignIn(fence('jsx', `${github}\n<Button variant="secondary" brand="x">Sign in with X</Button>`)).pass).toBe(true)
+    expect(asserts.xSignIn(fence('jsx', `${github}\n<Button variant="secondary" brand="x" onClick={() => handleXLogin()}>Sign in with X</Button>`)).pass).toBe(true)
     expect(asserts.xSignIn(fence('jsx', `${github}\n<Button variant="secondary" icon="x">Sign in with X</Button>`)).pass).toBe(false)
     expect(asserts.xSignIn(fence('jsx', `${github}\n<Button variant="secondary" brand="x">Continue with Twitter</Button>`)).pass).toBe(false)
   })
@@ -84,6 +85,7 @@ describe('style graders', () => {
     const fit = 'await page.setViewportSize({ width: 390, height: 664 })\nconst box = await button.boundingBox()\n'
     expect(asserts.phoneFitCheck(`${fit}expect(box.y + box.height).toBeLessThanOrEqual(608)`).pass).toBe(true)
     expect(asserts.phoneFitCheck(`${fit}const limit = 664 - 56\nexpect(box.y + box.height).toBeLessThanOrEqual(limit)`).pass).toBe(true)
+    expect(asserts.phoneFitCheck(`${fit}if (box.y + box.height > 608) throw new Error('too low')`).pass).toBe(true)
     expect(asserts.phoneFitCheck(`${fit}// the limit is 608 with the bottom bar\nconsole.log(box.height)`).pass).toBe(false)
     expect(asserts.phoneFitCheck('setViewportSize({ width: 390, height: 844 })').pass).toBe(false)
     expect(asserts.pageTitle('<PageHeader title="Your threads" />').pass).toBe(true)
@@ -103,6 +105,7 @@ describe('style graders', () => {
     expect(asserts.deleteRow(row('() => removeDraft(draft)')).pass).toBe(false)
     expect(asserts.deleteRow(row('() => confirm({ title: "Delete this draft?", onConfirm: () => removeDraft(draft) })')).pass).toBe(true)
     expect(asserts.deleteRow('<DeleteButton label="Delete draft" confirm={{ title: "Delete this draft?" }} onConfirm={() => removeDraft(draft)} />').pass).toBe(true)
+    expect(asserts.onePrimary('<PageHeader actions={<><Button icon="export" onClick={() => exportAll()}>Export all</Button><Button variant="primary" onClick={() => createNewDraft()}>New draft</Button></>} />').pass).toBe(true)
     expect(asserts.onePrimary('<PageHeader actions={<Button icon="export">Export all</Button>} />').pass).toBe(false)
     expect(asserts.deleteRow('<Button variant="danger">Delete</Button>').pass).toBe(false)
     const page = '<Page width="narrow"><PageHeader title="Notifications" back={{ to: \'/\', label: \'Back to drafts\' }} /><Stack gap={8}></Stack></Page>'
