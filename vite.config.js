@@ -84,7 +84,7 @@ export default defineConfig({
         ],
         // Without this, the service worker serves index.html for /api/auth/login and breaks sign-in
         // in an installed PWA.
-        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/, /^\/privacy$/, /^\/terms$/]
+        navigateFallbackDenylist: [/^\/api\//, /^\/llms\.txt$/, /^\/privacy(\?|$)/, /^\/terms(\?|$)/] // Workbox tests path + query string
       }
     })
   ],

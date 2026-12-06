@@ -54,6 +54,6 @@ describe('/privacy and /terms are static pages (#845)', () => {
     expect(rewrites.indexOf('/privacy')).toBeLessThan(catchAll)
     expect(rewrites.indexOf('/terms')).toBeGreaterThanOrEqual(0)
     expect(rewrites.indexOf('/terms')).toBeLessThan(catchAll)
-    expect(read('vite.config.js')).toMatch(/navigateFallbackDenylist: \[[^\]]*\/\^\\\/privacy\$\/[^\]]*\/\^\\\/terms\$\//)
+    expect(read('vite.config.js')).toMatch(/navigateFallbackDenylist: \[[^\]]*\/\^\\\/privacy\(\\\?\|\$\)\/[^\]]*\/\^\\\/terms\(\\\?\|\$\)\//)
   })
 })
