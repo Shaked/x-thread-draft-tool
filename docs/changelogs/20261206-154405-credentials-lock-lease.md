@@ -1,6 +1,7 @@
 # xt no longer needs a new sign-in after a stopped or slow refresh
 
-- A command that is killed, or a refresh that is slow, can no longer make a second xt command reuse a spent refresh token. A refresh that takes over 20 seconds now stops with a clear message.
+- A killed xt command or a slow refresh can no longer make a second command reuse a spent refresh token.
+- A refresh that takes over 20 seconds now stops with a clear message.
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/issues/844
