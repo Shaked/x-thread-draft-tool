@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, copyFileSync, mkdirSync, rmSync }
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { findScreenshot } from './notify-telegram.mjs'
 
 const ARTIFACT = 'changelog-screens'
 const IMG = 'docs/changelogs/img'
@@ -24,7 +25,10 @@ export function safePictureName(file) {
 const ghCli = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 20, stdio: ['ignore', 'pipe', 'inherit'] })
 
 /** Finds the pictures of the pull request that merged `sha` and copies the new ones into `img`. `gh` is injected in tests. */
-export function fetchPictures({ repo, sha, dir = tmpdir(), img = IMG, gh = ghCli }) {
+export function fetchPictures({ repo, sha, dir = tmpdir(), img = IMG, gh = ghCli, picture = findScreenshot }) {
+  // The notice sends a picture only when the commit's own entry names one (findScreenshot), so without one the
+  // API calls and the artifact download would only cost 1 to 4 seconds of the smoke stage (#885).
+  if (!picture(sha)) return { picked: 0, why: 'no changelog entry of the commit names a picture' }
   const heads = JSON.parse(gh(['api', `repos/${repo}/commits/${sha}/pulls`]) || '[]')
   const head = heads[0]?.head?.sha
   if (!/^[0-9a-f]{40}$/.test(head || '')) return { picked: 0, why: 'the commit has no pull request' }

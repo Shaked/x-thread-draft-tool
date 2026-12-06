@@ -47,8 +47,9 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # Full history: the live notice reads the deployed commit's parent to find a changelog screenshot (#628).
-          fetch-depth: 0
+          # The live notice walks at most RANGE_MAX (20) first-parent commits and reads each one's parent (#628),
+          # so 21 commits is the same answer as full history; tests/unit/smoke-checkout-depth.test.js pins it (#885).
+          fetch-depth: 21
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
