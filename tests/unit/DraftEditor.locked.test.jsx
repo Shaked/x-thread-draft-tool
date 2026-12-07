@@ -59,8 +59,16 @@ function renderEditor(path = `/draft/${ID}`) {
   )
 }
 
+// The editor saves 1 s after the last edit. The tests run that debounce on a fake clock instead of waiting for it.
+async function runSaveDebounce() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+}
+
 describe('DraftEditor, locked draft', () => {
   beforeEach(async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     await makeStored()
     draftsApi.get.mockResolvedValue(structuredClone(stored))
     draftsApi.update.mockImplementation(async (id, body) => ({ ...stored, version: 6, posts: body.posts }))
@@ -68,6 +76,7 @@ describe('DraftEditor, locked draft', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     lock()
     cleanup()
     vi.clearAllMocks()
@@ -97,6 +106,7 @@ describe('DraftEditor, locked draft', () => {
     expect(screen.getByText(/only your passphrase or recovery code can open/)).toBeTruthy()
 
     fireEvent.change(screen.getByLabelText('Post 2 text'), { target: { value: 'second, edited' } })
+    await runSaveDebounce()
     await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     const [id, body, version] = draftsApi.update.mock.calls[0]
     expect(id).toBe(ID)
@@ -115,6 +125,7 @@ describe('DraftEditor, locked draft', () => {
     setUnlocked(key)
     renderEditor()
     fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'second, edited marker' } })
+    await runSaveDebounce()
     await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     await act(async () => {})
     for (const store of [localStorage, sessionStorage]) {
@@ -134,6 +145,7 @@ describe('DraftEditor, locked draft', () => {
     setUnlocked(key)
     renderEditor()
     fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'sealed to mine' } })
+    await runSaveDebounce()
     await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     const body = draftsApi.update.mock.calls[0][1]
     expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'sealed to mine', embeddedTweet: null })
@@ -144,6 +156,7 @@ describe('DraftEditor, locked draft', () => {
     setUnlocked(key)
     renderEditor(`/draft/${ID.toUpperCase()}`)
     fireEvent.change(await screen.findByLabelText('Post 2 text'), { target: { value: 'changed' } })
+    await runSaveDebounce()
     await waitFor(() => expect(draftsApi.update).toHaveBeenCalledTimes(1), { timeout: 3000 })
     const body = draftsApi.update.mock.calls[0][1]
     expect(await openJson(key.privateKey, postInfo(ID, 'p2'), body.posts[1].sealed)).toEqual({ text: 'changed', embeddedTweet: null })

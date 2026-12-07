@@ -17,7 +17,19 @@ export let carol
 export let fixture
 
 export const q = (text, params) => t.pg.query(text, params)
-const adapter = (pg) => ({ query: (text, params) => pg.query(text, params), transaction: (fn) => pg.transaction((tx) => fn((text, params) => tx.query(text, params))) })
+// Every job run ends with the same lookup of the table columns (information_schema, about 8 ms in PGlite). The schema does not change
+// inside a file, so the adapter runs that one lookup once per database and gives the same rows to the next runs. Data queries are never cached.
+const adapter = (pg) => {
+  let columnRows
+  return {
+    query: async (text, params) => {
+      if (!/\binformation_schema\.columns\b/.test(text)) return pg.query(text, params)
+      columnRows ??= await pg.query(text, params)
+      return columnRows
+    },
+    transaction: (fn) => pg.transaction((tx) => fn((text, params) => tx.query(text, params)))
+  }
+}
 export const run = (mode, extra = {}) => runJob(db, { mode, env: ENV, ...extra })
 export const plainCounts = async () => (await run('dry-run')).tables
 
