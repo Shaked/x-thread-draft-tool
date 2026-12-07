@@ -7,6 +7,7 @@ import { looksSealed, seal as realSeal } from '../../server/data-crypto.js'
 import { DELETE_SQL } from '../../server/admin/delete-user.js'
 import { BatchMismatch, UsageError, formatReport, otherColumns, parseArgs, runJob } from '../../scripts/encrypt-drafts.mjs'
 import { MARK, alice, bob, db, dump, fixture, plainCounts, q, run, useEncryptSetup } from './helpers/encrypt-drafts.js'
+import { OTHER_COLUMNS_SQL } from '../../server/encrypt-job.js'
 
 useEncryptSetup()
 
@@ -167,6 +168,27 @@ describe('other tables', () => {
     expect(other.user_text_unsealed.find((item) => item.column === 'users.name').non_empty_values).toBeGreaterThan(0)
     expect(other.unclassified.filter((name) => name.endsWith('plain_backup'))).toEqual([])
     expect(JSON.stringify(other)).not.toContain('Alice Example')
+  })
+
+  it('other columns: the same list and counts as information_schema and one count per column (#893)', async () => {
+    const other = await otherColumns(q)
+    const { rows } = await q(
+      `select c.table_name, c.column_name from information_schema.columns c
+         join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
+        where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`
+    )
+    const names = rows.map((row) => `${row.table_name}.${row.column_name}`)
+    const listed = [...other.user_text_unsealed, ...other.admin_text_unsealed].map((item) => item.column).concat(other.unclassified)
+    expect(listed.every((name) => names.includes(name))).toBe(true)
+    expect(other.unclassified).toEqual(names.filter((name) => other.unclassified.includes(name))) // same order
+    for (const item of [...other.user_text_unsealed, ...other.admin_text_unsealed]) {
+      const [table, column] = item.column.split('.')
+      const { rows: counted } = await q(`select count(*) filter (where "${column}" is not null and "${column}"::text <> '') as n from "${table}"`)
+      expect(item.non_empty_values).toBe(Number(counted[0].n))
+    }
+    // The pg_catalog lookup returns exactly the information_schema list.
+    const { rows: fast } = await q(OTHER_COLUMNS_SQL)
+    expect(fast.map((row) => `${row.table_name}.${row.column_name}`)).toEqual(names)
   })
 
   it('parses the options', () => {

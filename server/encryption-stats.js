@@ -54,52 +54,51 @@ const LOCKED = {
   draft_post_versions: 'from draft_post_versions r join drafts d on d.id = r.draft_id where d.locked'
 }
 
+/** The counts of one table, per user: the four kinds of rows, live and restored backups. Reads the `keys` CTE of COUNTS_SQL. */
+const tableCounts = (table) => `
+  select '${table}'::text as tbl, false as locked, uid::text as uid, count(*)::int as rows,
+         (count(*) filter (where n_plain > 0))::int as plain,
+         (count(*) filter (where n_plain = 0 and n_older > 0))::int as older,
+         (count(*) filter (where n_plain = 0 and n_older = 0 and n_current > 0))::int as current,
+         (count(*) filter (where backup))::int as with_backup,
+         (count(*) filter (where restored))::int as restored_backup,
+         null::int as n
+    from (
+      select uid, row_id, bool_or(backup) as backup, bool_or(restored) as restored,
+             count(*) filter (where val is not null and key_no is null) as n_plain,
+             count(*) filter (where key_no is not null and key_no is distinct from k.current_no) as n_older,
+             count(*) filter (where key_no is not null and key_no = k.current_no) as n_current
+        from (
+          select ${OWNER[table]} as uid, ${ROW[table]} as row_id,
+                 (r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true') as backup,
+                 (r.plain_backup is not null and r.plain_backup->>'restored' = 'true') as restored,
+                 v.val, case when v.val ~ ${SEALED} then split_part(v.val, ':', 2)::int end as key_no
+            ${SOURCES[table]} and ($1::uuid is null or ${OWNER[table]} = $1::uuid)
+        ) vals left join keys k on k.user_id = vals.uid
+       group by uid, row_id
+    ) per_row group by uid`
+
+/** The rows of locked drafts (and their history) of one table that hold a plain copy, per user. */
+const lockedCounts = (table) => `
+  select '${table}'::text as tbl, true as locked, ${OWNER[table]}::text as uid, null::int, null::int, null::int, null::int, null::int, null::int, count(*)::int as n
+    ${LOCKED[table]}
+     and r.plain_backup is not null -- any copy, restored or not: it is still plain text on disk (as in lock.js and the job)
+     and ($1::uuid is null or ${OWNER[table]} = $1::uuid) group by 3`
+
+// Every count of the three tables in one statement (#893): one part per table and kind, the same SQL each part ran on its own.
+const COUNTS_SQL = `with keys as (select user_id, max(key_no) as current_no from user_data_keys group by user_id)
+  ${TABLES.flatMap((table) => [tableCounts(table), lockedCounts(table)]).join('\n  union all')}`
+
 /** `{ [user id]: { drafts: counts, draft_revisions: counts, draft_post_versions: counts } }` for one user, or for every user with a row. */
 async function countsByUser(run, userId) {
   const found = new Map()
-  for (const table of TABLES) {
-    const { rows } = await run(
-      `with keys as (select user_id, max(key_no) as current_no from user_data_keys group by user_id),
-            vals as (
-              select ${OWNER[table]} as uid, ${ROW[table]} as row_id,
-                     (r.plain_backup is not null and coalesce(r.plain_backup->>'restored', '') <> 'true') as backup,
-                     (r.plain_backup is not null and r.plain_backup->>'restored' = 'true') as restored,
-                     v.val, case when v.val ~ ${SEALED} then split_part(v.val, ':', 2)::int end as key_no
-                ${SOURCES[table]} and ($1::uuid is null or ${OWNER[table]} = $1::uuid)
-            ),
-            per_row as (
-              select uid, row_id, bool_or(backup) as backup, bool_or(restored) as restored,
-                     count(*) filter (where val is not null and key_no is null) as n_plain,
-                     count(*) filter (where key_no is not null and key_no is distinct from k.current_no) as n_older,
-                     count(*) filter (where key_no is not null and key_no = k.current_no) as n_current
-                from vals left join keys k on k.user_id = vals.uid
-               group by uid, row_id
-            )
-       select uid::text as uid, count(*)::int as rows,
-              (count(*) filter (where n_plain > 0))::int as plain,
-              (count(*) filter (where n_plain = 0 and n_older > 0))::int as older,
-              (count(*) filter (where n_plain = 0 and n_older = 0 and n_current > 0))::int as current,
-              (count(*) filter (where backup))::int as with_backup,
-              (count(*) filter (where restored))::int as restored_backup
-         from per_row group by uid`,
-      [userId ?? null]
-    )
-    for (const row of rows) {
-      const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
-      entry[table] = { ...entry[table], rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup, restored_backup: row.restored_backup }
-      found.set(row.uid, entry)
-    }
-    const { rows: locked } = await run(
-      `select ${OWNER[table]}::text as uid, count(*)::int as n ${LOCKED[table]}
-          and r.plain_backup is not null -- any copy, restored or not: it is still plain text on disk (as in lock.js and the job)
-          and ($1::uuid is null or ${OWNER[table]} = $1::uuid) group by 1`,
-      [userId ?? null]
-    )
-    for (const row of locked) {
-      const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
-      entry[table] = { ...entry[table], locked_with_backup: row.n }
-      found.set(row.uid, entry)
-    }
+  const { rows } = await run(COUNTS_SQL, [userId ?? null])
+  for (const row of rows) {
+    const entry = found.get(row.uid) ?? Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
+    const table = row.tbl
+    if (row.locked) entry[table] = { ...entry[table], locked_with_backup: row.n }
+    else entry[table] = { ...entry[table], rows: row.rows, plain: row.plain, current: row.current, older: row.older, with_backup: row.with_backup, restored_backup: row.restored_backup }
+    found.set(row.uid, entry)
   }
   return found
 }

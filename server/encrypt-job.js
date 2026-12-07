@@ -329,10 +329,10 @@ async function prepareApply(db, env) {
 /** The new backup of a row: its plain originals when it had plain values; else the old backup follows the row only if the row was still as the job wrote it (an edit keeps it out of restore). */
 const backupSql = (md5Sql, oldMd5Sql, fresh) =>
   `plain_backup = case when ${fresh} is not null then ${fresh} || jsonb_build_object('sealed_md5', ${md5Sql})
-                       when plain_backup is not null and plain_backup->>'restored' is distinct from 'true'
-                            and ${oldMd5Sql} = plain_backup->>'sealed_md5'
-                         then plain_backup || jsonb_build_object('sealed_md5', ${md5Sql})
-                       else plain_backup end`
+                       when t.plain_backup is not null and t.plain_backup->>'restored' is distinct from 'true'
+                            and ${oldMd5Sql} = t.plain_backup->>'sealed_md5'
+                         then t.plain_backup || jsonb_build_object('sealed_md5', ${md5Sql})
+                       else t.plain_backup end`
 
 /** A row to write, or null: unchanged, or blocked (a live backup and plain values again: nothing is overwritten). */
 function writable(item, result, table) {
@@ -346,35 +346,42 @@ function writable(item, result, table) {
   return { item, fresh }
 }
 
-/** The updates of one batch; resolves to the rows written, per table. */
+// One update per table and batch (#893): the rows come as one JSON list of text fields, each read as the per-row statement read
+// its parameters (`x.posts::jsonb` is `$3::jsonb` was). Every row is named once, so each row gets the same values as before.
+const WRITE_SQL = {
+  drafts: `update drafts t set title = x.title, posts = x.posts::jsonb,
+             ${backupSql('md5(x.title || (x.posts::jsonb)::text)', 'md5(t.title || t.posts::text)', 'x.fresh::jsonb')}
+             from jsonb_to_recordset($1::jsonb) as x(id text, title text, posts text, fresh text) where t.id = x.id::uuid`,
+  draft_revisions: `update draft_revisions t set title = x.title,
+             ${backupSql('md5(x.title)', 'md5(t.title)', 'x.fresh::jsonb')}
+             from jsonb_to_recordset($1::jsonb) as x(draft_id text, seq int, title text, fresh text) where t.draft_id = x.draft_id::uuid and t.seq = x.seq`,
+  draft_post_versions: `update draft_post_versions t set body = x.body::jsonb,
+             ${backupSql('md5((x.body::jsonb)::text)', 'md5(t.body::text)', 'x.fresh::jsonb')}
+             from jsonb_to_recordset($1::jsonb) as x(draft_id text, post_id text, seq int, body text, fresh text)
+            where t.draft_id = x.draft_id::uuid and t.post_id = x.post_id and t.seq = x.seq`
+}
+
+/** The fields of one row's update, as text (null stays null). */
+const WRITE_FIELDS = {
+  drafts: (item, fresh) => ({ id: String(item.row.id), title: item.next.title, posts: JSON.stringify(item.next.posts), fresh: fresh ? JSON.stringify({ title: item.row.title, posts: item.row.posts }) : null }),
+  draft_revisions: (item, fresh) => ({ draft_id: String(item.row.draft_id), seq: item.row.seq, title: item.next.title, fresh: fresh ? JSON.stringify({ title: item.row.title }) : null }),
+  draft_post_versions: (item, fresh) => ({
+    draft_id: String(item.row.draft_id), post_id: item.row.post_id, seq: item.row.seq, body: JSON.stringify(item.next.body), fresh: fresh ? JSON.stringify({ body: item.row.body }) : null
+  })
+}
+
+/** The updates of one batch, one statement per table; resolves to the rows written, per table. */
 async function writeRows(q, plan, result) {
   const written = { drafts: [], draft_revisions: [], draft_post_versions: [] }
-  for (const item of plan.drafts) {
-    const job = writable(item, result, 'drafts')
-    if (!job) continue
-    await q(
-      `update drafts set title = $2::text, posts = $3::jsonb, ${backupSql("md5($2::text || ($3::jsonb)::text)", 'md5(title || posts::text)', '$4::jsonb')} where id = $1`,
-      [item.row.id, item.next.title, JSON.stringify(item.next.posts), job.fresh ? JSON.stringify({ title: item.row.title, posts: item.row.posts }) : null]
-    )
-    written.drafts.push(item)
-  }
-  for (const item of plan.draft_revisions) {
-    const job = writable(item, result, 'draft_revisions')
-    if (!job) continue
-    await q(
-      `update draft_revisions set title = $3::text, ${backupSql('md5($3::text)', 'md5(title)', '$4::jsonb')} where draft_id = $1 and seq = $2`,
-      [item.row.draft_id, item.row.seq, item.next.title, job.fresh ? JSON.stringify({ title: item.row.title }) : null]
-    )
-    written.draft_revisions.push(item)
-  }
-  for (const item of plan.draft_post_versions) {
-    const job = writable(item, result, 'draft_post_versions')
-    if (!job) continue
-    await q(
-      `update draft_post_versions set body = $4::jsonb, ${backupSql('md5(($4::jsonb)::text)', 'md5(body::text)', '$5::jsonb')} where draft_id = $1 and post_id = $2 and seq = $3`,
-      [item.row.draft_id, item.row.post_id, item.row.seq, JSON.stringify(item.next.body), job.fresh ? JSON.stringify({ body: item.row.body }) : null]
-    )
-    written.draft_post_versions.push(item)
+  for (const table of TABLES) {
+    const rows = []
+    for (const item of plan[table]) {
+      const job = writable(item, result, table)
+      if (!job) continue
+      rows.push(WRITE_FIELDS[table](item, job.fresh))
+      written[table].push(item)
+    }
+    if (rows.length > 0) await q(WRITE_SQL[table], [JSON.stringify(rows)])
   }
   return written
 }
@@ -553,12 +560,14 @@ async function countLockedBackups(db, limit) {
            or exists (select 1 from draft_revisions r where r.draft_id = d.id and r.plain_backup is not null)
            or exists (select 1 from draft_post_versions v where v.draft_id = d.id and v.plain_backup is not null))
     order by d.id limit $1`
-  const n = async (sql) => Number((await db.query(sql, [limit])).rows[0].n)
-  return {
-    drafts: await n(`select count(*) as n from drafts where plain_backup is not null and id in (${picked})`),
-    draft_revisions: await n(`select count(*) as n from draft_revisions where plain_backup is not null and draft_id in (${picked})`),
-    draft_post_versions: await n(`select count(*) as n from draft_post_versions where plain_backup is not null and draft_id in (${picked})`)
-  }
+  // One statement for the three counts (#893).
+  const { rows } = await db.query(
+    `select (select count(*) from drafts where plain_backup is not null and id in (${picked})) as drafts,
+            (select count(*) from draft_revisions where plain_backup is not null and draft_id in (${picked})) as draft_revisions,
+            (select count(*) from draft_post_versions where plain_backup is not null and draft_id in (${picked})) as draft_post_versions`,
+    [limit]
+  )
+  return { drafts: Number(rows[0].drafts), draft_revisions: Number(rows[0].draft_revisions), draft_post_versions: Number(rows[0].draft_post_versions) }
 }
 
 async function apply(db, options, report) {
@@ -692,25 +701,44 @@ const NOT_USER_TEXT = new Set([
   'users.ui_flags'
 ])
 
+// The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list
+// information_schema.columns gives for those data types (#893 checks both give the same list), read from pg_catalog because the
+// information_schema views cost several times more. A domain counts as its base type, as information_schema reports it.
+export const OTHER_COLUMNS_SQL = `
+  select c.relname::text as table_name, a.attname::text as column_name
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_class c on c.oid = a.attrelid
+    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    join pg_catalog.pg_type ty on ty.oid = a.atttypid
+    left join pg_catalog.pg_type bt on ty.typtype = 'd' and bt.oid = ty.typbasetype
+   where n.nspname = 'public' and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped
+     and ((coalesce(bt.typelem, ty.typelem) <> 0 and coalesce(bt.typlen, ty.typlen) = -1)
+          or coalesce(bt.oid, ty.oid) in ('text'::regtype, 'varchar'::regtype, 'json'::regtype, 'jsonb'::regtype))
+   order by c.relname, a.attname`
+
 /**
  * Text, jsonb and array columns outside the sealed set. `user_text_unsealed` holds user-written text and `admin_text_unsealed` text an admin wrote (each with the number of non-empty
  * values, never a value); `unclassified` are columns this job does not know yet: a new one means a follow-up task must decide.
  */
 export async function otherColumns(query) {
-  const { rows } = await query(
-    `select c.table_name, c.column_name from information_schema.columns c
-       join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
-      where c.table_schema = 'public' and c.data_type in ('text', 'character varying', 'jsonb', 'json', 'ARRAY') order by 1, 2`
-  )
+  const { rows } = await query(OTHER_COLUMNS_SQL)
   const out = { user_text_unsealed: [], admin_text_unsealed: [], unclassified: [] }
+  const counted = []
   for (const { table_name: table, column_name: column } of rows) {
     const name = `${table}.${column}`
     if (SEALED_COLUMNS.has(name) || column === 'plain_backup' || NOT_USER_TEXT.has(name)) continue
     const group = USER_TEXT_COLUMNS.has(name) ? out.user_text_unsealed : ADMIN_TEXT_COLUMNS.has(name) ? out.admin_text_unsealed : null
     if (group) {
-      const { rows: counted } = await query(`select count(*) filter (where "${column}" is not null and "${column}"::text <> '') as n from "${table}"`)
-      group.push({ column: name, non_empty_values: Number(counted[0].n) })
+      const entry = { column: name, non_empty_values: 0 }
+      group.push(entry)
+      counted.push({ entry, table, column })
     } else out.unclassified.push(name)
+  }
+  // Every count in one statement (#893), one subquery per column, in the same order.
+  if (counted.length > 0) {
+    const parts = counted.map(({ table, column }, i) => `(select count(*) filter (where "${column}" is not null and "${column}"::text <> '') from "${table}") as n${i}`)
+    const { rows: [n] } = await query(`select ${parts.join(', ')}`)
+    counted.forEach(({ entry }, i) => (entry.non_empty_values = Number(n[`n${i}`])))
   }
   return out
 }
