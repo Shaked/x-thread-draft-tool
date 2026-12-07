@@ -171,6 +171,8 @@ caller (`web`, `token`, `ci` or `anon`; MCP calls by app family: `mcp:claude`, `
 
 - A request that used no SQL (health, version, changelog, openapi) is held in memory and written with the next
   request on the same instance that does use the database. Pending counts are lost when the instance stops.
+- The write starts one event-loop turn after the answer: the rows of requests that end in the same turn go in one
+  insert, with the same sums (#893).
 - `METRICS_DISABLED=1` turns the write off. A failed write logs `[metrics] write failed` and never changes the answer.
 - Nothing reads these rows yet. The reading routes and the admin page come in later tasks of
   `docs/plans/observability.md`.
