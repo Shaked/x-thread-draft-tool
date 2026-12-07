@@ -4,7 +4,7 @@
 - Nothing changes on any page, and the two slowest automatic test files run faster.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PR_NUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/894
 Screenshot: not needed, a server change with no page change
 
 ## Technical details
