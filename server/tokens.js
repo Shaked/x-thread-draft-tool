@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { query } from './db.js'
+import { query, transaction } from './db.js'
 import { HttpError } from './http.js'
 import { dataKeyColumns, dataKeysOf } from './data-keys.js'
 
@@ -35,22 +35,26 @@ export async function createApiToken(userId, { name, expiresInDays = MAX_EXPIRY_
     throw new HttpError(400, `expires_in_days must be an integer from 1 to ${MAX_EXPIRY_DAYS}`)
   }
 
-  const active = await query(
-    `select count(*)::int as n from api_tokens where user_id = $1 and ${activeSql()}`,
-    [userId]
-  )
-  if (active.rows[0].n >= MAX_ACTIVE_PER_USER) {
-    throw new HttpError(409, `You already have ${MAX_ACTIVE_PER_USER} active API tokens. Revoke one you no longer use, then create a new token.`)
-  }
-
   const { token, hash, prefix } = generateToken()
   const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString()
-  const { rows } = await query(
-    `insert into api_tokens (user_id, name, token_hash, token_prefix, created_via, expires_at)
-     values ($1, $2, $3, $4, $5, $6)
-     returning id, name, token_prefix, expires_at`,
-    [userId, label, hash, prefix, via, expiresAt]
-  )
+  // Count and insert under one per-user lock, so two parallel creates at 19 tokens cannot both pass the cap.
+  const rows = await transaction(async (q) => {
+    await q('select pg_advisory_xact_lock(hashtextextended($1, 916))', [String(userId)])
+    const active = await q(
+      `select count(*)::int as n from api_tokens where user_id = $1 and ${activeSql()}`,
+      [userId]
+    )
+    if (active.rows[0].n >= MAX_ACTIVE_PER_USER) {
+      throw new HttpError(409, `You already have ${MAX_ACTIVE_PER_USER} active API tokens. Revoke one you no longer use, then create a new token.`)
+    }
+    const inserted = await q(
+      `insert into api_tokens (user_id, name, token_hash, token_prefix, created_via, expires_at)
+       values ($1, $2, $3, $4, $5, $6)
+       returning id, name, token_prefix, expires_at`,
+      [userId, label, hash, prefix, via, expiresAt]
+    )
+    return inserted.rows
+  })
   const row = rows[0]
   return { token, id: row.id, name: row.name, prefix: row.token_prefix, expires_at: row.expires_at }
 }
