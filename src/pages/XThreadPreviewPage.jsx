@@ -97,7 +97,8 @@ export default function XThreadPreviewPage() {
 
         if (cancelled) return
         setResult({ id: loadId, error: null, html: text })
-        timer = setInterval(refresh, REFRESH_MS)
+        // Only a page with signed links needs it: a refresh reloads the frame, so a page without them is left alone.
+        if (/&(amp;)?sig=/.test(text)) timer = setInterval(refresh, REFRESH_MS)
       } catch (err) {
         if (!cancelled) setResult({ id: loadId, error: err.message || 'Failed to load preview', html: null })
       }

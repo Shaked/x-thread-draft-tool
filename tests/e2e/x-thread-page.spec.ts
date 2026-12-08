@@ -178,16 +178,16 @@ test.describe('share page image links', () => {
     await page.route(/\/api\/share\/tok919\?format=html/, async (route) => {
       shareCalls += 1
       const exp = shareCalls * 600
-      const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${exp}`] }] }))
+      const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${exp}&sig=abc`] }] }))
       await route.fulfill({ status: 200, contentType: 'text/html', body: html })
     })
     await page.goto(`${process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'}/x-thread-preview/tok919`)
     const img = page.frameLocator('iframe[title="Thread preview"]').locator('.x-media img')
-    await expect(img).toHaveAttribute('src', /exp=600$/)
+    await expect(img).toHaveAttribute('src', /exp=600&sig=abc$/)
 
     await page.clock.fastForward(11 * 60 * 1000)
     // Without the refresh the link stays exp=600, past at 660 seconds.
-    await expect(img).toHaveAttribute('src', /exp=1200$/)
+    await expect(img).toHaveAttribute('src', /exp=1200&sig=abc$/)
     expect(shareCalls).toBe(2)
   })
 })
