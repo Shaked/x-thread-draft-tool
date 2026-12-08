@@ -139,6 +139,8 @@ function DraftEditorBody({ user }) {
 
   const saveTimeoutRef = useRef(null)
   const lastSavedRef = useRef(null)
+  // True once the server has answered a load in this editor: a later failed reload (after a lock or unlock) never reopens the older copy (#917).
+  const loadedRef = useRef(false)
   // The version the editor last read or saved. Every save sends it as If-Match.
   const versionRef = useRef(undefined)
   // Mirrors `conflict`, so a save started in the same tick sees it at once. No save runs while it is set.
@@ -180,7 +182,7 @@ function DraftEditorBody({ user }) {
       await idbDel(`draft-${id}`).catch(() => {})
       return false
     }
-    const cached = await readCachedDraft(id, viewAs)
+    const cached = loadedRef.current ? null : await readCachedDraft(id, viewAs)
     if (!cached) return false
     const copy = normalizeDraft(cached)
     setDraft(copy)
@@ -203,6 +205,7 @@ function DraftEditorBody({ user }) {
 
       // The server returns a draft only to its owner: 401 when signed out, 404 for anyone else.
       const data = await draftsApi.get(id)
+      loadedRef.current = true
       lockedRef.current = isLockedDraft(data)
       if (lockedRef.current) {
         // A copy kept from before the draft was locked must not stay in this browser.
