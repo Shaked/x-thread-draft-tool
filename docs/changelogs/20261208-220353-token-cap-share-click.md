@@ -4,7 +4,7 @@
 - Clicking a Share option twice quickly makes one link, not two.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PENDING
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/932
 
 ## Technical details
 
