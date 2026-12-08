@@ -453,6 +453,7 @@ function DraftEditorBody({ user }) {
       JSON.stringify(draft) === lastSavedRef.current,
     getVersion: () => versionRef.current,
     onNewer: takeNewer,
+    signedOut,
     onSignedOut: () => setSignedOut(true)
   })
 
