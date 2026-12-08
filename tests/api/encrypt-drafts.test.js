@@ -167,6 +167,7 @@ describe('other tables', () => {
     expect(other.user_text_unsealed.map((item) => item.column)).toContain('users.name')
     expect(other.user_text_unsealed.find((item) => item.column === 'users.name').non_empty_values).toBeGreaterThan(0)
     expect(other.unclassified.filter((name) => name.endsWith('plain_backup'))).toEqual([])
+    expect(other.unclassified).not.toContain('oauth_tokens.retry_pair')
     expect(JSON.stringify(other)).not.toContain('Alice Example')
   })
 
