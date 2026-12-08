@@ -346,6 +346,8 @@ describe('one post shape on a plain draft (#914)', () => {
     expect((await create([{ id: 'a', text: 'x', images: five }])).status).toBe(400)
     expect((await create([{ id: 'a', text: 'x' }, { id: 'a', text: 'y' }])).status).toBe(400)
     expect((await create([{ id: 'a', text: 'x', images: [{ url: 'https://example.com/1.png', alt: 'x' }] }])).status).toBe(400)
+    // what the browser sends for an uploaded or pasted image
+    expect((await create([{ id: 'a', text: 'x', images: [{ ...image(1), uploadMethod: 'url', sourceUrl: 'https://example.com/s.png' }] }])).status).toBe(201)
     expect((await create([{ id: 'a', text: 'x', images: [1, 2, 3, 4].map(image) }])).status).toBe(201)
   })
 

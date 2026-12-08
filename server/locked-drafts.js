@@ -64,16 +64,20 @@ export function lockedPosts(posts) {
 
 // An image entry of a locked post: only { url } with an https address (or a file of this app's store: the local dev store is
 // http), so nothing else rides along in plain form.
-export const validImage = (image) =>
-  image !== null && typeof image === 'object' && !Array.isArray(image) && Object.keys(image).length === 1
+// A plain post's image also keeps the browser's own fields (`uploadMethod`, `sourceUrl`; the export reads sourceUrl); a locked one is { url } only.
+const PLAIN_IMAGE_KEYS = new Set(['url', 'uploadMethod', 'sourceUrl'])
+const validImage = (image, plain) =>
+  image !== null && typeof image === 'object' && !Array.isArray(image)
+  && (plain ? Object.keys(image).every((key) => PLAIN_IMAGE_KEYS.has(key)) : Object.keys(image).length === 1)
+  && (!plain || ['uploadMethod', 'sourceUrl'].every((key) => image[key] === undefined || (typeof image[key] === 'string' && image[key].length <= 2048)))
   && typeof image.url === 'string' && image.url.length <= 2048 && (/^https:\/\/[^\s]+$/.test(image.url) || isBlobUrl(image.url))
 
 /** The one image rule of every post, plain or sealed: an array of at most 4 { url } entries. Returns copies. */
-export function checkedImages(images) {
-  if (!(Array.isArray(images) && images.length <= 4 && images.every(validImage))) {
+export function checkedImages(images, plain = false) {
+  if (!(Array.isArray(images) && images.length <= 4 && images.every((image) => validImage(image, plain)))) {
     throw new HttpError(400, 'images must be an array of at most 4 entries, each { url } with an https address')
   }
-  return images.map(({ url }) => ({ url }))
+  return images.map((image) => (plain ? { ...image } : { url: image.url }))
 }
 
 /** The one id rule of every post list: no two posts share an id. */

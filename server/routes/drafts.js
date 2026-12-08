@@ -64,7 +64,7 @@ export function validPosts(posts) {
     if (rest.embeddedTweet !== undefined && rest.embeddedTweet !== null && typeof rest.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
     notSealedLooking(rest.text)
     notSealedLooking(rest.embeddedTweet)
-    return rest.images === undefined ? rest : { ...rest, images: checkedImages(rest.images) }
+    return rest.images === undefined ? rest : { ...rest, images: checkedImages(rest.images, true) }
   })
   return checkUniqueIds(checked)
 }
