@@ -690,6 +690,8 @@ async function publishDraft({ request, params }) {
     const draft = await openDraft(session, found[0], q)
     if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
     if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
+    // A stored value that is not a list cannot be published; a PATCH with `posts: []` repairs it.
+    if (!Array.isArray(found[0].posts)) throw new HttpError(400, 'This draft has no valid post list. Save an empty post list (posts: []) first, then publish.')
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
     // The stored posts (H13b: sealed strings stay as they are), with the images cleared.
     const cleaned = found[0].posts.map((post) => ({ ...post, images: [] }))
