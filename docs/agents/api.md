@@ -56,6 +56,9 @@ curl -s -X POST $BASE/api/auth/device/poll -H 'content-type: application/json' \
 The device name is a connected app: signing in again with the same name reuses it, and a revoked
 one is replaced by a new one. Device flow needs "Enable Device Flow" on the GitHub OAuth App
 (one-time, done by the app owner).
+Device sign-in asks GitHub for `read:user user:email` and follows the web sign-in email rules: a verified
+email held by a suspended account answers `403`, and an X-only account with the same verified email
+gains the GitHub id.
 
 ### Or from the browser
 
