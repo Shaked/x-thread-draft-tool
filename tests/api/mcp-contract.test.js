@@ -244,6 +244,8 @@ describe.each([
     expect(rotated.status).toBe(200)
     const fresh = await bodyJson(rotated)
     expect(fresh.refresh_token).not.toBe(tokens.refresh_token)
+    // Past the 60-second retry window (#907), a replay is not a lost answer.
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where used_at is not null")
     const replay = await tokenRequest(as, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: clientId })
     expect(replay.status).toBe(400)
     expect(replay.headers.get('cache-control')).toBe('no-store')
