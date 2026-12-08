@@ -36,9 +36,9 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       // One behaviour: a new service worker installs and takes over at once (skipWaiting + clientsClaim in
-      // workbox below), so stale tabs never keep an old build waiting. The open page is never reloaded
-      // by itself: 'prompt' keeps registerSW from reloading it, and nothing shows an update prompt.
-      // The new build shows on the next load, or when the person taps Reload on the About page.
+      // workbox below). A page loaded after the deploy gets the new build. A page that was already open
+      // reloads itself once the new worker takes control, if a later update check finds the new build:
+      // registerSW's controlling handler does that in prompt mode when no onNeedReload is passed.
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'app-icon.png'],

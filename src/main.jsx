@@ -12,8 +12,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 )
 
-// Register the SW. A new worker activates at once (skipWaiting + clientsClaim, vite.config.js), but this
-// page is not reloaded by itself: the new build shows on the next load or the About page's Reload button.
+// Register the SW. A new worker takes control at once (skipWaiting + clientsClaim, vite.config.js). A page
+// loaded after the deploy gets the new build; an already open page reloads itself once, when a later update
+// check finds it (registerSW's controlling handler in prompt mode, no onNeedReload).
 registerSW({
   immediate: true,
 })
