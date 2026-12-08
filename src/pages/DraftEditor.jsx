@@ -308,13 +308,7 @@ function DraftEditorBody({ user }) {
   const saveDraft = useCallback(
     async (draftToSave, immediate = false, keepalive = false) => {
       // No save while another app's change is waiting for the user's choice.
-      if (viewAs || conflictRef.current) return false
-      if (!user) {
-        // A fresh offline visit: the session check failed too, so nothing goes to the server. Edits to this browser's copy stay
-        // in it (#917); a signed-out page keeps no text, because only an opened copy is written back.
-        if (fromCache) await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
-        return false
-      }
+      if (!user || viewAs || conflictRef.current) return false
 
       const epochAtCall = mergeEpochRef.current
       const enqueue = fn => {
@@ -397,7 +391,7 @@ function DraftEditorBody({ user }) {
         saveTimeoutRef.current = setTimeout(() => enqueue(saveFn), 1000)
       }
     },
-    [id, user, viewAs, idbSet, fromCache]
+    [id, user, viewAs, idbSet]
   )
 
   useEffect(() => {
@@ -668,6 +662,8 @@ function DraftEditorBody({ user }) {
     )
   }
 
+  // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
+  const frozen = frozenOf(viewAs, swapping, fromCache, user)
   const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
 
@@ -679,7 +675,7 @@ function DraftEditorBody({ user }) {
         back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
-            <Input value={draft.title} onChange={handleTitleChange} disabled={frozenOf(viewAs, swapping)} ariaLabel="Draft title" placeholder="Untitled Draft" />
+            <Input value={draft.title} onChange={handleTitleChange} disabled={frozen} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
         status={
@@ -702,7 +698,7 @@ function DraftEditorBody({ user }) {
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
-              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
+              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={[saving, frozen].some(Boolean)} disabledReason={reason} ariaLabel="Publish">
                 Publish
               </Button>
             )}
@@ -715,7 +711,7 @@ function DraftEditorBody({ user }) {
       <div className="editor-content">
         <div className="main-panel">
           <Stack gap={4}>
-            <CachedCopyBanner show={fromCache} />
+            <CachedCopyBanner show={fromCache} readOnly={!user} />
             {signedOut && (
               <Banner
                 tone="danger"
@@ -731,7 +727,7 @@ function DraftEditorBody({ user }) {
             )}
 
             <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
-            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={swapping} highlightIds={highlighted} />
+            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -817,7 +813,7 @@ function lockedViewOf(draft) {
 }
 
 // The title takes no edit while viewing as someone or while a lock or unlock runs (#400).
-const frozenOf = (viewAs, swapping) => Boolean(viewAs) || swapping
+const frozenOf = (viewAs, swapping, fromCache, user) => [viewAs, swapping, fromCache && !user].some(Boolean)
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
 const errorCodeOf = err => err?.status ?? err?.message
@@ -829,11 +825,11 @@ function lockedGate(sealedDraft, draft, unlocked) {
 }
 
 // A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
-function CachedCopyBanner({ show }) {
+function CachedCopyBanner({ show, readOnly }) {
   if (!show) return null
   return (
     <Banner tone="warning" role="status">
-      Could not reach the server. This is this browser&apos;s copy of the draft, from the last time it loaded or saved here.
+      Could not reach the server. This is this browser&apos;s copy of the draft, from the last time it loaded or saved here.{readOnly ? ' You are not signed in, so you can read it but not change it.' : ''}
     </Banner>
   )
 }

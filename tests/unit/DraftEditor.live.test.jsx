@@ -342,7 +342,7 @@ describe('DraftEditor cached copy keeps what the user has (#917)', () => {
   })
 })
 
-describe('DraftEditor offline with no session check (#917)', () => {
+describe('DraftEditor offline with no session (#917)', () => {
   beforeEach(async () => {
     await idbClear()
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -353,8 +353,8 @@ describe('DraftEditor offline with no session check (#917)', () => {
     vi.restoreAllMocks()
   })
 
-  it('keeps an edit in this browser copy when there is no user', async () => {
-    const { set, get } = await import('idb-keyval')
+  it('opens the copy read-only when there is no user, so no edit can be lost', async () => {
+    const { set } = await import('idb-keyval')
     await set('draft-d1', { ...DRAFT, title: 'Cached title' })
     draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
     render(
@@ -369,8 +369,7 @@ describe('DraftEditor offline with no session check (#917)', () => {
       </ToastProvider>
     )
     const title = await screen.findByLabelText('Draft title')
-    await userEvent.type(title, '!')
-    await waitFor(async () => expect((await get('draft-d1')).title).toBe('Cached title!'), { timeout: 4000 })
-    expect(draftsApi.update).not.toHaveBeenCalled()
+    expect(title.disabled).toBe(true)
+    expect(screen.getByText(/not signed in/)).toBeTruthy()
   })
 })
