@@ -11,4 +11,4 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/933
 Screens: /x-thread-preview/token
 
 - `src/pages/XThreadPreviewPage.jsx`: the plain share page refetches `/api/share/<token>?format=html` every 8 minutes; a failed refresh keeps the shown page.
-- `tests/e2e/x-thread-page.spec.ts`: a fake clock moves 11 minutes; the picture still loads.
+- `tests/e2e/x-thread-page.spec.ts`: a fake clock moves 11 minutes; the picture link in the frame is the fresh one.

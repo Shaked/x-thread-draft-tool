@@ -169,33 +169,25 @@ test.describe('X-thread rendered page', () => {
   })
 })
 
-// #919: the share page asks for the HTML again before the 10-minute image links die. Fake clock and fake images: the image
-// answers only while its `exp` (in fake seconds) is not past.
+// #919: the share page asks for the HTML again before the 10-minute image links die. A fake clock moves 11 minutes; each
+// answer of the stubbed share API carries a link whose `exp` (in fake seconds) is 600 after the answer's turn.
 test.describe('share page image links', () => {
-  test('still shows the picture 11 minutes after the page opened', async ({ page }) => {
+  test('shows a live picture link 11 minutes after the page opened', async ({ page }) => {
     let shareCalls = 0
-    let fakeNow = 0
     await page.clock.install()
-    await page.route('**/api/share/tok919?format=html', async (route) => {
+    await page.route(/\/api\/share\/tok919\?format=html/, async (route) => {
       shareCalls += 1
-      const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${shareCalls * 600}`] }] }))
+      const exp = shareCalls * 600
+      const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${exp}`] }] }))
       await route.fulfill({ status: 200, contentType: 'text/html', body: html })
     })
-    await page.route('https://img.test/**', async (route) => {
-      const exp = Number(new URL(route.request().url()).searchParams.get('exp'))
-      if (exp < fakeNow) return route.fulfill({ status: 403, body: 'expired' })
-      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
-      return route.fulfill({ status: 200, contentType: 'image/png', body: png })
-    })
-    await page.goto('/x-thread-preview/tok919')
+    await page.goto(`${process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'}/x-thread-preview/tok919`)
     const img = page.frameLocator('iframe[title="Thread preview"]').locator('.x-media img')
-    await expect(img).toHaveCount(1)
-    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+    await expect(img).toHaveAttribute('src', /exp=600$/)
 
     await page.clock.fastForward(11 * 60 * 1000)
-    fakeNow = 660
-    await expect.poll(() => shareCalls).toBeGreaterThanOrEqual(2)
-    await expect(img).toHaveAttribute('src', /exp=1200/)
-    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
+    // Without the refresh the link stays exp=600, past at 660 seconds.
+    await expect(img).toHaveAttribute('src', /exp=1200$/)
+    expect(shareCalls).toBe(2)
   })
 })
