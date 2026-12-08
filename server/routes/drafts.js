@@ -584,7 +584,7 @@ async function sealedPostWrite(session, draft, params, body, tag) {
   const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [draft.id, session.uid])
   if (!found[0]) throw notFound()
   if (found[0].is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  if (!found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
+  if (!Array.isArray(found[0].posts) || !found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
   return staleResponse(session, found[0])
 }
 
@@ -690,6 +690,8 @@ async function publishDraft({ request, params }) {
     const draft = await openDraft(session, found[0], q)
     if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
     if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
+    // A stored value that is not a list cannot be published; a PATCH with `posts: []` repairs it.
+    if (!Array.isArray(found[0].posts)) throw new HttpError(400, 'This draft has no valid post list. Save an empty post list (posts: []) first, then publish.')
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
     // The stored posts (H13b: sealed strings stay as they are), with the images cleared.
     const cleaned = found[0].posts.map((post) => ({ ...post, images: [] }))

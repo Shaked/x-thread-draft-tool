@@ -237,6 +237,16 @@ describe('POST /api/drafts/:id/publish', () => {
     expect((await publish(b.id, '*')).status).toBe(200)
   })
 
+  it('a stored posts value that is not an array is 400, writes nothing and names the repair', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: { id: 'a' } })
+    const before = await rowOf(draft.id)
+    const res = await publish(draft.id)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('posts: []')
+    expect(await rowOf(draft.id)).toEqual(before)
+    expect(deleteBlobUrls).not.toHaveBeenCalled()
+  })
+
   it('a failure while writing rolls back and deletes no file', async () => {
     const draft = await db.insertDraft(alice.id, { posts: withImage() })
     const before = await rowOf(draft.id)
