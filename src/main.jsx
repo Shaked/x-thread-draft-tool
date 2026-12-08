@@ -12,8 +12,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   </React.StrictMode>,
 )
 
-// Register SW without auto-applying updates: new versions stay waiting
-// until the user explicitly refreshes or accepts an update UI flow.
+// Register the SW. A new worker activates at once (skipWaiting + clientsClaim, vite.config.js), but this
+// page is not reloaded by itself: the new build shows on the next load or the About page's Reload button.
 registerSW({
   immediate: true,
 })
