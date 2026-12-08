@@ -4,7 +4,7 @@
 - Before, it stayed in the database, sealed, until the old row was removed after 90 days.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/935
 
 ## Technical details
 
