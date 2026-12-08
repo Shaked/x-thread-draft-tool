@@ -5,7 +5,7 @@
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/932
-Screenshot: not needed, the Share menu and the token page look the same
+Screens: /draft/:id
 
 ## Technical details
 
