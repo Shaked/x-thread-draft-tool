@@ -12,7 +12,7 @@ const ACCESS_TTL_SECONDS = 60 * 60
 const REFRESH_TTL_DAYS = 90
 const CLEANUP_BATCH = 100
 // A refresh repeated within this many seconds of its rotation gets the same pair back, once (#907).
-export const RETRY_WINDOW_SECONDS = 60
+const RETRY_WINDOW_SECONDS = 60
 
 const ACCESS_SHAPE = /^xta_[A-Za-z0-9_-]{43}$/
 const REFRESH_SHAPE = /^xtr_[A-Za-z0-9_-]{43}$/
