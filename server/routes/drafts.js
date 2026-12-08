@@ -584,7 +584,7 @@ async function sealedPostWrite(session, draft, params, body, tag) {
   const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [draft.id, session.uid])
   if (!found[0]) throw notFound()
   if (found[0].is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  if (!found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
+  if (!Array.isArray(found[0].posts) || !found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
   return staleResponse(session, found[0])
 }
 
