@@ -452,7 +452,8 @@ function DraftEditorBody({ user }) {
       draft !== null &&
       JSON.stringify(draft) === lastSavedRef.current,
     getVersion: () => versionRef.current,
-    onNewer: takeNewer
+    onNewer: takeNewer,
+    onSignedOut: () => setSignedOut(true)
   })
 
   // The highlight lasts 1.5 s; the "Updated ..." line is refreshed every 30 s.

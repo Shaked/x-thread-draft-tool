@@ -22,6 +22,7 @@ export function updatedLabel(ms) {
  * - canCheck(): false while there are unsaved edits or a save is in flight; the check is skipped, not queued
  * - getVersion(): the version the editor holds; no check without one
  * - onNewer(draft): called with the server's newer draft
+ * - onSignedOut(): called once when a check answers 401 (the session ended); the checks stop
  * Returns `{ paused, resume }`. `resume` restarts checks after a pause.
  */
 export function useDraftLive(id, options) {
@@ -93,8 +94,13 @@ export function useDraftLive(id, options) {
             activityRef.current = Date.now()
             latest.onNewer(result.draft)
           }
-        } catch {
-          // A failed check is simply tried again on the next tick.
+        } catch (err) {
+          // 401: the session ended. Stop the checks and tell the editor. Any other failure is tried again on the next tick.
+          if (err?.status === 401 && !stopped) {
+            stopped = true
+            clear()
+            optionsRef.current.onSignedOut?.()
+          }
         } finally {
           inFlight = false
         }
