@@ -281,9 +281,9 @@ export const OPENAPI = {
       }
     },
     '/auth/login': { get: { summary: 'Start GitHub OAuth sign-in (browser redirect)', responses: { 302: { description: 'Redirect to GitHub' } } } },
-    '/auth/callback': { get: { summary: 'GitHub OAuth callback (browser)', responses: { 302: { description: 'Redirect to the app' }, 400: BAD_REQUEST } } },
+    '/auth/callback': { get: { summary: 'GitHub OAuth callback (browser)', responses: { 302: { description: 'Redirect to the app; a denied or invalid sign-in redirects to /?signin_error=1' } } } },
     '/auth/x/login': { get: { summary: 'Start X OAuth 2.0 sign-in with PKCE (browser redirect). 404 when the X keys are not set', responses: { 302: { description: 'Redirect to X' }, 404: { description: 'Sign in with X is not set up' } } } },
-    '/auth/x/callback': { get: { summary: 'X OAuth 2.0 callback (browser). Signs in, or links to the one account with the same verified email', responses: { 302: { description: 'Redirect to the app' }, 400: BAD_REQUEST, 404: { description: 'Sign in with X is not set up' } } } },
+    '/auth/x/callback': { get: { summary: 'X OAuth 2.0 callback (browser). Signs in, or links to the one account with the same verified email', responses: { 302: { description: 'Redirect to the app; a denied or invalid sign-in redirects to /?signin_error=1' }, 404: { description: 'Sign in with X is not set up' } } } },
     '/auth/providers': { get: { summary: 'Sign-in providers the page shows', responses: { ...json({ type: 'object', properties: { github: { type: 'boolean' }, x: { type: 'boolean' } } }) } } },
     '/auth/me': {
       get: {

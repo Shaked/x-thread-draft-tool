@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { draftsApi } from '../utils/api'
 import Menu from '../ui/Menu'
 import { useToast } from '../ui/Toast'
@@ -17,6 +17,8 @@ const LIFETIMES = [
 /** Share: a menu of reusable links with a chosen lifetime, and two one-time links (for an agent, and an X preview). Each link is copied to the clipboard; a toast confirms it. */
 export default function ShareLinkButton({ draftId, locked = false, draft = null, disabledReason }) {
   const [busy, setBusy] = useState(false)
+  // State updates land after the render, so a second click in the same turn still sees busy false. The ref flips at once.
+  const inFlight = useRef(false)
   const toast = useToast()
   const reason = useViewAsReason() || disabledReason
 
@@ -40,7 +42,8 @@ export default function ShareLinkButton({ draftId, locked = false, draft = null,
   }
 
   const share = async (lifetime) => {
-    if (busy) return
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     try {
       const options = { expires_in: lifetime.seconds, one_time: false }
@@ -57,13 +60,15 @@ export default function ShareLinkButton({ draftId, locked = false, draft = null,
       console.error('Share link error:', err)
       toast({ message: err.message || 'Failed to create link', tone: 'danger' })
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
 
   // One-time links: the default token, which works once within 1 hour.
   const oneTime = async ({ path, message, errorLabel }) => {
-    if (busy) return
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true)
     try {
       if (locked) {
@@ -79,6 +84,7 @@ export default function ShareLinkButton({ draftId, locked = false, draft = null,
       console.error(`${errorLabel} error:`, err)
       toast({ message: err.message || 'Failed to create link', tone: 'danger' })
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
