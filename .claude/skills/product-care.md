@@ -35,9 +35,9 @@ connector must match across every client (Shaked, 2026-11-20, #273).
   `2025-06-18`, `2025-03-26` (repo file, checked 2026-12-07).
 - Pins in `package.json`: `@modelcontextprotocol/ext-apps` 1.7.5 and `@modelcontextprotocol/sdk`
   1.32.2 (repo file, checked 2026-12-07). On npm, `ext-apps` latest is 2.0.4 and `sdk` latest is 1.32.2
-  (`npm view`, checked 2026-12-07).
+  (`npm view`, checked 2026-12-07). Moving `ext-apps` to 2.x is a major bump: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner`.
 - Pin `@vercel/functions` 3.10.6 in `package.json`; npm latest is 3.12.2, a minor (repo file and `npm view`, checked 2026-12-07).
-  `scripts/weekly-review-check.mjs` reports this pin too. Moving `ext-apps` to 2.x is a major bump: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner`.
+  `scripts/weekly-review-check.mjs` reports this pin too.
 - Schema fixtures in `tests/api/fixtures/mcp-schema/`: `2025-11-25.schema.json` and
   `2026-07-28.schema.json` (repo, checked 2026-12-07).
 - The MCP specification itself: https://modelcontextprotocol.io/specification (not checked; the host did not resolve
@@ -76,9 +76,9 @@ connector must match across every client (Shaked, 2026-11-20, #273).
 - Discovery evaluation, English and Hebrew: `tests/eval/discovery/` (task #278; repo, checked 2026-12-07).
 - Dependency audit: `npm audit` (command; the result is checked only when the weekly run runs it). On 2026-12-07:
   critical 0, high 0, moderate 4 (`glob`, `minimatch`, `workbox-build` and `vite-plugin-pwa`, one chain), low 0
-  (command, checked 2026-12-07). The only fix npm offers is `vite-plugin-pwa` 1.1.0, a major bump: a PR that waits for
-  Shaked. The `terser` advisory of 2026-12-01 is gone after PR 650 (command, checked 2026-12-07).
-- Writing skills: `claude plugin list` shows `pstack@cursor-plugins` 0.15.51, enabled (command, checked 2026-12-07).
+  (command, checked 2026-12-07). The only fix npm offers is `npm audit fix --force`, which installs `vite-plugin-pwa` 1.1.0, a major
+  downgrade from the pinned 2.0.0: a PR that waits for Shaked. The `terser` advisory of 2026-12-01 is gone after PR 650 (command, checked 2026-12-07).
+- Writing skills: `claude plugin list` shows `pstack@cursor-plugins` 0.15.51, enabled (in the run's container; command, checked 2026-12-07).
 - Smoke test after a deploy: `scripts/smoke.mjs` (repo, checked 2026-12-07).
 
 ## How to update this skill
