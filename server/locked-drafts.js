@@ -77,7 +77,9 @@ const validImage = (image, plain) =>
 /** The one image rule of every post, plain or sealed: an array of at most 4 { url } entries. Returns copies. */
 export function checkedImages(images, plain = false) {
   if (!(Array.isArray(images) && images.length <= 4 && images.every((image) => validImage(image, plain)))) {
-    throw new HttpError(400, 'images must be an array of at most 4 entries, each { url } with an https address')
+    throw new HttpError(400, plain
+      ? 'images must be an array of at most 4 entries, each an address string or { url, uploadMethod?, sourceUrl? } with string values'
+      : 'images must be an array of at most 4 entries, each { url } with an https address')
   }
   return images.map((image) => (plain ? (typeof image === 'string' ? image : { ...image }) : { url: image.url }))
 }
