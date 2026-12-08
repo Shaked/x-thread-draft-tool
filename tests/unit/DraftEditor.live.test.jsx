@@ -88,6 +88,49 @@ describe('DraftEditor live updates (#363)', () => {
     expect(draftsApi.check).toHaveBeenCalledTimes(2)
   })
 
+  it('#909: a check that answers 401 shows the signed-out banner without a save and stops the checks', async () => {
+    draftsApi.check.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+
+    await advance(4000)
+    expect(await screen.findByText(/You are signed out/)).toBeInTheDocument()
+    expect(draftsApi.update).not.toHaveBeenCalled()
+
+    await advance(30000)
+    expect(draftsApi.check).toHaveBeenCalledTimes(1)
+  })
+
+  it('#909: checks start again after a later save works and clears the banner', async () => {
+    draftsApi.check.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    draftsApi.update.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await advance(4000)
+    expect(await screen.findByText(/You are signed out/)).toBeInTheDocument()
+    expect(draftsApi.check).toHaveBeenCalledTimes(1)
+
+    const user = typer()
+    await user.type(title, 'x')
+    await advance(2000)
+    await user.type(title, 'y')
+    await advance(2000)
+    await waitFor(() => expect(screen.queryByText(/You are signed out/)).not.toBeInTheDocument())
+    await advance(8000)
+    expect(draftsApi.check.mock.calls.length).toBeGreaterThan(1)
+  })
+
+  it('#909: other failed checks stay quiet and retry', async () => {
+    draftsApi.check.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 500 }))
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+
+    await advance(4000)
+    expect(screen.queryByText(/You are signed out/)).not.toBeInTheDocument()
+    await advance(4000)
+    expect(draftsApi.check).toHaveBeenCalledTimes(2)
+  })
+
   it('stops while the page is hidden and checks at once when it is visible again', async () => {
     renderEditor()
     await screen.findByLabelText('Draft title')
