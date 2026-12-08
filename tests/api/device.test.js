@@ -167,10 +167,32 @@ describe('device flow', () => {
     const drafts = await route(apiRequest('/api/drafts?published=false', { headers: { authorization: `Bearer ${pair.access_token}` } }))
     expect(drafts.status).toBe(200)
 
-    // Reusing the spent refresh token is refused and revokes the grant (reuse detection).
+    // Reusing the spent refresh token after the retry window is refused and revokes the grant (reuse detection).
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where used_at is not null")
     const reused = await refresh(first.refresh_token, 'device:claude')
     expect(reused.status).toBe(400)
     expect((await reused.json()).error).toBe('invalid_grant')
+    const after = await route(apiRequest('/api/drafts?published=false', { headers: { authorization: `Bearer ${pair.access_token}` } }))
+    expect(after.status).toBe(401)
+  })
+
+  // #907: the refresh reached the server and rotated, but the script never got the answer. It sends the same token again.
+  it('a retry of a refresh whose response was lost gets the same pair; a third use revokes', async () => {
+    mockGithub({ access_token: 'gho_x' })
+    const first = await pollFor('claude')
+    const lost = await refresh(first.refresh_token, 'device:claude')
+    expect(lost.status).toBe(200)
+    const pair = await lost.json()
+
+    const retry = await refresh(first.refresh_token, 'device:claude')
+    expect(retry.status).toBe(200)
+    expect(await retry.json()).toMatchObject({ access_token: pair.access_token, refresh_token: pair.refresh_token, token_type: 'Bearer' })
+    const drafts = await route(apiRequest('/api/drafts?published=false', { headers: { authorization: `Bearer ${pair.access_token}` } }))
+    expect(drafts.status).toBe(200)
+
+    const third = await refresh(first.refresh_token, 'device:claude')
+    expect(third.status).toBe(400)
+    expect((await third.json()).error).toBe('invalid_grant')
     const after = await route(apiRequest('/api/drafts?published=false', { headers: { authorization: `Bearer ${pair.access_token}` } }))
     expect(after.status).toBe(401)
   })
