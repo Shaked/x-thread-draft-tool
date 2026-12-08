@@ -188,7 +188,8 @@ describe('SDK client against the in-process server', () => {
     await exerciseMcp(again.client, again.transport)
     await again.client.close()
 
-    // The old refresh token is spent: the SDK surfaces invalid_grant.
+    // The old refresh token is spent: past the 60-second retry window (#907), the SDK surfaces invalid_grant.
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where used_at is not null")
     const meta = await discoverOAuthMetadata(MCP, undefined, inProcessFetch)
     await expect(
       refreshAuthorization(meta.issuer, {

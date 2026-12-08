@@ -1,5 +1,6 @@
 import { HttpError, json, readJson } from '../http.js'
-import { fetchGithubUser, upsertGithubUser } from '../github-user.js'
+import { fetchGithubEmailHash, fetchGithubUser } from '../github-user.js'
+import { signInWithGithub } from '../account-link.js'
 import { apiResource } from '../session.js'
 import { transaction } from '../db.js'
 import { SCOPE, issuePair } from '../oauth/tokens.js'
@@ -19,7 +20,8 @@ async function startDevice() {
   const response = await fetch('https://github.com/login/device/code', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, scope: 'read:user' })
+    // user:email (#906): the same verified-email rules as the web sign-in (server/account-link.js).
+    body: JSON.stringify({ client_id: process.env.GITHUB_CLIENT_ID, scope: 'read:user user:email' })
   })
   const data = await response.json().catch(() => ({}))
   if (!response.ok || !data.device_code) throw new HttpError(502, 'GitHub device sign-in is unavailable')
@@ -99,9 +101,10 @@ async function pollDevice({ request }) {
   if (!data.access_token) throw new HttpError(502, 'GitHub device sign-in failed')
 
   const github = await fetchGithubUser(data.access_token)
-  const user = await upsertGithubUser(github)
-  // A suspended user gets no grant and no token.
-  if (user.suspended_at !== null) throw new HttpError(403, SUSPENDED_MESSAGE)
+  const email = await fetchGithubEmailHash(data.access_token)
+  const { user } = await signInWithGithub(github, email)
+  // A suspended user, or a verified email held by a suspended account (user null), gets no grant and no token.
+  if (user === null || user.suspended_at !== null) throw new HttpError(403, SUSPENDED_MESSAGE)
   const { grantId, clientId } = await deviceGrant(user.id, name, apiResource(request))
   const pair = await issuePair(grantId)
   return json(

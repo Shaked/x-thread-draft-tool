@@ -708,6 +708,8 @@ describe('POST /oauth/token', () => {
     const next = await refreshed.json()
     expect(next.access_token).not.toBe(tokens.access_token)
 
+    // Past the 60-second retry window (#907), a reuse is not a lost answer.
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where used_at is not null")
     const reuse = await exchange({ grant_type: 'refresh_token', refresh_token: tokens.refresh_token, client_id: clientId })
     expect(await reuse.json()).toMatchObject({ error: 'invalid_grant' })
     expect(await resolveAccess(next.access_token, API)).toBeNull()

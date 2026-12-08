@@ -20,7 +20,9 @@ token is always `401`, never a fallback to the cookie.
 An access token (`xta_`) lasts 1 hour and is bound to one resource: a token for the REST API
 is refused on `/api/mcp`, and the reverse. It refreshes with a rotating refresh token (`xtr_`,
 90 days unused), at `POST /api/oauth/token` with `grant_type=refresh_token`. Reusing a spent
-refresh token revokes its whole connected app. A loopback redirect URI (`localhost` or `127.0.0.1`, http) matches a registered one with any port, so a CLI can pick a free port. At the token endpoint `resource` is optional: when it is absent, the resource the code was issued for is used. The MCP connector's tools are listed in `server/mcp/tools.js`; `tests/api/mcp-coverage.test.js` fails when a REST route has neither a tool nor a documented exclusion.
+refresh token revokes its whole connected app, with one exception for a lost answer (#907): the same refresh
+token sent again within 60 seconds of its rotation gets the same new pair back, once, as long as that new refresh
+token has not been used. A third use, a use after 60 seconds, or a use from another client still revokes. A loopback redirect URI (`localhost` or `127.0.0.1`, http) matches a registered one with any port, so a CLI can pick a free port. At the token endpoint `resource` is optional: when it is absent, the resource the code was issued for is used. The MCP connector's tools are listed in `server/mcp/tools.js`; `tests/api/mcp-coverage.test.js` fails when a REST route has neither a tool nor a documented exclusion.
 
 Hand-made `xt_` tokens are personal (they act as the GitHub user who created them), expire after
 7 days at most, and can be revoked at any time. At most 20 are active per user. The plaintext is
@@ -56,6 +58,9 @@ curl -s -X POST $BASE/api/auth/device/poll -H 'content-type: application/json' \
 The device name is a connected app: signing in again with the same name reuses it, and a revoked
 one is replaced by a new one. Device flow needs "Enable Device Flow" on the GitHub OAuth App
 (one-time, done by the app owner).
+Device sign-in asks GitHub for `read:user user:email` and follows the web sign-in email rules: a verified
+email held by a suspended account answers `403`, and an X-only account with the same verified email
+gains the GitHub id.
 
 ### Or from the browser
 
@@ -72,7 +77,7 @@ XT_TOKEN=$(node scripts/xt-token.mjs) npm run smoke              # prints a fres
 client id, the refresh token and the current access token. `xt-token` returns the stored access
 token while it is valid, otherwise it refreshes, saves the rotated refresh token and prints the new
 access token. If it fails, it says to run `npm run agent:login` again. Set `XT_CREDENTIALS_FILE` to
-use another file. Do not run two refreshes at once: the second would reuse the first's spent token and
+use another file. Do not run two refreshes at once: two at the same moment, or a third send of the same token, still
 revoke the connected app. `xt-token` guards this twice. A lock file next to the credentials file
 (`credentials.json.lock`) makes several commands started together refresh once. A lock older than 60 seconds is
 treated as left by a crashed command; one waiter at a time removes it (guard file `credentials.json.lock.break`).
