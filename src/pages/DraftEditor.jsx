@@ -308,7 +308,13 @@ function DraftEditorBody({ user }) {
   const saveDraft = useCallback(
     async (draftToSave, immediate = false, keepalive = false) => {
       // No save while another app's change is waiting for the user's choice.
-      if (!user || viewAs || conflictRef.current) return false
+      if (viewAs || conflictRef.current) return false
+      if (!user) {
+        // A fresh offline visit: the session check failed too, so nothing goes to the server. Edits to this browser's copy stay
+        // in it (#917); a signed-out page keeps no text, because only an opened copy is written back.
+        if (fromCache) await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
+        return false
+      }
 
       const epochAtCall = mergeEpochRef.current
       const enqueue = fn => {
@@ -391,7 +397,7 @@ function DraftEditorBody({ user }) {
         saveTimeoutRef.current = setTimeout(() => enqueue(saveFn), 1000)
       }
     },
-    [id, user, viewAs, idbSet]
+    [id, user, viewAs, idbSet, fromCache]
   )
 
   useEffect(() => {

@@ -341,3 +341,36 @@ describe('DraftEditor cached copy keeps what the user has (#917)', () => {
     expect(draftsApi.check).not.toHaveBeenCalled()
   })
 })
+
+describe('DraftEditor offline with no session check (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps an edit in this browser copy when there is no user', async () => {
+    const { set, get } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/draft/d1']}>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/draft/:id" element={<DraftEditor user={null} />} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    )
+    const title = await screen.findByLabelText('Draft title')
+    await userEvent.type(title, '!')
+    await waitFor(async () => expect((await get('draft-d1')).title).toBe('Cached title!'), { timeout: 4000 })
+    expect(draftsApi.update).not.toHaveBeenCalled()
+  })
+})
