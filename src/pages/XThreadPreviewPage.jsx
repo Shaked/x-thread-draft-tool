@@ -12,6 +12,9 @@ import { decryptSnapshot, shareKeyFromHash } from '../utils/lockedShare'
 
 const NEEDS_KEY =
   'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser. הטיוטה הזאת פרטית. בקישור הזה חסר המפתח (החלק אחרי #). פתחו את כל הקישור בדפדפן.'
+// Signed image links in the share HTML last 10 minutes (LINK_SECONDS in server/image-links.js). A page that stays open asks
+// for the HTML again every 8 minutes, so the links in the frame are always fresh. A failed refresh keeps the page as it is.
+const REFRESH_MS = 8 * 60 * 1000
 const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link. המפתח שבקישור הזה לא פותח את הטיוטה. בקשו קישור חדש.'
 
 export default function XThreadPreviewPage() {
@@ -37,6 +40,21 @@ export default function XThreadPreviewPage() {
 
   useEffect(() => {
     let cancelled = false
+    let timer = null
+
+    const refresh = async () => {
+      try {
+        const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=html`, {
+          credentials: 'same-origin',
+          headers: { Accept: 'text/html' }
+        })
+        if (!res.ok) return
+        const text = await res.text()
+        if (!cancelled) setResult({ id: loadId, error: null, html: text })
+      } catch {
+        // keep the page that is shown
+      }
+    }
 
     const load = async () => {
       try {
@@ -79,6 +97,7 @@ export default function XThreadPreviewPage() {
 
         if (cancelled) return
         setResult({ id: loadId, error: null, html: text })
+        timer = setInterval(refresh, REFRESH_MS)
       } catch (err) {
         if (!cancelled) setResult({ id: loadId, error: err.message || 'Failed to load preview', html: null })
       }
@@ -87,6 +106,7 @@ export default function XThreadPreviewPage() {
     load()
     return () => {
       cancelled = true
+      if (timer) clearInterval(timer)
     }
   }, [token, hash, loadId])
 
