@@ -1,9 +1,9 @@
 # The weekly review issue now uses the same Goal, Done when and Files layout as other tasks
 
 - The weekly review issue text has the sections Goal, Done when and Files, so the dispatcher can start it by itself.
-- The rules, the signals and the check that decides whether to open an issue are unchanged.
+- Every new weekly review issue lists the same rules and signals as before, so this change opens no extra issue by itself.
 
-Area: Operations
+Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/920
 Screenshot: not needed, an issue text change
 
