@@ -3,7 +3,7 @@
 - The editor now shows the signed-out banner as soon as your session ends, even if you have not typed anything. It no longer says Saved.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/999
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/931
 Screenshot: not needed, the banner is the one a failed save already shows
 
 ## Technical details
