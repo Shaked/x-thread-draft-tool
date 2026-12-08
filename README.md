@@ -16,7 +16,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 
 ### Storage & Sync
 - **Cloud sync** - Auto-save drafts to Neon Postgres via the app's API
-- **Offline editing** - Continue editing without internet (IndexedDB)
+- **Version check on save** - Every save sends the version the editor last read (`If-Match`); a draft changed by another app is not overwritten
 - **Conflict resolution** - Latest timestamp wins on sync
 - **Published archive** - Mark drafts as published to archive them
 
@@ -218,10 +218,10 @@ Mark a draft as "published" to:
 
 ### Offline Support
 
-The app works offline using:
-- Service Worker (PWA)
-- IndexedDB for draft caching
-- Auto-sync when back online
+The editor needs the network to open a draft: it always loads the draft from the server and does not fall back to a copy in this browser.
+- Service Worker (PWA) for the app shell
+- IndexedDB keeps a copy of the last saved draft and, after a conflict, the text you chose to keep; the editor does not read the draft copy on load
+- Every save sends `If-Match` with the draft version; a 412 means another app changed the draft, and the editor shows a banner instead of overwriting
 
 ### Image Upload
 
