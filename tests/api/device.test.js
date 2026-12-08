@@ -3,10 +3,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}) }))
 
+import { createHash } from 'node:crypto'
 import { route } from '../../server/router.js'
+import { protectedGithubIds } from '../../server/admin/identity.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
 
 let db
+
+const EMAIL = 'Person@Example.com'
+const HASH = createHash('sha256').update('person@example.com').digest('hex')
+const VERIFIED = [{ email: EMAIL, primary: true, verified: true }]
 
 beforeAll(async () => {
   db = await setupTestDb()
@@ -14,6 +20,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.reset()
+  await db.pg.exec('delete from admin_audit')
   vi.stubGlobal('fetch', vi.fn())
 })
 
@@ -21,8 +28,11 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Routes fake GitHub responses by URL; `poll` decides the device-token answer. */
-function mockGithub(poll) {
+/**
+ * Routes fake GitHub responses by URL; `poll` decides the device-token answer. `github` is the profile and `emails` the
+ * GET /user/emails list (no list: the call fails, as when the scope is missing).
+ */
+function mockGithub(poll, { github = { id: 555, login: 'octo', name: 'Octo', avatar_url: null }, emails = null } = {}) {
   globalThis.fetch.mockImplementation(async (input) => {
     const url = String(input)
     if (url === 'https://github.com/login/device/code') {
@@ -35,12 +45,24 @@ function mockGithub(poll) {
       })
     }
     if (url === 'https://github.com/login/oauth/access_token') return Response.json(poll)
-    if (url === 'https://api.github.com/user') {
-      return Response.json({ id: 555, login: 'octo', name: 'Octo', avatar_url: null })
-    }
+    if (url === 'https://api.github.com/user') return Response.json(github)
+    if (url === 'https://api.github.com/user/emails') return emails ? Response.json(emails) : new Response('no', { status: 403 })
     throw new Error(`unexpected fetch ${url}`)
   })
 }
+
+async function insert({ github_id = null, x_id = null, login = 'alice', github_email_hash = null, x_email_hash = null, suspended = false }) {
+  const { rows } = await db.pg.query(
+    `insert into users (github_id, x_id, login, github_email_hash, x_email_hash, suspended_at)
+     values ($1, $2, $3, $4, $5, case when $6 then now() else null end) returning *`,
+    [github_id, x_id, login, github_email_hash, x_email_hash, suspended]
+  )
+  return rows[0]
+}
+
+const users = async () => (await db.pg.query('select id, github_id, x_id, login, github_email_hash from users order by created_at, login')).rows
+const audits = async () => (await db.pg.query('select action from admin_audit')).rows
+const poll = () => route(apiRequest('/api/auth/device/poll', { method: 'POST', body: { device_code: 'device-123', name: 'claude' } }))
 
 /** Polls once after approval and returns the 201 body; `name` is the device name. */
 async function pollFor(name) {
@@ -66,6 +88,13 @@ describe('device flow', () => {
     const res = await route(apiRequest('/api/auth/device/start', { method: 'POST', body: {} }))
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ user_code: 'ABCD-1234', interval: 5, device_code: 'device-123' })
+  })
+
+  it('start asks GitHub for the email scope, as the web sign-in does', async () => {
+    mockGithub({})
+    await route(apiRequest('/api/auth/device/start', { method: 'POST', body: {} }))
+    const [, init] = globalThis.fetch.mock.calls.find(([url]) => String(url) === 'https://github.com/login/device/code')
+    expect(JSON.parse(init.body).scope).toBe('read:user user:email')
   })
 
   it('poll returns 202 while the human has not approved yet', async () => {
@@ -183,5 +212,53 @@ describe('device flow', () => {
   it('poll rejects a request without a device code', async () => {
     const res = await route(apiRequest('/api/auth/device/poll', { method: 'POST', body: {} }))
     expect(res.status).toBe(400)
+  })
+
+  it('stores the hash of the verified primary email, never the address', async () => {
+    mockGithub({ access_token: 'gho_x' }, { emails: VERIFIED })
+    await pollFor('claude')
+    const rows = await users()
+    expect(rows).toEqual([expect.objectContaining({ github_id: 555, github_email_hash: HASH })])
+    expect(JSON.stringify(await db.pg.query('select * from users'))).not.toContain('xample.com')
+  })
+
+  it('a verified email held by a suspended account answers 403 and creates no user, grant or audit row', async () => {
+    for (const suspended of [{ github_id: 50, github_email_hash: HASH }, { x_id: '777', x_email_hash: HASH }]) {
+      await db.reset()
+      await db.pg.exec('delete from admin_audit')
+      await insert({ ...suspended, login: 'suspended', suspended: true })
+      mockGithub({ access_token: 'gho_x' }, { emails: VERIFIED })
+      const res = await poll()
+      expect(res.status).toBe(403)
+      expect((await users()).map((r) => r.login)).toEqual(['suspended'])
+      expect((await db.pg.query('select count(*)::int as n from oauth_grants')).rows[0].n).toBe(0)
+      expect(await audits()).toEqual([])
+    }
+  })
+
+  it('an X-only account with the same verified email gains the GitHub id, with one link_github audit row', async () => {
+    const xOnly = await insert({ x_id: '777', login: 'xperson', x_email_hash: HASH })
+    mockGithub({ access_token: 'gho_x' }, { emails: VERIFIED })
+    const body = await pollFor('claude')
+    expect(body.user).toMatchObject({ id: xOnly.id, login: 'octo' })
+    expect(await users()).toEqual([expect.objectContaining({ id: xOnly.id, github_id: 555, x_id: '777', github_email_hash: HASH })])
+    expect(await audits()).toEqual([{ action: 'link_github' }])
+  })
+
+  it('the admin and CI ids never link, and an existing one still signs in past a suspended holder of the email', async () => {
+    for (const id of [Number(protectedGithubIds()[0]), -1]) {
+      await db.reset()
+      await db.pg.exec('delete from admin_audit')
+      await insert({ x_id: '777', login: 'xperson', x_email_hash: HASH })
+      mockGithub({ access_token: 'gho_x' }, { github: { id, login: 'boss', name: null, avatar_url: null }, emails: VERIFIED })
+      await pollFor('claude')
+      const rows = await users()
+      expect(rows.find((r) => r.login === 'xperson').github_id).toBeNull()
+      expect(rows.find((r) => r.login === 'boss')).toMatchObject({ github_id: id, x_id: null })
+      expect(await audits()).toEqual([])
+
+      await db.pg.query("update users set suspended_at = now() where login = 'xperson'")
+      expect((await poll()).status).toBe(201)
+    }
   })
 })
