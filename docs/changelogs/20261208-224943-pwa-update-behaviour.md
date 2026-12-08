@@ -5,7 +5,7 @@
 - Only code comments changed: they now say this the same way in both places.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/934
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/936
 
 ## Technical details
 
