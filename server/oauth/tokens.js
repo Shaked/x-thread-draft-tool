@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto'
 import { query, transaction } from '../db.js'
 import { hashToken } from '../tokens.js'
 import { SUSPENDED_MESSAGE } from '../suspension.js'
@@ -11,6 +11,8 @@ export const SCOPE = 'drafts'
 const ACCESS_TTL_SECONDS = 60 * 60
 const REFRESH_TTL_DAYS = 90
 const CLEANUP_BATCH = 100
+// A refresh repeated within this many seconds of its rotation gets the same pair back, once (#907).
+const RETRY_WINDOW_SECONDS = 60
 
 const ACCESS_SHAPE = /^xta_[A-Za-z0-9_-]{43}$/
 const REFRESH_SHAPE = /^xtr_[A-Za-z0-9_-]{43}$/
@@ -83,6 +85,74 @@ export async function issuePair(grantId) {
   return pair
 }
 
+// The key that seals a rotation's new pair: derived from the old refresh token, which the server never stores.
+function retryKey(refreshToken) {
+  return createHmac('sha256', refreshToken).update('xt-oauth-refresh-retry-v1').digest()
+}
+
+/** Seals the new pair so that only a caller holding `refreshToken` can open it. Bound to the old token's hash. */
+function sealRetry(refreshToken, hash, pair) {
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', retryKey(refreshToken), iv)
+  cipher.setAAD(Buffer.from(hash))
+  const body = Buffer.concat([cipher.update(JSON.stringify([pair.access_token, pair.refresh_token])), cipher.final()])
+  return [iv, body, cipher.getAuthTag()].map((part) => part.toString('base64url')).join('.')
+}
+
+/** Opens a sealed pair, or returns null when it was not sealed for this token. */
+function openRetry(refreshToken, hash, sealed) {
+  try {
+    const [iv, body, tag] = sealed.split('.').map((part) => Buffer.from(part, 'base64url'))
+    const decipher = createDecipheriv('aes-256-gcm', retryKey(refreshToken), iv)
+    decipher.setAAD(Buffer.from(hash))
+    decipher.setAuthTag(tag)
+    const [access, refresh] = JSON.parse(Buffer.concat([decipher.update(body), decipher.final()]).toString('utf8'))
+    return { access, refresh }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A retry of a refresh whose response the client lost (#907): within RETRY_WINDOW_SECONDS of the rotation, the same
+ * refresh token gets the pair from that rotation back, once. Returns null (the caller then revokes) when the window
+ * passed, the pair was already handed back, the grant or client does not match, or the new pair was already used.
+ */
+async function replayRetry(refreshToken, hash, row, clientId, resource) {
+  if (row.revoked_at || row.client_id !== clientId || row.suspended_at !== null) return null
+  if (resource !== null && resource !== row.resource) return null
+  // Taking the sealed pair clears it, so of two retries only one can get it.
+  const { rows: taken } = await query(
+    `update oauth_tokens t set retry_pair = null
+       from (select token_hash, retry_pair from oauth_tokens
+              where token_hash = $1 and kind = 'refresh' and retry_pair is not null
+                and used_at > now() - make_interval(secs => $2)
+              for update) old
+      where t.token_hash = old.token_hash
+      returning old.retry_pair`,
+    [hash, RETRY_WINDOW_SECONDS]
+  )
+  if (!taken[0]) return null
+  const pair = openRetry(refreshToken, hash, taken[0].retry_pair)
+  if (!pair) return null
+  const { rows: issued } = await query(
+    `select kind, used_at, greatest(0, floor(extract(epoch from expires_at - now())))::int as left_seconds
+       from oauth_tokens where token_hash = any($1) and grant_id = $2 and expires_at > now()`,
+    [[hashToken(pair.access), hashToken(pair.refresh)], row.grant_id]
+  )
+  const access = issued.find((t) => t.kind === 'access')
+  const refresh = issued.find((t) => t.kind === 'refresh')
+  // The new refresh token was already used: the pair reached someone, so this reuse is not a lost response.
+  if (!access || !refresh || refresh.used_at !== null) return null
+  return {
+    access_token: pair.access,
+    refresh_token: pair.refresh,
+    token_type: 'Bearer',
+    expires_in: access.left_seconds,
+    scope: SCOPE
+  }
+}
+
 const invalidGrant = () => new OAuthError('invalid_grant', 'The refresh token is invalid, expired or already used')
 
 async function revokeGrant(grantId) {
@@ -93,7 +163,8 @@ async function revokeGrant(grantId) {
  * Exchanges a refresh token for a new pair. The old refresh token is spent.
  * Throws OAuthError('invalid_grant') when the token is unknown, expired, belongs to another
  * client or a revoked grant (none of these spend it), or was already used. Using a spent
- * refresh token revokes the whole grant (reuse detection).
+ * refresh token revokes the whole grant (reuse detection), except one retry within
+ * RETRY_WINDOW_SECONDS, which gets the pair from the first rotation back (#907).
  */
 export async function rotate(refreshToken, clientId, resource = null) {
   if (typeof refreshToken !== 'string' || !REFRESH_SHAPE.test(refreshToken)) throw invalidGrant()
@@ -108,6 +179,8 @@ export async function rotate(refreshToken, clientId, resource = null) {
   const row = found[0]
   if (!row) throw invalidGrant()
   if (row.used_at) {
+    const retried = await replayRetry(refreshToken, hash, row, clientId, resource)
+    if (retried) return retried
     await revokeGrant(row.grant_id)
     throw invalidGrant()
   }
@@ -131,6 +204,7 @@ export async function rotate(refreshToken, clientId, resource = null) {
     )
     if (!spent[0]) return null
     const issued = await insertPair(q, row.grant_id)
+    await q('update oauth_tokens set retry_pair = $2 where token_hash = $1', [hash, sealRetry(refreshToken, hash, issued)])
     await q('update oauth_grants set last_used_at = now() where id = $1', [row.grant_id])
     return issued
   })
