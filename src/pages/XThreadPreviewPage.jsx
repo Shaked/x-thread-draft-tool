@@ -44,7 +44,7 @@ export default function XThreadPreviewPage() {
 
     const refresh = async () => {
       try {
-        const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=html`, {
+        const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=html&refresh=1`, {
           credentials: 'same-origin',
           headers: { Accept: 'text/html' }
         })

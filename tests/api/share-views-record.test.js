@@ -160,6 +160,22 @@ describe('recording a share view', () => {
     }
   })
 
+  it('a page refresh (refresh=1) does not add a view, but a first open with it is still recorded', async () => {
+    const token = await newToken({ oneTime: false })
+    await open(token, { ext: '?format=html&refresh=1' })
+    let all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0].views).toBe(1)
+    await db.pg.query("update share_link_views set last_seen_at = now() - interval '10 minutes'")
+    await open(token, { ext: '?format=html&refresh=1' })
+    all = await rows()
+    expect(all).toHaveLength(1)
+    expect(all[0].views).toBe(1)
+    expect(Date.now() - new Date(all[0].last_seen_at).getTime()).toBeLessThan(60000)
+    await open(token, { ext: '?format=html' })
+    expect((await rows())[0].views).toBe(2)
+  })
+
   it('dedupes the same viewer within 30 minutes, then adds a row after the window', async () => {
     const token = await newToken({ oneTime: false })
     await open(token)
