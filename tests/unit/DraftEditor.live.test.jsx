@@ -286,3 +286,34 @@ describe('DraftEditor live updates (#363)', () => {
     expect(screen.queryByText('Live updates paused')).not.toBeInTheDocument()
   })
 })
+
+describe('DraftEditor when the load fails (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('opens this browser\'s copy with a banner when the load fails for another reason', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('Network down'), { status: 503 }))
+    draftsApi.check.mockResolvedValue(UNCHANGED)
+    renderEditor()
+    expect(await screen.findByDisplayValue('Cached title')).toBeTruthy()
+    expect(screen.getByText(/this browser.s copy/)).toBeTruthy()
+  })
+
+  it('still deletes the copy and shows the error on 404', async () => {
+    const { set, get } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
+    renderEditor()
+    await waitFor(() => expect(screen.queryByDisplayValue('Cached title')).toBeNull())
+    expect(await get('draft-d1')).toBeUndefined()
+  })
+})

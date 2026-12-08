@@ -218,9 +218,9 @@ Mark a draft as "published" to:
 
 ### Offline Support
 
-The editor needs the network to open a draft: it always loads the draft from the server and does not fall back to a copy in this browser.
+The editor loads a draft from the server. When that fails for a reason other than signed out (401) or not found (404), it opens this browser's copy of the draft with a banner that says so.
 - Service Worker (PWA) for the app shell
-- IndexedDB keeps a copy of the last saved draft and, after a conflict, your text from a conflict; the editor does not read the draft copy on load
+- IndexedDB keeps a copy of the last saved draft and, after a conflict, your text from a conflict; the editor opens the draft copy when a load fails (not on 401 or 404, which delete it)
 - Every save sends `If-Match` with the draft version; a 412 means another app changed the draft, and the editor shows a banner instead of overwriting
 
 ### Image Upload

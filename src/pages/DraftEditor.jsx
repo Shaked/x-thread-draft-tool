@@ -91,6 +91,13 @@ export default function DraftEditor({ user }) {
   return <DraftEditorBody key={id} user={user} />
 }
 
+// This browser's copy of a draft, for a load that failed (#917). Nothing while viewing as a user, for a locked draft or with no copy.
+async function readCachedDraft(id, viewAs) {
+  if (viewAs) return null
+  const cached = await idbGet(`draft-${id}`).catch(() => undefined)
+  return cached && !isLockedDraft(cached) ? cached : null
+}
+
 function DraftEditorBody({ user }) {
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
@@ -106,6 +113,8 @@ function DraftEditorBody({ user }) {
   const [draft, setDraft] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // True when the load failed and the editor shows this browser's copy of the draft (#917).
+  const [fromCache, setFromCache] = useState(false)
   const [saving, setSaving] = useState(false)
   const [synced, setSynced] = useState(true)
   // True after a save gets 401: the session ended. The text stays in the editor for the user to copy.
@@ -165,10 +174,27 @@ function DraftEditorBody({ user }) {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [clock, setClock] = useState(() => Date.now())
 
+  // On a failed load: 401 and 404 delete this browser's copy; any other failure (offline, 5xx) opens it with a banner.
+  const openCachedCopy = async err => {
+    if (err.status === 401 || err.status === 404) {
+      await idbDel(`draft-${id}`).catch(() => {})
+      return false
+    }
+    const cached = await readCachedDraft(id, viewAs)
+    if (!cached) return false
+    const copy = normalizeDraft(cached)
+    setDraft(copy)
+    lastSavedRef.current = JSON.stringify(copy)
+    versionRef.current = cached.version
+    setFromCache(true)
+    return true
+  }
+
   const loadDraft = async () => {
     try {
       setLoading(true)
       setError(null)
+      setFromCache(false)
 
       // The server returns a draft only to its owner: 401 when signed out, 404 for anyone else.
       const data = await draftsApi.get(id)
@@ -197,10 +223,8 @@ function DraftEditorBody({ user }) {
       }
     } catch (err) {
       console.error('Error loading draft:', err)
-      // A copy kept in this browser must never show for a draft the server refuses.
-      if (err.status === 401 || err.status === 404) {
-        await idbDel(`draft-${id}`).catch(() => {})
-      }
+      // A copy kept in this browser must never show for a draft the server refuses; any other failure opens it (#917).
+      if (await openCachedCopy(err)) return
       setError({ status: err.status, message: err.message || 'Failed to load draft' })
     } finally {
       setLoading(false)
@@ -680,6 +704,7 @@ function DraftEditorBody({ user }) {
       <div className="editor-content">
         <div className="main-panel">
           <Stack gap={4}>
+            <CachedCopyBanner show={fromCache} />
             {signedOut && (
               <Banner
                 tone="danger"
@@ -793,6 +818,15 @@ function lockedGate(sealedDraft, draft, unlocked) {
 }
 
 // A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
+function CachedCopyBanner({ show }) {
+  if (!show) return null
+  return (
+    <Banner tone="warning" role="status">
+      Could not reach the server. This is this browser&apos;s copy of the draft, from the last time it loaded or saved here.
+    </Banner>
+  )
+}
+
 function LoadScreen({ title, description, action, signedOut = false }) {
   return (
     <Page width="narrow">
