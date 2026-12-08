@@ -38,7 +38,7 @@ function writeKnownX(on) {
 // The longest the page holds both buttons back while it waits for the providers answer (nothing remembered yet).
 export const PROVIDERS_WAIT_MS = 1500
 
-export default function LoginPage({ suspended = false }) {
+export default function LoginPage({ suspended = false, signInError = false }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   // Sign in with X (#830). true: show the button, false: hide it, null: not known yet. The remembered answer paints
@@ -87,6 +87,7 @@ export default function LoginPage({ suspended = false }) {
       <Stack gap={4}>
         <Hero title="X Thread Draft Tool" tagline={TAGLINE} points={POINTS} />
         {suspended && <Banner tone="danger" role="alert">This account is suspended.</Banner>}
+        {signInError && !suspended && <Banner tone="danger" role="alert">Sign-in did not finish. Please try again.</Banner>}
         <Stack gap={2}>
           <Button
             variant="primary"

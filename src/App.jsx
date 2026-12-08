@@ -34,6 +34,8 @@ function App() {
   const [user, setUser] = useState(null)
   // A suspended account: the server says so (me), or the sign-in callback sent the browser to /?suspended=1.
   const [suspended, setSuspended] = useState(() => new URLSearchParams(window.location.search).get('suspended') === '1')
+  // The sign-in callback sent the browser to /?signin_error=1 after a denied or invalid sign-in (#904).
+  const [signInError] = useState(() => new URLSearchParams(window.location.search).get('signin_error') === '1')
   useEffect(() => {
     applyTheme(getTheme())
   }, [])
@@ -101,7 +103,7 @@ function App() {
               user ? (
                 <DraftList user={user} />
               ) : (
-                <LoginPage suspended={suspended} />
+                <LoginPage suspended={suspended} signInError={signInError} />
               )
             }
           />
@@ -111,20 +113,20 @@ function App() {
           />
           <Route
             path="/settings/tokens"
-            element={user ? <TokensPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <TokensPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           <Route
             path="/settings/apps"
-            element={user ? <AppsPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <AppsPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           {/* Reachable by URL only, no menu entry, until #394 locks drafts (owner default, 2026-12-02). */}
           <Route
             path="/settings/privacy"
-            element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           <Route
             path="/about"
-            element={user ? <AboutPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <AboutPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           {/* Admin only (#484): the changelog moved under /admin. For anyone else this path is unknown, so the catch-all below answers it. */}
           {isAdmin(user) && <Route path="/changelog" element={<Navigate to="/admin/changelog" replace />} />}

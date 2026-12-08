@@ -75,6 +75,15 @@ async function exchangeCode(code) {
 }
 
 /**
+ * A denied or invalid sign-in (access_denied, a missing code, a bad state) returns the person to the sign-in page, which shows
+ * a sentence for /?signin_error=1 (#904). Every one-time sign-in cookie is cleared; no session is issued.
+ */
+export function signInFailed(clear = []) {
+  const cleared = [STATE_COOKIE, RETURN_COOKIE, POPUP_COOKIE, ...clear].map((name) => cookie(name, '', { maxAge: 0 }))
+  return redirect(`${appOrigin()}/?signin_error=1`, cleared)
+}
+
+/**
  * GET /api/auth/callback: verifies state, upserts the user, issues the session cookie.
  * The GitHub access token is used once and never stored.
  */
@@ -82,8 +91,8 @@ async function callback({ request, url }) {
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')
   const expected = parseCookies(request)[STATE_COOKIE]
-  if (!code || !state || !expected || state !== expected) {
-    throw new HttpError(400, 'Invalid OAuth state')
+  if (url.searchParams.get('error') || !code || !state || !expected || state !== expected) {
+    return signInFailed()
   }
 
   const accessToken = await exchangeCode(code)
