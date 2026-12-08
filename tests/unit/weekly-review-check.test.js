@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -117,6 +117,17 @@ describe('parsers', () => {
       { name: 'b.yml', text: 'node-version: 20' },
     ]
     expect(parseWorkflowNodeVersions(files)).toEqual([20, 22])
+  })
+})
+
+describe('weekly issue template', () => {
+  const text = readFileSync(new URL('../../.github/weekly-review-issue.md', import.meta.url), 'utf8')
+  it.each(['Goal', 'Done when', 'Files'])('has the task-layout section "%s"', (name) => {
+    expect(text).toMatch(new RegExp(`^## ${name}\\s*$`, 'm'))
+  })
+  it('keeps the executor line and the signals lead-in', () => {
+    expect(text.startsWith('Executor: Opus.')).toBe(true)
+    expect(text).toContain('Changes since the last review are listed below.')
   })
 })
 
