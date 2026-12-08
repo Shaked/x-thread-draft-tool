@@ -8,7 +8,7 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/935
 
 ## Technical details
 
-Screens: not needed
+Screens: /settings/apps
 
 - `server/oauth/tokens.js`: `cleanupExpired` also sets `oauth_tokens.retry_pair` to null (up to 100 rows per run) when `used_at` is older than `RETRY_WINDOW_SECONDS`.
 - `server/encrypt-job.js`: `oauth_tokens.retry_pair` is in `NOT_USER_TEXT`, so the other-columns report no longer lists it.
