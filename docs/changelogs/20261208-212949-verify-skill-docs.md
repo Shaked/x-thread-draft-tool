@@ -4,7 +4,7 @@
 - A new skill, `verify-thread-draft`, shows how to start the app locally, sign in without GitHub and check one draft.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/929
 Screenshot: not needed, only documentation changes and no page changes
 
 ## Technical details
