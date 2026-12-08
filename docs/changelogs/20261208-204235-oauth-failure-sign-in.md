@@ -4,7 +4,7 @@
 - You can press a sign-in button and try again.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/925
 Screens: / signed out
 
 ## Technical details
