@@ -56,21 +56,31 @@ export function lockedPosts(posts) {
     if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'A post of a locked draft has id, sealed, xlen and images: its text must be sealed in the browser')
     if (!isSealed(post.sealed)) throw new HttpError(400, 'sealed is not a sealed value')
     if (!Number.isInteger(post.xlen) || post.xlen < 0 || post.xlen > MAX_XLEN) throw new HttpError(400, `xlen must be a whole number from 0 to ${MAX_XLEN}`)
-    if (post.images !== undefined && !(Array.isArray(post.images) && post.images.length <= 4 && post.images.every(validImage))) {
-      throw new HttpError(400, 'images must be an array of at most 4 entries, each { url } with an https address')
-    }
     const { v, epk, n, c } = post.sealed
-    return { id: post.id, sealed: { v, epk, n, c }, xlen: post.xlen, ...(post.images !== undefined ? { images: post.images.map(({ url }) => ({ url })) } : {}) }
+    return { id: post.id, sealed: { v, epk, n, c }, xlen: post.xlen, ...(post.images !== undefined ? { images: checkedImages(post.images) } : {}) }
   })
-  if (new Set(checked.map((post) => post.id)).size !== checked.length) throw new HttpError(400, 'each post of a locked draft needs its own id')
-  return checked
+  return checkUniqueIds(checked, 'each post of a locked draft needs its own id')
 }
 
 // An image entry of a locked post: only { url } with an https address (or a file of this app's store: the local dev store is
 // http), so nothing else rides along in plain form.
-const validImage = (image) =>
+export const validImage = (image) =>
   image !== null && typeof image === 'object' && !Array.isArray(image) && Object.keys(image).length === 1
   && typeof image.url === 'string' && image.url.length <= 2048 && (/^https:\/\/[^\s]+$/.test(image.url) || isBlobUrl(image.url))
+
+/** The one image rule of every post, plain or sealed: an array of at most 4 { url } entries. Returns copies. */
+export function checkedImages(images) {
+  if (!(Array.isArray(images) && images.length <= 4 && images.every(validImage))) {
+    throw new HttpError(400, 'images must be an array of at most 4 entries, each { url } with an https address')
+  }
+  return images.map(({ url }) => ({ url }))
+}
+
+/** The one id rule of every post list: no two posts share an id. */
+export function checkUniqueIds(posts, message = 'each post needs its own id') {
+  if (new Set(posts.map((post) => post.id)).size !== posts.length) throw new HttpError(400, message)
+  return posts
+}
 
 /** The stored title as the browser reads it: null for no title, else the sealed value. */
 export function readTitle(stored) {

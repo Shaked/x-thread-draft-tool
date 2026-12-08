@@ -12,7 +12,7 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
-import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
+import { bodyIsSealed, checkedImages, checkUniqueIds, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
 
@@ -49,22 +49,24 @@ export function validTitle(title) {
 const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
 // Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
 // posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
-const LEGACY_POST_KEYS = new Set(['chars'])
 
+/** The one post parser of a plain draft: title-free shape of every post. Returns new posts; the body is never changed. */
 export function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
-  for (const post of posts) {
-    for (const key of LEGACY_POST_KEYS) delete post[key]
+  const checked = posts.map((post) => {
+    const { chars, ...rest } = post // legacy `chars` is dropped from the copy
+    void chars
     // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
-    if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
-    if (post.text !== undefined && (typeof post.text !== 'string' || post.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
-    if (post.embeddedTweet !== undefined && post.embeddedTweet !== null && typeof post.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
-    notSealedLooking(post.text)
-    notSealedLooking(post.embeddedTweet)
-  }
-  return posts
+    if (Object.keys(rest).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
+    if (rest.text !== undefined && (typeof rest.text !== 'string' || rest.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
+    if (rest.embeddedTweet !== undefined && rest.embeddedTweet !== null && typeof rest.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
+    notSealedLooking(rest.text)
+    notSealedLooking(rest.embeddedTweet)
+    return rest.images === undefined ? rest : { ...rest, images: checkedImages(rest.images) }
+  })
+  return checkUniqueIds(checked)
 }
 
 /** The stored text of each post of one draft, by post id; empty for a missing or foreign draft (the write then answers 404). */

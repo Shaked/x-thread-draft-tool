@@ -6,7 +6,7 @@ import { query } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { requireUser } from '../session.js'
 import { canonicalId, openDraft, sealDraft, sealerFor } from '../data-keys.js'
-import { shownDraft } from '../locked-drafts.js'
+import { checkUniqueIds, shownDraft } from '../locked-drafts.js'
 import { actorOf } from '../revision-actor.js'
 import { deleteBlobUrls, privateBlobExists } from '../blob.js'
 import { blobKey, isOwnedBlobUrl, isPrivateBlobUrl } from '../draft-images.js'
@@ -93,6 +93,8 @@ export async function editPostsAs(session, id, plan, { expected = null, lockedTo
     if (planned.error) throw new HttpError(planned.status, planned.error)
     // Same rule as PATCH /drafts/:id: a post that is not an object with an id is never written back.
     body400(planned.posts.every((post) => isObject(post) && typeof post.id === 'string'), 'each post must be an object with a string id')
+    // The one id rule (server/locked-drafts.js): an edit never makes two posts share an id. A draft that already has repeated ids stays editable.
+    if (new Set(posts.map((post) => post.id)).size === posts.length) checkUniqueIds(planned.posts)
     const answer = (saved, extra) => {
       const res = json({ draft: shownDraft(session, saved), ...extra }, 200, etagHeaders(saved.version))
       res[DRAFT_BEFORE] = shownDraft(session, { ...draft, posts })

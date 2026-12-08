@@ -142,11 +142,12 @@ describe('#660 partial update of posts', () => {
     expect(await rowOf(draft.id)).toEqual({ posts: before, version: 2 })
   })
 
-  it('a duplicate id in the sent array gets the stored data twice (REST)', async () => {
+  it('a duplicate id in the sent array is a 400 and nothing is written (REST, #914)', async () => {
     const before = seventeen().slice(0, 2)
     const draft = await db.insertDraft(alice.id, { posts: before })
-    await patch(draft.id, { posts: [{ id: 'p1' }, { id: 'p2' }, { id: 'p1' }] })
-    expect((await rowOf(draft.id)).posts).toEqual([before[0], before[1], before[0]])
+    const res = await patch(draft.id, { posts: [{ id: 'p1' }, { id: 'p2' }, { id: 'p1' }] })
+    expect(res.status).toBe(400)
+    expect((await rowOf(draft.id)).posts).toEqual(before)
   })
 
   it('MCP: a duplicate id becomes a new empty post', async () => {

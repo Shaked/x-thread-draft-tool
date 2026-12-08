@@ -307,11 +307,11 @@ describe('unchanged fields keep their sealed string', () => {
     expect(row.posts[1].text).toMatch(SEALED_RE)
   })
 
-  it('two sent posts with the same id each keep their own text (the hashes follow the sent order, not the id)', async () => {
+  it('two sent posts with the same id are a 400 and nothing is written (#914)', async () => {
     const old = await db.insertDraft(alice.id, { title: 'Dup', posts: [{ id: 'a', text: 'old', images: [], embeddedTweet: null }] })
     const res = await bodyOf(await call('PATCH', `/drafts/${old.id}`, { posts: [{ id: 'a', text: 'new', images: [], embeddedTweet: null }, { id: 'a', text: 'old', images: [], embeddedTweet: null }] }))
-    expect(res.status).toBe(200)
-    expect(res.json.draft.posts.map((p) => p.text)).toEqual(['new', 'old'])
+    expect(res.status).toBe(400)
+    expect((await rowOf(old.id)).posts.map((p) => p.text)).toEqual(['old'])
   })
 
   it('a blank embedded tweet is stored as null, so saving the draft as read back writes nothing', async () => {
