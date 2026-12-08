@@ -10,7 +10,8 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
 ## How a run starts
 
 - Label `weekly`, executor Opus, at most one open `weekly` issue per week. The issue body is
-  `.github/weekly-review-issue.md` plus the commit list since the last run.
+  `.github/weekly-review-issue.md` plus the commit list since the last run. The template follows the task layout
+  (Goal, Done when, Files), so the dispatcher can start the issue by itself; a unit test fails if a section is lost.
 - Schedule: on, Mondays 05:23 UTC (owner default, 2026-11-20, epic plan O3). To make it on demand only, Shaked changes the workflow file.
 - Before any run, the check (no model, no tokens) collects the signals: `npm outdated`, `npm audit`, the MCP and
   Vercel pins against npm, the Telegram Bot API version, the Node LTS against the workflow Node versions, and the
