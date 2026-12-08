@@ -4,7 +4,7 @@
 
 Area: Editor
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/931
-Screenshot: not needed, the banner is the one a failed save already shows
+Screens: /
 
 ## Technical details
 
