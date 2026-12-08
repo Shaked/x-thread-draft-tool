@@ -98,18 +98,38 @@ describe('the sign-in pop-up of the admin pages (#552)', () => {
   })
 })
 
+function expectSignInFailed(res) {
+  expect(res.status).toBe(302)
+  expect(res.headers.get('location')).toBe(`${process.env.PUBLIC_APP_URL.replace(/\/$/, '')}/?signin_error=1`)
+  const set = res.headers.getSetCookie()
+  expect(set.some((c) => c.startsWith('xt_oauth_state=;'))).toBe(true)
+  expect(set.some((c) => c.startsWith('xt_oauth_return=;'))).toBe(true)
+  expect(set.some((c) => c.startsWith('xt_oauth_popup=;'))).toBe(true)
+  expect(set.some((c) => c.startsWith('xt_session='))).toBe(false)
+}
+
 describe('GET /api/auth/callback', () => {
   it('rejects a callback whose state does not match the cookie', async () => {
     const res = await route(
       apiRequest('/api/auth/callback?code=the-code&state=attacker', { cookie: 'xt_oauth_state=expected' })
     )
-    expect(res.status).toBe(400)
+    expectSignInFailed(res)
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('rejects a callback with no state cookie at all', async () => {
     const res = await route(apiRequest('/api/auth/callback?code=the-code&state=abc'))
-    expect(res.status).toBe(400)
+    expectSignInFailed(res)
+  })
+
+  it('sends a denied sign-in (error=access_denied) back to the sign-in page', async () => {
+    const res = await route(apiRequest('/api/auth/callback?error=access_denied&state=s', { cookie: 'xt_oauth_state=s' }))
+    expectSignInFailed(res)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
+  })
+
+  it('sends a callback with no code back to the sign-in page', async () => {
+    expectSignInFailed(await route(apiRequest('/api/auth/callback?state=s', { cookie: 'xt_oauth_state=s' })))
   })
 
   it('upserts the user, sets the session cookie, clears the state cookie, and never stores the GitHub token', async () => {
