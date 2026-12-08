@@ -317,3 +317,27 @@ describe('DraftEditor when the load fails (#917)', () => {
     expect(await get('draft-d1')).toBeUndefined()
   })
 })
+
+describe('DraftEditor cached copy keeps what the user has (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('shows my text kept from a conflict and does not let a live check replace the copy', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    await set('draft-d1-mine', 'my kept text')
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    draftsApi.update.mockRejectedValue(new Error('down'))
+    renderEditor()
+    expect(await screen.findByDisplayValue('Cached title')).toBeTruthy()
+    expect(await screen.findByDisplayValue('my kept text')).toBeTruthy()
+    expect(draftsApi.check).not.toHaveBeenCalled()
+  })
+})

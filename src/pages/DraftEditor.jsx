@@ -184,9 +184,14 @@ function DraftEditorBody({ user }) {
     if (!cached) return false
     const copy = normalizeDraft(cached)
     setDraft(copy)
-    lastSavedRef.current = JSON.stringify(copy)
+    // The copy may hold edits a failed save left here, so it counts as unsaved: no live check replaces it, and the next save
+    // sends its version as If-Match (a changed draft gets the conflict banner, never a silent overwrite).
+    lastSavedRef.current = null
     versionRef.current = cached.version
     setFromCache(true)
+    // My text kept from an earlier conflict still shows, as on a normal load.
+    const kept = await readKeptText(id)
+    if (kept !== null && kept !== plainText(copy)) setCopy(kept)
     return true
   }
 
