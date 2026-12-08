@@ -4,7 +4,7 @@
 - An agent sign-in is refused when that email belongs to a suspended account.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/923
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/924
 Screenshot: not needed, the change is in the sign-in answer for agents and no page changes
 
 ## Technical details
