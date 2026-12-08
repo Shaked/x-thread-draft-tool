@@ -4,7 +4,7 @@
 - The rules, the signals and the check that decides whether to open an issue are unchanged.
 
 Area: Operations
-Link: PR_URL
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/920
 Screenshot: not needed, an issue text change
 
 ## Technical details
