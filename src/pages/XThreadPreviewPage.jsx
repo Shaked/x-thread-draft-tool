@@ -13,7 +13,8 @@ import { decryptSnapshot, shareKeyFromHash } from '../utils/lockedShare'
 const NEEDS_KEY =
   'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser. הטיוטה הזאת פרטית. בקישור הזה חסר המפתח (החלק אחרי #). פתחו את כל הקישור בדפדפן.'
 // Signed image links in the share HTML last 10 minutes (LINK_SECONDS in server/image-links.js). A page that stays open asks
-// for the HTML again every 8 minutes, so the links in the frame are always fresh. A failed refresh keeps the page as it is.
+// for the HTML again, while the tab is hidden or when it is shown again after 8 minutes, so the links stay fresh. A failed
+// refresh keeps the page as it is.
 const REFRESH_MS = 8 * 60 * 1000
 const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link. המפתח שבקישור הזה לא פותח את הטיוטה. בקשו קישור חדש.'
 
@@ -41,19 +42,42 @@ export default function XThreadPreviewPage() {
   useEffect(() => {
     let cancelled = false
     let timer = null
+    let stopped = false
+    let lastGood = Date.now()
+    let busy = false
 
+    // A refresh swaps the frame's document, so the reader's scroll position is lost: it runs only while the tab is hidden, and
+    // once when the tab is shown again after a long time away. The frame is a sandbox (no allow-same-origin), so its position
+    // cannot be read or restored from here. A 410 (expired, used or revoked link) stops it for good and keeps the shown page.
     const refresh = async () => {
+      if (busy || stopped) return
+      busy = true
       try {
         const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=html&refresh=1`, {
           credentials: 'same-origin',
           headers: { Accept: 'text/html' }
         })
+        if (res.status === 410) {
+          stopped = true
+          if (timer) clearInterval(timer)
+          return
+        }
         if (!res.ok) return
         const text = await res.text()
-        if (!cancelled) setResult({ id: loadId, error: null, html: text })
+        if (cancelled) return
+        lastGood = Date.now()
+        setResult({ id: loadId, error: null, html: text })
       } catch {
         // keep the page that is shown
+      } finally {
+        busy = false
       }
+    }
+    const onTick = () => {
+      if (document.visibilityState === 'hidden') refresh()
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastGood > REFRESH_MS) refresh()
     }
 
     const load = async () => {
@@ -98,7 +122,11 @@ export default function XThreadPreviewPage() {
         if (cancelled) return
         setResult({ id: loadId, error: null, html: text })
         // Only a page with signed links needs it: a refresh reloads the frame, so a page without them is left alone.
-        if (/&(amp;)?sig=/.test(text)) timer = setInterval(refresh, REFRESH_MS)
+        if (/&(amp;)?sig=/.test(text)) {
+          lastGood = Date.now()
+          timer = setInterval(onTick, REFRESH_MS)
+          document.addEventListener('visibilitychange', onVisible)
+        }
       } catch (err) {
         if (!cancelled) setResult({ id: loadId, error: err.message || 'Failed to load preview', html: null })
       }
@@ -108,6 +136,7 @@ export default function XThreadPreviewPage() {
     return () => {
       cancelled = true
       if (timer) clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [token, hash, loadId])
 

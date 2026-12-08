@@ -169,25 +169,62 @@ test.describe('X-thread rendered page', () => {
   })
 })
 
-// #919: the share page asks for the HTML again before the 10-minute image links die. A fake clock moves 11 minutes; each
-// answer of the stubbed share API carries a link whose `exp` (in fake seconds) is 600 after the answer's turn.
+// #919: the share page asks for the HTML again before the 10-minute image links die, without moving a reader who is looking at
+// it. A fake clock moves time; each answer of the stubbed share API carries a link whose `exp` (in fake seconds) is 600 after
+// the answer's turn.
+const APP = process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'
+
+async function openShare(page: import('@playwright/test').Page, status = 200) {
+  const calls = { share: 0 }
+  await page.clock.install()
+  await page.route(/\/api\/share\/tok919\?format=html/, async (route) => {
+    calls.share += 1
+    if (calls.share > 1 && status !== 200) return route.fulfill({ status, contentType: 'text/html', body: '<h1>gone</h1>' })
+    const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${calls.share * 600}&sig=abc`] }] }))
+    await route.fulfill({ status: 200, contentType: 'text/html', body: html })
+  })
+  await page.goto(`${APP}/x-thread-preview/tok919`)
+  const img = page.frameLocator('iframe[title="Thread preview"]').locator('.x-media img')
+  await expect(img).toHaveAttribute('src', /exp=600&sig=abc$/)
+  return { calls, img }
+}
+
+const setVisibility = (page: import('@playwright/test').Page, state: 'hidden' | 'visible') =>
+  page.evaluate((value) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+
 test.describe('share page image links', () => {
-  test('shows a live picture link 11 minutes after the page opened', async ({ page }) => {
-    let shareCalls = 0
-    await page.clock.install()
-    await page.route(/\/api\/share\/tok919\?format=html/, async (route) => {
-      shareCalls += 1
-      const exp = shareCalls * 600
-      const html = renderHtml(payload({ posts: [{ text: 'with picture', images: [`https://img.test/a.png?exp=${exp}&sig=abc`] }] }))
-      await route.fulfill({ status: 200, contentType: 'text/html', body: html })
-    })
-    await page.goto(`${process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'}/x-thread-preview/tok919`)
-    const img = page.frameLocator('iframe[title="Thread preview"]').locator('.x-media img')
+  test('never refreshes while the tab is visible, and once when it is shown again after 11 minutes', async ({ page }) => {
+    const { calls, img } = await openShare(page)
+    await page.clock.fastForward(11 * 60 * 1000)
+    // Visible all the time: no request, the frame (and the reader's position in it) is untouched.
+    expect(calls.share).toBe(1)
     await expect(img).toHaveAttribute('src', /exp=600&sig=abc$/)
 
-    await page.clock.fastForward(11 * 60 * 1000)
-    // Without the refresh the link stays exp=600, past at 660 seconds.
+    await setVisibility(page, 'visible')
     await expect(img).toHaveAttribute('src', /exp=1200&sig=abc$/)
-    expect(shareCalls).toBe(2)
+    expect(calls.share).toBe(2)
+  })
+
+  test('refreshes in the background while the tab is hidden', async ({ page }) => {
+    const { calls, img } = await openShare(page)
+    await setVisibility(page, 'hidden')
+    await page.clock.fastForward(9 * 60 * 1000)
+    await expect(img).toHaveAttribute('src', /exp=1200&sig=abc$/)
+    expect(calls.share).toBe(2)
+  })
+
+  test('stops asking after a 410 and keeps the page that is shown', async ({ page }) => {
+    const { calls, img } = await openShare(page, 410)
+    await setVisibility(page, 'hidden')
+    await page.clock.fastForward(9 * 60 * 1000)
+    await expect.poll(() => calls.share).toBe(2)
+    await page.clock.fastForward(30 * 60 * 1000)
+    await setVisibility(page, 'visible')
+    await page.waitForTimeout(300)
+    expect(calls.share).toBe(2)
+    await expect(img).toHaveAttribute('src', /exp=600&sig=abc$/)
   })
 })
