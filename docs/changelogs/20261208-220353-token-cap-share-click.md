@@ -5,7 +5,7 @@
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/932
-Screens: /draft/:id
+Screens: /settings/tokens
 
 ## Technical details
 
