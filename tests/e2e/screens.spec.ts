@@ -95,7 +95,7 @@ async function shoot(
     await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
       const res = await route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${options.token}` } })
       const body = await res.json()
-      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, role: 'admin' } } })
+      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, role: 'admin', flags: { look: SKIN, components: 'default' } } } })
     })
     await context.route(`${ORIGIN}/api/admin/flags`, (route) =>
       route.fulfill({ json: { flags: [{ name: 'look', value: SKIN }, { name: 'components', value: 'default' }] } })
