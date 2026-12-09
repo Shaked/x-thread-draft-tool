@@ -121,6 +121,7 @@ function DraftEditorBody({ user }) {
   const [synced, setSynced] = useState(true)
   // True after a save gets 401: the session ended. The text stays in the editor for the user to copy.
   const [signedOut, setSignedOut] = useState(false)
+  const [refusedMessage, setRefusedMessage] = useState(null) // the server's reason for a save it refused with 400 (#939)
   // Set after a save gets 412: another app changed the draft. { version, theirs } until the user chooses.
   const [conflict, setConflict] = useState(null)
   // After "Show their changes": my text, for copying.
@@ -348,6 +349,7 @@ function DraftEditorBody({ user }) {
           lastSavedRef.current = JSON.stringify(draftToSave)
           setSynced(true)
           setSignedOut(false)
+          setRefusedMessage(null)
 
           // Update IndexedDB. A kept copy of my text goes once the copy box is closed.
           if (copyTextRef.current === null) await idbDel(mineKeyOf(id)).catch(() => {})
@@ -375,7 +377,10 @@ function DraftEditorBody({ user }) {
           }
           // Still save to IndexedDB even if server fails, except when signed out (sign-out clears this cache)
           if (err.status === 401) setSignedOut(true)
-          else await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
+          else {
+            setRefusedMessage(refusalOf(err))
+            await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
+          }
           return false
         } finally {
           savingCountRef.current -= 1
@@ -669,7 +674,7 @@ function DraftEditorBody({ user }) {
 
   // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
   const frozen = frozenOf(viewAs, swapping, fromCache, user)
-  const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
+  const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
 
   return (
@@ -718,6 +723,7 @@ function DraftEditorBody({ user }) {
           <Stack gap={4}>
             <CachedCopyBanner show={fromCache} readOnly={!user} />
             {signedOut && <SignedOutBanner />}
+            <RefusedBanner message={refusedMessage} />
 
             <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
             <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
@@ -786,6 +792,19 @@ function DraftEditorBody({ user }) {
       </div>
     </div>
     </LockedDraftContext.Provider>
+  )
+}
+
+// The server's reason when it refused a save with 400, else null (#939).
+const refusalOf = err => (err.status === 400 ? err.message || 'The server refused this save.' : null)
+const notSavedOf = (signedOut, conflict, refusedMessage) => Boolean(signedOut || conflict || refusedMessage)
+
+function RefusedBanner({ message }) {
+  if (message === null) return null
+  return (
+    <Banner tone="danger" role="alert">
+      This change was not saved: {message} Your text is still here.
+    </Banner>
   )
 }
 

@@ -146,6 +146,20 @@ describe('DraftEditor live updates (#363)', () => {
     expect(draftsApi.check.mock.calls.length).toBeGreaterThan(1)
   })
 
+  it('#939: a save the server refuses with 400 shows its message and the page is not saved', async () => {
+    draftsApi.update.mockRejectedValueOnce(Object.assign(new Error('A post has more than 4 images.'), { status: 400 }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    const user = typer()
+    await user.type(title, 'x')
+    await advance(2000)
+    expect(await screen.findByText(/A post has more than 4 images\./)).toBeInTheDocument()
+    expect(screen.getByText('Not saved')).toBeInTheDocument()
+    await user.type(title, 'y')
+    await advance(2000)
+    await waitFor(() => expect(screen.queryByText(/A post has more than 4 images\./)).not.toBeInTheDocument())
+  })
+
   it('#909: other failed checks stay quiet and retry', async () => {
     draftsApi.check.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 500 }))
     renderEditor()
