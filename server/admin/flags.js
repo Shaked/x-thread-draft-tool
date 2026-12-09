@@ -76,6 +76,9 @@ export async function setFlag({ admin, request }) {
   if (body.audience !== undefined && !AUDIENCES.includes(body.audience)) throw new HttpError(400, `audience of ${flag.name} must be one of: ${AUDIENCES.join(', ')}.`)
   const actor = { uid: admin.uid, gh: admin.gh, login: admin.login, surface: admin.surface }
   const config = await transaction(async (q) => {
+    // Lock the row of this flag, so two changes of different fields of it (value and audience) cannot overwrite each other.
+    await q('insert into feature_flags (name, audience, value) values ($1, $2, $3) on conflict (name) do nothing', [flag.name, 'admin', defaultOf(flag)])
+    await q('select name from feature_flags where name = $1 for update', [flag.name])
     const before = (await loadFlagConfig(q))[flag.name]
     const audience = body.audience ?? before.audience
     const value = body.value ?? before.value

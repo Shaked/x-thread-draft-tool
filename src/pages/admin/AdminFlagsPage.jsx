@@ -137,7 +137,7 @@ function FlagControls({ flags, name, legend, options, choose }) {
   return (
     <Stack gap={4}>
       <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} />
-      <SegmentedControl legend={`Who gets ${legend.toLowerCase()}`} value={flagOf(flags, name)?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} />
+      <SegmentedControl legend="Who gets it" value={flagOf(flags, name)?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} />
     </Stack>
   )
 }
