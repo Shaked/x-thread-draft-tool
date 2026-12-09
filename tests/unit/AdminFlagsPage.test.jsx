@@ -239,6 +239,29 @@ describe('admin feature flags page', () => {
     expect(localStorage.getItem(KIT_KEY)).toBe('default')
   })
 
+  it('asks /api/auth/me again after a flag is saved, so the Viewers panel sees the new flags (#956)', async () => {
+    let me = 0
+    const state = { look: 'default', components: 'default' }
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (String(url) === '/api/auth/me') {
+        me += 1
+        return { ok: true, json: async () => ({ user: { login: 'shaked', role: 'admin', admin: true, flags: { look: me > 1 ? 'rare' : 'default', components: 'default' } } }) }
+      }
+      if (String(url) === '/api/admin/flags') {
+        if (init.method === 'POST') state.look = JSON.parse(init.body).value ?? state.look
+        return { ok: true, json: async () => ({ flags: [flag('look', state.look), flag('components', 'default')] }) }
+      }
+      return { ok: true, json: async () => ({ drafts: [] }) }
+    }))
+    window.history.pushState({}, '', '/admin/flags')
+    const user = userEvent.setup()
+    render(<ToastProvider><App /></ToastProvider>)
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI (admin only)' }))
+    await waitFor(() => expect(me).toBeGreaterThan(1))
+    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
+    window.history.pushState({}, '', '/')
+  })
+
   it('sets the audience of the look from the page and says nothing else changed', async () => {
     const fetchMock = flagsApi()
     vi.stubGlobal('fetch', fetchMock)

@@ -14,6 +14,9 @@ const KITS = ['default', 'rare']
 // only when it is set, so a value left on the device by something else never paints.
 const COPY_MARK = 'xt-admin'
 
+/** The event the Flags page sends after a saved change, so the app asks /api/auth/me for the flags of this account again. */
+export const FLAGS_CHANGED = 'xt-flags-changed'
+
 let skinValue = 'default'
 let kitValue = 'default'
 

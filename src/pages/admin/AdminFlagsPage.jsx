@@ -7,7 +7,7 @@ import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
 import { useToast } from '../../ui/Toast'
 import { adminApi } from '../../utils/api'
-import { applyFlags } from '../../utils/skin'
+import { applyFlags, FLAGS_CHANGED } from '../../utils/skin'
 
 // The wording of these choices is the owner's and stays as it was (AGENTS.md). Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
 const LOOKS = [
@@ -79,6 +79,7 @@ export default function AdminFlagsPage() {
       .then((flags) => {
         copyToDevice(flags)
         setState({ status: 'ready', flags })
+        window.dispatchEvent(new Event(FLAGS_CHANGED))
         toast({ message: 'Flag saved.' })
       })
       .catch((err) => setFailed(err.code === 'sign_in_cancelled' ? err.message : `Could not save the flag (${err.message || 'no answer'}). Nothing changed.`))

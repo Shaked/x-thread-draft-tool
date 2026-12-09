@@ -15,7 +15,7 @@ import AppsPage from './pages/AppsPage'
 import PrivacySettingsPage from './pages/PrivacySettingsPage'
 import AboutPage from './pages/AboutPage'
 import { applyTheme, getTheme } from './utils/theme'
-import { applyFlags, forgetFlags } from './utils/skin'
+import { applyFlags, FLAGS_CHANGED, forgetFlags } from './utils/skin'
 import { clearCachedDrafts } from './utils/draftCache'
 import { ToastProvider } from './ui/Toast'
 import { ConfirmProvider } from './ui/Dialog'
@@ -63,6 +63,22 @@ function App() {
         setUser(null)
       })
       .finally(() => setLoading(false))
+  }, [])
+
+  // The admin changed a flag on the Flags page (#956): the flags of this account in the user object (the Viewers panel reads them)
+  // may have changed with it, so ask again. A failed answer keeps what the app has.
+  useEffect(() => {
+    const refresh = () =>
+      authApi
+        .me()
+        .then((res) => {
+          if (!res.user) return
+          applyFlags(res.user.flags)
+          setUser(res.user)
+        })
+        .catch(() => {}) // slop-ok: the next page load asks again
+    window.addEventListener(FLAGS_CHANGED, refresh)
+    return () => window.removeEventListener(FLAGS_CHANGED, refresh)
   }, [])
 
   if (loading) {
