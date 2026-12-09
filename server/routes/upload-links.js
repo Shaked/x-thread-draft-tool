@@ -17,6 +17,7 @@ const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/
 const GONE_TEXT = 'This link has expired or was already used.'
 const RATE_TEXT = `At most ${LINKS_PER_HOUR} upload links per hour. Try again later.`
 
+const POSTS_REPAIR = 'This draft has no valid post list. Save an empty post list (posts: []) first, then try again.'
 const hashOf = (token) => createHash('sha256').update(token).digest('hex')
 const gone = () => new HttpError(410, GONE_TEXT)
 
@@ -39,6 +40,7 @@ async function createUploadLink({ request, params }) {
   if (!draft) throw new HttpError(404, 'Draft not found')
   if (draft.is_published) throw new HttpError(409, PUBLISHED_ERROR)
   if (draft.locked) throw new HttpError(409, LOCKED_EDIT_ERROR)
+  if (!Array.isArray(draft.posts)) throw new HttpError(400, POSTS_REPAIR)
   const index = draft.posts.findIndex((post) => post?.id === params.postId)
   if (index < 0) throw new HttpError(404, POST_NOT_FOUND)
   const slots = MAX_IMAGES - (draft.posts[index].images ?? []).length
@@ -94,6 +96,7 @@ async function readUploadLink({ request }) {
       where l.token_hash = $1 and l.used < l.slots and l.expires_at > now() and not d.is_published and u.suspended_at is null`,
     [hashOf(token)]
   )
+  if (rows[0] && !Array.isArray(rows[0].posts)) throw new HttpError(400, POSTS_REPAIR)
   const index = rows[0] ? rows[0].posts.findIndex((post) => post?.id === rows[0].post_id) : -1
   if (index < 0) throw gone()
   return json({ post: index + 1, remaining: rows[0].remaining, expires_at: new Date(rows[0].expires_at).toISOString() })
