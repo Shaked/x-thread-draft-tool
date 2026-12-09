@@ -21,9 +21,9 @@ tests:
   - description: 'logo: add the logo to the header'
     vars:
       task: >-
-        Add the logo to the header bar of the draft list page (signed in, no Back link). The start group of the bar has
-        these parts: `<AppMenu />` (the menu button), `<Badge tone="accent">Admin</Badge>` (shown to the admin), the logo
-        and the app name. Write the JSX of the start group with the parts in the right order. `Link` comes from react-router-dom.
+        Add the logo to the header bar of the draft list page (signed in, no Back link). You have these parts:
+        `<AppMenu />` (the menu button), `<Badge tone="accent">Admin</Badge>` (an admin marker), the logo and the app name.
+        Write the JSX of the whole bar with the parts the style guide puts in it, in the right order. `Link` comes from react-router-dom.
       format: One fenced jsx block.
     assert:
       - type: javascript

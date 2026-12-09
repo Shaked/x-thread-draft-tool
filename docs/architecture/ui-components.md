@@ -411,7 +411,7 @@ Some components have a second implementation behind the Components feature flag 
 | `actions` | `[{ label, variant, onClick, autoFocus }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. Under 600 px they stack, the last one on top. |
 | `dismissible` | boolean | `true` | `false` ignores Escape and the scrim. |
 | `returnTo` | ref | | Where focus goes on close. Default: the element that had focus when it opened. |
-| `placement` | `center` \| `sheet-start` | `center` | `sheet-start` is the menu drawer: a full-height panel on the inline start edge, `--drawer-w` wide, mirrored under RTL. |
+| `placement` | `center` \| `sheet-start` \| `sheet-end` | `center` | `sheet-end` is the menu drawer: a full-height panel on the inline end edge, `--drawer-w` wide, mirrored under RTL. `sheet-start` is the same on the inline start edge (History). |
 | `id` | string | | Set on the panel (the menu uses it for `aria-controls`). |
 
 - States: rendered in a portal on `document.body`; `#root` is `inert` and the page does not scroll while open; Tab stays inside; Escape and the scrim close it; focus returns to the opener. Centred from 600 px, a bottom sheet below. `useConfirm()` returns `confirm({ title, body, confirmLabel, tone })`, which resolves `true` for the confirm button and `false` for Cancel, Escape or the scrim; a `danger` tone focuses Cancel. `ConfirmProvider` sits above the routes in `App.jsx`.
