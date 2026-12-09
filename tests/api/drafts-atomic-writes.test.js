@@ -4,7 +4,7 @@
 // post tools call one route each (#412), which checks the version it read when it writes. Real route(), real SQL (PGlite).
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}) }))
+vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => true) }))
 import * as router from '../../server/router.js'
 import { deleteBlobUrls } from '../../server/blob.js'
 import { callTool } from '../../server/mcp/tools.js'
@@ -43,6 +43,7 @@ beforeEach(async () => {
   failOn = null
   beforePostWrite = null
   vi.restoreAllMocks()
+  deleteBlobUrls.mockReset().mockResolvedValue(true)
   await db.reset()
   alice = await db.insertUser({ github_id: 1, login: 'alice' })
   aliceCookie = await db.cookieFor(alice)
@@ -255,6 +256,118 @@ describe('POST /api/drafts/:id/publish', () => {
     failOn = null
     expect(await rowOf(draft.id)).toEqual(before)
     expect(deleteBlobUrls).not.toHaveBeenCalled()
+  })
+})
+
+describe('publish and delete: files that cannot be removed', () => {
+  // A file under the owner's own folder, which is the only kind a publish or delete removes.
+  let counter = 0
+  const ownUrl = (n = counter) => `https://abc.public.blob.vercel-storage.com/drafts/${alice.id}/a${n}.png`
+  // Each draft gets its own file: a file a saved version of another draft still uses is never deleted.
+  const withImage = () => [{ id: 'a', text: 'first', images: [{ url: ownUrl(++counter) }], embeddedTweet: null }]
+  const remove = (id, ifMatch) =>
+    route(apiRequest(`/api/drafts/${id}`, { method: 'DELETE', cookie: aliceCookie, headers: ifMatch === undefined ? {} : { 'if-match': ifMatch } }))
+  const exists = async (id) => (await db.pg.query('select 1 from drafts where id = $1', [id])).rows.length === 1
+
+  it('publish with no If-Match still works and has no flag', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: withImage() })
+    const res = await publish(draft.id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).not.toHaveProperty('images_not_deleted')
+    expect((await rowOf(draft.id)).is_published).toBe(true)
+  })
+
+  it('publish whose file delete throws or fails is still 200, published, with images_not_deleted', async () => {
+    for (const failure of [() => Promise.reject(new Error('blob down')), () => Promise.resolve(false)]) {
+      const draft = await db.insertDraft(alice.id, { posts: withImage() })
+      deleteBlobUrls.mockImplementationOnce(failure)
+      const res = await publish(draft.id, '"1"')
+      expect(res.status).toBe(200)
+      expect((await res.json()).images_not_deleted).toBe(true)
+      expect((await rowOf(draft.id)).is_published).toBe(true)
+    }
+  })
+
+  it('delete with no If-Match still works: the row goes, then the files', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: withImage() })
+    const res = await remove(draft.id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(await exists(draft.id)).toBe(false)
+    expect(deleteBlobUrls).toHaveBeenCalledWith([ownUrl(counter)])
+  })
+
+  it('delete with the current version or * works', async () => {
+    const a = await db.insertDraft(alice.id, { posts: POSTS() })
+    const b = await db.insertDraft(alice.id, { posts: POSTS() })
+    expect((await remove(a.id, '"1"')).status).toBe(200)
+    expect((await remove(b.id, '*')).status).toBe(200)
+  })
+
+  it('delete with a stale If-Match is 412 with the current draft, and nothing is written or deleted', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: withImage() })
+    await patchDraft(draft.id, { title: 'moved on' })
+    const before = await rowOf(draft.id)
+    const res = await remove(draft.id, '"1"')
+    expect(res.status).toBe(412)
+    const body = await res.json()
+    expect(body.version).toBe(2)
+    expect(body.draft.title).toBe('moved on')
+    expect(await rowOf(draft.id)).toEqual(before)
+    expect(deleteBlobUrls).not.toHaveBeenCalled()
+  })
+
+  it('delete with a weak tag or a malformed one is refused and the draft stays', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: POSTS() })
+    expect((await remove(draft.id, 'W/"1"')).status).toBe(412)
+    expect((await remove(draft.id, '1')).status).toBe(400)
+    expect(await exists(draft.id)).toBe(true)
+  })
+
+  it('delete of an unknown or another user draft is 404', async () => {
+    const bob = await db.insertUser({ github_id: 2, login: 'bob' })
+    const draft = await db.insertDraft(bob.id, { posts: POSTS() })
+    expect((await remove(draft.id)).status).toBe(404)
+    expect((await remove('not-a-uuid')).status).toBe(404)
+    expect(await exists(draft.id)).toBe(true)
+  })
+
+  it('delete whose file delete throws or fails is still 200, the row is gone, with images_not_deleted', async () => {
+    for (const failure of [() => Promise.reject(new Error('blob down')), () => Promise.resolve(false)]) {
+      const draft = await db.insertDraft(alice.id, { posts: withImage() })
+      deleteBlobUrls.mockImplementationOnce(failure)
+      const res = await remove(draft.id, '"1"')
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({ ok: true, images_not_deleted: true })
+      expect(await exists(draft.id)).toBe(false)
+    }
+  })
+
+  it('a failure while deleting the row rolls back and deletes no file', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: withImage() })
+    failOn = (text) => text.startsWith('delete from drafts')
+    expect((await remove(draft.id)).status).toBe(500)
+    failOn = null
+    expect(await exists(draft.id)).toBe(true)
+    expect(deleteBlobUrls).not.toHaveBeenCalled()
+  })
+})
+
+describe('deleteBlobUrls answers whether every file went', () => {
+  it('false when the store throws, false when the ledger write fails, true otherwise', async () => {
+    const actual = await vi.importActual('../../server/blob.js')
+    const url = 'https://abc.public.blob.vercel-storage.com/drafts/x/a.png'
+    const del = vi.fn()
+    actual.setBlobImpl({ del })
+    del.mockRejectedValueOnce(new Error('store down'))
+    expect(await actual.deleteBlobUrls([url])).toBe(false)
+    del.mockResolvedValueOnce()
+    failOn = (text) => text.startsWith('delete from image_files')
+    expect(await actual.deleteBlobUrls([url])).toBe(false)
+    failOn = null
+    del.mockResolvedValueOnce()
+    expect(await actual.deleteBlobUrls([url])).toBe(true)
+    expect(await actual.deleteBlobUrls(['https://example.com/not-blob.png'])).toBe(true)
   })
 })
 

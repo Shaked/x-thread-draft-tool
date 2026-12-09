@@ -233,13 +233,21 @@ export const draftsApi = {
     return data.draft
   },
 
-  async publish(id) {
-    const data = await request(`/drafts/${encodeURIComponent(id)}/publish`, { method: 'POST' })
-    return data.draft
+  /**
+   * `version` goes as If-Match: a stale one is a 412 (`err.draft` is the current draft) and nothing is published.
+   * Answers `{ draft, images_not_deleted }`; `images_not_deleted` is true when the draft is published but some image file stayed.
+   */
+  async publish(id, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    const data = await request(`/drafts/${encodeURIComponent(id)}/publish`, { method: 'POST', headers })
+    return { draft: data.draft, images_not_deleted: data.images_not_deleted === true }
   },
 
-  remove(id) {
-    return request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  /** `version` goes as If-Match: a stale one is a 412 and nothing is deleted. Answers `{ ok, images_not_deleted }`. */
+  async remove(id, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    const data = await request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE', headers })
+    return { ok: true, images_not_deleted: data.images_not_deleted === true }
   },
 
   /** The history (H9): `{ revisions, next_before }`, newest first. Pass `next_before` as `before` for older ones. */

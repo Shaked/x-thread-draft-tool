@@ -84,16 +84,18 @@ export async function getPrivateBlob(key) {
 
 /**
  * Deletes Blob objects by URL. Ignores URLs that are not managed Blob URLs and never throws:
- * a failed delete must not block the database change that follows it.
+ * a failed delete must not block the database change that follows it. Answers false when a file could not be
+ * removed (the store or the image ledger failed), so a route can tell the person; true otherwise.
  */
 export async function deleteBlobUrls(urls) {
   const blobUrls = urls.filter(isBlobUrl)
-  if (blobUrls.length === 0) return
+  if (blobUrls.length === 0) return true
   try {
     await impl.del(blobUrls)
-    await forgetImages(blobUrls)
+    return await forgetImages(blobUrls)
   } catch (error) {
     console.error('[blob] delete failed', error)
+    return false
   }
 }
 

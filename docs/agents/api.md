@@ -223,9 +223,14 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/duplicate -H "Authorization: Bearer $T
 curl -s "$BASE/api/drafts/DRAFT_ID/export?format=text" -H "Authorization: Bearer $TOKEN"
 
 # Publish (owner): deletes the draft's images and clears them from posts. Atomic; publishing again is a 200 with no write.
+# If-Match is optional ("No header means no check"); a stale one is 412 and nothing is published (see "Concurrent edits").
+# The files go after the commit. If one cannot be deleted the draft is still published and the answer has `"images_not_deleted": true`
+# (the key is absent otherwise): the file may stay in storage.
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOKEN"
 
 # Delete (owner): deletes the draft and its images
+# Same If-Match rules: optional, a stale one is 412 with the current draft and the draft stays. The row is deleted and committed
+# first, its files after; if a file cannot be deleted the answer is still 200 `{ "ok": true, "images_not_deleted": true }`.
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -378,14 +383,17 @@ The caller is the `ci-smoke` user, and it sees only its own drafts. CI tokens wo
 
 ## Concurrent edits: ETag and If-Match
 
-Every write (PATCH a draft, PATCH one post, publish) runs in one transaction on a locked row and
+Every write (PATCH a draft, PATCH one post, publish, delete) runs in one transaction on a locked row and
 adds 1 to the draft `version`. `GET /api/drafts/:id` and every write response carry `ETag: "<version>"`.
 The full picture (who sends which version, the editor, the 304 check): [docs/architecture/draft-sync.md](../architecture/draft-sync.md).
 
 - Send `If-Match: "<version>"` with a write to refuse it when the draft changed since you read it.
   A stale tag is `412` with `{ "error": "...", "version": <current>, "draft": <current draft> }` (and the `ETag` header); nothing is written.
   Re-read, then decide whether to repeat the change. Do not retry blindly.
-- `If-Match: *` matches any current version. No header means no check.
+- `If-Match: *` matches any current version. No header means no check. This holds for publish and delete too: the
+  editor and the draft list send the version on screen, while API clients and AI apps (MCP `publish_draft`, `delete_draft`) may leave it out.
+- Publish and delete remove image files after the database change commits. When a file or its ledger row cannot be
+  removed, the answer is still a success and carries `images_not_deleted: true`; nothing is rolled back.
 - A weak tag (`W/"3"`) never matches on a write (RFC 9110 strong comparison): `412`.
 - Anything else (`3` without quotes, a list, text) is `400`.
 - A replay is `200` with no write and no version change: the same text on a post, the same title and posts on

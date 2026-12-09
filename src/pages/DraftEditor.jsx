@@ -638,12 +638,30 @@ function DraftEditorBody({ user }) {
       if (!saved) throw new Error('Could not save your latest edits. Try again.')
 
       // The server deletes the draft's images, clears them from posts and marks it published.
-      await draftsApi.publish(id)
+      // It sends the version on screen as If-Match: a draft changed in another app is refused, and the banner shows.
+      const { images_not_deleted: imagesStayed } = await draftsApi.publish(id, versionRef.current)
 
-      toast({ message: 'Draft published successfully!', tone: 'success' })
+      toast(imagesStayed
+        ? { message: 'Draft published. Some image files could not be deleted and may stay in storage.' }
+        : { message: 'Draft published successfully!', tone: 'success' })
       navigate('/')
     } catch (err) {
-      console.error('Publish error:', err)
+      if (err.status === 412) {
+        // Nothing was published. Show the existing conflict banner (as a refused save does).
+        if (lockedRef.current) {
+          const opened = await openIncoming(err.draft)
+          err.draft = opened?.draft
+          err.seals = opened?.seals
+        }
+        mergedPendingRef.current = false
+        conflictRef.current = true
+        setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft, seals: err.seals })
+        idbSet(mineKeyOf(id), keptFor(plainText(draftRef.current))).catch(() => {})
+        setSynced(true)
+        toast({ message: 'Not published: the draft changed in another app. Choose which version to keep.' })
+        return
+      }
+      console.error('Publish error:', errorCodeOf(err))
       toast({ message: 'Failed to publish: ' + err.message, tone: 'danger' })
     } finally {
       setSaving(false)
