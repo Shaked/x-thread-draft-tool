@@ -127,6 +127,9 @@ async function uploadViaLink({ request }) {
     const bytes = new Uint8Array(await request.arrayBuffer())
     if (bytes.byteLength > MAX_BYTES) throw new HttpError(413, 'Image must be 4 MB or smaller')
     if (bytes.byteLength === 0) throw new HttpError(400, 'Empty upload')
+    // A draft whose stored posts stopped being an array would crash the edit (posts.map): answer the shared hint instead.
+    const stored = await query('select posts from drafts where id = $1', [link.draft_id])
+    if (stored.rows[0] && !Array.isArray(stored.rows[0].posts)) throw new HttpError(400, POSTS_REPAIR)
     url = await storeChecked(link.user_id, link.draft_id, bytes)
 
     const plan = (posts) => {

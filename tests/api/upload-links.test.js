@@ -124,6 +124,17 @@ describe('POST /api/upload-links/images', () => {
     expect((await query('select version from drafts where id = $1', [draft.id])).rows[0].version).toBe(draft.version + 2)
   })
 
+  it('answers 400 with the posts: [] repair hint when the stored posts is not an array, and adds no image', async () => {
+    const token = tokenOf(await link())
+    await query(`update drafts set posts = '{"id":"p1"}'::jsonb where id = $1`, [draft.id])
+    const res = await upload(token)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('posts: []')
+    const { rows } = await query('select posts from drafts where id = $1', [draft.id])
+    expect(rows[0].posts).toEqual({ id: 'p1' })
+    expect((await query('select used from image_upload_links')).rows[0].used).toBe(0)
+  })
+
   it('stops when the slots are used up, and answers 410', async () => {
     const images = [{ url: 'https://x/1.png' }, { url: 'https://x/2.png' }, { url: 'https://x/3.png' }]
     const d = await db.insertDraft(alice.id, { posts: [{ id: 'p1', text: 'a', images, embeddedTweet: null }] })
