@@ -162,11 +162,11 @@ describe('share links of a locked draft (#397)', () => {
     const draft = await makeLocked()
     const { token } = await (await browserShare(draft, { one_time: false })).res.json()
     expect((await (await publicGet(`/share/${token}?format=sealed`)).json()).view_notice).toBe(false)
-    await db.pg.query("update users set ui_flags = coalesce(ui_flags, '{}'::jsonb) || '{\"share_views\":\"on\"}'::jsonb where id = $1", [carol.id])
+    await db.setFlagConfig('share_views', 'all', 'on')
     try {
       expect((await (await publicGet(`/share/${token}?format=sealed`)).json()).view_notice).toBe(true)
     } finally {
-      await db.pg.query("update users set ui_flags = ui_flags - 'share_views' where id = $1", [carol.id])
+      await db.setFlagConfig('share_views', 'admin', 'off')
     }
   })
 })

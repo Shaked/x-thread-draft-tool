@@ -119,7 +119,7 @@ Set `BASE` and `TOKEN` first. "Owner" means the draft must belong to the token's
 ### Identity
 
 ```bash
-curl -s $BASE/api/auth/me -H "Authorization: Bearer $TOKEN"        # { user, auth: "token" }
+curl -s $BASE/api/auth/me -H "Authorization: Bearer $TOKEN"        # { user, auth: "token" }; user.flags is what each feature flag gives you
 curl -s -X POST $BASE/api/auth/logout                               # browser sessions only
 ```
 
@@ -408,3 +408,7 @@ The full picture (who sends which version, the editor, the 304 check): [docs/arc
   `update_draft` and `update_post` (from `get_draft`). A conflict is a tool error
   (`isError`) with the current `version`, telling you to call `get_draft` again. `add_post` takes an optional `post_id`: the same id and text
   again changes nothing; the same id with other text is a 409 tool error.
+
+## Feature flags (#956)
+
+Four feature flags (`look`, `components`, `share_views`, `encryption`) each have one audience, `none`, the owner's account only, or `all`, and one on-value, stored once on the server. Your account gets the on-value only when the audience covers it; otherwise it gets the flag's default. `GET /api/auth/me` returns `user.flags`, for example `{ "look": "default", "components": "default", "share_views": "off", "encryption": "shadow" }`: those are the values you get, with the audience already applied. A client never decides the audience. The owner sets the audience and the value; every change is audited. No agent sets an audience to `all` on Production. Test with `tests/api/flag-audience.test.js`.

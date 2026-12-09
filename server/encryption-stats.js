@@ -9,6 +9,7 @@
 // Together no plain copy goes unseen.
 import { query } from './db.js'
 import { SEALED_RE } from './data-crypto.js'
+import { encryptionModeSql, flagJoin } from './admin/flag-sql.js'
 
 export const ENCRYPTION_MODES = ['shadow', 'no', 'yes']
 
@@ -107,11 +108,12 @@ const addCounts = (a, b) => Object.fromEntries(Object.keys(a).map((key) => [key,
 const zeroTables = () => Object.fromEntries(TABLES.map((name) => [name, emptyCounts()]))
 const totalOf = (tables) => TABLES.reduce((sum, name) => addCounts(sum, tables[name]), emptyCounts())
 
-const MODE_SQL = "case when ui_flags->>'encryption' in ('shadow', 'no', 'yes') then ui_flags->>'encryption' else 'shadow' end"
+const MODE_SQL = encryptionModeSql({ u: 'users' })
+const MODE_FROM = `users ${flagJoin('encryption')}`
 
 /** One account's own counts: `{ mode, tables, total }`. Counts only. */
 export async function userEncryptionStats(userId, run = query) {
-  const [{ rows }, counts] = await Promise.all([run(`select ${MODE_SQL} as mode from users where id = $1`, [userId]), countsByUser(run, userId)])
+  const [{ rows }, counts] = await Promise.all([run(`select ${MODE_SQL} as mode from ${MODE_FROM} where users.id = $1`, [userId]), countsByUser(run, userId)])
   const tables = counts.get(String(userId).toLowerCase()) ?? zeroTables()
   return { mode: rows[0]?.mode ?? 'shadow', tables, total: totalOf(tables) }
 }
@@ -121,7 +123,7 @@ const MAX_USERS = 500
 /** Every account: `{ total, tables, users: [{ id, login, mode, tables, total }], users_truncated }`. Counts only. */
 export async function adminEncryptionStats(run = query) {
   const [{ rows: users }, counts] = await Promise.all([
-    run(`select id::text as id, login, ${MODE_SQL} as mode from users order by created_at, id limit ${MAX_USERS + 1}`),
+    run(`select users.id::text as id, users.login, ${MODE_SQL} as mode from ${MODE_FROM} order by users.created_at, users.id limit ${MAX_USERS + 1}`),
     countsByUser(run, null)
   ])
   const listed = users.slice(0, MAX_USERS).map((user) => {
@@ -130,7 +132,7 @@ export async function adminEncryptionStats(run = query) {
   })
   const tables = zeroTables()
   // Every account, not only the listed ones.
-  const { rows: modeRows } = await run(`select ${MODE_SQL} as mode, count(*)::int as n from users group by 1`)
+  const { rows: modeRows } = await run(`select ${MODE_SQL} as mode, count(*)::int as n from ${MODE_FROM} group by 1`)
   const modes = { shadow: 0, no: 0, yes: 0 }
   for (const row of modeRows) modes[row.mode] = row.n
   for (const userTables of counts.values()) for (const name of TABLES) tables[name] = addCounts(tables[name], userTables[name])

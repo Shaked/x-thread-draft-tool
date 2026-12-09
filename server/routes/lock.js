@@ -12,6 +12,7 @@ import { blobKey, imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
 import { logError } from '../log-error.js'
 import { PUBLISHED_ERROR } from './draft-edits.js'
+import { encryptionModeSql, flagJoin } from '../admin/flag-sql.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
@@ -43,7 +44,7 @@ const LEFT_OVER = {
  * flag is `yes` (shadow and no keep them: the owner's decision on #391). The job itself is the only other place that deletes one.
  */
 const backupsGoWithTheLock = async (q, uid) =>
-  (await q("select coalesce(ui_flags->>'encryption', 'shadow') = 'yes' as yes from users where id = $1", [uid])).rows[0]?.yes === true
+  (await q(`select ${encryptionModeSql()} = 'yes' as yes from users u ${flagJoin('encryption')} where u.id = $1`, [uid])).rows[0]?.yes === true
 
 async function clearHistoryBackups(q, draftId) {
   await q('update draft_revisions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])

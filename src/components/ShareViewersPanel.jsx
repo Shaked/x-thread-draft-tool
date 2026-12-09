@@ -17,7 +17,8 @@ const EMPTY = { total_views: 0, unique_viewers: 0, viewers: [] }
 
 // The owner's share_views switch (#671): 'on', 'off', or 'unknown' when the flags cannot be read.
 const recordingOf = (flags) => {
-  const value = flags?.find((flag) => flag.name === 'share_views')?.value
+  const flag = flags?.find((item) => item.name === 'share_views')
+  const value = flag?.effective ?? flag?.value
   return value === 'on' || value === 'off' ? value : 'unknown'
 }
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { adminApi, authApi } from './utils/api'
+import { authApi } from './utils/api'
 import { CurrentUserContext, isAdmin } from './utils/currentUser'
 import ViewAsBar from './components/ViewAsBar'
 import LinkedNotice from './components/LinkedNotice'
@@ -15,7 +15,7 @@ import AppsPage from './pages/AppsPage'
 import PrivacySettingsPage from './pages/PrivacySettingsPage'
 import AboutPage from './pages/AboutPage'
 import { applyTheme, getTheme } from './utils/theme'
-import { allowFlags, forgetFlags, setKit, setSkin } from './utils/skin'
+import { applyFlags, forgetFlags } from './utils/skin'
 import { clearCachedDrafts } from './utils/draftCache'
 import { ToastProvider } from './ui/Toast'
 import { ConfirmProvider } from './ui/Dialog'
@@ -47,16 +47,10 @@ function App() {
     authApi
       .me()
       .then(async (res) => {
-        // The look flags are the admin's (#483): everyone else gets the default look. The admin's account choice is copied
-        // to this device before the first render, so the Rare components do not flash in.
-        allowFlags(isAdmin(res.user))
-        if (!isAdmin(res.user)) forgetFlags()
-        if (isAdmin(res.user)) {
-          const flags = await adminApi.flags().catch(() => null)
-          const valueOf = (name) => flags?.find((flag) => flag.name === name)?.value
-          if (valueOf('look')) setSkin(valueOf('look'))
-          if (valueOf('components')) setKit(valueOf('components'))
-        }
+        // The look flags come from the server (#956): /api/auth/me says what this account gets after the audience of each flag
+        // is applied. A value stored on this device is only a copy for the first paint, never the answer. Signed out: the defaults.
+        if (res.user) applyFlags(res.user.flags)
+        else forgetFlags()
         setUser(res.user ?? null)
         if (res.suspended === true) setSuspended(true)
         // Nobody is signed in (a session that ended elsewhere, such as the consent page's sign-out): no
@@ -65,7 +59,7 @@ function App() {
       })
       .catch((err) => {
         console.error('Failed to load session:', err)
-        allowFlags(false)
+        applyFlags(null)
         setUser(null)
       })
       .finally(() => setLoading(false))

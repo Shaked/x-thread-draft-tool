@@ -7,6 +7,7 @@ import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
 import { linkOrigin, signPosts } from '../image-links.js'
 import { PRIVATE_LINK } from '../locked-drafts.js'
+import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { extractTokenAndFormat, htmlResponse, jsonResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -84,9 +85,10 @@ async function getShare({ request, url, path }) {
             coalesce(u.name, u.login) as author_name,
             u.login as author_handle,
             u.avatar_url as author_avatar,
-            coalesce(u.ui_flags ->> 'share_views', 'off') as share_views
+            ${flagValueSql('off')} as share_views
        from drafts d
        left join users u on u.id = d.user_id
+       ${flagJoin('share_views')}
       where d.id = $1 and d.locked = $2`,
     [consumed.rows[0].draft_id, sealed]
   )

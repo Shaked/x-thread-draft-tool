@@ -254,7 +254,7 @@ describe('query budget per flow (plan section 3.2)', () => {
 
 describe('share link view recording', () => {
   it('GET /share/:token: 2 before the answer, with the owner flag on', async () => {
-    await db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: 'on' })])
+    await db.setFlagConfig('share_views', 'all', 'on')
     const created = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens`, { method: 'POST', cookie, body: { one_time: false } }))
     const { token: shareToken } = await created.json()
     const spy = spyPerf()
