@@ -1,6 +1,6 @@
 # The installed app keeps one update behaviour
 
-- A new version of the app takes over at once, as before. A page you open after the deploy gets the new version.
+- A new version of the app takes over at once, as before. The first time you open the app after a deploy, you may still see the old version; the next time you open it, you get the new one.
 - A page that was already open reloads itself once, when a later update check finds the new version; Reload on the About page does it on request.
 - Only code comments changed: they now say this the same way in both places.
 

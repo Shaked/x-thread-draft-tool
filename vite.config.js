@@ -36,8 +36,9 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       // One behaviour: a new service worker installs and takes over at once (skipWaiting + clientsClaim in
-      // workbox below). A page loaded after the deploy gets the new build. A page that was already open
-      // reloads itself once the new worker takes control, if a later update check finds the new build:
+      // workbox below). A page opened after the deploy still shows the build the old worker cached; the new
+      // worker takes control without a reload, so the next load gets the new build. A page that was already
+      // open reloads itself once the new worker takes control, if a later update check finds the new build:
       // registerSW's controlling handler does that in prompt mode when no onNeedReload is passed.
       registerType: 'prompt',
       injectRegister: false,
