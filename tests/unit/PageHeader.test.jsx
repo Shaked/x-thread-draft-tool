@@ -127,3 +127,43 @@ describe("PageHeader layout 'right' is the default (#961)", () => {
     expect(screen.getByRole('dialog', { name: 'Menu' }).closest('.ui-dialog')).toHaveClass('ui-dialog--sheet-end')
   })
 })
+
+// The feature flag `header` chooses the layout (#961): /api/auth/me answers `user.flags.header` after the audience is applied (#956).
+describe('PageHeader follows the header flag of the signed-in account (#961)', () => {
+  afterEach(cleanup)
+  const first = (container) => container.querySelector('.ui-page-header__bar').firstElementChild
+  const last = (container) => container.querySelector('.ui-page-header__bar').lastElementChild
+
+  it("flag 'left': the menu button is first and the drawer opens on the inline start edge", () => {
+    const { container } = renderHeader({}, { login: 'owner', role: 'admin', flags: { header: 'left' } })
+    expect(first(container)).toBe(screen.getByRole('button', { name: 'Menu' }))
+    expect(container.querySelector('.ui-page-header__brand--lockup')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('dialog', { name: 'Menu' }).closest('.ui-dialog')).toHaveClass('ui-dialog--sheet-start')
+  })
+
+  it("flag 'left' reaches a normal account too (audience all), with no Admin badge", () => {
+    const { container } = renderHeader({}, { login: 'someone', role: 'user', flags: { header: 'left' } })
+    expect(first(container)).toBe(screen.getByRole('button', { name: 'Menu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.queryByRole('status', { name: 'You are the admin' })).toBeNull()
+  })
+
+  it.each([
+    ["flag 'right'", { login: 'owner', role: 'admin', flags: { header: 'right' } }],
+    ['no flags in the answer', { login: 'owner', role: 'admin' }],
+    ['an unknown value', { login: 'owner', role: 'admin', flags: { header: 'middle' } }],
+    ['nobody signed in', null]
+  ])('%s: the menu button is last and the drawer opens on the inline end edge', (_name, user) => {
+    const { container } = renderHeader({}, user)
+    expect(last(container)).toBe(screen.getByRole('button', { name: 'Menu' }))
+    expect(container.querySelector('.ui-page-header--left')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('dialog', { name: 'Menu' }).closest('.ui-dialog')).toHaveClass('ui-dialog--sheet-end')
+  })
+
+  it('the layout prop wins over the flag', () => {
+    const { container } = renderHeader({ layout: 'right' }, { login: 'owner', role: 'admin', flags: { header: 'left' } })
+    expect(last(container)).toBe(screen.getByRole('button', { name: 'Menu' }))
+  })
+})

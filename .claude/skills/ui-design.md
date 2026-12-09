@@ -31,7 +31,7 @@ One bar, `PageHeader`. Order from the inline start: 1) the logo and app name, or
 - The page title (`h1`) is under the bar, never in it. Title 1 to 4 words, sentence case: "Your threads", "API tokens".
 - A new page action goes in PageHeader `actions`, never in `status` (text and badges only) and never next to the logo.
 - The bar has two layouts, the `PageHeader` prop `layout`. `right` is the default and is the order above. `left` (#961): 1) the Menu button, first, at the inline start on every page, its glyph's start edge on the content's start edge, 2) the logo on its mount and the two-line app name, or the Back link, 3) the page actions, then Sign out (from 768 px). The drawer opens from the inline start edge, titled "Menu", with no app name and no logo; the Admin badge stays in the drawer.
-- One layout per screen, chosen by the feature flag `header` (values `right` and `left`; audience none, admin or all; it starts at admin with `right`). The flag is wired after the audience model of #956 is merged; until then every page shows `right`. A page never passes `layout` itself.
+- One layout per screen, chosen by the feature flag `header` (values `right` and `left`; audience none, admin or all; it starts at admin with `right`, so everyone has `right` until the admin changes it on `/admin/flags`, section "Top bar"). `PageHeader` reads what the account gets from `user.flags.header` of `/api/auth/me`. A page never passes `layout` itself.
 - Signed-out screens use `bar={false}`: no menu, no actions, no bottom bar.
 - A settings page: `<Page width="narrow">`, `<PageHeader title="…" back={{ to: '/', label: 'Back to drafts' }} />`, no logo.
 

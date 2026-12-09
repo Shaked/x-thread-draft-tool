@@ -74,8 +74,8 @@ describe('/api/auth/me tells each account what it gets', () => {
     expect([normalFlags.look, normalFlags.components]).toEqual([forNormal, forNormal])
   })
 
-  it('answers the four flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow' })
+  it('answers the five flags and nothing about the audience', async () => {
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 

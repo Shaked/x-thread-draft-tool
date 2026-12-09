@@ -4,6 +4,7 @@ import AppMenu from '../components/AppMenu'
 import { Link } from 'react-router-dom'
 import Button from './Button'
 import Logo from './Logo'
+import { useCurrentUser } from '../utils/currentUser'
 
 // The logo and app name as one link to `/`. `lockup` is the 'left' treatment: the logo on its mount and the name on two lines.
 function Brand({ lockup }) {
@@ -30,10 +31,13 @@ function Brand({ lockup }) {
 // The top of a page: the logo and app name (or the Back link), the signed-in actions (AppBar), the menu button last, the title and a subtitle.
 // `actions` go into the AppBar: in the header from 768 px, in the fixed bottom bar on phones.
 // `bar={false}` drops the menu and the bar: a screen for a signed-out visitor (sign-in, a draft that needs sign-in, a shared preview).
-// `layout`: 'right' (default: brand first, menu button last, drawer on the inline end edge) or 'left' (#961: the menu button first,
+// The bar has two layouts (#961): 'right' (brand first, menu button last, drawer on the inline end edge) and 'left' (the menu button first,
 // its glyph on the content's start edge, the drawer on the inline start edge, and the brand as a two-line lockup with a running stitch under it).
-export default function PageHeader({ title, subtitle, back, actions, menu = true, bar = true, sticky = false, titleSlot, status, layout = 'right' }) {
-  const left = layout === 'left'
+// The feature flag `header` chooses: /api/auth/me answers what this account gets (`user.flags.header`, #956). Anything else is 'right'.
+// `layout` overrides the flag; pages do not pass it.
+export default function PageHeader({ title, subtitle, back, actions, menu = true, bar = true, sticky = false, titleSlot, status, layout }) {
+  const flag = useCurrentUser()?.flags?.header
+  const left = (layout ?? flag) === 'left'
   const className = ['ui-page-header', sticky && 'ui-page-header--sticky', left && 'ui-page-header--left'].filter(Boolean).join(' ')
   return (
     <header className={className}>

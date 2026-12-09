@@ -25,6 +25,11 @@ const SHARE_VIEWS = [
   { value: 'on', label: 'On' }
 ]
 
+const HEADERS = [
+  { value: 'right', label: 'Menu on the right' },
+  { value: 'left', label: 'Menu on the left' }
+]
+
 const AUDIENCES = [
   { value: 'none', label: 'Nobody' },
   { value: 'admin', label: 'Admin only' },
@@ -129,6 +134,11 @@ export default function AdminFlagsPage() {
         </Section>
       )}
       <EncryptionSection flags={state.flags} choose={choose('encryption')} />
+      {flagOf(state.flags, 'header') && (
+        <Section title="Top bar" headingLevel={2} description="Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.">
+          <FlagControls flags={state.flags} name="header" legend="Top bar" options={HEADERS} choose={choose('header')} />
+        </Section>
+      )}
     </Stack>
   )
 }
