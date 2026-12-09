@@ -1,10 +1,11 @@
 # Publish and delete check the version you see
 
-- Publish in the editor and Delete in the draft list now refuse when the draft changed in another app; the editor shows the usual "changed in another app" choice.
+- Publish in the editor and Delete in the draft list now refuse when the draft changed in another app.
+- The editor then shows the usual "changed in another app" choice.
 - If an image file cannot be deleted, publish and delete still work and say that some files may stay in storage.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PR_NUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/951
 
 ## Technical details
 
