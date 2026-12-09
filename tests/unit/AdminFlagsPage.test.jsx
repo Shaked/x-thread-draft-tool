@@ -141,7 +141,7 @@ describe('admin feature flags page', () => {
   it('shows no Top bar section when the server lists no header flag', async () => {
     vi.stubGlobal('fetch', flagsApi())
     renderPage()
-    await screen.findByRole('radio', { name: 'Purple (everyone)' })
+    await screen.findByRole('radio', { name: 'Purple' })
     expect(screen.queryByRole('heading', { name: 'Top bar' })).toBeNull()
   })
 
