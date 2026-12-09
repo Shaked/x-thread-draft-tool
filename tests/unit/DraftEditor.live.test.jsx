@@ -23,7 +23,7 @@ vi.mock('idb-keyval', () => {
     clear: async () => store.clear()
   }
 })
-vi.mock('../../src/components/ThreadComposer', () => ({ default: () => null }))
+vi.mock('../../src/components/ThreadComposer', () => ({ default: ({ readOnly }) => <div data-testid="composer" data-readonly={String(readOnly)} /> }))
 vi.mock('../../src/components/ShareLinkButton', () => ({ default: () => null }))
 vi.mock('../../src/components/ExportOptions', () => ({ default: () => null }))
 
@@ -158,6 +158,44 @@ describe('DraftEditor live updates (#363)', () => {
     await user.type(title, 'y')
     await advance(2000)
     await waitFor(() => expect(screen.queryByText(/A post has more than 4 images\./)).not.toBeInTheDocument())
+  })
+
+  it('#911: a published draft is read-only: title, posts and the lock button are disabled', async () => {
+    draftsApi.get.mockResolvedValue({ ...structuredClone(DRAFT), is_published: true })
+    renderEditor()
+    expect(await screen.findByLabelText('Draft title')).toBeDisabled()
+    expect(screen.getByTestId('composer')).toHaveAttribute('data-readonly', 'true')
+    expect(screen.getByRole('button', { name: 'Lock this draft' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(/This draft has been published/)).toBeInTheDocument()
+  })
+
+  it('#911: a save that raced a publish (409) says to duplicate, freezes the editor and keeps no browser copy', async () => {
+    draftsApi.update.mockRejectedValueOnce(Object.assign(new Error('This draft is published. Duplicate it to edit.'), { status: 409 }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await typer().type(title, 'x')
+    await advance(2000)
+    expect(await screen.findByText(/This draft is published\. Duplicate it to edit\./)).toBeInTheDocument()
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    expect(screen.getByTestId('composer')).toHaveAttribute('data-readonly', 'true')
+    const { set } = await import('idb-keyval')
+    expect(set.mock.calls.filter(([key, value]) => key === 'draft-d1' && value.title === 'Draft onex')).toEqual([])
+  })
+
+  it('#911: a save that raced a publish (412 with a published draft) says to duplicate and merges nothing', async () => {
+    draftsApi.update.mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 412, version: 4, draft: { ...DRAFT, is_published: true, version: 4 } }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await typer().type(title, 'x')
+    await advance(2000)
+    expect(await screen.findByText(/This draft is published\. Duplicate it to edit\./)).toBeInTheDocument()
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    await advance(4000)
+    expect(draftsApi.update).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/changed in another app/)).not.toBeInTheDocument()
+    const { set } = await import('idb-keyval')
+    expect(set.mock.calls.filter(([key, value]) => key === 'draft-d1' && (value.title === 'Draft onex' || value.is_published))).toEqual([])
+    expect(set.mock.calls.filter(([key]) => key.endsWith('-mine'))).toEqual([])
   })
 
   it('#909: other failed checks stay quiet and retry', async () => {
