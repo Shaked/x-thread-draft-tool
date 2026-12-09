@@ -1,6 +1,6 @@
 # Upload links explain how to repair a draft
 
-- When a draft's post list is damaged, creating or opening an image upload link now gives a clear message to save an empty post list first, instead of a server error.
+- When a draft's post list is damaged, creating or opening an image upload link now tells you to save an empty post list first.
 
 Area: Drafts
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/941
