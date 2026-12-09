@@ -4,7 +4,7 @@
 - The menu opens from the end edge and is titled "Menu", with no second app name. The Admin badge now shows in the menu, next to the Admin link.
 
 Area: Design
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/959
 
 ## Technical details
 
