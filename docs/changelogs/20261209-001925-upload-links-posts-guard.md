@@ -3,7 +3,7 @@
 - When a draft's post list is damaged, creating or opening an image upload link now gives a clear message to save an empty post list first, instead of a server error.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PR_NUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/941
 Screenshot: not needed, an API error answer
 
 ## Technical details
