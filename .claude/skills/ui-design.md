@@ -14,6 +14,7 @@ Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an 
 | Screen | Logo | Where |
 |---|---|---|
 | Signed-in page without a Back link (draft list) | `md` + the app name | First in the header bar, at the inline start, in line with the page title. Together they are one link to `/`. |
+| The same page with the header layout `left` | `md` on its mount + the app name on two lines | After the menu button. One link to `/`. See "Header bar", layout `left`. |
 | Signed-in page with a Back link (settings, admin, editor) | none | The Back link takes the logo's place. |
 | Sign-in | `lg` + the app name | Centred, on one line with the `h1` (the app name) at every width, nothing above it (`Hero` does it). |
 | Loading screen | `lg` + the app name | Start of the page, name beside it. |
@@ -22,12 +23,15 @@ Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an 
 - Once per screen. Never in a dialog, the menu drawer (its title is "Menu", no app name), a card, a banner, a toast, an empty state or a list row, and never as decoration.
 - At least `--space-2` of clear space on every side. Nothing sits between the logo and the app name.
 - The app name beside the header logo shows from 360 px; under 360 px only the logo shows and the name stays for screen readers.
+- Header layout `left` only: the logo sits on a mount, `--space-1` of `--color-accent-soft` on every side with a dashed `--color-accent` line (a stitched patch; the logo is a needle and thread), radius `--radius-md`. The name is two lines: "X Thread" (`--font-size-lg`, bold) over "Draft Tool" in capitals (`--font-size-xs`, semibold, `--color-text-soft`). The mount is part of the logo here, so the clear space is counted from the mount and the gap to the name is `--space-3`. `PageHeader` draws it; nothing else may.
 
 ## Header bar (signed-in pages)
 One bar, `PageHeader`. Order from the inline start: 1) the logo and app name, or the Back link, 2) the page actions, then Sign out (from 768 px; under 768 px they are in the bottom bar, which `AppBar` does itself), 3) the Menu button, last, at the inline end. The drawer opens from the same edge, titled "Menu".
 - The menu glyph's end edge lines up with the content's end edge, and the logo's start edge with the title's. The Admin badge is in the drawer, next to the Admin link, never in the bar.
 - The page title (`h1`) is under the bar, never in it. Title 1 to 4 words, sentence case: "Your threads", "API tokens".
 - A new page action goes in PageHeader `actions`, never in `status` (text and badges only) and never next to the logo.
+- The bar has two layouts, the `PageHeader` prop `layout`. `right` is the default and is the order above. `left` (#961): 1) the Menu button, first, at the inline start on every page, its glyph's start edge on the content's start edge, 2) the logo on its mount and the two-line app name, or the Back link, 3) the page actions, then Sign out (from 768 px). The drawer opens from the inline start edge, titled "Menu", with no app name and no logo; the Admin badge stays in the drawer.
+- One layout per screen, chosen by the feature flag `header` (values `right` and `left`; audience none, admin or all; it starts at admin with `right`). The flag is wired after the audience model of #956 is merged; until then every page shows `right`. A page never passes `layout` itself.
 - Signed-out screens use `bar={false}`: no menu, no actions, no bottom bar.
 - A settings page: `<Page width="narrow">`, `<PageHeader title="…" back={{ to: '/', label: 'Back to drafts' }} />`, no logo.
 

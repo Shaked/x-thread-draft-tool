@@ -85,3 +85,58 @@
     white-space: nowrap;
   }
 }
+
+/* Layout 'left' (#961): the menu button is first. Its glyph's start edge lines up with the content's start edge, the same way the
+   'right' layout lines up the end edge. */
+.ui-page-header--left .ui-page-header__bar > .ui-icon-button:first-child {
+  margin-inline-start: calc((var(--hit-min) - var(--icon-size)) / -2);
+}
+
+/* The 'left' brand: the logo on a soft mount with a stitched edge (the logo is a needle and thread), and the name as a two-line
+   lockup, "X Thread" over a small-capitals "Draft Tool". One link to `/`. */
+.ui-page-header__brand--lockup {
+  gap: var(--space-3);
+}
+
+.ui-page-header__brand-mount {
+  display: flex;
+  flex: none;
+  padding: var(--space-1);
+  border: var(--border-width) dashed var(--color-accent);
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-soft);
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.ui-page-header__brand--lockup .ui-page-header__brand-name {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: var(--line-height-tight);
+  white-space: nowrap;
+}
+
+.ui-page-header__brand-lead {
+  font-size: var(--font-size-lg);
+}
+
+.ui-page-header__brand-tail {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  /* A quarter of the smallest space step (1 px): small capitals need a little air between the letters. */
+  letter-spacing: calc(var(--space-1) / 4);
+  text-transform: uppercase;
+}
+
+@media (hover: hover) {
+  .ui-page-header__brand--lockup:hover .ui-page-header__brand-mount {
+    border-color: var(--color-accent-hover);
+    box-shadow: 0 0 0 var(--space-1) var(--color-accent-soft);
+  }
+}
+
+.ui-page-header__brand--lockup:active .ui-page-header__brand-mount {
+  border-color: var(--color-accent-pressed);
+  box-shadow: none;
+}
