@@ -9,15 +9,15 @@ import { useToast } from '../../ui/Toast'
 import { adminApi } from '../../utils/api'
 import { applyFlags, FLAGS_CHANGED } from '../../utils/skin'
 
-// The wording of these choices is the owner's and stays as it was (AGENTS.md). Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
+// The value labels name the value only; "Who gets it" says who gets it (Shaked, 2026-12-09, #963). Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
 const LOOKS = [
-  { value: 'default', label: 'Purple (everyone)' },
-  { value: 'rare', label: 'Rare UI (admin only)' }
+  { value: 'default', label: 'Purple' },
+  { value: 'rare', label: 'Rare UI' }
 ]
 
 const KITS = [
-  { value: 'default', label: 'Plain components (everyone)' },
-  { value: 'rare', label: 'Rare UI components (admin only)' }
+  { value: 'default', label: 'Plain components' },
+  { value: 'rare', label: 'Rare UI components' }
 ]
 
 const SHARE_VIEWS = [
@@ -137,7 +137,7 @@ export default function AdminFlagsPage() {
 function FlagControls({ flags, name, legend, options, choose }) {
   return (
     <Stack gap={4}>
-      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={options.length === 2 && name !== 'share_views' ? 'column' : 'row'} />
+      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views') || name === 'encryption' ? 'column' : 'row'} />
       <SegmentedControl legend="Who gets it" value={flagOf(flags, name)?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} />
     </Stack>
   )
