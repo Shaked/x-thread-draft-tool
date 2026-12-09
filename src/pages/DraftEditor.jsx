@@ -379,7 +379,7 @@ function DraftEditorBody({ user }) {
           if (err.status === 401) setSignedOut(true)
           else {
             setRefusedMessage(prev => refusalOf(err) ?? prev)
-            await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
+            await keepCopyAfter(err, () => idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current }))
           }
           return false
         } finally {
@@ -673,7 +673,8 @@ function DraftEditorBody({ user }) {
   }
 
   // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
-  const frozen = frozenOf(viewAs, swapping, fromCache, user)
+  const published = publishedOf(draft, refusedMessage)
+  const frozen = frozenOf(viewAs, swapping, fromCache, user, published)
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
 
@@ -716,7 +717,7 @@ function DraftEditorBody({ user }) {
         }
       />
 
-      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} openState={openRevisionState} />
+      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} readOnly={published} openState={openRevisionState} />
 
       <div className="editor-content">
         <div className="main-panel">
@@ -725,7 +726,7 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
+            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
             <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (
@@ -795,8 +796,17 @@ function DraftEditorBody({ user }) {
   )
 }
 
+const PUBLISHED_TEXT = 'This draft is published. Duplicate it to edit.'
+
 // The server's reason when it refused a save with 400, else null (#939).
-const refusalOf = err => (err.status === 400 ? err.message || 'The server refused this save.' : null)
+// A 409 is a publish that raced this save (#911).
+const refusalOf = err => (err.status === 409 ? PUBLISHED_TEXT : err.status === 400 ? err.message || 'The server refused this save.' : null)
+
+// Published, or published in another app while this tab saved (#911): the editor is read-only from then on.
+const publishedOf = (draft, refusedMessage) => Boolean(draft.is_published) || refusedMessage === PUBLISHED_TEXT
+
+// A failed save keeps this text in this browser, except after a 409: the draft is published and the text is not kept (#911).
+const keepCopyAfter = (err, keep) => (err.status === 409 ? Promise.resolve() : keep())
 const notSavedOf = (signedOut, conflict, refusedMessage) => Boolean(signedOut || conflict || refusedMessage)
 
 function RefusedBanner({ message }) {
@@ -824,8 +834,8 @@ function lockedViewOf(draft) {
   return { locked, lockedId: locked ? draft.id : false }
 }
 
-// The editor takes no edit while viewing as someone, while a lock or unlock runs (#400), or on a copy opened with no session (#917).
-const frozenOf = (viewAs, swapping, fromCache, user) => [viewAs, swapping, fromCache && !user].some(Boolean)
+// The editor takes no edit on a published draft (#911), while viewing as someone, while a lock or unlock runs (#400), or on a copy opened with no session (#917).
+const frozenOf = (viewAs, swapping, fromCache, user, published) => [viewAs, swapping, fromCache && !user, published].some(Boolean)
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
 const errorCodeOf = err => err?.status ?? err?.message
