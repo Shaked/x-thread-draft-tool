@@ -1,6 +1,6 @@
-# Upload links explain a broken post list
+# Upload links point to the post list repair step
 
-- Adding an image through an upload link to a draft with a broken post list now shows the same "save an empty post list first" hint as the other link steps.
+- Adding an image through an upload link to a draft whose post list is not valid now shows the same "save an empty post list first" hint as the other link steps.
 
 Area: Drafts
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/947
