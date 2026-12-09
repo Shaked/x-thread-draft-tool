@@ -15,7 +15,7 @@ Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an 
 |---|---|---|
 | Signed-in page without a Back link (draft list) | `md` + the app name | In the header bar, right after the menu button. Together they are one link to `/`. |
 | Signed-in page with a Back link (settings, admin, editor) | none | The Back link takes the logo's place. |
-| Sign-in | `lg` | Centred, above the `h1` (the app name), nothing above it (`Hero` does it). |
+| Sign-in | `lg` + the app name | Centred, on one line with the `h1` (the app name) at every width, nothing above it (`Hero` does it). |
 | Loading screen | `lg` + the app name | Start of the page, name beside it. |
 | Other signed-out screen (shared preview, a draft that needs sign-in) | `md` + the app name | Top of the page, above the title, one link to `/`. |
 - The logo is decorative (`aria-hidden`), so the text "X Thread Draft Tool" always sits beside it or directly under it.

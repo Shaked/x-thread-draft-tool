@@ -72,7 +72,7 @@ Some components have a second implementation behind the Components feature flag 
 | `tagline` | string | | One short sentence under the title. |
 | `points` | `[{ icon, text }]` | `[]` | At most 3; `icon` is an `Icon` name, `text` at most 40 characters. |
 
-- States: none. Centred column with the `Logo` (48 px) on top; text has `dir="auto"`. Used only on a signed-out screen.
+- States: none. Centred column. The `Logo` (48 px) and the title share one line (`ui-hero__brand`, no wrap; it mirrors in right-to-left); the tagline and points sit below; text has `dir="auto"`. Used only on a signed-out screen.
 - Example: `<Hero title="X Thread Draft Tool" tagline="Draft X threads. Nothing is posted to X." points={[{ icon: 'lock', text: 'Lock a draft: your browser encrypts it' }]} />`
 
 ## BrandMark
