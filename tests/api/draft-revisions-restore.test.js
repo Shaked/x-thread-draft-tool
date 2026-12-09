@@ -151,6 +151,21 @@ describe('restore a revision (#379)', () => {
     expect(await revisionsOf(id)).toEqual(revisionsBefore)
   })
 
+  it('a revision whose posts the save parser refuses is 400 with its message, and nothing is written (#942)', async () => {
+    const id = await seedDraft([
+      { title: 'Start', posts: [post('a', 'one'), post('a', 'two')] },
+      { title: 'Now', posts: [post('a', 'one'), post('b', 'two')], label: 'edit 2' }
+    ])
+    const before = await stored(id)
+    const revisionsBefore = await revisionsOf(id)
+    const res = await restoreReq(id, 1, { ifMatch: `"${before.version}"` })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('each post needs its own id')
+    expect(await stored(id)).toEqual(before)
+    expect(await revisionsOf(id)).toEqual(revisionsBefore)
+    expect((await restoreReq(id, 2)).status).toBe(200)
+  })
+
   it('a published draft is 409 with the exact message, and nothing is written', async () => {
     const id = await seedDraft(HISTORY())
     await db.pg.query('update drafts set is_published = true where id = $1', [id])

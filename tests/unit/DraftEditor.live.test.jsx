@@ -286,3 +286,150 @@ describe('DraftEditor live updates (#363)', () => {
     expect(screen.queryByText('Live updates paused')).not.toBeInTheDocument()
   })
 })
+
+describe('DraftEditor when the load fails (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('opens this browser\'s copy with a banner when the load fails for another reason', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('Network down'), { status: 503 }))
+    draftsApi.check.mockResolvedValue(UNCHANGED)
+    renderEditor()
+    expect(await screen.findByDisplayValue('Cached title')).toBeTruthy()
+    expect(screen.getByText(/this browser.s copy/)).toBeTruthy()
+  })
+
+  it('still deletes the copy and shows the error on 404', async () => {
+    const { set, get } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }))
+    renderEditor()
+    expect(await screen.findByText('Draft not found')).toBeTruthy()
+    expect(screen.queryByDisplayValue('Cached title')).toBeNull()
+    expect(await get('draft-d1')).toBeUndefined()
+  })
+
+  it('deletes the copy and shows the sign-in screen on 401', async () => {
+    const { set, get } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderEditor()
+    expect(await screen.findByText('Sign in to open this draft')).toBeTruthy()
+    expect(screen.queryByDisplayValue('Cached title')).toBeNull()
+    expect(await get('draft-d1')).toBeUndefined()
+  })
+
+  it('ignores a copy with no version, so no save goes out without If-Match', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { id: 'd1', title: 'Cached title', posts: [] })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    renderEditor()
+    expect(await screen.findByText('Error')).toBeTruthy()
+    expect(screen.queryByDisplayValue('Cached title')).toBeNull()
+  })
+
+  it('saves from the copy with the copy\'s version as If-Match', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    draftsApi.check.mockResolvedValue(UNCHANGED)
+    draftsApi.update.mockImplementation(async (_id, patch) => ({ ...DRAFT, ...patch, version: 4 }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await userEvent.type(title, '!', { advanceTimers: vi.advanceTimersByTime })
+    await advance(1000)
+    expect(draftsApi.update).toHaveBeenCalled()
+    expect(draftsApi.update.mock.calls[0][2]).toBe(3)
+    vi.useRealTimers()
+  })
+
+  it('after a save, a reload with the server down saves from the copy with the saved version', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    draftsApi.get.mockResolvedValueOnce(structuredClone(DRAFT))
+    draftsApi.check.mockResolvedValue(UNCHANGED)
+    draftsApi.update.mockImplementation(async (_id, patch) => ({ ...DRAFT, ...patch, version: 4 }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await userEvent.type(title, '!', { advanceTimers: vi.advanceTimersByTime })
+    await advance(1000)
+    expect(draftsApi.update).toHaveBeenCalledTimes(1)
+    const { get } = await import('idb-keyval')
+    expect((await get('draft-d1')).version).toBe(4)
+    // A reload with the server down opens that copy, and its next save sends If-Match 4.
+    cleanup()
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    renderEditor()
+    const again = await screen.findByLabelText('Draft title')
+    await userEvent.type(again, '?', { advanceTimers: vi.advanceTimersByTime })
+    await advance(1000)
+    expect(draftsApi.update).toHaveBeenCalledTimes(2)
+    expect(draftsApi.update.mock.calls[1][2]).toBe(4)
+    vi.useRealTimers()
+  })
+})
+
+describe('DraftEditor cached copy keeps what the user has (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('shows my text kept from a conflict and does not let a live check replace the copy', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    await set('draft-d1-mine', 'my kept text')
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    draftsApi.update.mockRejectedValue(new Error('down'))
+    renderEditor()
+    expect(await screen.findByDisplayValue('Cached title')).toBeTruthy()
+    expect(await screen.findByDisplayValue('my kept text')).toBeTruthy()
+    expect(draftsApi.check).not.toHaveBeenCalled()
+  })
+})
+
+describe('DraftEditor offline with no session (#917)', () => {
+  beforeEach(async () => {
+    await idbClear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    vi.restoreAllMocks()
+  })
+
+  it('opens the copy read-only when there is no user, so no edit can be lost', async () => {
+    const { set } = await import('idb-keyval')
+    await set('draft-d1', { ...DRAFT, title: 'Cached title' })
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    render(
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/draft/d1']}>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/draft/:id" element={<DraftEditor user={null} />} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    )
+    const title = await screen.findByLabelText('Draft title')
+    expect(title.disabled).toBe(true)
+    expect(screen.getByText(/not signed in/)).toBeTruthy()
+  })
+})

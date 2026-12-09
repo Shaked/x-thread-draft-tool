@@ -79,6 +79,14 @@ describe('POST /api/drafts/:id/posts/:postId/upload-links', () => {
     expect((await query('select 1 from image_upload_links')).rows).toHaveLength(0)
   })
 
+  it('answers 400 with the posts: [] repair hint when the stored posts is not an array', async () => {
+    const broken = await db.insertDraft(alice.id, { posts: { id: 'p1' } })
+    const res = await create(aliceCookie, broken)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('posts: []')
+    expect((await query('select count(*)::int as n from image_upload_links')).rows[0].n).toBe(0)
+  })
+
   it('refuses a suspended owner', async () => {
     await query('update users set suspended_at = now() where id = $1', [alice.id])
     expect((await create(aliceCookie)).status).toBe(403)
@@ -228,6 +236,14 @@ describe('GET /api/upload-links', () => {
     expect(body).toMatchObject({ post: 1, remaining: 3 })
     expect(JSON.stringify(body)).not.toContain('hello')
     expect(JSON.stringify(body)).not.toContain('Draft')
+  })
+
+  it('answers 400 with the posts: [] repair hint when the stored posts is not an array', async () => {
+    const token = tokenOf(await link())
+    await query(`update drafts set posts = '{"id":"p1"}'::jsonb where id = $1`, [draft.id])
+    const res = await read(token)
+    expect(res.status).toBe(400)
+    expect(JSON.stringify(await res.json())).toContain('posts: []')
   })
 
   it('answers 410 for a dead link', async () => {
