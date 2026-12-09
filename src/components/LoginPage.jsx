@@ -38,11 +38,10 @@ function writeKnownX(on) {
 // The longest the page holds both buttons back while it waits for the providers answer (nothing remembered yet).
 export const PROVIDERS_WAIT_MS = 1500
 
-export default function LoginPage({ suspended = false, signInError = false }) {
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  // Sign in with X (#830). true: show the button, false: hide it, null: not known yet. The remembered answer paints
-  // first; the server's answer then wins, and the button is never left showing once the server says x:false (#847).
+// Whether the providers answer says X sign-in is on (#830). true: show the button, false: hide it, null: not known yet.
+// The remembered answer paints first; the server's answer then wins, and the button is never left showing once the
+// server says x:false (#847).
+export function useXEnabled() {
   const [xEnabled, setXEnabled] = useState(readKnownX)
 
   useEffect(() => {
@@ -62,6 +61,13 @@ export default function LoginPage({ suspended = false, signInError = false }) {
       clearTimeout(cap)
     }
   }, [])
+  return xEnabled
+}
+
+export default function LoginPage({ suspended = false, signInError = false }) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const xEnabled = useXEnabled()
 
   const handleXLogin = () => {
     setLoading(true)
