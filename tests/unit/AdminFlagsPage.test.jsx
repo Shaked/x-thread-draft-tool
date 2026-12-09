@@ -224,6 +224,21 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('default')
   })
 
+  it('an admin viewing as a normal account gets the default look and components of that account, not the admin\'s (#956)', async () => {
+    localStorage.setItem(SKIN_KEY, 'rare')
+    localStorage.setItem(KIT_KEY, 'rare')
+    appWith({
+      login: 'alice',
+      role: 'admin',
+      view_as: { login: 'alice', user_id: 'u1', expires_at: '2099-01-01T00:00:00.000Z' },
+      actor: { login: 'shaked' },
+      flags: { look: 'default', components: 'default' }
+    })
+    await waitFor(() => expect(localStorage.getItem(SKIN_KEY)).toBe('default'))
+    expect(document.documentElement.dataset.skin).toBe('default')
+    expect(localStorage.getItem(KIT_KEY)).toBe('default')
+  })
+
   it('sets the audience of the look from the page and says nothing else changed', async () => {
     const fetchMock = flagsApi()
     vi.stubGlobal('fetch', fetchMock)

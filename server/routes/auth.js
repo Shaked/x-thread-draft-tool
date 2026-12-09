@@ -6,7 +6,7 @@ import { fetchGithubEmailHash, fetchGithubUser } from '../github-user.js'
 import { HttpError, cookie, json, parseCookies } from '../http.js'
 import { SUSPENDED_MESSAGE } from '../suspension.js'
 import { clearViewAsCookie } from '../admin/view-as.js'
-import { effectiveFlags, loadFlagConfig } from '../admin/flags.js'
+import { coveredFlags, effectiveFlags, loadFlagConfig } from '../admin/flags.js'
 import { authenticate, clearSessionCookie, createSession, readSession, revokeSession, sessionCookie } from '../session.js'
 
 const STATE_COOKIE = 'xt_oauth_state'
@@ -164,7 +164,10 @@ async function me({ request }) {
   const { rows } = await query("select id, login, name, avatar_url, github_id, ui_flags->>'encryption' as own_encryption from users where id = $1", [caller.uid])
   const { github_id: githubId, own_encryption: ownEncryption, ...profile } = rows[0] ?? {}
   // What each feature flag gives this account (#956): the audience is decided here, never by the browser.
-  const flags = rows[0] ? effectiveFlags(await loadFlagConfig(), { githubId, ownEncryption }) : undefined
+  const config = rows[0] ? await loadFlagConfig() : undefined
+  const flags = config && effectiveFlags(config, { githubId, ownEncryption })
+  // `flags_covered` says whether the audience of each flag includes this account (the editor shows the Viewers panel from it).
+  const flagsCovered = config && coveredFlags(config, { githubId })
   // `admin: true` only for the admin (adminField, #368): the UI shows the changelog link from it.
   // `role` (#282) only for a browser session: the app bar badge and the Admin menu section read it. Bearer callers get no role.
   // While viewing as a user (#290) `user` is the target, but `role` stays the real session's, so the admin UI stays; `actor` is the admin.
@@ -177,7 +180,7 @@ async function me({ request }) {
     : null
   const role = viewing ? { role: viewing.role } : caller.via === 'session' ? { role: roleOf(caller.gh) } : {}
   const extra = viewing ? { view_as: viewing.view_as, actor: viewing.actor } : {}
-  return json({ user: rows[0] ? { ...profile, flags, ...adminField(caller), ...role, ...extra } : null, auth: rows[0] ? caller.via : null })
+  return json({ user: rows[0] ? { ...profile, flags, flags_covered: flagsCovered, ...adminField(caller), ...role, ...extra } : null, auth: rows[0] ? caller.via : null })
 }
 
 /** POST /api/auth/logout: ends this browser's session on the server (not API tokens or AI apps), then clears the cookie. */

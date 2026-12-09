@@ -47,6 +47,12 @@ export function effectiveFlags(config, { githubId, ownEncryption } = {}) {
   return result
 }
 
+/** For each flag, whether its audience covers this account (none: nobody, admin: the admin accounts, all: everyone): `{ look: true, ... }`. */
+export function coveredFlags(config, { githubId } = {}) {
+  const admin = roleOf(githubId) === 'admin'
+  return Object.fromEntries(FLAGS.map((flag) => [flag.name, config[flag.name].audience === 'all' || (config[flag.name].audience === 'admin' && admin)]))
+}
+
 /** Every flag with its audience, on-value, the value this admin gets (`effective`), allowed values, default and meaning. */
 const flagsView = (config, admin) => {
   const mine = effectiveFlags(config, { githubId: admin.gh })

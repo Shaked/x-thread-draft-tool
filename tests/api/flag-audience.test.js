@@ -79,6 +79,45 @@ describe('/api/auth/me tells each account what it gets', () => {
   })
 })
 
+describe('an admin viewing as a normal account (the cause of the preview cards a normal account showed, #956)', () => {
+  // While the admin views as another account, /auth/me keeps role admin but answers the viewed account's flags. The old client decided
+  // from the role, so the viewed account showed the admin's Rare UI components. The flags now come from the viewed account.
+  const viewing = async () => {
+    const started = await post2('/api/admin/view-as', { user_id: normal.id, reason: 'support request' })
+    const mark = started.headers.getSetCookie().find((c) => c.startsWith('xt_view_as=')).split(';')[0]
+    return (await (await route(apiRequest('/api/auth/me', { cookie: `${adminCookie}; ${mark}` }))).json()).user
+  }
+  const post2 = (path, body) => route(apiRequest(path, { method: 'POST', cookie: adminCookie, headers: HEADER, body }))
+
+  it.each(['none', 'admin'])('audience %s: look and components at rare, and the viewed account gets the default', async (audience) => {
+    await setConfig('look', audience, 'rare')
+    await setConfig('components', audience, 'rare')
+    const user = await viewing()
+    expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow' })
+    expect(user.flags_covered).toMatchObject({ look: false, components: false })
+  })
+
+  it('audience all: the viewed account gets the value, as it does without view-as', async () => {
+    await setConfig('look', 'all', 'rare')
+    await setConfig('components', 'all', 'rare')
+    expect((await viewing()).flags).toMatchObject({ look: 'rare', components: 'rare' })
+  })
+})
+
+describe('/api/auth/me says which flags cover the account', () => {
+  it.each([
+    ['none', false, false],
+    ['admin', true, false],
+    ['all', true, true]
+  ])('audience %s: the admin %s, a normal account %s', async (audience, forAdmin, forNormal) => {
+    await setConfig('share_views', audience, 'on')
+    const covered = async (cookie) => (await (await route(apiRequest('/api/auth/me', { cookie }))).json()).user.flags_covered.share_views
+    expect(await covered(adminCookie)).toBe(forAdmin)
+    expect(await covered(normalCookie)).toBe(forNormal)
+  })
+})
+
 describe('the share page notice follows the audience of share_views', () => {
   it.each([
     ['none', false, false],

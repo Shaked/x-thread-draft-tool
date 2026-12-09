@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { adminApi, draftsApi } from '../utils/api'
-import { isAdmin } from '../utils/currentUser'
+import { draftsApi } from '../utils/api'
 import Dialog, { useConfirm } from '../ui/Dialog'
 import { useToast } from '../ui/Toast'
 import Banner from '../ui/Banner'
@@ -15,12 +14,8 @@ import './ShareViewersPanel.css'
 
 const EMPTY = { total_views: 0, unique_viewers: 0, viewers: [] }
 
-// The owner's share_views switch (#671): 'on', 'off', or 'unknown' when the flags cannot be read.
-const recordingOf = (flags) => {
-  const flag = flags?.find((item) => item.name === 'share_views')
-  const value = flag?.effective ?? flag?.value
-  return value === 'on' || value === 'off' ? value : 'unknown'
-}
+// The share_views value this account gets from /api/auth/me (#956): 'on', 'off', or 'unknown' when the answer has none.
+const recordingOf = (flags) => (flags?.share_views === 'on' || flags?.share_views === 'off' ? flags.share_views : 'unknown')
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -53,13 +48,13 @@ function Meta({ items }) {
   )
 }
 
-/** The Viewers button, next to Share, for an admin (D8: the owner's own drafts first); nothing for anyone else. */
+/** The Viewers button, next to Share, for an account that the audience of the share_views flag covers (#956): the admin under admin, every owner under all, nobody under none. */
 export default function ShareViewersPanel({ draftId, user }) {
-  return isAdmin(user) ? <ViewersButton draftId={draftId} /> : null
+  return user?.flags_covered?.share_views === true ? <ViewersButton draftId={draftId} recording={recordingOf(user.flags)} /> : null
 }
 
 // The button and the dialog it opens. The list loads each time the dialog opens.
-function ViewersButton({ draftId }) {
+function ViewersButton({ draftId, recording }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -74,28 +69,28 @@ function ViewersButton({ draftId }) {
         description="Who opened your share links. A viewer sees a line that the visit is recorded."
         actions={[{ label: 'Close', variant: 'secondary', onClick: () => setOpen(false) }]}
       >
-        {open && <ViewersBody draftId={draftId} />}
+        {open && <ViewersBody draftId={draftId} recording={recording} />}
       </Dialog>
     </>
   )
 }
 
 // Mounted while the dialog is open, so every opening starts with a fresh read.
-function ViewersBody({ draftId }) {
+function ViewersBody({ draftId, recording }) {
   const ask = useConfirm()
   const toast = useToast()
   // status: 'loading', 'ready' (data is the answer) or 'error'. `attempt` counts the reads, so a retry reads again.
-  const [view, setView] = useState({ status: 'loading', data: EMPTY, recording: 'unknown' })
+  const [view, setView] = useState({ status: 'loading', data: EMPTY })
   const [attempt, setAttempt] = useState(0)
   const [clearing, setClearing] = useState(false)
 
   useEffect(() => {
     let current = true
-    Promise.all([draftsApi.shareViews(draftId), adminApi.flags().catch(() => null)]).then(
-      ([data, flags]) => current && setView({ status: 'ready', data, recording: recordingOf(flags) }),
+    draftsApi.shareViews(draftId).then(
+      (data) => current && setView({ status: 'ready', data }),
       (err) => {
         console.error('Viewers error:', err)
-        if (current) setView({ status: 'error', data: EMPTY, recording: 'unknown' })
+        if (current) setView({ status: 'error', data: EMPTY })
       }
     )
     return () => {
@@ -104,7 +99,7 @@ function ViewersBody({ draftId }) {
   }, [draftId, attempt])
 
   const retry = () => {
-    setView({ status: 'loading', data: EMPTY, recording: 'unknown' })
+    setView({ status: 'loading', data: EMPTY })
     setAttempt((count) => count + 1)
   }
 
@@ -129,7 +124,7 @@ function ViewersBody({ draftId }) {
     }
   }
 
-  const { status, data, recording } = view
+  const { status, data } = view
   return (
     <div className="viewers" dir="ltr">
       {status === 'loading' && <Skeleton lines={3} />}
