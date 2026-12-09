@@ -1,4 +1,4 @@
-/* Hero: a centred column (logo, title, tagline), then the points as one block, each an icon and a few words. */
+/* Hero: a centred column (the logo and title on one line, then the tagline), then the points as one block, each an icon and a few words. */
 .ui-hero {
   display: flex;
   flex-direction: column;
@@ -8,7 +8,22 @@
   text-align: center;
 }
 
+.ui-hero__brand {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.ui-hero__brand .ui-logo {
+  flex-shrink: 0;
+}
+
 .ui-hero__title {
+  min-inline-size: 0;
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-tight);

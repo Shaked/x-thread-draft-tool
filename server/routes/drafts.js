@@ -15,6 +15,7 @@ import { isTweetUrl } from '../tweet-url.js'
 import { bodyIsSealed, checkedImages, checkUniqueIds, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
+import { PUBLISHED_ERROR } from './draft-edits.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
@@ -416,7 +417,7 @@ const MERGED_POSTS = `coalesce((select jsonb_agg(
  * PATCH /api/drafts/:id: owner only; a non-owner gets 404 and the row is untouched. One UPDATE
  * that re-checks its WHERE on the newest row. Each sent post is merged into the stored post with its id (MERGED_POSTS).
  * Sending what the draft already holds is a 200 with no write (a replay); a
- * stale If-Match is a 412 with no write.
+ * stale If-Match is a 412 with no write. A published draft is a 409 with no write (#952), whatever the tag or the body.
  */
 async function updateDraft({ request, params }) {
   const session = await requireUser(request)
@@ -465,6 +466,7 @@ async function updateDraft({ request, params }) {
             and not (($3::text is null or title = draft_keep_value(title, $3::text, $9)) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb)`)}))
             and ($5::int is null or version = $5::int)
             and locked = $8::boolean
+            and not is_published
           returning ${COLUMNS}`,
           [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed, titleHash, hashes]
         )
@@ -479,6 +481,8 @@ async function updateDraft({ request, params }) {
         [params.id, session.uid, title, posts, titleHash, hashes]
       )
       if (!found[0]) throw notFound()
+      // #952: a published draft is read-only for every client. Before the replay check: a replay of an earlier save is a 409 too.
+      if (found[0].is_published) throw new HttpError(409, PUBLISHED_ERROR)
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
       refuseFormat(stored, sealed)
       const draft = await openDraft(session, stored)
@@ -511,13 +515,14 @@ async function sealedTitleWrite(session, id, body, tag) {
   const actor = actorOf(session)
   const { rows } = await query(
     `update drafts set title = $3, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
-      where id = $1 and user_id = $2 and locked and ($4::int is null or version = $4::int)
+      where id = $1 and user_id = $2 and locked and not is_published and ($4::int is null or version = $4::int)
      returning ${COLUMNS}`,
     [id, session.uid, title, tag, actor.kind, actor.name]
   )
   if (rows[0]) return json({ draft: shownDraft(session, rows[0]) }, 200, etagHeaders(rows[0].version))
   const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
   if (!found[0]) throw notFound()
+  if (found[0].is_published) throw new HttpError(409, PUBLISHED_ERROR) // #952
   refuseFormat(found[0], true)
   return staleResponse(session, found[0])
 }

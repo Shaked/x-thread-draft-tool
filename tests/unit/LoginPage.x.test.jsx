@@ -134,6 +134,15 @@ describe('the sign-in page pitch (#850)', () => {
     expect(container.querySelector('.ui-card')).toBeNull()
   })
 
+  it('puts the logo and the app name in one row (#955)', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: false })
+    const { container } = render(<LoginPage />)
+    await screen.findByText('Draft X threads. Nothing is posted to X.')
+    const brand = container.querySelector('.ui-hero__brand')
+    expect(brand.querySelector('.ui-logo')).toBeTruthy()
+    expect(brand.querySelector('h1.ui-hero__title').textContent).toBe('X Thread Draft Tool')
+  })
+
   it('puts the GitHub and X marks on their buttons, hidden from screen readers', async () => {
     authApi.providers.mockResolvedValue({ github: true, x: true })
     render(<LoginPage />)
