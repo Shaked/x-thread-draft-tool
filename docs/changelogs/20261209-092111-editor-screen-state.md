@@ -1,6 +1,7 @@
 # The editor behaves the same, with one screen state inside
 
-- The draft editor looks and acts as before. Inside, its screen (loading, locked, editing, conflict, published, signed out, or a draft that did not open) is now one value.
+- The draft editor looks and acts as before.
+- Inside, its screen is now one value: loading, locked, editing, conflict, published, signed out, or a draft that did not open.
 
 Area: Editor
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/953
