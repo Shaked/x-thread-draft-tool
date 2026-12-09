@@ -73,7 +73,7 @@
 @media (width < 360px) {
   .ui-page-header__brand {
     min-inline-size: var(--hit-min);
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .ui-page-header__brand-name {

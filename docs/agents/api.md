@@ -185,6 +185,7 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/api/drafts/DRAFT_ID -H "Authoriza
 # Update title and/or posts (owner). Atomic; sending what the draft already holds is a 200 with no write.
 # Each sent post is merged into the stored post with the same id: a key you leave out (text, images, embeddedTweet) keeps its stored value; send images [] or embeddedTweet null to clear. A post with an id the draft lacks is added with text "", images [] and embeddedTweet null. Stored posts you do not send are removed. The sent order is the saved order.
 # Same If-Match rules as the per-post PATCH below (see "Concurrent edits").
+# A published draft is read-only (#952): 409 "This draft is published. Duplicate it to edit." with no write, with the current tag, no tag or an old tag, and for a replay too. This holds for a locked draft's title (apps and tokens) as well.
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited"},{"id":"p2"}]}'
 

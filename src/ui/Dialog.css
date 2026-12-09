@@ -101,7 +101,7 @@ html.dialog-open {
   from { opacity: 0; transform: scale(0.98); }
 }
 
-/* Drawer (placement sheet-start, the app menu): a full-height panel on the inline start edge, `--drawer-w` wide.
+/* Drawer (placement sheet-start, History; sheet-end, the app menu): a full-height panel on the inline start or end edge, `--drawer-w` wide.
    It slides in from its own edge, so it mirrors under dir=rtl. */
 .ui-dialog.ui-dialog--sheet-start,
 .ui-dialog.ui-dialog--sheet-end {

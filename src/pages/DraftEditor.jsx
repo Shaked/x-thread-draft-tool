@@ -34,6 +34,7 @@ import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
+import { screenStateOf } from '../utils/editorScreen'
 import { restoreSwapText } from '../utils/restoreText'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
@@ -673,7 +674,10 @@ function DraftEditorBody({ user }) {
     }
   }
 
-  if (loading) {
+  const published = Boolean(draft) && publishedOf(draft, refusedMessage)
+  const screen = screenStateOf({ loading, error, sealedDraft, draft, conflict, published, signedOut })
+
+  if (screen === 'loading') {
     return (
       <Page width="narrow">
         <Skeleton lines={4} />
@@ -681,13 +685,8 @@ function DraftEditorBody({ user }) {
     )
   }
 
-  if (error) return <LoadError error={error} />
-
-  const gate = lockedGate(sealedDraft, draft, unlocked)
-  if (gate) return gate
-
-  if (!draft) {
-    return (
+  if (screen === 'load-error') {
+    return error ? <LoadError error={error} /> : (
       <LoadScreen
         title="Draft Not Found"
         action={<Button variant="primary" to="/">Back to Home</Button>}
@@ -695,8 +694,9 @@ function DraftEditorBody({ user }) {
     )
   }
 
+  if (screen === 'locked') return lockedGate(unlocked)
+
   // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
-  const published = publishedOf(draft, refusedMessage)
   const frozen = frozenOf(viewAs, swapping, fromCache, user, published)
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
@@ -864,10 +864,9 @@ const frozenOf = (viewAs, swapping, fromCache, user, published) => [viewAs, swap
 const errorCodeOf = err => err?.status ?? err?.message
 
 // A locked draft (#398) that is not open yet: the unlock screen until the key is unlocked, then a moment while it opens.
-function lockedGate(sealedDraft, draft, unlocked) {
-  if (!sealedDraft || draft) return null
-  return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
-}
+const lockedGate = unlocked => (
+  unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
+)
 
 // The banner after a save or check got 401: GitHub always, and X when the providers answer says x:true (#908).
 function SignedOutBanner() {
