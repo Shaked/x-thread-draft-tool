@@ -107,6 +107,26 @@ describe('lock an existing draft (#400)', () => {
     expect(await allTables()).not.toContain(MARK)
   })
 
+  it('lock and unlock of a published draft are 409 and write nothing (#911)', async () => {
+    const { id } = await plainDraftWithHistory()
+    const { body } = await lockUpload(id)
+    await db.pg.query('update drafts set is_published = true, published_at = now() where id = $1', [id])
+    const was = await draftState(id)
+    const lock = await call(`/drafts/${id}/lock`, { method: 'POST', body, headers: { 'if-match': `"${was.draft.version}"` } })
+    expect(lock.status).toBe(409)
+    expect((await lock.json()).error).toBe('This draft is published. Duplicate it to edit.')
+    expect(await draftState(id)).toEqual(was)
+
+    await db.pg.query('update drafts set is_published = false, published_at = null where id = $1', [id])
+    await swapDraft(id, true, key)
+    await db.pg.query('update drafts set is_published = true, published_at = now() where id = $1', [id])
+    const locked = await draftState(id)
+    const unlock = await call(`/drafts/${id}/unlock`, { method: 'POST', body: {}, headers: { 'if-match': `"${locked.draft.version}"` } })
+    expect(unlock.status).toBe(409)
+    expect((await unlock.json()).error).toBe('This draft is published. Duplicate it to edit.')
+    expect(await draftState(id)).toEqual(locked)
+  })
+
   it('a stale version is 412 and nothing changes', async () => {
     const { id } = await plainDraftWithHistory()
     const { body } = await lockUpload(id)
