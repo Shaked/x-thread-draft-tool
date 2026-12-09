@@ -37,9 +37,9 @@ export default defineConfig({
     VitePWA({
       // One behaviour: a new service worker installs and takes over at once (skipWaiting + clientsClaim in
       // workbox below). A page opened after the deploy still shows the build the old worker cached; the new
-      // worker takes control without a reload, so the next load gets the new build. A page that was already
-      // open reloads itself once the new worker takes control, if a later update check finds the new build:
-      // registerSW's controlling handler does that in prompt mode when no onNeedReload is passed.
+      // worker takes control without a reload, so the next load gets the new build. An open tab never reloads
+      // by itself: registerSW's controlling handler reloads in prompt mode unless onNeedReload is passed, and
+      // src/main.jsx passes a no-op. The About page banner offers the reload.
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'app-icon.png'],

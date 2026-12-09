@@ -30,6 +30,7 @@ import Skeleton from '../ui/Skeleton'
 import UnlockDraft from '../components/UnlockDraft'
 import LockDraftButton from '../components/LockDraftButton'
 import LockNotice from '../components/LockNotice'
+import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
@@ -716,19 +717,7 @@ function DraftEditorBody({ user }) {
         <div className="main-panel">
           <Stack gap={4}>
             <CachedCopyBanner show={fromCache} readOnly={!user} />
-            {signedOut && (
-              <Banner
-                tone="danger"
-                role="alert"
-                actions={
-                  <Button variant="secondary" onClick={() => authApi.login()}>
-                    Sign in with GitHub
-                  </Button>
-                }
-              >
-                You are signed out. Your text is still here: copy it, then sign in again.
-              </Banner>
-            )}
+            {signedOut && <SignedOutBanner />}
 
             <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
             <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
@@ -826,6 +815,31 @@ const errorCodeOf = err => err?.status ?? err?.message
 function lockedGate(sealedDraft, draft, unlocked) {
   if (!sealedDraft || draft) return null
   return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
+}
+
+// The banner after a save or check got 401: GitHub always, and X when the providers answer says x:true (#908).
+function SignedOutBanner() {
+  const xEnabled = useXEnabled()
+  return (
+    <Banner
+      tone="danger"
+      role="alert"
+      actions={
+        <>
+          <Button variant="secondary" onClick={() => authApi.login()}>
+            Sign in with GitHub
+          </Button>
+          {xEnabled === true && (
+            <Button variant="secondary" onClick={() => authApi.loginWithX()}>
+              Sign in with X
+            </Button>
+          )}
+        </>
+      }
+    >
+      You are signed out. Your text is still here: copy it, then sign in again.
+    </Banner>
+  )
 }
 
 // The note above a draft opened from this browser's copy (#917); read-only when nobody is signed in.

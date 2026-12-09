@@ -3,7 +3,7 @@ import { act, waitFor, cleanup, fireEvent, render, screen, within } from '@testi
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
-import { draftsApi } from '../../src/utils/api'
+import { authApi, draftsApi } from '../../src/utils/api'
 import { clear as idbClear } from 'idb-keyval'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
@@ -12,7 +12,7 @@ import { beginUpload, endUpload } from '../../src/utils/pendingUploads'
 // Live updates (#363): the open editor asks the server for newer versions, with the rate, pause and stop rules.
 vi.mock('../../src/utils/api', () => ({
   draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn(), publish: vi.fn() },
-  authApi: { login: vi.fn() }
+  authApi: { login: vi.fn(), loginWithX: vi.fn(), providers: vi.fn() }
 }))
 vi.mock('idb-keyval', () => {
   const store = new Map()
@@ -62,6 +62,8 @@ describe('DraftEditor live updates (#363)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     await idbClear()
     setVisibility('visible')
+    localStorage.clear()
+    authApi.providers.mockResolvedValue({ github: true, x: false })
     draftsApi.get.mockResolvedValue(structuredClone(DRAFT))
     draftsApi.check.mockResolvedValue(UNCHANGED)
     draftsApi.update.mockImplementation(async (_id, patch) => ({ ...DRAFT, ...patch, version: 4 }))
@@ -99,6 +101,30 @@ describe('DraftEditor live updates (#363)', () => {
 
     await advance(30000)
     expect(draftsApi.check).toHaveBeenCalledTimes(1)
+  })
+
+  it('#908: the signed-out banner offers GitHub, and X when providers says x:true', async () => {
+    authApi.providers.mockResolvedValue({ github: true, x: true })
+    draftsApi.check.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+    await advance(4000)
+    const banner = await screen.findByRole('alert')
+    expect(within(banner).getByRole('button', { name: 'Sign in with GitHub' })).toBeInTheDocument()
+    const xButton = await within(banner).findByRole('button', { name: 'Sign in with X' })
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime, delay: null }).click(xButton)
+    expect(authApi.loginWithX).toHaveBeenCalledTimes(1)
+  })
+
+  it('#908: the signed-out banner offers GitHub alone when providers says x:false', async () => {
+    draftsApi.check.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+    await advance(4000)
+    const banner = await screen.findByRole('alert')
+    await waitFor(() => expect(authApi.providers).toHaveBeenCalled())
+    expect(within(banner).getByRole('button', { name: 'Sign in with GitHub' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: 'Sign in with X' })).not.toBeInTheDocument()
   })
 
   it('#909: checks start again after a later save works and clears the banner', async () => {

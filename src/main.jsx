@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
+import { registerServiceWorker } from './utils/registerServiceWorker'
 import './styles/tokens.css'
 import './ui/base.css'
 import './App.css'
@@ -14,8 +15,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 
 // Register the SW. A new worker takes control at once (skipWaiting + clientsClaim, vite.config.js). A page
 // opened after the deploy still shows the build the old worker cached; the next load gets the new build. An
-// already open page reloads itself once, when a later update check finds the new build (registerSW's
-// controlling handler in prompt mode, no onNeedReload).
-registerSW({
-  immediate: true,
-})
+// open tab never reloads by itself: registerSW's controlling handler would call window.location.reload() in
+// prompt mode, so onNeedReload is a no-op and typing that is not saved yet is never lost. People get the new
+// build from the About page banner or their next visit.
+registerServiceWorker(registerSW)
