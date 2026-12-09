@@ -203,14 +203,6 @@ async function exportDraft({ request, url, params }) {
   throw new HttpError(400, 'format must be json, text or formatted')
 }
 
-/** Loads a draft owned by `uid`, or throws 404. Used by every owner-only route. */
-async function ownedPosts(id, uid) {
-  if (!isUuid(id)) throw notFound()
-  const { rows } = await query('select posts from drafts where id = $1 and user_id = $2', [id, uid])
-  if (!rows[0]) throw notFound()
-  return rows[0].posts
-}
-
 /**
  * The URLs (of `urls`) that a draft of `uid` still uses, answered by the database: one statement,
  * no draft's posts leave it. A URL that appears anywhere in a post's JSON counts as used (images
@@ -675,10 +667,25 @@ async function patchPostText({ request, params }) {
 }
 
 /**
+ * Deletes the files after the row change committed. True when some file could not be removed (the blob store or the
+ * image ledger failed): the draft is gone or published all the same, and the answer says so (`images_not_deleted`).
+ */
+async function filesNotDeleted(urls) {
+  if (urls.length === 0) return false
+  try {
+    return (await deleteBlobUrls(urls)) === false
+  } catch (error) {
+    console.error('[drafts] file delete failed', error)
+    return true
+  }
+}
+
+/**
  * POST /api/drafts/:id/publish: clears the draft's images from its posts and deletes their Blob
  * files. One transaction with the row locked. Publishing a published draft is a 200 with no write
  * (a replay); a stale If-Match is a 412 with no write. The files are deleted only after the commit,
- * so a rolled-back publish never loses an image.
+ * so a rolled-back publish never loses an image. If a file cannot be deleted the publish still
+ * succeeds and the answer has `images_not_deleted: true`.
  */
 async function publishDraft({ request, params }) {
   const session = await requireUser(request)
@@ -686,12 +693,12 @@ async function publishDraft({ request, params }) {
   const expected = ifMatchOf(request)
   const actor = actorOf(session)
 
-  const { response, doomed } = await transaction(async (q) => {
+  const { answer, doomed } = await transaction(async (q) => {
     const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
     if (!found[0]) throw notFound()
     const draft = await openDraft(session, found[0], q)
-    if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
-    if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
+    if (draft.is_published) return { answer: () => json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
+    if (!preconditionHolds(expected, draft.version)) return { answer: () => staleResponse(session, draft), doomed: [] }
     // A stored value that is not a list cannot be published; a PATCH with `posts: []` repairs it.
     if (!Array.isArray(found[0].posts)) throw new HttpError(400, 'This draft has no valid post list. Save an empty post list (posts: []) first, then publish.')
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
@@ -709,19 +716,34 @@ async function publishDraft({ request, params }) {
         returning ${COLUMNS}`,
       [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
     )
-    return { response: json({ draft: shownDraft(session, await openDraft(session, rows[0], q)) }, 200, etagHeaders(rows[0].version)), doomed }
+    const shown = shownDraft(session, await openDraft(session, rows[0], q))
+    return { answer: (extra) => json({ draft: shown, ...extra }, 200, etagHeaders(rows[0].version)), doomed }
   })
-  if (doomed.length) await deleteBlobUrls(doomed)
-  return response
+  return answer((await filesNotDeleted(doomed)) ? { images_not_deleted: true } : {})
 }
 
-/** DELETE /api/drafts/:id */
+/**
+ * DELETE /api/drafts/:id: one transaction on the locked row. A stale If-Match is a 412 with no write (no header means no
+ * check). The row is deleted and committed first; its files are removed after that. If a file cannot be removed the
+ * draft is still deleted and the answer is `{ ok: true, images_not_deleted: true }`.
+ */
 async function deleteDraft({ request, params }) {
   const session = await requireUser(request)
-  const posts = await ownedPosts(params.id, session.uid)
-  await deleteBlobUrls(await deletableImageUrls(query, session.uid, params.id, posts))
-  await query('delete from drafts where id = $1 and user_id = $2', [params.id, session.uid])
-  return json({ ok: true })
+  if (!isUuid(params.id)) throw notFound()
+  const expected = ifMatchOf(request)
+
+  const { answer, doomed } = await transaction(async (q) => {
+    const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
+    if (!found[0]) throw notFound()
+    if (expected !== null && !preconditionHolds(expected, found[0].version)) {
+      const draft = await openDraft(session, found[0], q)
+      return { answer: () => staleResponse(session, draft), doomed: [] }
+    }
+    const doomed = await deletableImageUrls(q, session.uid, params.id, found[0].posts)
+    await q('delete from drafts where id = $1 and user_id = $2', [params.id, session.uid])
+    return { answer: (extra) => json({ ok: true, ...extra }), doomed }
+  })
+  return answer((await filesNotDeleted(doomed)) ? { images_not_deleted: true } : {})
 }
 
 const SHARE_TTL_MIN = 60

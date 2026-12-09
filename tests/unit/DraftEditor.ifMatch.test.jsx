@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
@@ -9,7 +9,7 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 vi.mock('../../src/utils/api', () => ({
-  draftsApi: { get: vi.fn(), update: vi.fn() },
+  draftsApi: { get: vi.fn(), update: vi.fn(), publish: vi.fn() },
   authApi: { login: vi.fn() }
 }))
 // A real in-memory store, so a kept copy of my text can be read back after the editor unmounts.
@@ -128,6 +128,31 @@ describe('DraftEditor save with a version (If-Match)', () => {
     await typeInTitle('?')
     unload()
     expect(draftsApi.update).toHaveBeenCalledTimes(callsAfterConflict)
+  })
+
+  it('publish sends the version on screen as If-Match', async () => {
+    draftsApi.update.mockResolvedValue({ ...DRAFT }) // the save before publish
+    draftsApi.publish.mockResolvedValue({ draft: { ...DRAFT, version: 4 }, images_not_deleted: false })
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+    await typer().click(screen.getByRole('button', { name: 'Publish' }))
+    await typer().click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }))
+
+    await waitFor(() => expect(draftsApi.publish).toHaveBeenCalledWith('d1', 3))
+  })
+
+  it('a stale publish shows the conflict banner and does not leave the editor', async () => {
+    draftsApi.update.mockResolvedValue({ ...DRAFT })
+    draftsApi.publish.mockRejectedValue(
+      httpError(412, 'stale', { version: 5, draft: { ...DRAFT, title: 'Theirs', version: 5 } })
+    )
+    renderEditor()
+    await screen.findByLabelText('Draft title')
+    await typer().click(screen.getByRole('button', { name: 'Publish' }))
+    await typer().click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This draft changed in another app while you were editing.')
+    expect(screen.getByLabelText('Draft title')).toBeInTheDocument()
   })
 
   it('"Show their changes" adopts the other app\'s draft and keeps my text to copy', async () => {

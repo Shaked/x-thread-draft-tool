@@ -87,14 +87,21 @@ export default function DraftList({ user }) {
 
 
   // Runs after the user said yes (DeleteButton asks first). True when the draft was deleted.
-  const deleteDraft = async (id) => {
+  // It sends the version shown in the list as If-Match: a draft changed in another app is not deleted, and the list reloads.
+  const deleteDraft = async (draft) => {
     try {
-      await draftsApi.remove(id)
+      const answer = await draftsApi.remove(draft.id, draft.version)
+      if (answer?.images_not_deleted) toast({ message: 'Draft deleted. Some image files could not be deleted and may stay in storage.' })
 
       // Refresh lists
       loadDrafts()
       return true
     } catch (err) {
+      if (err.status === 412) {
+        loadDrafts()
+        toast({ message: 'Not deleted: the draft changed in another app. The list shows its latest version.' })
+        return false
+      }
       console.error('Error deleting draft:', err)
       toast({ message: 'Failed to delete draft: ' + err.message, tone: 'danger' })
       return false
@@ -160,7 +167,7 @@ export default function DraftList({ user }) {
                   actions={
                     <>
                       <IconButton icon="duplicate" label="Duplicate draft" onClick={() => duplicateDraft(draft)} disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)} />
-                      <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft.id)} />
+                      <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft)} />
                     </>
                   }
                 />

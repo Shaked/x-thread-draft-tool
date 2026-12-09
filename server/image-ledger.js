@@ -9,13 +9,15 @@ export async function recordImage(uid, url, bytes) {
   }
 }
 
-/** Lowers the totals when image files are deleted. Never throws. */
+/** Lowers the totals when image files are deleted. Never throws; false when the ledger write failed. */
 export async function forgetImages(urls) {
-  if (urls.length === 0) return
+  if (urls.length === 0) return true
   try {
     await query('delete from image_files where url = any($1::text[])', [urls])
+    return true
   } catch (error) {
     console.error('[image-ledger] forget failed', error)
+    return false
   }
 }
 
