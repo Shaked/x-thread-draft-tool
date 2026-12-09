@@ -3,7 +3,7 @@
 - A revision whose posts break the save rules (for example two posts with one id) can no longer be restored: the app, the API and AI apps answer with the same message a save gives, and the draft stays as it was.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/943
 
 ## Technical details
 
