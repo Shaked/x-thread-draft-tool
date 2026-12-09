@@ -1,6 +1,7 @@
 # Restoring a revision refuses posts a save would refuse
 
-- A revision whose posts break the save rules (for example two posts with one id) can no longer be restored: the app, the API and AI apps answer with the same message a save gives, and the draft stays as it was.
+- A revision whose posts break the save rules, such as two posts with one id, can no longer be restored.
+- The app, the API and AI apps answer with the message a save gives, and the draft stays as it was.
 
 Area: Drafts
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/943
