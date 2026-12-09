@@ -14,7 +14,7 @@ const OPEN_PANELS = []
 // (unless `dismissible` is false), and focus goes back to the element that was focused when it opened.
 // `actions`: [{ label, variant, onClick, autoFocus, disabledReason, loading, disabled }]; the one with `autoFocus` gets focus first.
 // `disabledReason` keeps the button focusable and shows the reason (see Button); `loading` ignores clicks.
-// `placement`: 'center' (default) or 'sheet-start', a drawer on the inline start edge (the app menu).
+// `placement`: 'center' (default), 'sheet-start' (a drawer on the inline start edge) or 'sheet-end' (on the inline end edge: the app menu).
 // Focus goes to the first element inside `[data-autofocus]` when there is one (a link or a button), else the first control.
 // `returnTo`: a ref to the element that focus returns to on close (optional).
 export default function Dialog({ open, onClose, title, description, children, actions = [], dismissible = true, placement = 'center', id, returnTo }) {
@@ -70,7 +70,7 @@ export default function Dialog({ open, onClose, title, description, children, ac
 
   if (!open) return null
   return createPortal(
-    <div className={placement === 'sheet-start' ? 'ui-dialog ui-dialog--sheet-start' : 'ui-dialog'}>
+    <div className={placement === 'sheet-start' ? 'ui-dialog ui-dialog--sheet-start' : placement === 'sheet-end' ? 'ui-dialog ui-dialog--sheet-end' : 'ui-dialog'}>
       <div className="ui-dialog__scrim" onClick={dismissible ? onClose : undefined} />
       <div
         ref={panel}

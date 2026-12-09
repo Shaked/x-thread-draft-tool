@@ -94,6 +94,9 @@ for (const size of SIZES) {
           expect(box.x, info.name).toBeGreaterThanOrEqual(0)
           expect(box.x + box.width, info.name).toBeLessThanOrEqual(size.width)
           expect(box.width, info.name).toBeLessThanOrEqual(320)
+          expect(box.x + box.width, `${info.name}: the drawer is on the trailing edge`).toBeGreaterThanOrEqual(size.width - 1)
+          await expect(drawer(page).getByRole('heading', { name: 'Menu', level: 2 }), info.name).toBeVisible()
+          await expect(drawer(page).getByText('X Thread Draft Tool'), `${info.name}: no second brand in the drawer`).toHaveCount(0)
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), info.name).toBe(true)
 
           await page.keyboard.press('Escape')
@@ -101,7 +104,8 @@ for (const size of SIZES) {
           await expect(hamburger(page), info.name).toBeFocused()
 
           await openMenu(page)
-          await page.mouse.click(size.width - 5, size.height / 2)
+          // The drawer is on the trailing edge, so the scrim is at the leading edge.
+          await page.mouse.click(5, size.height / 2)
           await expect(drawer(page), info.name).toHaveCount(0)
           await expect(hamburger(page), info.name).toBeFocused()
         } finally {
@@ -448,6 +452,9 @@ for (const size of SIZES) {
         await expect(drawer(page).getByText(name, { exact: true }), name).toHaveCount(0)
       }
       await expect(drawer(page).getByRole('heading', { name: 'Admin' })).toHaveCount(0)
+      // The Admin badge shows only in the drawer, never in the header bar (#954).
+      await expect(drawer(page).getByRole('status', { name: 'You are the admin' })).toHaveCount(1)
+      await expect(page.locator('.ui-page-header__bar').getByRole('status', { name: 'You are the admin' })).toHaveCount(0)
       await adminLinks.click()
       await expect(page).toHaveURL(/\/admin$/)
       await expect(page.getByRole('navigation', { name: 'Admin pages' })).toBeVisible()
@@ -476,6 +483,7 @@ for (const size of SIZES) {
       // No admin entry at all for a normal user (#551).
       await expect(drawer(page).locator('a[href^="/admin"]')).toHaveCount(0)
       await expect(drawer(page).getByText('Admin', { exact: true })).toHaveCount(0)
+      await expect(drawer(page).getByRole('status', { name: 'You are the admin' })).toHaveCount(0)
     } finally {
       await context.close()
     }

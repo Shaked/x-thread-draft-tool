@@ -103,13 +103,15 @@ html.dialog-open {
 
 /* Drawer (placement sheet-start, the app menu): a full-height panel on the inline start edge, `--drawer-w` wide.
    It slides in from its own edge, so it mirrors under dir=rtl. */
-.ui-dialog.ui-dialog--sheet-start {
+.ui-dialog.ui-dialog--sheet-start,
+.ui-dialog.ui-dialog--sheet-end {
   align-items: stretch;
   justify-content: flex-start;
   padding: var(--space-0);
 }
 
-.ui-dialog--sheet-start .ui-dialog__panel {
+.ui-dialog--sheet-start .ui-dialog__panel,
+.ui-dialog--sheet-end .ui-dialog__panel {
   inline-size: var(--drawer-w);
   max-inline-size: 85%;
   max-block-size: 100%;
@@ -133,8 +135,26 @@ html.dialog-open {
   from { transform: translateX(100%); }
 }
 
+/* sheet-end (the app menu): the drawer sits on the inline end edge, so the corners and the slide are the other way round. */
+.ui-dialog.ui-dialog--sheet-end {
+  justify-content: flex-end;
+}
+
+.ui-dialog--sheet-end .ui-dialog__panel {
+  border-start-start-radius: var(--radius-xl);
+  border-end-start-radius: var(--radius-xl);
+  border-start-end-radius: var(--space-0);
+  border-end-end-radius: var(--space-0);
+  animation-name: ui-dialog-drawer-rtl;
+}
+
+[dir='rtl'] .ui-dialog--sheet-end .ui-dialog__panel {
+  animation-name: ui-dialog-drawer;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ui-dialog--sheet-start .ui-dialog__panel {
+  .ui-dialog--sheet-start .ui-dialog__panel,
+  .ui-dialog--sheet-end .ui-dialog__panel {
     animation: none;
   }
 }
@@ -142,7 +162,8 @@ html.dialog-open {
 /* The drawer's title keeps clear of a close button in either top corner (the menu's close button). */
 /* The title starts where the drawer's text starts (its direction follows the page, so it sits on the start edge in RTL too)
    and keeps clear of the close button, which is always at the inline end. */
-.ui-dialog--sheet-start .ui-dialog__title {
+.ui-dialog--sheet-start .ui-dialog__title,
+.ui-dialog--sheet-end .ui-dialog__title {
   direction: inherit;
   padding-inline-end: var(--space-10);
 }

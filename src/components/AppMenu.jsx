@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { formatVersion, localBuildInfo, utcText } from '../utils/version'
+import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Dialog from '../ui/Dialog'
 import IconButton from '../ui/IconButton'
@@ -11,7 +12,7 @@ import { signOut } from './LogoutButton'
 import ThemeSetting from './ThemeSetting'
 import './AppMenu.css'
 
-/** The menu button of a signed-in page header and the drawer it opens on the inline start edge (closed by default). */
+/** The menu button of a signed-in page header and the drawer it opens on the inline end edge (closed by default). */
 export default function AppMenu() {
   // The menu is open only on the page it was opened on, so a route change closes it.
   const { pathname } = useLocation()
@@ -32,7 +33,7 @@ export default function AppMenu() {
   return (
     <>
       <IconButton ref={menuButton} icon="menu" label="Menu" expanded={open} controls="app-menu" onClick={() => setOpen(true)} />
-      <Dialog id="app-menu" open={open} onClose={close} placement="sheet-start" title="X Thread Draft Tool" returnTo={menuButton}>
+      <Dialog id="app-menu" open={open} onClose={close} placement="sheet-end" title="Menu" returnTo={menuButton}>
         <div className="app-menu-close">
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>
@@ -56,9 +57,14 @@ export default function AppMenu() {
           {/* The one admin entry, shown only to the admin (#551): everything else of the admin (the changelog, the flags,
               the metrics) lives inside /admin. The pages are a lazy chunk (#285). */}
           {isAdmin && (
-            <Button variant="ghost" fullWidth to="/admin" onClick={close}>
-              Admin
-            </Button>
+            <div className="app-menu-admin">
+              <Button variant="ghost" fullWidth to="/admin" onClick={close}>
+                Admin
+              </Button>
+              <span role="status" aria-label="You are the admin">
+                <Badge tone="accent">Admin</Badge>
+              </span>
+            </div>
           )}
           <div className="app-menu-foot">
             <Button variant="ghost" fullWidth onClick={signOut}>

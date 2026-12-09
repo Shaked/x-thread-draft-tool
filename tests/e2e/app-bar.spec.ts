@@ -167,6 +167,24 @@ test.describe('app bar on phones', () => {
     }
   })
 
+  test('logo first, menu button last: the logo lines up with the title and the glyph with the content edge (390 px)', async ({ browser }) => {
+    const { context, page } = await openContext(browser)
+    try {
+      await page.goto(`${BASE}/`)
+      await page.locator('h1').first().waitFor()
+      const heading = await boxOf(page.locator('h1').first())
+      const logo = await boxOf(page.locator('.ui-page-header__brand svg').first())
+      const menu = await boxOf(page.getByRole('button', { name: 'Menu', exact: true }))
+      expect(Math.abs(logo.x - heading.x), 'logo starts where the title starts').toBeLessThanOrEqual(1)
+      expect(menu.x, 'menu button is after the logo').toBeGreaterThan(logo.x + logo.width)
+      // The 20 px glyph is centred in the 44 px button: its end edge is one gutter from the right edge.
+      const glyphEnd = menu.x + menu.width / 2 + 10
+      expect(Math.abs(PHONE.width - 16 - glyphEnd), 'glyph ends at the content edge').toBeLessThanOrEqual(1.5)
+    } finally {
+      await context.close()
+    }
+  })
+
   test('on the editor the bar is one row and the round toggle is gone', async ({ browser }) => {
     const { context, page } = await openContext(browser)
     try {
