@@ -11,6 +11,7 @@ import { isBrowser, lockedPosts, lockedTitle, readTitle, shownDraft } from '../l
 import { blobKey, imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
 import { logError } from '../log-error.js'
+import { PUBLISHED_ERROR } from './draft-edits.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
@@ -175,6 +176,7 @@ function swap(lock) {
                                   from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
       if (!rows[0]) throw notFound() // before any other answer: another user's draft is a 404 whatever was sent
       const { history, has_key: hasKey, ...stored } = rows[0]
+      if (stored.is_published) throw new HttpError(409, PUBLISHED_ERROR) // a published draft is read-only: no swap, no write
       if (expected === null || expected.any) throw new HttpError(428, 'Send If-Match with the version you read.')
       const upload = checkedUpload(sent, lock)
       checkImages(session.uid, canonicalId(params.id), upload, lock)
