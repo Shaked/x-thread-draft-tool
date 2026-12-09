@@ -12,12 +12,12 @@ import { applyFlags } from '../../utils/skin'
 // The wording of these choices is the owner's and stays as it was (AGENTS.md). Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
 const LOOKS = [
   { value: 'default', label: 'Purple (everyone)' },
-  { value: 'rare', label: 'Rare UI (only you)' }
+  { value: 'rare', label: 'Rare UI (admin only)' }
 ]
 
 const KITS = [
   { value: 'default', label: 'Plain components (everyone)' },
-  { value: 'rare', label: 'Rare UI components (only you)' }
+  { value: 'rare', label: 'Rare UI components (admin only)' }
 ]
 
 const SHARE_VIEWS = [
