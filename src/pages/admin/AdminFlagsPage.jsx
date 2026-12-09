@@ -136,7 +136,7 @@ export default function AdminFlagsPage() {
 function FlagControls({ flags, name, legend, options, choose }) {
   return (
     <Stack gap={4}>
-      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} />
+      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={options.length === 2 && name !== 'share_views' ? 'column' : 'row'} />
       <SegmentedControl legend="Who gets it" value={flagOf(flags, name)?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} />
     </Stack>
   )
