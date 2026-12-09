@@ -9,15 +9,15 @@ import { useToast } from '../../ui/Toast'
 import { adminApi } from '../../utils/api'
 import { applyFlags } from '../../utils/skin'
 
-// Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
+// The wording of these choices is the owner's and stays as it was (AGENTS.md). Each flag has a value and an audience (#956): who gets the value. The server applies it; this page only sets both.
 const LOOKS = [
-  { value: 'default', label: 'Purple' },
-  { value: 'rare', label: 'Rare UI' }
+  { value: 'default', label: 'Purple (everyone)' },
+  { value: 'rare', label: 'Rare UI (only you)' }
 ]
 
 const KITS = [
-  { value: 'default', label: 'Plain components' },
-  { value: 'rare', label: 'Rare UI components' }
+  { value: 'default', label: 'Plain components (everyone)' },
+  { value: 'rare', label: 'Rare UI components (only you)' }
 ]
 
 const SHARE_VIEWS = [
@@ -33,7 +33,7 @@ const AUDIENCES = [
 
 // What the encryption flag does with old drafts (the job `scripts/encrypt-drafts.mjs`, #391). The words of each value
 // are here; the allowed values, the default and the meaning come from the server.
-const ENCRYPTION_LABELS = { shadow: 'Keep a copy and check it (default)', no: 'Skip old drafts', yes: 'Delete the plain copy' }
+const ENCRYPTION_LABELS = { shadow: 'Keep a copy and check it (default)', no: 'Skip my old drafts', yes: 'Delete the plain copy' }
 
 const flagOf = (flags, name) => flags.find((item) => item.name === name)
 
