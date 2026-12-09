@@ -95,7 +95,8 @@ export default function DraftEditor({ user }) {
 async function readCachedDraft(id, viewAs) {
   if (viewAs) return null
   const cached = await idbGet(`draft-${id}`).catch(() => undefined)
-  return cached && !isLockedDraft(cached) ? cached : null
+  // A copy with no whole-number version would save with no If-Match, so it is no copy.
+  return cached && !isLockedDraft(cached) && Number.isInteger(cached.version) ? cached : null
 }
 
 function DraftEditorBody({ user }) {
@@ -349,7 +350,7 @@ function DraftEditorBody({ user }) {
 
           // Update IndexedDB. A kept copy of my text goes once the copy box is closed.
           if (copyTextRef.current === null) await idbDel(mineKeyOf(id)).catch(() => {})
-          await idbSet(`draft-${id}`, draftToSave)
+          await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           return true
         } catch (err) {
           // A code or a short message only: a 412 error carries the draft, which is plain text once a locked draft is opened.
@@ -373,7 +374,7 @@ function DraftEditorBody({ user }) {
           }
           // Still save to IndexedDB even if server fails, except when signed out (sign-out clears this cache)
           if (err.status === 401) setSignedOut(true)
-          else await idbSet(`draft-${id}`, draftToSave)
+          else await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           return false
         } finally {
           savingCountRef.current -= 1
@@ -815,7 +816,7 @@ function lockedViewOf(draft) {
   return { locked, lockedId: locked ? draft.id : false }
 }
 
-// The title takes no edit while viewing as someone or while a lock or unlock runs (#400).
+// The editor takes no edit while viewing as someone, while a lock or unlock runs (#400), or on a copy opened with no session (#917).
 const frozenOf = (viewAs, swapping, fromCache, user) => [viewAs, swapping, fromCache && !user].some(Boolean)
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
@@ -827,7 +828,7 @@ function lockedGate(sealedDraft, draft, unlocked) {
   return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
 }
 
-// A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
+// The note above a draft opened from this browser's copy (#917); read-only when nobody is signed in.
 function CachedCopyBanner({ show, readOnly }) {
   if (!show) return null
   return (
@@ -837,6 +838,7 @@ function CachedCopyBanner({ show, readOnly }) {
   )
 }
 
+// A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
 function LoadScreen({ title, description, action, signedOut = false }) {
   return (
     <Page width="narrow">
