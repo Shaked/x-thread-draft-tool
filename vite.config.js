@@ -35,9 +35,11 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      // Avoid automatic reloads when the tab regains focus and a new SW is available.
-      // The new worker takes over at once (skipWaiting + clientsClaim below). Without that, a
-      // waiting worker only activated after every tab was closed, so stale tabs kept old builds.
+      // One behaviour: a new service worker installs and takes over at once (skipWaiting + clientsClaim in
+      // workbox below). A page opened after the deploy still shows the build the old worker cached; the new
+      // worker takes control without a reload, so the next load gets the new build. A page that was already
+      // open reloads itself once the new worker takes control, if a later update check finds the new build:
+      // registerSW's controlling handler does that in prompt mode when no onNeedReload is passed.
       registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png', 'app-icon.png'],
