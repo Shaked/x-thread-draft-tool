@@ -87,12 +87,13 @@ for (const size of SIZES) {
   test(`menu at ${size.name} px: a missing Rare UI theme selector file shows the plain theme choice`, async ({ browser }) => {
     const { context, page, answered } = await openAsAdmin(browser, size, RARE_FILES)
     try {
-      // The admin's account has the Rare UI components on (the flag is the admin's, #483). Only this answer is fixed,
-      // so this test does not change the shared admin account that other tests read.
-      await context.route(`${ORIGIN}/api/admin/flags`, (route) => {
-        if (route.request().method() !== 'GET') return route.continue()
-        const flag = (name: string, value: string) => ({ name, value, values: ['default', 'rare'], default: 'default', meaning: '' })
-        return route.fulfill({ json: { flags: [flag('look', 'default'), flag('components', 'rare')] } })
+      // The account gets the Rare UI components (the server says so in /api/auth/me, #956). Only this answer is changed,
+      // so this test does not change the flags that other tests read.
+      await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        if (body.user) body.user.flags = { ...body.user.flags, components: 'rare' }
+        return route.fulfill({ response, json: body })
       })
       await page.goto(`${BASE}/`)
       await expect(page.getByRole('heading', { name: 'Your Threads', level: 1 })).toBeVisible()

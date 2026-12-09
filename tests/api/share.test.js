@@ -211,7 +211,10 @@ describe('share link lifetime and revoke', () => {
 
 describe('share page view notice (E636 task S2, #670)', () => {
   const setShareViews = (value) =>
-    db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: value })])
+    db.setFlagConfig('share_views', 'all', value)
+
+  // The flag is stored once for everyone now (#956), so each test starts from the migration's state.
+  beforeEach(() => db.setFlagConfig('share_views', 'admin', 'off'))
 
   it('shows the notice in English and Hebrew in the HTML when the owner share_views flag is on', async () => {
     await setShareViews('on')

@@ -1,7 +1,7 @@
 // Admin tools (plan A3, issue #183). Only an MCP OAuth connection of the admin identity sees them: server/mcp/tools.js
 // decides that, and an admin tool runs as the caller with `adminTool` set to its name (the admin guard
 // in server/admin/guard.js checks it). Same shapes as META, REST_ROUTES and TRIGGERS in tools.js.
-import { FLAGS } from '../admin/flags.js'
+import { AUDIENCES, FLAGS } from '../admin/flags.js'
 import { ENCRYPTION_MODES } from '../encryption-stats.js'
 import { json } from '../http.js'
 
@@ -150,26 +150,27 @@ const ADMIN_TOOLS = [
   },
   {
     name: 'admin_list_flags',
-    description: 'The feature flags of the admin (the Rare UI look and components): each with its value, allowed values, default and meaning.',
+    description: 'The feature flags: each with its audience (none, admin or all), its on-value, the value this admin gets, allowed values, default and meaning.',
     inputSchema: { type: 'object', properties: {} },
     run: (args, { rest }) => rest('GET', '/admin/flags')
   },
   {
     name: 'admin_set_flag',
     description:
-      'Set one feature flag of this admin account (names and values: admin_list_flags). Affects only this account; no confirm token; audited.',
+      'Set the value or the audience of one feature flag (names, values and audiences: admin_list_flags). The audience says who gets the value: none (nobody), admin (admin accounts only) or all (every account). Give value, audience or both. No confirm token; each change is audited.',
     inputSchema: {
       type: 'object',
       properties: {
         flag: { type: 'string', enum: FLAGS.map((item) => item.name), description: 'Which flag.' },
-        value: { type: 'string', enum: [...new Set(FLAGS.flatMap((item) => item.values))], description: 'One of the values the flag allows (admin_list_flags shows them).' }
+        value: { type: 'string', enum: [...new Set(FLAGS.flatMap((item) => item.values))], description: 'One of the values the flag allows (admin_list_flags shows them).' },
+        audience: { type: 'string', enum: AUDIENCES, description: 'Who gets the value: none, admin or all.' }
       },
-      required: ['flag', 'value']
+      required: ['flag']
     },
     run: (args, { rest }) =>
-      typeof args.flag === 'string' && typeof args.value === 'string'
-        ? rest('POST', '/admin/flags', { name: args.flag, value: args.value })
-        : json({ error: `Give flag (${FLAGS.map((item) => item.name).join(', ')}) and one of its values.` }, 400)
+      typeof args.flag === 'string' && (typeof args.value === 'string' || typeof args.audience === 'string')
+        ? rest('POST', '/admin/flags', { name: args.flag, value: args.value, audience: args.audience })
+        : json({ error: `Give flag (${FLAGS.map((item) => item.name).join(', ')}) and a value, an audience (${AUDIENCES.join(', ')}) or both.` }, 400)
   },
   {
     name: 'admin_encryption_stats',
