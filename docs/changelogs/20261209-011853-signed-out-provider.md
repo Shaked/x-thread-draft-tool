@@ -3,7 +3,7 @@
 - When your session ends while you edit, the banner now offers "Sign in with X" next to "Sign in with GitHub" if the site has X sign-in on.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/946
 Screens: / signed out
 
 ## Technical details
