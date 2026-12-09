@@ -12,8 +12,8 @@ import { signOut } from './LogoutButton'
 import ThemeSetting from './ThemeSetting'
 import './AppMenu.css'
 
-/** The menu button of a signed-in page header and the drawer it opens on the inline end edge (closed by default). */
-export default function AppMenu() {
+/** The menu button of a signed-in page header and the drawer it opens (closed by default): on the inline end edge, or on the inline start edge with `side="start"` (the 'left' header). */
+export default function AppMenu({ side = 'end' }) {
   // The menu is open only on the page it was opened on, so a route change closes it.
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState(null)
@@ -33,7 +33,7 @@ export default function AppMenu() {
   return (
     <>
       <IconButton ref={menuButton} icon="menu" label="Menu" expanded={open} controls="app-menu" onClick={() => setOpen(true)} />
-      <Dialog id="app-menu" open={open} onClose={close} placement="sheet-end" title="Menu" returnTo={menuButton}>
+      <Dialog id="app-menu" open={open} onClose={close} placement={side === 'start' ? 'sheet-start' : 'sheet-end'} title="Menu" returnTo={menuButton}>
         <div className="app-menu-close">
           <IconButton icon="close" label="Close menu" onClick={close} />
         </div>

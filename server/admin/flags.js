@@ -11,7 +11,9 @@ export const FLAGS = [
   { name: 'look', values: ['default', 'rare'], meaning: 'Colours, corner radius, shadows and motion. default is the purple look; rare is the Rare UI look (black, orange).' },
   { name: 'components', values: ['default', 'rare'], meaning: 'default uses the app components; rare uses the real Rare UI components (theme choice, Delete draft, character count) and takes the colours of the look.' },
   { name: 'share_views', values: ['off', 'on'], meaning: 'When on, each successful open of a share link records the time, country, a truncated IP prefix, a browser summary and the viewer\'s GitHub account if signed in. Only the owner of the draft sees the log.' },
-  { name: 'encryption', values: ['shadow', 'no', 'yes'], meaning: 'What the encrypt-existing-drafts job does with an account\'s old drafts. shadow: encrypted, with the plain copy kept side by side and checked on every run. no: the job skips the account\'s old drafts (they stay plain). yes: encrypted and the plain copy deleted, also when a draft is locked. New saves are always encrypted. An account the admin set by hand (admin_set_user_encryption) keeps its own value unless the audience is none.' }
+  { name: 'encryption', values: ['shadow', 'no', 'yes'], meaning: 'What the encrypt-existing-drafts job does with an account\'s old drafts. shadow: encrypted, with the plain copy kept side by side and checked on every run. no: the job skips the account\'s old drafts (they stay plain). yes: encrypted and the plain copy deleted, also when a draft is locked. New saves are always encrypted. An account the admin set by hand (admin_set_user_encryption) keeps its own value unless the audience is none.' },
+  // Added last: `encryption` is read by its place in this list below. No row is seeded: a missing row reads as audience admin with `right`.
+  { name: 'header', values: ['right', 'left'], meaning: 'Where the menu button sits in the top bar of signed-in pages. right: the logo and app name first, the menu button last, and the menu opens from that side. left: the menu button first, the menu opens from that side, and the app name is on two lines with a line of stitches under it.' }
 ]
 
 const defaultOf = (flag) => flag.values[0]
@@ -29,7 +31,7 @@ export async function loadFlagConfig(run = query) {
 }
 
 /**
- * The value of every flag for one account: `{ look, components, share_views, encryption }`. `githubId` decides who is an admin
+ * The value of every flag for one account: `{ look, components, share_views, encryption, header }`. `githubId` decides who is an admin
  * (server/admin/role.js); `ownEncryption` is the value the admin set for this account (`users.ui_flags.encryption`), if any.
  */
 export function effectiveFlags(config, { githubId, ownEncryption } = {}) {

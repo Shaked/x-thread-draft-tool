@@ -107,6 +107,44 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
   })
 
+  it('sets the header flag from the Top bar section and tells the app to ask for its flags again (#961)', async () => {
+    const state = { value: 'right', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [flag('look', 'default'), flag('components', 'default'), { name: 'header', value: state.value, audience: state.audience, effective: state.value, values: ['right', 'left'], default: 'right', meaning: '' }]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const changed = vi.fn()
+    window.addEventListener('xt-flags-changed', changed)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Top bar', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Menu on the right' }).checked).toBe(true)
+    await user.click(screen.getByRole('radio', { name: 'Menu on the left' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Menu on the left' }).checked).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'header', value: 'left' })
+    expect(changed).toHaveBeenCalledTimes(1)
+    window.removeEventListener('xt-flags-changed', changed)
+    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('shows no Top bar section when the server lists no header flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Top bar' })).toBeNull()
+  })
+
   it('saves the Rare UI components apart from the look', async () => {
     vi.stubGlobal('fetch', flagsApi())
     const user = userEvent.setup()

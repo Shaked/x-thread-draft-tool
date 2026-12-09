@@ -183,7 +183,7 @@ describe('GET /api/auth/me and POST /api/auth/logout', () => {
     const res = await route(apiRequest('/api/auth/me', { cookie }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
-      user: { id: user.id, login: 'bob', name: 'Bob', avatar_url: null, role: 'user', flags: { look: 'default', components: 'default', share_views: 'off', encryption: 'shadow' }, flags_covered: { look: false, components: false, share_views: false, encryption: false } },
+      user: { id: user.id, login: 'bob', name: 'Bob', avatar_url: null, role: 'user', flags: { look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right' }, flags_covered: { look: false, components: false, share_views: false, encryption: false, header: false } },
       auth: 'session'
     })
   })
