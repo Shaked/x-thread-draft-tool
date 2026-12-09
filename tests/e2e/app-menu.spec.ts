@@ -89,7 +89,7 @@ for (const size of SIZES) {
           await openMenu(page)
           await expect(hamburger(page)).toHaveAttribute('aria-expanded', 'true')
           // Wait for the 0.2 s slide to end before measuring.
-          await expect.poll(async () => (await drawer(page).boundingBox())!.x, info.name).toBeGreaterThanOrEqual(0)
+          await expect.poll(async () => { const b = (await drawer(page).boundingBox())!; return b.x + b.width }, info.name).toBeLessThanOrEqual(size.width)
           const box = (await drawer(page).boundingBox())!
           expect(box.x, info.name).toBeGreaterThanOrEqual(0)
           expect(box.x + box.width, info.name).toBeLessThanOrEqual(size.width)

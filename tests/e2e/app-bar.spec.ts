@@ -159,7 +159,7 @@ test.describe('app bar on phones', () => {
         const gutter = 16 // --page-gutter under 768 px (1rem)
         const heading = await boxOf(page.locator('h1').first())
         expect(Math.abs(heading.x - gutter), `${pageInfo.name}: title starts one gutter from the edge (x ${heading.x}, gutter ${gutter})`).toBeLessThanOrEqual(1)
-        const menu = await boxOf(page.locator('.ui-page-header__bar button').first())
+        const menu = await boxOf(page.getByRole('button', { name: 'Menu', exact: true }))
         expect(menu.y, `${pageInfo.name}: menu button is not pushed down`).toBeLessThanOrEqual(36)
       } finally {
         await context.close()
