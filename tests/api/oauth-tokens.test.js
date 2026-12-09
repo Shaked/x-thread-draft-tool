@@ -7,7 +7,7 @@ vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn
 import { route } from '../../server/router.js'
 import { authenticate } from '../../server/session.js'
 import { setQueryImpl } from '../../server/db.js'
-import { issuePair, resolveAccess, rotate, OAuthError } from '../../server/oauth/tokens.js'
+import { cleanupExpired, issuePair, resolveAccess, rotate, OAuthError } from '../../server/oauth/tokens.js'
 import { apiRequest, setupTestDb, APP_URL } from './helpers/db.js'
 
 const API = `${APP_URL}/api`
@@ -393,6 +393,20 @@ describe('rotating a refresh token', () => {
 
     await expectInvalidGrant(rotate(first.refresh_token, OTHER_CLIENT))
     expect(await resolveAccess(second.access_token, API)).toBeNull()
+    await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
+  })
+
+  it('clears the sealed retry pair once its 60-second window has passed (#930)', async () => {
+    const grantId = await newGrant()
+    const first = await issuePair(grantId)
+    await rotate(first.refresh_token, CLIENT)
+    const sealed = () => db.pg.query('select retry_pair from oauth_tokens where token_hash = $1', [sha256(first.refresh_token)])
+    expect((await sealed()).rows[0].retry_pair).not.toBeNull()
+    await cleanupExpired()
+    expect((await sealed()).rows[0].retry_pair).not.toBeNull() // inside the window
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where token_hash = $1", [sha256(first.refresh_token)])
+    await cleanupExpired()
+    expect((await sealed()).rows[0].retry_pair).toBeNull()
     await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
   })
 

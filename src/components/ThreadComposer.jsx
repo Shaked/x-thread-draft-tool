@@ -92,9 +92,10 @@ export default function ThreadComposer({ posts, onPostsChange, readOnly = false,
     onPostsChange(newPosts)
   }, [posts, onPostsChange])
 
-  const removePost = useCallback((id) => {
+  const removePost = useCallback((index) => {
     if (posts.length > 1) {
-      onPostsChange(posts.filter(post => post.id !== id))
+      // By position, not id: a draft with a repeated id loses only the post that was clicked.
+      onPostsChange(posts.filter((_, i) => i !== index))
     }
   }, [posts, onPostsChange])
 
@@ -150,7 +151,7 @@ export default function ThreadComposer({ posts, onPostsChange, readOnly = false,
                   index={index}
                   totalPosts={posts.length}
                   onUpdate={(updatedPost) => updatePost(index, updatedPost)}
-                  onRemove={() => removePost(post.id)}
+                  onRemove={() => removePost(index)}
                   readOnly={readOnly}
                   locked={readOnly || Boolean(reason)}
                   updated={highlightIds.includes(post.id)}

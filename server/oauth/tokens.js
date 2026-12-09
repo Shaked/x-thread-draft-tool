@@ -52,7 +52,7 @@ export async function insertPair(q, grantId) {
 }
 
 /**
- * Deletes up to 100 tokens that expired more than a day ago. Best effort: it runs after
+ * Deletes up to 100 tokens that expired more than a day ago, and clears up to 100 sealed retry pairs whose window has passed. Best effort: it runs after
  * the caller's token change has committed, and a failure is logged, never thrown. Re-running
  * it is harmless because it only deletes rows matching the expiry condition.
  */
@@ -66,6 +66,17 @@ export async function cleanupExpired() {
     )
   } catch (err) {
     console.error('[oauth] token cleanup failed', err)
+  }
+  try {
+    // A sealed retry pair is of no use once its window has passed (#930): clear it.
+    await query(
+      `update oauth_tokens set retry_pair = null where token_hash in (
+         select token_hash from oauth_tokens
+          where retry_pair is not null and used_at < now() - make_interval(secs => $2) limit $1)`,
+      [CLEANUP_BATCH, RETRY_WINDOW_SECONDS]
+    )
+  } catch (err) {
+    console.error('[oauth] retry pair cleanup failed', err)
   }
   try {
     await query(`delete from mcp_rate_limits where minute < now() - interval '8 days'`)

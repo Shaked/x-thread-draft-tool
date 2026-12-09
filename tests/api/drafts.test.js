@@ -8,6 +8,7 @@ vi.mock('../../server/blob.js', () => ({
 
 import { deleteBlobUrls } from '../../server/blob.js'
 import { route } from '../../server/router.js'
+import { validPosts } from '../../server/routes/drafts.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 let db
@@ -333,5 +334,32 @@ describe('GET /api/drafts/:id/outline', () => {
     const draft = await db.insertDraft(alice.id, { title: 'Private' })
     expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`, { cookie: bobCookie }))).status).toBe(404)
     expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`))).status).toBe(401)
+  })
+})
+
+describe('one post shape on a plain draft (#914)', () => {
+  const create = (posts) => route(apiRequest('/api/drafts', { method: 'POST', cookie: aliceCookie, body: { title: 't', posts } }))
+  const image = (n) => ({ url: `https://example.com/${n}.png` })
+
+  it('refuses a fifth image and a repeated id', async () => {
+    const five = [1, 2, 3, 4, 5].map(image)
+    expect((await create([{ id: 'a', text: 'x', images: five }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x' }, { id: 'a', text: 'y' }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x', images: [{ url: 'https://example.com/1.png', alt: 'x' }] }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x', images: ['data:image/gif;base64,R0lGODlh'] }])).status).toBe(201) // a bare address
+    // what the browser sends for an uploaded or pasted image
+    expect((await create([{ id: 'a', text: 'x', images: [{ ...image(1), uploadMethod: 'url', sourceUrl: 'https://example.com/s.png' }] }])).status).toBe(201)
+    expect((await create([{ id: 'a', text: 'x', images: [1, 2, 3, 4].map(image) }])).status).toBe(201)
+  })
+
+  it('refuses them on a patch, and still drops a legacy chars field without changing the body', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'T' })
+    const patch = (posts) => route(apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie: aliceCookie, body: { posts } }))
+    expect((await patch([{ id: 'a', text: 'x' }, { id: 'a', text: 'y' }])).status).toBe(400)
+    expect((await patch([{ id: 'a', text: 'x', images: [1, 2, 3, 4, 5].map(image) }])).status).toBe(400)
+    expect((await patch([{ id: 'a', text: 'x', chars: 1 }])).status).toBe(200)
+    const body = { posts: [{ id: 'a', text: 'x', chars: 1 }] }
+    expect(validPosts(body.posts)).toEqual([{ id: 'a', text: 'x' }])
+    expect(body.posts[0].chars).toBe(1)
   })
 })

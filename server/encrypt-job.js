@@ -693,7 +693,7 @@ const NOT_USER_TEXT = new Set([
   'image_upload_links.token_hash', 'metrics_alert_state.kind', 'metrics_daily.buckets', 'metrics_daily.caller', 'metrics_daily.op', 'metrics_daily.route',
   'metrics_hourly.buckets', 'metrics_hourly.caller', 'metrics_hourly.op', 'metrics_hourly.route', 'oauth_clients.client_id', 'oauth_clients.kind',
   'oauth_clients.redirect_uris', 'oauth_codes.code_challenge', 'oauth_codes.code_hash', 'oauth_codes.redirect_uri', 'oauth_grants.admin_pending_hash',
-  'oauth_grants.client_id', 'oauth_grants.resource', 'oauth_grants.scope', 'oauth_tokens.kind', 'oauth_tokens.token_hash', 'ops_daily.kind', 'ops_daily.name',
+  'oauth_grants.client_id', 'oauth_grants.resource', 'oauth_grants.scope', 'oauth_tokens.kind', 'oauth_tokens.retry_pair', 'oauth_tokens.token_hash', 'ops_daily.kind', 'ops_daily.name',
   'ops_daily.source', 'ops_daily.status', 'ops_events.attrs', 'ops_events.id', 'ops_events.kind', 'ops_events.link', 'ops_events.name', 'ops_events.source',
   'ops_events.status', 'revoked_sessions.jti', 'schema_migrations.name', 'share_link_views.country', 'share_link_views.dedupe_key', 'share_link_views.format',
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',

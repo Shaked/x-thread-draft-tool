@@ -132,11 +132,11 @@ const DEDUPE_MINUTES = 30
 const NEW_ROWS_PER_DRAFT_PER_DAY = 500
 
 // One statement: a view with the same dedupe_key on this draft in the last 30 minutes gets its last_seen_at moved and
-// views raised by 1; otherwise a row is added, unless the draft already has 500 new rows today (UTC), then nothing.
+// views raised by 1 (not for a page refresh, $11: that only moves last_seen_at); otherwise a row is added, unless the draft already has 500 new rows today (UTC), then nothing.
 const RECORD_SQL = `
   with updated as (
     update share_link_views
-       set last_seen_at = now(), views = views + 1
+       set last_seen_at = now(), views = views + (case when $11::boolean then 0 else 1 end)
      where id = (select id from share_link_views
                   where owner_id = $2 and draft_id = $1 and dedupe_key = $6
                     and last_seen_at > now() - make_interval(mins => ${DEDUPE_MINUTES})
@@ -157,7 +157,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  * and never changes the answer: a failure goes to logError, which keeps no IP, user agent or token.
  * `ip` is the x-real-ip address, `country` the x-vercel-ip-country value; a missing one is stored as null.
  */
-export function recordShareView({ draftId, ownerId, token, format, viewerUserId = null, ip = null, country = null, userAgent = null }) {
+export function recordShareView({ draftId, ownerId, token, format, refresh = false, viewerUserId = null, ip = null, country = null, userAgent = null }) {
   try {
     if (viewerUserId === ownerId) return // the owner's own view is not recorded
     const viewer = typeof viewerUserId === 'string' && UUID.test(viewerUserId) ? viewerUserId : null
@@ -167,7 +167,7 @@ export function recordShareView({ draftId, ownerId, token, format, viewerUserId 
     const params = [
       draftId, ownerId, linkRef(token), viewer, format,
       dedupeKey({ viewerUserId: viewer, ipPrefix: prefix, uaSummary: summary }),
-      prefix, code, summary, uaIsBot(userAgent)
+      prefix, code, summary, uaIsBot(userAgent), refresh === true
     ]
     const write = outsideRequest(() => query(RECORD_SQL, params)).catch((err) => logError('[share-views] record failed', err))
     try {
