@@ -378,7 +378,7 @@ function DraftEditorBody({ user }) {
           // Still save to IndexedDB even if server fails, except when signed out (sign-out clears this cache)
           if (err.status === 401) setSignedOut(true)
           else {
-            setRefusedMessage(refusalOf(err))
+            setRefusedMessage(prev => refusalOf(err) ?? prev)
             await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           }
           return false
