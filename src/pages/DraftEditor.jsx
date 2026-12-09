@@ -91,6 +91,14 @@ export default function DraftEditor({ user }) {
   return <DraftEditorBody key={id} user={user} />
 }
 
+// This browser's copy of a draft, for a load that failed (#917). Nothing while viewing as a user, for a locked draft or with no copy.
+async function readCachedDraft(id, viewAs) {
+  if (viewAs) return null
+  const cached = await idbGet(`draft-${id}`).catch(() => undefined)
+  // A copy with no whole-number version would save with no If-Match, so it is no copy.
+  return cached && !isLockedDraft(cached) && Number.isInteger(cached.version) ? cached : null
+}
+
 function DraftEditorBody({ user }) {
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
@@ -106,6 +114,8 @@ function DraftEditorBody({ user }) {
   const [draft, setDraft] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // True when the load failed and the editor shows this browser's copy of the draft (#917).
+  const [fromCache, setFromCache] = useState(false)
   const [saving, setSaving] = useState(false)
   const [synced, setSynced] = useState(true)
   // True after a save gets 401: the session ended. The text stays in the editor for the user to copy.
@@ -130,6 +140,8 @@ function DraftEditorBody({ user }) {
 
   const saveTimeoutRef = useRef(null)
   const lastSavedRef = useRef(null)
+  // True once the server has answered a load in this editor: a later failed reload (after a lock or unlock) never reopens the older copy (#917).
+  const loadedRef = useRef(false)
   // The version the editor last read or saved. Every save sends it as If-Match.
   const versionRef = useRef(undefined)
   // Mirrors `conflict`, so a save started in the same tick sees it at once. No save runs while it is set.
@@ -165,13 +177,36 @@ function DraftEditorBody({ user }) {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [clock, setClock] = useState(() => Date.now())
 
+  // On a failed load: 401 and 404 delete this browser's copy; any other failure (offline, 5xx) opens it with a banner.
+  const openCachedCopy = async err => {
+    if (err.status === 401 || err.status === 404) {
+      await idbDel(`draft-${id}`).catch(() => {})
+      return false
+    }
+    const cached = loadedRef.current ? null : await readCachedDraft(id, viewAs)
+    if (!cached) return false
+    const copy = normalizeDraft(cached)
+    setDraft(copy)
+    // The copy may hold edits a failed save left here, so it counts as unsaved: no live check replaces it, and the next save
+    // sends its version as If-Match (a changed draft gets the conflict banner, never a silent overwrite).
+    lastSavedRef.current = null
+    versionRef.current = cached.version
+    setFromCache(true)
+    // My text kept from an earlier conflict still shows, as on a normal load.
+    const kept = await readKeptText(id)
+    if (kept !== null && kept !== plainText(copy)) setCopy(kept)
+    return true
+  }
+
   const loadDraft = async () => {
     try {
       setLoading(true)
       setError(null)
+      setFromCache(false)
 
       // The server returns a draft only to its owner: 401 when signed out, 404 for anyone else.
       const data = await draftsApi.get(id)
+      loadedRef.current = true
       lockedRef.current = isLockedDraft(data)
       if (lockedRef.current) {
         // A copy kept from before the draft was locked must not stay in this browser.
@@ -197,10 +232,8 @@ function DraftEditorBody({ user }) {
       }
     } catch (err) {
       console.error('Error loading draft:', err)
-      // A copy kept in this browser must never show for a draft the server refuses.
-      if (err.status === 401 || err.status === 404) {
-        await idbDel(`draft-${id}`).catch(() => {})
-      }
+      // A copy kept in this browser must never show for a draft the server refuses; any other failure opens it (#917).
+      if (await openCachedCopy(err)) return
       setError({ status: err.status, message: err.message || 'Failed to load draft' })
     } finally {
       setLoading(false)
@@ -317,7 +350,7 @@ function DraftEditorBody({ user }) {
 
           // Update IndexedDB. A kept copy of my text goes once the copy box is closed.
           if (copyTextRef.current === null) await idbDel(mineKeyOf(id)).catch(() => {})
-          await idbSet(`draft-${id}`, draftToSave)
+          await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           return true
         } catch (err) {
           // A code or a short message only: a 412 error carries the draft, which is plain text once a locked draft is opened.
@@ -341,7 +374,7 @@ function DraftEditorBody({ user }) {
           }
           // Still save to IndexedDB even if server fails, except when signed out (sign-out clears this cache)
           if (err.status === 401) setSignedOut(true)
-          else await idbSet(`draft-${id}`, draftToSave)
+          else await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           return false
         } finally {
           savingCountRef.current -= 1
@@ -633,6 +666,8 @@ function DraftEditorBody({ user }) {
     )
   }
 
+  // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
+  const frozen = frozenOf(viewAs, swapping, fromCache, user)
   const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
 
@@ -644,7 +679,7 @@ function DraftEditorBody({ user }) {
         back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
-            <Input value={draft.title} onChange={handleTitleChange} disabled={frozenOf(viewAs, swapping)} ariaLabel="Draft title" placeholder="Untitled Draft" />
+            <Input value={draft.title} onChange={handleTitleChange} disabled={frozen} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
         status={
@@ -667,7 +702,7 @@ function DraftEditorBody({ user }) {
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
-              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
+              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={[saving, frozen].some(Boolean)} disabledReason={reason} ariaLabel="Publish">
                 Publish
               </Button>
             )}
@@ -680,6 +715,7 @@ function DraftEditorBody({ user }) {
       <div className="editor-content">
         <div className="main-panel">
           <Stack gap={4}>
+            <CachedCopyBanner show={fromCache} readOnly={!user} />
             {signedOut && (
               <Banner
                 tone="danger"
@@ -695,7 +731,7 @@ function DraftEditorBody({ user }) {
             )}
 
             <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
-            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={swapping} highlightIds={highlighted} />
+            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -780,8 +816,8 @@ function lockedViewOf(draft) {
   return { locked, lockedId: locked ? draft.id : false }
 }
 
-// The title takes no edit while viewing as someone or while a lock or unlock runs (#400).
-const frozenOf = (viewAs, swapping) => Boolean(viewAs) || swapping
+// The editor takes no edit while viewing as someone, while a lock or unlock runs (#400), or on a copy opened with no session (#917).
+const frozenOf = (viewAs, swapping, fromCache, user) => [viewAs, swapping, fromCache && !user].some(Boolean)
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
 const errorCodeOf = err => err?.status ?? err?.message
@@ -790,6 +826,16 @@ const errorCodeOf = err => err?.status ?? err?.message
 function lockedGate(sealedDraft, draft, unlocked) {
   if (!sealedDraft || draft) return null
   return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
+}
+
+// The note above a draft opened from this browser's copy (#917); read-only when nobody is signed in.
+function CachedCopyBanner({ show, readOnly }) {
+  if (!show) return null
+  return (
+    <Banner tone="warning" role="status">
+      Could not reach the server. This is this browser&apos;s copy of the draft, from the last time it loaded or saved here.{readOnly ? ' You are not signed in, so you can read it but not change it.' : ''}
+    </Banner>
+  )
 }
 
 // A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
