@@ -2,7 +2,7 @@
 
 - Create, edit, list, and delete drafts.
 - Published/archive state for completed drafts.
-- A published draft is read-only in the editor (#911): title, posts, images, History restore and the lock button are disabled, with the published banner. A save that gets 409 (published in another app meanwhile) shows "This draft is published. Duplicate it to edit.", freezes the editor and writes no browser copy.
+- A published draft is read-only in the editor (#911): title, posts, images, History restore and the lock button are disabled, with the published banner. A save that gets 409, or 412 with a published draft (published in another app meanwhile), shows "This draft is published. Duplicate it to edit.", freezes the editor, merges nothing and writes no browser copy; a published draft sends no save. The server's PATCH still has no published check.
 - Draft list row actions (#849): Duplicate ("Duplicate draft", `duplicate` icon) and Delete ("Delete draft", trash icon) are icon-only buttons named by their label.
 - Owner vs shared-view behavior separation.
 - Locked drafts, server format (#394, PR A of 2): a locked draft's title and post text are ciphertext sealed in the browser to the user's key; the server checks shapes, never opens them, refuses plain text on a locked draft and ciphertext on a normal one (400), and gives every caller but the browser the structure only (ids, order, X length, image counts) with "This draft is locked. Open it in the browser to read it." Move, remove, publish, delete and restore work on the ciphertext; duplicate, export, share links, image bytes and upload links answer 409. Details: [docs/architecture/private-drafts.md](../architecture/private-drafts.md).

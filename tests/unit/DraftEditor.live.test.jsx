@@ -182,6 +182,22 @@ describe('DraftEditor live updates (#363)', () => {
     expect(set.mock.calls.filter(([key, value]) => key === 'draft-d1' && value.title === 'Draft onex')).toEqual([])
   })
 
+  it('#911: a save that raced a publish (412 with a published draft) says to duplicate and merges nothing', async () => {
+    draftsApi.update.mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 412, version: 4, draft: { ...DRAFT, is_published: true, version: 4 } }))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    await typer().type(title, 'x')
+    await advance(2000)
+    expect(await screen.findByText(/This draft is published\. Duplicate it to edit\./)).toBeInTheDocument()
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    await advance(4000)
+    expect(draftsApi.update).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/changed in another app/)).not.toBeInTheDocument()
+    const { set } = await import('idb-keyval')
+    expect(set.mock.calls.filter(([key, value]) => key === 'draft-d1' && (value.title === 'Draft onex' || value.is_published))).toEqual([])
+    expect(set.mock.calls.filter(([key]) => key.endsWith('-mine'))).toEqual([])
+  })
+
   it('#909: other failed checks stay quiet and retry', async () => {
     draftsApi.check.mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 500 }))
     renderEditor()

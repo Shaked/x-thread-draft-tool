@@ -283,6 +283,11 @@ function DraftEditorBody({ user }) {
   // The merge of #474: my copy and the other app's copy changed different posts. Returns false when they did not
   // (the banner shows then). On true the merged draft is in the editor and the next autosave sends it, with their version.
   const mergeAfter412 = err => {
+    // Published in another app (#911): no merge, no conflict and no browser copy; the editor turns read-only.
+    if (err.draft?.is_published) {
+      setRefusedMessage(PUBLISHED_TEXT)
+      return true
+    }
     const version = err.version ?? err.draft?.version
     const mine = draftRef.current
     // An upload in flight writes its result from the draft it started with: a merge now would be undone by it (the banner shows).
@@ -314,7 +319,7 @@ function DraftEditorBody({ user }) {
   const saveDraft = useCallback(
     async (draftToSave, immediate = false, keepalive = false) => {
       // No save while another app's change is waiting for the user's choice.
-      if (!user || viewAs || conflictRef.current) return false
+      if (!user || viewAs || conflictRef.current || draftRef.current?.is_published) return false
 
       const epochAtCall = mergeEpochRef.current
       const enqueue = fn => {
