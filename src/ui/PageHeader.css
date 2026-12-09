@@ -1,4 +1,4 @@
-/* Page header: one bar (menu, back link, actions), then the title and an optional subtitle. */
+/* Page header: one bar (logo or back link, actions, menu button), then the title and an optional subtitle. */
 .ui-page-header {
   display: flex;
   flex-direction: column;
@@ -19,7 +19,14 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex: 1 1 auto;
   min-inline-size: 0;
+}
+
+/* The menu button is last. Its 44 px hit area is wider than the 20 px glyph, so pull it out by the difference:
+   the glyph's end edge then lines up with the content's end edge (#954). Only the bar's last child. */
+.ui-page-header__bar > .ui-icon-button:last-child {
+  margin-inline-end: calc((var(--hit-min) - var(--icon-size)) / -2);
 }
 
 .ui-page-header__title {
@@ -51,7 +58,7 @@
   }
 }
 
-/* The logo and app name next to the menu button. Under 360 px only the logo shows; the name stays for screen readers. */
+/* The logo and app name at the inline start, in line with the page title. Under 360 px only the logo shows; the name stays for screen readers. */
 .ui-page-header__brand {
   display: flex;
   align-items: center;
@@ -66,7 +73,7 @@
 @media (width < 360px) {
   .ui-page-header__brand {
     min-inline-size: var(--hit-min);
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .ui-page-header__brand-name {

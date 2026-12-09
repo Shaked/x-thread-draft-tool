@@ -13,20 +13,19 @@ The one style guide for any change a person sees in `src/`. Do not guess: if thi
 Always the `Logo` component, sizes `md` (24 px) and `lg` (48 px) only. Never an `<img>`, a third size, a new colour, a stretch or a `style`.
 | Screen | Logo | Where |
 |---|---|---|
-| Signed-in page without a Back link (draft list) | `md` + the app name | In the header bar, right after the menu button. Together they are one link to `/`. |
+| Signed-in page without a Back link (draft list) | `md` + the app name | First in the header bar, at the inline start, in line with the page title. Together they are one link to `/`. |
 | Signed-in page with a Back link (settings, admin, editor) | none | The Back link takes the logo's place. |
 | Sign-in | `lg` + the app name | Centred, on one line with the `h1` (the app name) at every width, nothing above it (`Hero` does it). |
 | Loading screen | `lg` + the app name | Start of the page, name beside it. |
 | Other signed-out screen (shared preview, a draft that needs sign-in) | `md` + the app name | Top of the page, above the title, one link to `/`. |
 - The logo is decorative (`aria-hidden`), so the text "X Thread Draft Tool" always sits beside it or directly under it.
-- Once per screen. Never in a dialog, the menu drawer, a card, a banner, a toast, an empty state or a list row, and never as decoration.
+- Once per screen. Never in a dialog, the menu drawer (its title is "Menu", no app name), a card, a banner, a toast, an empty state or a list row, and never as decoration.
 - At least `--space-2` of clear space on every side. Nothing sits between the logo and the app name.
 - The app name beside the header logo shows from 360 px; under 360 px only the logo shows and the name stays for screen readers.
 
 ## Header bar (signed-in pages)
-One bar, `PageHeader`. Order from the inline start: 1) Menu button, 2) the logo and app name, or the Back link, 3) status badges (Admin).
-At the inline end: the page actions, then Sign out (from 768 px; under 768 px they are in the bottom bar, which `AppBar` does itself).
-- Nothing goes between the menu button and the logo. A badge never comes before the logo or the Back link.
+One bar, `PageHeader`. Order from the inline start: 1) the logo and app name, or the Back link, 2) the page actions, then Sign out (from 768 px; under 768 px they are in the bottom bar, which `AppBar` does itself), 3) the Menu button, last, at the inline end. The drawer opens from the same edge, titled "Menu".
+- The menu glyph's end edge lines up with the content's end edge, and the logo's start edge with the title's. The Admin badge is in the drawer, next to the Admin link, never in the bar.
 - The page title (`h1`) is under the bar, never in it. Title 1 to 4 words, sentence case: "Your threads", "API tokens".
 - A new page action goes in PageHeader `actions`, never in `status` (text and badges only) and never next to the logo.
 - Signed-out screens use `bar={false}`: no menu, no actions, no bottom bar.
