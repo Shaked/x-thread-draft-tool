@@ -92,20 +92,26 @@
   margin-inline-start: calc((var(--hit-min) - var(--icon-size)) / -2);
 }
 
-/* The 'left' brand: the logo on a soft mount with a stitched edge (the logo is a needle and thread), and the name as a two-line
-   lockup, "X Thread" over a small-capitals "Draft Tool". One link to `/`. */
+/* The 'left' brand: the logo on a soft mount, and the name as a two-line lockup, "X Thread" over a small-capitals "Draft Tool",
+   with a short running stitch under it (the logo is a needle and thread). The stitch is a line under text, so it cannot be
+   read as a focus ring or a drop zone; the focus ring is the solid outline below. One link to `/`. */
 .ui-page-header__brand--lockup {
   gap: var(--space-3);
+  border-radius: var(--radius-md);
+}
+
+.ui-page-header__brand--lockup:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
 }
 
 .ui-page-header__brand-mount {
   display: flex;
   flex: none;
   padding: var(--space-1);
-  border: var(--border-width) dashed var(--color-accent);
   border-radius: var(--radius-md);
   background-color: var(--color-accent-soft);
-  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .ui-page-header__brand--lockup .ui-page-header__brand-name {
@@ -129,14 +135,31 @@
   text-transform: uppercase;
 }
 
+/* The running stitch: a hem of short thread dashes under the name, as wide as the name. Half a space step (2 px) above it keeps
+   the lockup inside the 44 px link, so the bar is no taller than in the 'right' layout. */
+.ui-page-header__brand--lockup .ui-page-header__brand-name::after {
+  content: '';
+  margin-block-start: calc(var(--space-1) / 2);
+  border-block-start: var(--border-width-strong) dashed var(--color-accent);
+  opacity: var(--opacity-disabled);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+/* With keyboard focus the only line around the brand is the focus ring. */
+.ui-page-header__brand--lockup:focus-visible .ui-page-header__brand-name::after {
+  opacity: 0;
+}
+
 @media (hover: hover) {
   .ui-page-header__brand--lockup:hover .ui-page-header__brand-mount {
-    border-color: var(--color-accent-hover);
     box-shadow: 0 0 0 var(--space-1) var(--color-accent-soft);
+  }
+
+  .ui-page-header__brand--lockup:hover .ui-page-header__brand-name::after {
+    opacity: 1;
   }
 }
 
 .ui-page-header__brand--lockup:active .ui-page-header__brand-mount {
-  border-color: var(--color-accent-pressed);
   box-shadow: none;
 }

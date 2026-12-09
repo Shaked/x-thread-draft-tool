@@ -31,7 +31,7 @@ function Brand({ lockup }) {
 // `actions` go into the AppBar: in the header from 768 px, in the fixed bottom bar on phones.
 // `bar={false}` drops the menu and the bar: a screen for a signed-out visitor (sign-in, a draft that needs sign-in, a shared preview).
 // `layout`: 'right' (default: brand first, menu button last, drawer on the inline end edge) or 'left' (#961: the menu button first,
-// its glyph on the content's start edge, the drawer on the inline start edge, and the brand as a two-line lockup on a stitched mount).
+// its glyph on the content's start edge, the drawer on the inline start edge, and the brand as a two-line lockup with a running stitch under it).
 export default function PageHeader({ title, subtitle, back, actions, menu = true, bar = true, sticky = false, titleSlot, status, layout = 'right' }) {
   const left = layout === 'left'
   const className = ['ui-page-header', sticky && 'ui-page-header--sticky', left && 'ui-page-header--left'].filter(Boolean).join(' ')
