@@ -6,24 +6,20 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 // Fake answers only: alice and bob are signed in, every anonymous viewer is in 203.0.113.0/24, and one AI app.
-const { shareViewsMock, clearShareViewsMock, flagsMock } = vi.hoisted(() => ({
+const { shareViewsMock, clearShareViewsMock } = vi.hoisted(() => ({
   shareViewsMock: vi.fn(),
-  clearShareViewsMock: vi.fn(),
-  flagsMock: vi.fn()
+  clearShareViewsMock: vi.fn()
 }))
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: {
     shareViews: (...args) => shareViewsMock(...args),
     clearShareViews: (...args) => clearShareViewsMock(...args)
-  },
-  adminApi: {
-    flags: (...args) => flagsMock(...args)
   }
 }))
 
-// The owner's share_views switch, as GET /api/admin/flags answers it.
-const flagsWith = (value) => [{ name: 'share_views', value, values: ['off', 'on'], default: 'off' }]
+// What GET /api/auth/me answers for an account (#956): the share_views value it gets and whether the flag's audience covers it.
+const covered = (value) => ({ role: 'user', flags: { share_views: value }, flags_covered: { share_views: true } })
 
 import ShareViewersPanel from '../../src/components/ShareViewersPanel.jsx'
 
@@ -46,7 +42,7 @@ const FAKE = {
 
 const EMPTY = { total_views: 0, unique_viewers: 0, viewers: [] }
 
-const ADMIN = { role: 'admin' }
+const ADMIN = { role: 'admin', ...covered('on') }
 
 function renderPanel(user = ADMIN) {
   return render(
@@ -69,20 +65,24 @@ describe('ShareViewersPanel', () => {
   beforeEach(() => {
     shareViewsMock.mockReset().mockResolvedValue(FAKE)
     clearShareViewsMock.mockReset().mockResolvedValue({ ok: true, cleared: 7 })
-    flagsMock.mockReset().mockResolvedValue(flagsWith('on'))
   })
 
   afterEach(() => {
     cleanup()
   })
 
-  it('is shown to an admin only, not to other owners', () => {
-    const { unmount } = renderPanel({ role: 'user' })
-    expect(screen.queryByRole('button', { name: 'Viewers' })).toBeNull()
+  // The audience of the share_views flag (#956) decides who sees the panel: /api/auth/me says whether it covers the account.
+  it.each([
+    ['none: nobody, not even the admin', { role: 'admin', flags: { share_views: 'off' }, flags_covered: { share_views: false } }, false],
+    ['admin: not a normal owner', { role: 'user', flags: { share_views: 'off' }, flags_covered: { share_views: false } }, false],
+    ['admin: the admin', { role: 'admin', flags: { share_views: 'on' }, flags_covered: { share_views: true } }, true],
+    ['all: every owner, with recording on', covered('on'), true],
+    ['all: every owner, with recording off', covered('off'), true],
+    ['an answer with no flags: nobody', { role: 'admin' }, false]
+  ])('audience %s', (_name, account, shown) => {
+    renderPanel(account)
+    expect(screen.queryByRole('button', { name: 'Viewers' }) !== null).toBe(shown)
     expect(shareViewsMock).not.toHaveBeenCalled()
-    unmount()
-    renderPanel(ADMIN)
-    expect(screen.getByRole('button', { name: 'Viewers' })).toBeInTheDocument()
   })
 
   it('shows the totals and one row per signed-in viewer, with the avatar and the name', async () => {
@@ -186,9 +186,8 @@ describe('ShareViewersPanel', () => {
 
   it('says nothing is recorded, not that nobody opened a link, when the share-view switch is off', async () => {
     shareViewsMock.mockReset().mockResolvedValue(EMPTY)
-    flagsMock.mockReset().mockResolvedValue(flagsWith('off'))
     const user = userEvent.setup()
-    renderPanel()
+    renderPanel(covered('off'))
     const dialog = await openPanel(user)
 
     expect(await within(dialog).findByText('No recorded opens')).toBeInTheDocument()
@@ -197,9 +196,8 @@ describe('ShareViewersPanel', () => {
   })
 
   it('warns that recording is off, and keeps the list it already has', async () => {
-    flagsMock.mockReset().mockResolvedValue(flagsWith('off'))
     const user = userEvent.setup()
-    renderPanel()
+    renderPanel(covered('off'))
     const dialog = await openPanel(user)
 
     expect(await within(dialog).findByText(/Recording is off/)).toBeInTheDocument()
@@ -208,7 +206,6 @@ describe('ShareViewersPanel', () => {
 
   it('says nobody has opened a link when the switch is on and the list is empty', async () => {
     shareViewsMock.mockReset().mockResolvedValue(EMPTY)
-    flagsMock.mockReset().mockResolvedValue(flagsWith('on'))
     const user = userEvent.setup()
     renderPanel()
     const dialog = await openPanel(user)

@@ -29,6 +29,10 @@ export async function setupTestDb() {
       // delete costs well under 1 ms where a truncate costs 7-30 ms in PGlite, once per test.
       await pg.exec('delete from users')
     },
+    /** Sets a feature flag's audience and on-value for everyone (#956). A test file has its own database, so nothing needs undoing. */
+    async setFlagConfig(name, audience, value) {
+      await pg.query('update feature_flags set audience = $2, value = $3 where name = $1', [name, audience, value])
+    },
     async insertUser(overrides = {}) {
       const user = {
         github_id: 1001,

@@ -127,8 +127,9 @@ export const adminApi = {
   flags() {
     return request('/admin/flags', { headers: { 'x-xt-admin': '1' } }).then((data) => data.flags)
   },
-  setFlag(name, value) {
-    return adminWrite('/admin/flags', { name, value }).then((data) => data.flags)
+  // `change` is `{ value }`, `{ audience }` or both (none, admin or all, #956).
+  setFlag(name, change) {
+    return adminWrite('/admin/flags', { name, ...change }).then((data) => data.flags)
   },
 
   // The metrics views (#337): `by` is route, op or total; a series is requests, p95 or a product column.

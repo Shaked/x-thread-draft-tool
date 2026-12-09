@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ToastProvider, useToast } from '../../src/ui/Toast.jsx'
-import { allowFlags, KIT_KEY } from '../../src/utils/skin.js'
+import { applyFlags } from '../../src/utils/skin.js'
 
 // The toast behind the "Components" feature flag (#406, Rare UI toast), through the provider in src/ui/Toast.jsx.
 // The Rare stack loads in its own chunk, so the flag-on tests wait for it before they press the button.
@@ -28,7 +28,7 @@ describe('Toast (Rare UI, feature flag)', () => {
   })
   beforeEach(() => {
     localStorage.clear()
-    allowFlags(true)
+    applyFlags(null)
   })
   afterEach(() => {
     cleanup()
@@ -46,7 +46,7 @@ describe('Toast (Rare UI, feature flag)', () => {
   })
 
   it('shows a success message as a visible status card, with the flag on', async () => {
-    localStorage.setItem(KIT_KEY, 'rare')
+    applyFlags({ components: 'rare' })
     const user = userEvent.setup()
     renderWith({ message: 'Thread copied!', tone: 'success' })
     await waitFor(() => expect(stack()).not.toBeNull())
@@ -64,7 +64,7 @@ describe('Toast (Rare UI, feature flag)', () => {
 
   it('keeps a danger message until its 44 px close button is pressed, with the flag on', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    localStorage.setItem(KIT_KEY, 'rare')
+    applyFlags({ components: 'rare' })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderWith({ message: 'Failed to copy to clipboard', tone: 'danger' })
     await waitFor(() => expect(stack()).not.toBeNull())
@@ -105,7 +105,7 @@ describe('Toast (Rare UI, feature flag)', () => {
       </ToastProvider>
     )
     // The flag is switched on after the provider mounted, so the first toast shows the old way while the chunk loads.
-    localStorage.setItem(KIT_KEY, 'rare')
+    applyFlags({ components: 'rare' })
     await user.click(screen.getByRole('button', { name: 'Fail' }))
     expect(document.querySelector('.ui-toast--danger')).not.toBeNull()
     await waitFor(() => expect(stack()).not.toBeNull())
@@ -116,13 +116,13 @@ describe('Toast (Rare UI, feature flag)', () => {
   })
 
   it('takes a Rare toast away when a toast shows the old way after the flag is switched off', async () => {
-    localStorage.setItem(KIT_KEY, 'rare')
+    applyFlags({ components: 'rare' })
     const user = userEvent.setup()
     renderWith({ message: 'Failed to copy to clipboard', tone: 'danger' })
     await waitFor(() => expect(stack()).not.toBeNull())
     await user.click(screen.getByRole('button', { name: 'Ask' }))
     await waitFor(() => expect(card()).not.toBeNull())
-    localStorage.setItem(KIT_KEY, 'default')
+    applyFlags({ components: 'default' })
     await user.click(screen.getByRole('button', { name: 'Ask' }))
     expect(document.querySelector('.ui-toast--danger')).not.toBeNull()
     await waitFor(() => expect(card()).toBeNull())
@@ -130,7 +130,7 @@ describe('Toast (Rare UI, feature flag)', () => {
 
   it('hides a success message by itself after 4 s, with Rare UI chosen', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    localStorage.setItem(KIT_KEY, 'rare')
+    applyFlags({ components: 'rare' })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderWith({ message: 'Thread copied!', tone: 'success' })
     await waitFor(() => expect(stack()).not.toBeNull())

@@ -36,6 +36,7 @@
 
 import { DataCryptoError, loadMasters, looksSealed, open as openSealed, openUserKey, seal as sealValue } from './data-crypto.js'
 import { userKeyRow } from './data-keys.js'
+import { encryptionModeSql, flagJoin } from './admin/flag-sql.js'
 
 export { DataCryptoError }
 
@@ -93,8 +94,8 @@ const isLive = (backup) => Boolean(backup) && backup.restored !== true
 async function loadUsers(q, uids, masters) {
   const users = new Map(uids.map((uid) => [uid, { currentNo: 0, keys: new Map(), current: undefined, rows: [], mode: 'shadow' }]))
   if (uids.length === 0) return users
-  // The account's `encryption` flag (server/admin/flags.js): no, shadow (default) or yes. Any other stored value reads as shadow.
-  const { rows: flags } = await q("select id, ui_flags->>'encryption' as mode from users where id = any($1::uuid[])", [uids])
+  // The account's `encryption` mode (server/admin/flag-sql.js, #956): the flag's audience and value, or the value the admin set for the account.
+  const { rows: flags } = await q(`select u.id, ${encryptionModeSql()} as mode from users u ${flagJoin('encryption')} where u.id = any($1::uuid[])`, [uids])
   for (const row of flags) if (ENCRYPTION_MODES.includes(row.mode)) users.get(id(row.id)).mode = row.mode
   const { rows } = await q('select user_id, key_no, master_no, wrapped from user_data_keys where user_id = any($1::uuid[]) order by user_id, key_no', [uids])
   for (const row of rows) {
@@ -513,7 +514,7 @@ function sealedEverywhere(now, item) {
  * deletes a small number of copies.
  */
 async function clearLockedBackups(db, options, report) {
-  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  const yes = `d.locked and exists (select 1 from users u ${flagJoin('encryption')} where u.id = d.user_id and ${encryptionModeSql()} = 'yes')`
   for (let n = report.batches; n < options.maxBatches; n++) {
     const { rows } = await db.query(
       `select d.id from drafts d where ${yes}
@@ -554,7 +555,7 @@ async function clearLockedBackups(db, options, report) {
  * taken in the same id order the pass uses; null counts all of them.
  */
 async function countLockedBackups(db, limit) {
-  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  const yes = `d.locked and exists (select 1 from users u ${flagJoin('encryption')} where u.id = d.user_id and ${encryptionModeSql()} = 'yes')`
   const picked = `select d.id from drafts d where ${yes}
       and (d.plain_backup is not null
            or exists (select 1 from draft_revisions r where r.draft_id = d.id and r.plain_backup is not null)
@@ -698,7 +699,7 @@ const NOT_USER_TEXT = new Set([
   'ops_events.status', 'revoked_sessions.jti', 'schema_migrations.name', 'share_link_views.country', 'share_link_views.dedupe_key', 'share_link_views.format',
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
-  'users.ui_flags'
+  'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value'
 ])
 
 // The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list

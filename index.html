@@ -20,7 +20,7 @@
         document.documentElement.dataset.theme = 'light';
       }
     </script>
-    <!-- Sets the look (feature flag "rare", admin only) before the first paint: the default look unless this device last saw the admin and the saved choice says rare. -->
+    <!-- Sets the look (feature flag "look") before the first paint from the copy of the last answer of the server (#956), marked by xt-admin so that an old value alone is ignored; the app replaces it as soon as /api/auth/me answers. -->
     <script>
       try {
         document.documentElement.dataset.skin = localStorage.getItem('xt-admin') === '1' && localStorage.getItem('xt-skin') === 'rare' ? 'rare' : 'default';

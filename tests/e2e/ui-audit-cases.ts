@@ -258,7 +258,7 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
       if (url.pathname === '/api/auth/me') {
         return route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } }).then(async (res) => {
           const body = await res.json()
-          return route.fulfill({ response: res, json: { ...body, user: { ...body.user, role: 'admin', ...(extra.viewAs ? { view_as: { login: 'alice', user_id: ADMIN_USER.id, expires_at: '2099-01-01T00:00:00.000Z' } } : {}) } } })
+          return route.fulfill({ response: res, json: { ...body, user: { ...body.user, role: 'admin', flags: { look: extra.skin ?? 'default', components: extra.kit ?? 'default' }, ...(extra.viewAs ? { view_as: { login: 'alice', user_id: ADMIN_USER.id, expires_at: '2099-01-01T00:00:00.000Z' } } : {}) } } })
         })
       }
       if (url.pathname === '/api/admin/stats') return route.fulfill({ json: ADMIN_STATS })
@@ -272,7 +272,7 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
       if (url.pathname === '/api/admin/metrics/summary') return route.fulfill({ json: DELIVERY_SUMMARY })
       if (url.pathname === '/api/admin/metrics/events') return route.fulfill({ json: { events: url.searchParams.get('source') === 'ci' ? DELIVERY_EVENTS.events : [] } })
       if (url.pathname === '/api/admin/flags') {
-        const flag = (name: string, value?: string) => ({ name, value: value ?? 'default', values: ['default', 'rare'], default: 'default', meaning: '' })
+        const flag = (name: string, value?: string) => ({ name, value: value ?? 'default', audience: 'admin', effective: value ?? 'default', values: ['default', 'rare'], default: 'default', meaning: '' })
         return route.fulfill({ json: { flags: [flag('look', extra.skin), flag('components', extra.kit)] } })
       }
     }

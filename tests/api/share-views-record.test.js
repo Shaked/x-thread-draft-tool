@@ -34,7 +34,8 @@ beforeEach(async () => {
 })
 
 async function setFlag(value) {
-  await db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: value })])
+  // The audience is all, so the owner (not an admin account) gets the flag's value (#956).
+  await db.setFlagConfig('share_views', 'all', value)
 }
 
 async function newToken({ oneTime = true } = {}) {

@@ -63,6 +63,26 @@ describe('the encryption flag of an account', () => {
     expect((await plainCounts()).drafts.plain).toBe(0)
   })
 
+  it('follows the audience of the flag (#956): admin keeps a normal account at shadow, all gives it the value, none ignores its own value', async () => {
+    const setAudience = (audience, value) => q('update feature_flags set audience = $1, value = $2 where name = $3', [audience, value, 'encryption'])
+    try {
+      await setAudience('admin', 'yes')
+      await run('apply')
+      expect((await backupsOf(alice)).drafts).toBe(2) // shadow: the copy stays
+      await setAudience('none', 'yes')
+      await setFlag(alice, 'yes') // the account's own value is ignored under none
+      await run('apply')
+      expect((await backupsOf(alice)).drafts).toBe(2)
+      await setAudience('all', 'yes')
+      await q(`update users set ui_flags = '{}'::jsonb where id = $1`, [alice.id])
+      const report = await run('apply')
+      expect(report.stopped).toBeNull()
+      expect(await backupsOf(alice)).toEqual({ drafts: 0, revisions: 0, versions: 0 })
+    } finally {
+      await setAudience('admin', 'shadow')
+    }
+  })
+
   it('yes after shadow: the next run checks, then deletes the plain copy', async () => {
     await run('apply')
     expect((await backupsOf(alice)).drafts).toBe(2)
