@@ -62,7 +62,7 @@ jobs:
       - name: Run the smoke test
         id: smoke
         env:
-          # Only the picture download gets the token: it is passed to that one command below, not to the smoke test.
+          # Only the picture download gets the token: it is passed to that one command below, and unset before the smoke test runs.
           PICTURES_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
@@ -77,6 +77,8 @@ jobs:
             GH_TOKEN="$PICTURES_TOKEN" node scripts/changelog-pictures.mjs > "$RUNNER_TEMP/changelog-pictures.log" 2>&1 &
             pictures_pid=$!
           fi
+          # The background command has its own copy as GH_TOKEN; nothing after this line sees the token.
+          unset PICTURES_TOKEN
           # The production environment name or the production domain selects the production audience.
           if [ "$DEPLOY_ENV" = "Production" ] || [ "$BASE_URL" = "https://x-thread-draft-tool.vercel.app" ]; then
             AUD=x-thread-draft-tool-ci-production

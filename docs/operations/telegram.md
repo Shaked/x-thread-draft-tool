@@ -45,7 +45,7 @@ Photo (issue #628): the "Production is live and tested" message is sent with `se
 Page pictures (#805, task 2): an added entry with a valid `Screens: /<route>` line counts too. Its picture is the artifact
 `changelog-screens` of the `Tests` run of the pull request that the deployed merge commit merged. The smoke step
 starts `scripts/changelog-pictures.mjs` in the background in `smoke-deployed.yml` (`actions: read` and `pull-requests: read` only, no
-secret, the token goes to that command only) and waits for it after the smoke test (#885), so the download adds nothing to the stage.
+secret, the token is unset before the smoke test, so only that command sees it) and waits for it after the smoke test (#885), so the download adds nothing to the stage.
 It puts the pictures in `docs/changelogs/img/` before the live notice runs. The same checks apply: a regular PNG of at most
 200 KB, or text. The download never fails the deploy. Not checked: the first production notice with a page picture, which
 happens at the next deploy that changes a page.

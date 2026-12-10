@@ -34,6 +34,12 @@ describe('deployed smoke job: pictures download', () => {
   it('gives the token to the download only, and only for production deployments', () => {
     expect(workflow).toMatch(/GH_TOKEN="\$PICTURES_TOKEN" node scripts\/changelog-pictures\.mjs/)
     expect(workflow).not.toMatch(/^\s+GH_TOKEN:/m)
+    // The step env holds the token for the whole step, so it is unset before the OIDC request and the smoke test.
+    const start = workflow.indexOf('GH_TOKEN="$PICTURES_TOKEN"')
+    const unset = workflow.indexOf('unset PICTURES_TOKEN')
+    expect(unset).toBeGreaterThan(start)
+    expect(unset).toBeLessThan(workflow.indexOf('curl -sS'))
+    expect(unset).toBeLessThan(workflow.indexOf('npm run smoke'))
     expect(workflow).toMatch(/\[ "\$GITHUB_EVENT_NAME" = "deployment_status" \] && \[ "\$DEPLOY_ENV" = "Production" \]/)
   })
 })
