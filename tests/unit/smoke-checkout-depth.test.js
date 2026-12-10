@@ -16,3 +16,24 @@ describe('deployed smoke job: checkout depth', () => {
     expect(depth).toBeGreaterThanOrEqual(RANGE_MAX + 1)
   })
 })
+
+// #885 round 2: the pictures download for the live notice runs beside the smoke test, not as a step after it.
+describe('deployed smoke job: pictures download', () => {
+  const workflow = readFileSync(resolve(ROOT, '.github/workflows/smoke-deployed.yml'), 'utf8')
+
+  it('starts in the background before the smoke test and is waited for after it', () => {
+    const start = workflow.indexOf('node scripts/changelog-pictures.mjs >')
+    const smoke = workflow.indexOf('npm run smoke')
+    const wait = workflow.indexOf('wait "$pictures_pid"')
+    expect(start).toBeGreaterThan(-1)
+    expect(start).toBeLessThan(smoke)
+    expect(wait).toBeGreaterThan(smoke)
+    expect(workflow).not.toMatch(/- name: "Changelog pictures from the pull request's run"/)
+  })
+
+  it('gives the token to the download only, and only for production deployments', () => {
+    expect(workflow).toMatch(/GH_TOKEN="\$PICTURES_TOKEN" node scripts\/changelog-pictures\.mjs/)
+    expect(workflow).not.toMatch(/^\s+GH_TOKEN:/m)
+    expect(workflow).toMatch(/\[ "\$GITHUB_EVENT_NAME" = "deployment_status" \] && \[ "\$DEPLOY_ENV" = "Production" \]/)
+  })
+})
