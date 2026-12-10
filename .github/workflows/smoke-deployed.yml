@@ -61,9 +61,24 @@ jobs:
 
       - name: Run the smoke test
         id: smoke
+        env:
+          # Only the picture download gets the token: it is passed to that one command below, and unset before the smoke test runs.
+          PICTURES_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEPLOY_SHA: ${{ github.event.deployment.sha }}
         run: |
           set -euo pipefail
           if [ -z "$BASE_URL" ]; then echo "::error::No base URL"; exit 1; fi
+          # Production deployments: start the pictures download for the live notice now and wait for it after the smoke
+          # test. It never fails the step (scripts/changelog-pictures.mjs catches every error), and a failed smoke test
+          # ends the step first, which is fine: no notice with a picture is sent then (#885).
+          pictures_pid=""
+          if [ "$GITHUB_EVENT_NAME" = "deployment_status" ] && [ "$DEPLOY_ENV" = "Production" ]; then
+            GH_TOKEN="$PICTURES_TOKEN" node scripts/changelog-pictures.mjs > "$RUNNER_TEMP/changelog-pictures.log" 2>&1 &
+            pictures_pid=$!
+          fi
+          # The background command has its own copy as GH_TOKEN; nothing after this line sees the token.
+          unset PICTURES_TOKEN
           # The production environment name or the production domain selects the production audience.
           if [ "$DEPLOY_ENV" = "Production" ] || [ "$BASE_URL" = "https://x-thread-draft-tool.vercel.app" ]; then
             AUD=x-thread-draft-tool-ci-production
@@ -75,6 +90,10 @@ jobs:
           echo "::add-mask::$oidc"
           echo "auth: OIDC"
           XT_EXPECT_AUTH=ci-oidc XT_TOKEN="$oidc" XT_BASE_URL="$BASE_URL" npm run smoke
+          if [ -n "$pictures_pid" ]; then
+            wait "$pictures_pid" || true
+            cat "$RUNNER_TEMP/changelog-pictures.log"
+          fi
 
       # Telegram notices for production only (epic #241). Both steps run even when the smoke step
       # failed, never fail the job (continue-on-error), and send nothing without the two secrets.
@@ -82,16 +101,8 @@ jobs:
       # The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
       # the script finds and validates it (docs/changelogs/img/<name>.png, regular file, no symlink, under 200 KB).
       # The pictures of pages that the deployed pull request's entries name come from its CI run `Tests` (artifact
-      # `changelog-screens`, #805 task 2). A missing run or artifact only means text: the step never fails the job.
-      - name: "Changelog pictures from the pull request's run"
-        if: always() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && steps.smoke.outcome == 'success'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          DEPLOY_SHA: ${{ github.event.deployment.sha }}
-        run: node scripts/changelog-pictures.mjs
-
+      # `changelog-screens`, #805 task 2). The smoke step downloads them beside the smoke test, so the 3 to 5 s
+      # of the download do not add to the stage (#885). A missing run or artifact only means text; it never fails the job.
       - name: "Telegram: production is live and tested"
         if: always() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && steps.smoke.outcome == 'success'
         continue-on-error: true

@@ -144,11 +144,16 @@ describe('the picture job and the notice are wired without a secret and off the 
   })
 
   it('downloads the pictures before the live notice, and a failing download never fails the job', () => {
-    const fetchAt = smoke.indexOf('name: "Changelog pictures from the pull request\'s run"')
+    // #885 round 2: the download runs inside the smoke step, beside the smoke test, instead of as a step of its own.
+    const smokeAt = smoke.indexOf('id: smoke')
+    const fetchAt = smoke.indexOf('node scripts/changelog-pictures.mjs >')
+    const waitAt = smoke.indexOf('wait "$pictures_pid" || true')
     const liveAt = smoke.indexOf('name: "Telegram: production is live and tested"')
-    expect(fetchAt).toBeGreaterThan(-1)
-    expect(fetchAt).toBeLessThan(liveAt)
-    expect(smoke.slice(fetchAt, liveAt)).toMatch(/continue-on-error: true/)
+    expect(smokeAt).toBeGreaterThan(-1)
+    expect(fetchAt).toBeGreaterThan(smokeAt)
+    expect(waitAt).toBeGreaterThan(fetchAt)
+    expect(waitAt).toBeLessThan(liveAt)
+    expect(smoke.slice(smokeAt, liveAt)).toMatch(/DEPLOY_ENV" = "Production"/)
     expect(smoke).toMatch(/^ {6}actions: read$/m)
     expect(smoke).toMatch(/^ {6}pull-requests: read$/m)
   })
