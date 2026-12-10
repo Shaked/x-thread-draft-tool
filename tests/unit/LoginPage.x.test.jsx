@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import LoginPage, { PROVIDERS_WAIT_MS, X_KNOWN_KEY } from '../../src/components/LoginPage.jsx'
 import LinkedNotice, { LINKED_TEXT } from '../../src/components/LinkedNotice.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -34,6 +34,39 @@ describe('Sign in with X button (#830)', () => {
       expect(screen.queryByRole('button', { name: 'Sign in with X' })).toBeNull()
       cleanup()
     }
+  })
+})
+
+describe('the clicked sign-in button alone shows loading (#965)', () => {
+  beforeEach(() => {
+    authApi.login.mockClear()
+    authApi.loginWithX.mockClear()
+  })
+
+  const label = (name) => screen.getByText(name).closest('button')
+
+  it('X click: X says Redirecting to X…, GitHub keeps its label and is disabled', async () => {
+    localStorage.setItem(X_KNOWN_KEY, '1') // both real buttons paint at once (no held copy)
+    authApi.providers.mockResolvedValue({ github: true, x: true })
+    render(<LoginPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with X' }))
+    expect(authApi.loginWithX).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Redirecting to X…')).toBeTruthy()
+    expect(screen.queryByText('Redirecting to GitHub…')).toBeNull()
+    expect(label('Sign in with GitHub').disabled).toBe(true)
+    expect(label('Sign in with GitHub').getAttribute('aria-busy')).toBeNull()
+  })
+
+  it('GitHub click: GitHub says Redirecting to GitHub…, X keeps its label and is disabled', async () => {
+    localStorage.setItem(X_KNOWN_KEY, '1') // both real buttons paint at once (no held copy)
+    authApi.providers.mockResolvedValue({ github: true, x: true })
+    render(<LoginPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
+    expect(authApi.login).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Redirecting to GitHub…')).toBeTruthy()
+    expect(screen.queryByText('Redirecting to X…')).toBeNull()
+    expect(label('Sign in with X').disabled).toBe(true)
+    expect(label('Sign in with X').getAttribute('aria-busy')).toBeNull()
   })
 })
 

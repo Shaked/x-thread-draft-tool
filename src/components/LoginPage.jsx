@@ -65,26 +65,27 @@ export function useXEnabled() {
 }
 
 export default function LoginPage({ suspended = false, signInError = false }) {
-  const [loading, setLoading] = useState(false)
+  // Which sign-in was clicked ('github' or 'x'): only that button shows its loading label, the other is disabled (#965).
+  const [provider, setProvider] = useState(null)
   const [error, setError] = useState(null)
   const xEnabled = useXEnabled()
 
   const handleXLogin = () => {
-    setLoading(true)
+    setProvider('x')
     setError(null)
     authApi.loginWithX()
   }
 
   const handleGitHubLogin = () => {
     try {
-      setLoading(true)
+      setProvider('github')
       setError(null)
       // Redirects to /api/auth/login, which starts the GitHub OAuth flow.
       authApi.login()
     } catch (err) {
       console.error('Login error:', err)
       setError(err.message || 'Failed to login')
-      setLoading(false)
+      setProvider(null)
     }
   }
 
@@ -100,7 +101,8 @@ export default function LoginPage({ suspended = false, signInError = false }) {
             size="lg"
             fullWidth
             brand="github"
-            loading={loading}
+            loading={provider === 'github'}
+            disabled={provider === 'x'}
             reserve={xEnabled === null}
             loadingLabel="Redirecting to GitHub…"
             onClick={handleGitHubLogin}
@@ -108,7 +110,12 @@ export default function LoginPage({ suspended = false, signInError = false }) {
             Sign in with GitHub
           </Button>
           {xEnabled === true && (
-            <Button variant="secondary" size="lg" fullWidth brand="x" disabled={loading} onClick={handleXLogin}>
+            <Button variant="secondary" size="lg" fullWidth brand="x"
+              loading={provider === 'x'}
+              loadingLabel="Redirecting to X…"
+              disabled={provider === 'github'}
+              onClick={handleXLogin}
+            >
               Sign in with X
             </Button>
           )}
