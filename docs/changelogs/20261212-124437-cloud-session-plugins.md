@@ -4,7 +4,7 @@
 - Setting the switch to off stops it; a local machine is not changed.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/968
 
 ## Technical details
 
