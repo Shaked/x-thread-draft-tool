@@ -22,10 +22,10 @@ function setup({ code = 0, plugins } = {}) {
     writeFileSync(join(dir, 'marketplace.json'), JSON.stringify({ name: 'shaked-plugins', plugins: plugins.map((name) => ({ name })) }))
   }
   const run = (env = {}) => spawnSync('bash', [SCRIPT], {
-    env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, ...env }, encoding: 'utf8'
+    cwd: home, env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, ...env }, encoding: 'utf8'
   })
   const calls = () => (existsSync(join(home, 'claude.log')) ? readFileSync(join(home, 'claude.log'), 'utf8').trim().split('\n') : [])
-  return { run, calls }
+  return { run, calls, home }
 }
 
 afterEach(() => { while (dirs.length) rmSync(dirs.pop(), { recursive: true, force: true }) })
@@ -51,6 +51,16 @@ describe('cloud-plugins SessionStart hook', () => {
       'plugin install dispatcher-board@shaked-plugins --scope user',
       'plugin install shaked-stack@shaked-plugins --scope user'
     ])
+  })
+
+  it('skips hostile plugin names and runs nothing for them', () => {
+    const { run, calls, home } = setup({ plugins: ['*', 'a;touch X', '$(touch Y)', 'good-one'] })
+    const res = run({ CLAUDE_CODE_REMOTE: 'true' })
+    expect(res.status).toBe(0)
+    expect(calls().filter((c) => c.startsWith('plugin install'))).toEqual(['plugin install good-one@shaked-plugins --scope user'])
+    expect(existsSync(join(home, 'X'))).toBe(false)
+    expect(existsSync(join(home, 'Y'))).toBe(false)
+    expect(res.stderr).toContain('skipped a plugin name')
   })
 
   it('exits 0 when every claude call fails', () => {

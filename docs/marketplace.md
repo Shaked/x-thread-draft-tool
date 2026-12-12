@@ -58,7 +58,13 @@ repository lists under `extraKnownMarketplaces`. So this repository commits a `S
 `shaked-plugins` marketplace (`Shaked/ai`) and installs each of its plugins at user scope, inside the session's own
 container; it writes nothing in the repository, always exits 0, and does nothing on a local machine. Each new container
 gets the latest `main` of `Shaked/ai`. Switch it off with the environment variable `XT_CLOUD_PLUGINS=off`. A session
-with more than one repository loads no repository hooks, so it gets none of these plugins.
+with more than one repository, or a project thread, loads no repository hooks, so it gets none of these plugins
+(https://code.claude.com/docs/en/cloud-environments: SessionStart hooks, one repository per session). The hook installs
+only names made of lowercase letters, digits, `.`, `_` and `-`.
+
+Verified on 2026-12-12 in a new cloud session in each of two environments: the hook installed the five plugins, and
+their skills were in the session's skill list at the first message. Not checked: a session from the owner's iOS app,
+and a resume after the container is reclaimed.
 
 Check an install:
 
