@@ -53,7 +53,12 @@ Install one plugin at a time, or all five with the same line for each name: `rep
 `contract-tests`, `pr-workflow`, each as `<name>@agent-kit`.
 
 Cloud sessions: the Claude Code docs say that an Anthropic-hosted cloud session does not add the marketplaces that a
-repository lists under `extraKnownMarketplaces`. Not checked here; plan for a plugin to be added at claude.ai.
+repository lists under `extraKnownMarketplaces`. So this repository commits a `SessionStart` hook instead
+(`.claude/settings.json`, `scripts/cloud-plugins.sh`). When `CLAUDE_CODE_REMOTE=true`, it adds the public
+`shaked-plugins` marketplace (`Shaked/ai`) and installs each of its plugins at user scope, inside the session's own
+container; it writes nothing in the repository, always exits 0, and does nothing on a local machine. Each new container
+gets the latest `main` of `Shaked/ai`. Switch it off with the environment variable `XT_CLOUD_PLUGINS=off`. A session
+with more than one repository loads no repository hooks, so it gets none of these plugins.
 
 Check an install:
 
