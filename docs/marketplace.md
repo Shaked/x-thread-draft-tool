@@ -52,6 +52,9 @@ does not download it (the install page of the Claude Code docs says so).
 Install one plugin at a time, or all five with the same line for each name: `reply-style`, `metrics`, `task-janitor`,
 `contract-tests`, `pr-workflow`, each as `<name>@agent-kit`.
 
+Model rule: `.claude/rules/stack-models.md` is rendered from `.claude/stack.json` by the stack's `render-rule` command. It names
+the model for each role of the stack's agents. Claude Code reads it in this repository only; the product's AI apps never see it.
+
 Cloud sessions: the Claude Code docs say that an Anthropic-hosted cloud session does not add the marketplaces that a
 repository lists under `extraKnownMarketplaces`. So this repository commits a `SessionStart` hook instead
 (`.claude/settings.json`, `scripts/cloud-plugins.sh`). When `CLAUDE_CODE_REMOTE=true`, it adds the public
