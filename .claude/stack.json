@@ -1,0 +1,65 @@
+{
+  "repo": "Shaked/x-thread-draft-tool",
+  "ownerLogin": "Shaked",
+  "ownerName": "Shaked",
+  "footer": "",
+  "roles": {
+    "poll": {
+      "tier": "small",
+      "effort": "low"
+    },
+    "child": {
+      "tier": "small",
+      "effort": "high",
+      "fallback": "medium"
+    },
+    "validator": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "planner": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "consult": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "design": {
+      "tier": "design",
+      "effort": "high"
+    }
+  },
+  "tiers": {
+    "small": {
+      "claude": "haiku",
+      "codex": "Luna"
+    },
+    "medium": {
+      "claude": "sonnet",
+      "codex": "Terra"
+    },
+    "high": {
+      "claude": "opus",
+      "codex": "Sol"
+    },
+    "design": {
+      "claude": "fable",
+      "codex": "Sol"
+    }
+  },
+  "telegram": {
+    "enabled": false
+  },
+  "reply": {
+    "hook": false
+  },
+  "members": [
+    "task-janitor",
+    "metrics",
+    "pr-workflow",
+    "contract-tests",
+    "owner-updates",
+    "feature-flags"
+  ]
+}
