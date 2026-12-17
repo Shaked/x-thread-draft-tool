@@ -11,9 +11,9 @@ projects can install; they become generic (nothing about this app); the reply te
 
 Out of scope: the product (the app, its API and MCP server). The marketplace is developer tooling for agents that
 work on a repository, not a product surface. It still has a row in `docs/architecture/client-matrix.md`, because
-The AI-app rule in `AGENTS.md` covers skills and plugin metadata: Claude Code only, English only (owner replies are English).
+the AI-app rule in `AGENTS.md` covers skills and plugin metadata: Claude Code only, English only (owner replies are English).
 Claude Code is the only client that installs these plugins; Codex and other
-agents read the same files by path through `AGENTS.md` (section 4.2).
+agents read the same files by path through the skill map in `CLAUDE.md` (section 4.2).
 
 ## 2. Licence
 
@@ -115,7 +115,7 @@ plugins/<name>/examples/               files a plugin cannot install, such as Gi
 The only copy of each plugin's files is under `plugins/<name>/`. This repo reads them by path:
 
 - Skills: `.claude/skills/<skill>` is a symlink to `../../plugins/<name>/skills/<skill>`. Checked here: Claude Code
-  loads a symlinked project skill. Codex and other agents follow the same path from `AGENTS.md`.
+  loads a symlinked project skill. Codex and other agents follow the same path from the skill map in `CLAUDE.md`.
 - Hooks: `.claude/settings.json` runs `node "$CLAUDE_PROJECT_DIR/plugins/reply-style/scripts/reply-style-stop.mjs"`.
 - Scripts: `npm run reply-lint` runs the plugin script. `scripts/reply-lint.mjs` stays as a small wrapper, because
   `janitor.mjs`, `reply-lint-comment.mjs`, `changelog-check.mjs`, `reply-style-stop.mjs` and the tests import it,
