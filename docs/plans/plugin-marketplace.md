@@ -11,7 +11,7 @@ projects can install; they become generic (nothing about this app); the reply te
 
 Out of scope: the product (the app, its API and MCP server). The marketplace is developer tooling for agents that
 work on a repository, not a product surface. It still has a row in `docs/architecture/client-matrix.md`, because
-`AGENTS.md` names skills and plugin metadata: Claude Code only, English only (owner replies are English).
+The AI-app rule in `AGENTS.md` covers skills and plugin metadata: Claude Code only, English only (owner replies are English).
 Claude Code is the only client that installs these plugins; Codex and other
 agents read the same files by path through `AGENTS.md` (section 4.2).
 

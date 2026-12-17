@@ -107,7 +107,7 @@ or Handoff text. Each step takes its candidates lowest number first:
   issue names, and that is neither held, parked nor needs a written yes. A spec session is a running entry of kind `spec`,
   or a running entry whose issue is still an open epic; at most 2 run at once. The PICK line says to record the pick with
   `kind: "spec"`.
-- Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: Opus diagnoses, then
+- Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: the validator diagnoses, then
   Haiku opens the fix.
 
 For each free slot the tick prints `PICK slot n: #<issue>` with its step, or `EMPTY slot n:` with what each of the five steps
