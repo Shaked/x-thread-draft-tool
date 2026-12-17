@@ -512,7 +512,7 @@ What M7 builds in `scripts/speed-metrics.mjs` for this (none of it exists today)
 ## 7. Tasks
 
 Every task: executor Haiku 5.5 unless the row says Sonnet (Sonnet also for a step Haiku fails twice), the
-validator named in the row, Opus judges the PR before merge, Codex optional (#154). Rules: AGENTS.md.
+validator named in the row, Opus judges the PR before merge, Codex optional (#154). Rules: `.claude/rules/stack-models.md` and `docs/operations/dispatcher.md`.
 Each PR keeps `docs/architecture/capabilities.md` true. Sub-issues of epic #407, each with its full task
 text. No `held` label (owner, 2026-11-25): a task starts when the tasks it depends on are closed. The same
 words remove `held` from O1 to O7 (#332 to #338), which M1 to M6 depend on; #331's question ("keep

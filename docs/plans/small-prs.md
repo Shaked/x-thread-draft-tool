@@ -40,7 +40,7 @@ No code, workflow, hook, script or setting changes with this refresh.
 | 3 | No PR edits a shared file just to record itself | **DONE, differently.** One new timestamped changelog file per PR; plan status moved into issue #154. The only shared generated file left is the `CLAUDE.md` index (Task 2). |
 | 4 | Every rule checked by a program | **OPEN, partly done.** Net lines, changelog check, reply lint, Codex gate, pre-commit and CI exist. Agent-side guards do not. |
 | 5 | Each part safe in production alone | **OPEN.** Keep as a review rule (R4) whether or not splits are scripted. |
-| 6 | Tests, task check and an Opus validator before every PR | **DONE by process, DROPPED as a script.** Opus judges every PR (`AGENTS.md`); a `validate` script and `task:check` would duplicate the dispatcher. See Task V1 to V3. |
+| 6 | Tests, task check and an Opus validator before every PR | **DONE by process, DROPPED as a script.** Opus judges every PR (`docs/operations/dispatcher.md`, Models); a `validate` script and `task:check` would duplicate the dispatcher. See Task V1 to V3. |
 | 7 | Evals for agent behaviour | **OPEN.** Only `eval:contract` exists. |
 
 ## Rules
@@ -137,7 +137,7 @@ Status per task. "Needs D1" means it only makes sense if Shaked chooses a hard P
 | 9 | Playwright `retries: 0`, `TZ=UTC` | **OPEN** | See R5 |
 | 10 | `split.mjs build` | **OPEN, needs D1** | |
 | 11 | `split.mjs verify` | **OPEN, needs D1** | |
-| 12 | Bash guard hook | **OPEN** | Fail-closed; unit-tested; denies `--no-verify`, `core.hooksPath`, force push, push to `main`; `AGENTS.md` lets agents merge after Opus approves and limits `gh` in agent sessions (`docs/operations/task-janitor.md`), so the deny table must match that |
+| 12 | Bash guard hook | **OPEN** | Fail-closed; unit-tested; denies `--no-verify`, `core.hooksPath`, force push, push to `main`; `AGENTS.md` lets agents merge after Opus approves, so the deny table must match that |
 | 13 | GitHub-tool guard (deny by default) | **OPEN** | Same caveat; allow what the dispatcher tasks need |
 | 14 | Wire hooks, `Stop` check, `pre-push` | **OPEN** | Keep the reply-style `Stop` hook; add, never replace |
 | 15 | Workflow skill update, ruleset | **OPEN** (changed) | `agent-pr.sh` is now a plugin wrapper; do not edit it. Skill text only; ruleset is Shaked's |
@@ -147,7 +147,7 @@ Executor rules for any task from this plan (kept from v3, shortened):
 2. Tests first, then the change; a test must be able to fail. No network or model calls in unit tests.
 3. `npm run precommit:checks` passes before every commit. Never use `--no-verify`.
 4. Use the exact file names written in the task. For a command that fails twice, a file the task does not list, a design doubt, or a
-   needed secret or GitHub setting, follow `AGENTS.md` (escalation to Sonnet then Opus, `owner` label, `## Blocked on you`); do not restate it here.
+   needed secret or GitHub setting, follow `.claude/rules/stack-models.md` (Sonnet after two fails, doubts go to consult), `docs/operations/dispatcher-child-prompt.md` (`## Blocked on you`) and `docs/operations/telegram.md` (the `owner` label); do not restate it here.
 5. Every PR adds one changelog file and the line `Implements #N Task X`.
 
 ## How the plan breaks, and the fix
