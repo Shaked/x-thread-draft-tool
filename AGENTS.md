@@ -16,7 +16,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 ### Rules
 - Check a fact before you state it; otherwise write "not checked". Never copy a public skill or plugin here.
 - UI work: read `ui-debug` first, then the style guide `.claude/skills/ui-design.md`.
-- Smallest change: one task per PR, on a branch from the latest `main`.
+- Smallest change: one task per PR, branched from the latest `main`.
 - `npm ci` once; the pre-commit hook runs build and unit tests. Test files under `tests/api/` start with `// @vitest-environment node`. A test must run without a person. Every GitHub comment ends with the Claude Code footer.
 - Never commit with `--no-verify`.
 - Deployed checks only in GitHub Actions or with Vercel's fetch tool on https://x-thread-draft-tool-preview.vercel.app. Never fetch production with it.
@@ -34,7 +34,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - Net lines: `src/ server/ api/ scripts/` may not grow unless the PR body says `Implements docs/plans/<file>.md Task <n>` or `Implements #<issue> Task <n>`.
 - A merge whose files `scripts/vercel-ignore.mjs` skips creates no deployment: its production check is "no deployment created; production still runs <sha>, last smoke green".
 - When Shaked said to do something, do it; if his words can mean two things, take the likelier, act, say which.
-- A speed gate over its limit is not a stop: the validator diagnoses it on the gate's issue (cause, one fix); a child opens the fix PR; the validator validates it. At most 2 fix PRs per gate, then post the diagnosis. A limit or product behaviour change is for Shaked: say so in the Handoff.
+- A speed gate or budget check over its limit is not a stop: the validator diagnoses it on the gate's issue (one fix); a child opens the fix PR; the validator validates it. At most 2 fix PRs per gate, then post the diagnosis. A limit or product behaviour change is for Shaked: say so in the Handoff.
 - Codex review is optional: at its usage limit, merge on green CI once the validator has judged the final head; the Handoff says "Codex not available (limit); Opus validated".
 
 ## Never (task sessions)

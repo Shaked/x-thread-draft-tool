@@ -1,6 +1,6 @@
 # Plan: Small pull requests, deterministic gates and agent evals
 
-Status: **Refreshed 2026-12-03 against `main`.** `AGENTS.md` says there are no plan files; this file is a reference only, and Shaked decides whether it stays as a file or moves to an epic issue. Draft v3 (2026-11-08) was written before the dispatcher,
+Status: **Refreshed 2026-12-03 against `main`.** `.claude/skills/agent-pr-workflow.md` says there are no plan files; this file is a reference only, and Shaked decides whether it stays as a file or moves to an epic issue. Draft v3 (2026-11-08) was written before the dispatcher,
 the net-lines rule and the Codex gate existed. This version keeps what is still useful and marks the rest.
 Nothing here is built or decided yet. Owner: Shaked (decisions, repository settings, merges).
 Task work and its order now live in issue #154 (the queue), not in plan files: `docs/plans/index.md` and
@@ -92,7 +92,7 @@ permissions, and never reads the PR title or body. (Net-lines needs the PR body,
 ## Validator and evals
 
 ### Validator (Opus): **DROPPED as a script, DONE as process**
-`AGENTS.md` already requires Opus to judge every PR on its final head, and names the validator in the task. A `validate.mjs`
+`docs/operations/dispatcher.md` already requires Opus to judge every PR before a merge. A `validate.mjs`
 script with a JSON schema, a verdict record and a guard that checks it would add a second path for the same judgment.
 Reopen only if Shaked wants the verdict to be machine-checked before merge.
 
