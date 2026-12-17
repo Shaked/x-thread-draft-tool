@@ -38,7 +38,7 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   plugin (MIT, by Lauren Tan) of the `cursor/plugins` marketplace. This repo holds no copy of them. Cloud sessions get the
   plugin from the Default environment setup script. Locally run `claude plugin marketplace add cursor/plugins`, then
   `claude plugin install pstack@cursor-plugins`.
-- Every session finds the rule: it is at the top of `AGENTS.md`, and `CLAUDE.md` points to it.
+- Every session finds the rule: `AGENTS.md` says never to copy a public skill or plugin here, and `CLAUDE.md` points to it.
 - Updates: the weekly improvement review (#294) edits the plugin skill in the same run as its findings (version bump included),
   and opens an issue when pstack has a newer version. The plugin itself updates through the marketplace.
 - Golden tests (#486): `tests/unit/reply-lint-golden.test.js` runs fixtures in
