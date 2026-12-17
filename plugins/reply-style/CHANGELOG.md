@@ -2,7 +2,7 @@
 
 ## 0.3.10
 
-- The owner-marker comment names the dispatcher's tick script as the writer of the marker file. That script was removed in the dispatcher-board move, so the comment is stale; the behaviour is unchanged.
+- The owner-marker comment now says that no repository script writes the marker file, since the dispatcher's tick script was removed in the dispatcher-board move. Until something writes it, the question hooks stay off; the behaviour is unchanged.
 
 ## 0.3.9
 
