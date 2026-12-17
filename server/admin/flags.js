@@ -134,15 +134,11 @@ export async function setFlag({ admin, request }) {
     const before = (await loadFlagConfig(q))[flag.name]
     const audience = body.audience ?? before.audience
     const value = body.value ?? before.value
-    // A save that changes neither the value nor the audience leaves the row alone: `since` keeps the time of the last real change,
-    // so a repeated save does not restart the 30 days of isRemovable.
-    if (audience !== before.audience || value !== before.value) {
-      await q(
-        `insert into feature_flags (name, audience, value) values ($1, $2, $3)
-         on conflict (name) do update set audience = excluded.audience, value = excluded.value, updated_at = now()`,
-        [flag.name, audience, value]
-      )
-    }
+    await q(
+      `insert into feature_flags (name, audience, value) values ($1, $2, $3)
+       on conflict (name) do update set audience = excluded.audience, value = excluded.value, updated_at = now()`,
+      [flag.name, audience, value]
+    )
     if (body.value !== undefined) await recordAdminAction(q, { actor, action: 'set_flag', outcome: 'done', details: { flag: flag.name, from: before.value, to: value } })
     if (body.audience !== undefined) await recordAdminAction(q, { actor, action: 'set_flag_audience', outcome: 'done', details: { flag: flag.name, from: before.audience, to: audience } })
     return loadFlagRows(q)

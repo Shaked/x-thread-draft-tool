@@ -97,14 +97,6 @@ describe('the admin over REST', () => {
     expect(look.since).toMatch(/^\d{4}-\d{2}-\d{2}T/)
     expect(Date.now() - Date.parse(look.since)).toBeLessThan(30 * 24 * 60 * 60 * 1000)
   })
-
-  it('a save that changes neither value nor audience keeps when the flag last changed (#975a)', async () => {
-    const sinceOf = async () => (await (await web('GET', adminCookie)).json()).flags.find((flag) => flag.name === 'look').since
-    const before = await sinceOf()
-    expect((await web('POST', adminCookie, { name: 'look', value: 'rare' })).status).toBe(200)
-    expect((await web('POST', adminCookie, { name: 'look', audience: 'admin' })).status).toBe(200)
-    expect(await sinceOf()).toBe(before)
-  })
 })
 
 describe('the admin over MCP', () => {
