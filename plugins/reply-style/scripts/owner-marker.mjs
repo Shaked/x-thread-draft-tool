@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Opt-in for the question hooks. Since the dispatcher moved to dispatcher-board no repository script writes the marker file;
+// Opt-in for the question hooks. The dispatcher's tick script writes a marker file in its own container;
 // a session with no marker file (every task session) is not checked. The path is REPLY_STYLE_OWNER_MARKER when set,
 // else ~/.claude/reply-style-owner. Node 20, no dependencies. Reads only: the file's existence.
 import { existsSync } from 'node:fs'
