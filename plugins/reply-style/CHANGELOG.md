@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.10
+
+- The owner-marker comment names the dispatcher's tick script as the writer of the marker file. That script was removed in the dispatcher-board move, so the comment is stale; the behaviour is unchanged.
+
 ## 0.3.9
 
 - The question lint no longer refuses a real question. `fill-in-label` refuses a label only: a word or up to five words then a colon at a line start (`Item:`, `Context:`, `What is wrong for you:`), or `Your answer is needed`, in any letter case (`risk:` and `YOUR ANSWER IS NEEDED` fail too). A label line fails even when it ends in `?`. A plain question such as "What is wrong with keeping the old export format?" has no label and passes.

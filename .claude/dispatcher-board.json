@@ -2,8 +2,36 @@
   "repo": "Shaked/x-thread-draft-tool",
   "board": 653,
   "ownerLogin": "Shaked",
-  "neverPick": [154, 156, 210, 273, 407, 497, 516, 640, 653],
-  "trackers": [154, 156, 210, 273, 407, 497, 516, 640, 653],
+  "botPrefix": "[grokbot]",
+  "botAllowed": [
+    "(PRIORITY|PAUSE|VETO)\\b.*",
+    "STOP:\\s*yes\\b.*"
+  ],
+  "neverPick": [
+    154,
+    156,
+    210,
+    273,
+    407,
+    497,
+    516,
+    640,
+    653
+  ],
+  "trackers": [
+    154,
+    156,
+    210,
+    273,
+    407,
+    497,
+    516,
+    640,
+    653
+  ],
+  "notBefore": {
+    "165": "2026-12-17"
+  },
   "extraNever": [
     "#391 only with the owner's written yes.",
     "#165 not before 2026-12-17.",

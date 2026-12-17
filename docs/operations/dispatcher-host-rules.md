@@ -1,7 +1,5 @@
 # Dispatcher host rules
 
-The pinned rules of this repository, kept word for word from the dispatcher docs (971c, owner decision on #971). `tests/unit/permission-docs.test.js` reads this file.
-
 ## Start and slots
 The dispatcher keeps `MAX_SESSIONS` sessions busy (5 on 2026-12-03; the number is on the board, #653). It fills a free
 slot in the turn it sees it, with the first of these that exists:
@@ -29,13 +27,11 @@ The dispatcher asks Shaked only about these five kinds of choice:
 - Dated decisions: anything Shaked's dated decisions reserve (`AGENTS.md`, "Never"), such as #391 and #165.
 
 Everything else is the dispatcher's to decide: comments, check rules, fix rounds, and models within the rules in `.claude/rules/stack-models.md`.
-It posts each such choice as a `[dispatcher] DECISION` comment that Shaked can reverse, and it does not ask. A question
-that does go to Shaked is written as the reply-style skill says (`.claude/skills/reply-style/SKILL.md`, "Owner questions"):
-the first sentence is the question, and it has no issue or PR number in it.
+It posts each such choice as a `[dispatcher] DECISION` comment that Shaked can reverse, and it does not ask.
 
 ## Task session notes
 
-- A `BLOCKED <reason>` result is not yet an ask. The dispatcher asks Shaked with the question tool (`AskUserQuestion`) in its
+- The dispatcher asks Shaked with the question tool (`AskUserQuestion`) in its
   next turn, not on its next poll: one question per call, and the first line says his answer is needed and what happens if he
   does not answer. The dispatcher also asks, in its next turn, about any item a Handoff says only Shaked can do.
 - The dispatcher keeps `MAX_SESSIONS` sessions busy and fills a free slot in the turn it sees it, in the order in [`dispatcher.md`](./dispatcher.md)
@@ -44,7 +40,7 @@ the first sentence is the question, and it has no issue or PR number in it.
 
 ## Last line and stop rule
 
-- Never add the label owner. Never start or change an issue labelled owner.
+- Never add the label owner.
 
 ```text
 PUSHED <sha> PR <n>
