@@ -143,12 +143,17 @@ export default function AdminFlagsPage() {
   )
 }
 
+// The line under a flag that can be removed (#975a): everyone has had this value for 30 days or more. The value label is the option's label.
+const removableText = (options, value) =>
+  `Everyone has had “${options.find((option) => option.value === value)?.label ?? value}” for 30 days or more. Remove this flag and keep that behaviour.`
+
 // The value of one flag and the audience that gets it.
 function FlagControls({ flags, name, legend, options, choose }) {
+  const flag = flagOf(flags, name)
   return (
     <Stack gap={4}>
       <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views') || name === 'encryption' ? 'column' : 'row'} />
-      <SegmentedControl legend="Who gets it" value={flagOf(flags, name)?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} />
+      <SegmentedControl legend="Who gets it" value={flag?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} help={flag?.removable ? removableText(options, flag.value) : undefined} />
     </Stack>
   )
 }

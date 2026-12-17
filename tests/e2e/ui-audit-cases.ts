@@ -272,8 +272,10 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
       if (url.pathname === '/api/admin/metrics/summary') return route.fulfill({ json: DELIVERY_SUMMARY })
       if (url.pathname === '/api/admin/metrics/events') return route.fulfill({ json: { events: url.searchParams.get('source') === 'ci' ? DELIVERY_EVENTS.events : [] } })
       if (url.pathname === '/api/admin/flags') {
-        const flag = (name: string, value?: string) => ({ name, value: value ?? 'default', audience: 'admin', effective: value ?? 'default', values: ['default', 'rare'], default: 'default', meaning: '' })
-        return route.fulfill({ json: { flags: [flag('look', extra.skin), flag('components', extra.kit)] } })
+        const flag = (name: string, value?: string, patch: Record<string, unknown> = {}) => ({ name, value: value ?? 'default', audience: 'admin', effective: value ?? 'default', values: ['default', 'rare'], default: 'default', meaning: '', chooser: 'admin', since: null, removable: false, ...patch })
+        // `look` has had one value for 31 days, so the page shows the removal line (#975a) at every width, theme and direction.
+        const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString()
+        return route.fulfill({ json: { flags: [flag('look', extra.skin, { since: thirtyOneDaysAgo, removable: true }), flag('components', extra.kit)] } })
       }
     }
     return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })

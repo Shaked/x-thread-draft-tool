@@ -150,7 +150,8 @@ const ADMIN_TOOLS = [
   },
   {
     name: 'admin_list_flags',
-    description: 'The feature flags: each with its audience (none, admin or all), its on-value, the value this admin gets, allowed values, default and meaning.',
+    description:
+      'The feature flags: each with its audience (none, admin or all), its on-value, the value this admin gets, allowed values, default and meaning, its chooser (admin: only an admin sets it), since (when it last changed, ISO time; null without a row) and removable (true when everyone has had the same value for 30 days or more, so it can be removed).',
     inputSchema: { type: 'object', properties: {} },
     run: (args, { rest }) => rest('GET', '/admin/flags')
   },
