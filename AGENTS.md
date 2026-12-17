@@ -1,3 +1,4 @@
+Requires the stack and its required skills.
 # Agents
 
 ## Replies to Shaked (every session, every tool)

@@ -53,5 +53,24 @@
         ]
       }
     ]
+  },
+  "extraKnownMarketplaces": {
+    "shaked-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "Shaked/ai"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "shaked-stack@shaked-plugins": true,
+    "dispatcher-board@shaked-plugins": true,
+    "templated-responses@shaked-plugins": true,
+    "task-janitor@shaked-plugins": true,
+    "metrics@shaked-plugins": true,
+    "pr-workflow@shaked-plugins": true,
+    "contract-tests@shaked-plugins": true,
+    "owner-updates@shaked-plugins": true,
+    "feature-flags@shaked-plugins": true
   }
 }

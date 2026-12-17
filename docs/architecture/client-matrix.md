@@ -76,6 +76,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Agent plugin: task-janitor | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
 | Agent plugin: pr-workflow | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
 | Agent plugin: contract-tests | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
+| Agent rule: stack models | docs/marketplace.md | none | 2026-12-16 |
 | Connect guide | docs/agents/mcp.md | none | 2026-11-26 |
 
 ## Language: en
@@ -120,6 +121,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Agent plugin: task-janitor | built: tests/unit/task-janitor-plugin.test.js | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | not checked | no: a Claude Code plugin only | no: a Claude Code plugin only |
 | Agent plugin: pr-workflow | built: tests/unit/plugin-pr-workflow.test.js | no: developer tooling for repo agents, not an app client | no: developer tooling for repo agents, not an app client | no: developer tooling for repo agents, not an app client | no: developer tooling for repo agents, not an app client | not checked | no: developer tooling for repo agents, not an app client | no: developer tooling for repo agents, not an app client |
 | Agent plugin: contract-tests | built: tests/unit/plugin-contract-tests.test.js | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | not checked | no: a Claude Code plugin only | no: a Claude Code plugin only |
+| Agent rule: stack models | no: a repo file, not served by the app | no: read by this repo's agents only | no: read by this repo's agents only | no: read by this repo's agents only | no: read by this repo's agents only | no: read by this repo's agents only | no: read by this repo's agents only | no: read by this repo's agents only |
 | Connect guide | built: docs/agents/mcp.md | built: docs/agents/mcp.md | built: docs/agents/mcp.md | built: docs/agents/mcp.md | not checked | built: docs/agents/mcp.md | built: docs/agents/mcp.md | no: no steps for other MCP clients (#372) |
 
 ## Language: he
@@ -164,6 +166,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Agent plugin: metrics | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only |
 | Agent plugin: task-janitor | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only | no: the skills are English only |
 | Agent plugin: contract-tests | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only |
+| Agent rule: stack models | no: a repo file, not served by the app | no: read by this repo's agents, English only | no: read by this repo's agents, English only | no: read by this repo's agents, English only | no: read by this repo's agents, English only | no: read by this repo's agents, English only | no: read by this repo's agents, English only | no: read by this repo's agents, English only |
 | Connect guide | built: docs/agents/mcp.he.md | built: docs/agents/mcp.he.md | built: docs/agents/mcp.he.md | built: docs/agents/mcp.he.md | not checked | built: docs/agents/mcp.he.md | built: docs/agents/mcp.he.md | no: no steps for other MCP clients (#372) |
 
 The thread tools add the thread as markdown after the JSON (#356): its labels are English and read by the assistant; the Hebrew post text in it stays unchanged. In Hebrew, "built" for a view means Hebrew post text shows unchanged and right to left (`dir="auto"`); the labels around it are the separate View labels row (#371): every label and button of the three views has an English and a Hebrew text, and in Hebrew the page gets `lang="he"` and `dir="rtl"`. Tool titles: MCP gives each tool one title and no language field, so Hebrew trigger words go in the description instead.
