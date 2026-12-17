@@ -160,7 +160,7 @@ describe('fetch (fixtures only, no network, GET only)', () => {
   })
 })
 
-describe('board health line as the dispatcher writes it (dispatcher-tick.mjs renderSections)', () => {
+describe('board health line as the dispatcher writes it', () => {
   const board = (line) => ({
     fetchedAt: '2026-12-04T12:00:00.000Z',
     from: '2026-11-27T12:00:00.000Z',

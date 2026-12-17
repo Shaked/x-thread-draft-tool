@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.10
+
+- The owner-marker comment now says that no repository script writes the marker file, since the dispatcher's tick script was removed in the dispatcher-board move. Until something writes it, the question hooks stay off; the behaviour is unchanged.
+
 ## 0.3.9
 
 - The question lint no longer refuses a real question. `fill-in-label` refuses a label only: a word or up to five words then a colon at a line start (`Item:`, `Context:`, `What is wrong for you:`), or `Your answer is needed`, in any letter case (`risk:` and `YOUR ANSWER IS NEEDED` fail too). A label line fails even when it ends in `?`. A plain question such as "What is wrong with keeping the old export format?" has no label and passes.

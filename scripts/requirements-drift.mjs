@@ -76,7 +76,7 @@ const commentFindings = (body) => {
   lintConfig ??= loadConfig()
   return lintComment(body, lintConfig)
 }
-// The dispatcher writes `running N, ready N, ...` (dispatcher-tick.mjs renderSections); older lines wrote `running N of M`.
+// The dispatcher writes `running N, ready N, ...` (the dispatcher-board health line); older lines wrote `running N of M`.
 const HEALTH_LINE = /Health \(([^)]*)\): running (\d+)(?: of (\d+))?([^\n]*)/g
 const REASON = /\b(because|waiting|nothing|no eligible|paused|held)\b/i
 // A line names a follow-up and links no issue or pull request (#n or a /issues/n or /pull/n URL).

@@ -16,7 +16,7 @@ Rows with no number (`not counted`) are not findings; their check is named. A re
 | R4 | A follow-up in a HANDOFF is filed as an issue and linked | [dispatcher.md, Start and slots, step 5, 2026-12-04](https://github.com/Shaked/x-thread-draft-tool/commit/715d89a6); no quote of Shaked's words found | none | follow-up lines with no `#n` link | at most 0 | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776) found at least 5 such lines. |
 | R5 | Owner comments start with TL;DR (reply-style) | [#777](https://github.com/Shaked/x-thread-draft-tool/issues/777), Shaked, 2026-12-04 | `.github/workflows/reply-lint-comments.yml` | agent comments that fail the reply-style lint | at most 0 | One such comment is the repeat Shaked complained about. |
 | R6 | A session that needs Shaked asks with the question tool | [#653](https://github.com/Shaked/x-thread-draft-tool/issues/653), Shaked, 2026-12-03 | none | not counted | none | The question tool call is not visible in GitHub. |
-| R7 | A free slot is filled, or its health line says why | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776), Shaked, 2026-12-04 | `tests/unit/dispatcher-tick.test.js` | health lines under full with no reason | at most 0 | An empty slot with no reason is the gap #776 describes. |
+| R7 | A free slot is filled, or its health line says why | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776), Shaked, 2026-12-04 | `evals/test_dispatcher_board.py` in Shaked/ai (dispatcher-board, stack) | health lines under full with no reason | at most 0 | An empty slot with no reason is the gap #776 describes. |
 | R8 | Every Handoff has a Models section | [reply-style.md, Models, 2026-11-26](https://github.com/Shaked/x-thread-draft-tool/commit/193fcccc); no quote of Shaked's words found | none | HANDOFF comments with no `## Models` | at most 0 | The stack's reply-style skill requires it on every Handoff. |
 | R9 | Never-list items are denied or stopped | [permission-policy.md](./permission-policy.md) section 3, dated 2026-12-02 in #653 | `tests/unit/permission-policy-hook.test.js` | not counted | none | A denied command writes nothing to GitHub. |
 | R10 | Opus judges every pull request before merge | [stack-models.md, validator role (was AGENTS.md, Models), 2026-11-14](https://github.com/Shaked/x-thread-draft-tool/commit/c99f9398); no quote of Shaked's words found | none | not counted | none | The review is a session step with no file. |
@@ -103,7 +103,7 @@ Rows R2, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no dated wo
       "short": "free slot filled or explained",
       "requirement": "A free slot on the dispatcher board is filled, or its health line says why it is empty.",
       "source": { "rule": "AGENTS.md, Use the whole queue", "quote": "Claude is not fully using its queue limits. It should work in parallel all the time within its boundaries.", "who": "Shaked", "date": "2026-12-04", "url": "https://github.com/Shaked/x-thread-draft-tool/issues/776" },
-      "enforcedBy": "tests/unit/dispatcher-tick.test.js",
+      "enforcedBy": "evals/test_dispatcher_board.py (Shaked/ai, dispatcher-board stack)",
       "measure": "underfullBoardLines",
       "floor": { "max": 0 },
       "floorReason": "A health line under full with no reason is the empty slot #776 describes."

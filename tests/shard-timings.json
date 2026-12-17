@@ -189,7 +189,6 @@
   "tests/unit/db-pool.test.js": 142,
   "tests/unit/design-tokens.test.js": 105,
   "tests/unit/dispatcher-flags.test.js": 151,
-  "tests/unit/dispatcher-tick.test.js": 216,
   "tests/unit/draftCache.test.js": 98,
   "tests/unit/draftChanges.test.js": 710,
   "tests/unit/draftMerge.test.js": 739,

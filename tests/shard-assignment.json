@@ -253,7 +253,6 @@
     "tests/unit/admin-access-pages.test.jsx": 5,
     "tests/unit/changelog-entries.test.js": 5,
     "tests/unit/cleanup-review-check.test.js": 5,
-    "tests/unit/dispatcher-tick.test.js": 5,
     "tests/unit/janitor-weekly-workflow.test.js": 5,
     "tests/unit/mcp-state-line.test.js": 5,
     "tests/unit/mcp-ui-hosts.test.js": 5,
