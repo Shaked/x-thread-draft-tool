@@ -445,6 +445,7 @@ Some components have a second implementation behind the Components feature flag 
 | `options` | `[{ value, label }]` | required | One segment each. |
 | `onChange` | function | required | Called with the new value. |
 | `orientation` | `row` \| `column` | `row` | `column` stacks the segments (inside the drawer). |
+| `help` | string | | One soft line under the segments, linked as the fieldset's description. The admin flags page uses it for a flag listed for removal (#975a). |
 
 - States: a radio group with native radios, so the arrow keys move between segments; each segment is at least 44 px high; the focus ring shows on the segment; the checked segment has the accent soft background.
 - Example: `<SegmentedControl legend="Theme" orientation="column" value={value} onChange={setValue} options={[{ value: 'light', label: 'Light' }]} />`

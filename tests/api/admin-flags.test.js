@@ -88,6 +88,15 @@ describe('the admin over REST', () => {
     }
     expect(await auditRows()).toHaveLength(1)
   })
+
+  it('says for each flag its chooser, when it last changed and whether it can be removed (#975a)', async () => {
+    const { flags } = await (await web('GET', adminCookie)).json()
+    expect(flags.every((flag) => flag.chooser === 'admin' && flag.removable === false)).toBe(true)
+    // `look` was saved above: its row changed within the last 30 days, so it is not listed for removal.
+    const look = flags.find((flag) => flag.name === 'look')
+    expect(look.since).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(Date.now() - Date.parse(look.since)).toBeLessThan(30 * 24 * 60 * 60 * 1000)
+  })
 })
 
 describe('the admin over MCP', () => {

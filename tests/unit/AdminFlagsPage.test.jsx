@@ -327,4 +327,19 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('rare')
     expect(localStorage.getItem(KIT_KEY)).toBe('rare')
   })
+
+  it('a flag everyone has had for 30 days shows one line under its audience, with the label of its value (#975a)', async () => {
+    const listed = { ...flag('look', 'rare', 'all'), chooser: 'admin', since: '2026-11-01T00:00:00.000Z', removable: true }
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [listed, { ...flag('components', 'default'), removable: false }] }) })))
+    renderPage()
+    expect(await screen.findByText('Everyone has had “Rare UI” for 30 days or more. Remove this flag and keep that behaviour.')).toBeInTheDocument()
+    expect(screen.getAllByText(/Everyone has had/)).toHaveLength(1)
+  })
+
+  it('no removal line for a flag that is not listed for removal', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByText(/Everyone has had/)).toBeNull()
+  })
 })

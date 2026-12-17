@@ -78,3 +78,11 @@
   outline: var(--border-width-strong) solid var(--color-focus);
   outline-offset: calc(var(--border-width-strong) * -1);
 }
+
+/* The soft line under the segments (`help`): the same size and colour as Field help. */
+.ui-segmented__help {
+  margin-block-start: var(--space-2);
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
