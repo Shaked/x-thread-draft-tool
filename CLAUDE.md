@@ -1,7 +1,7 @@
 # Claude + Codex Working Guide
 
 Read [`AGENTS.md`](./AGENTS.md) first: it holds the rules for every session in this repo, starting with
-"Replies to Shaked" at its top ([`reply-style` skill](./.claude/skills/reply-style/SKILL.md)).
+its pointer to the stack, which covers replies ([`reply-style` skill](./.claude/skills/reply-style/SKILL.md)).
 
 This file is the primary, actionable map for what to use.
 
