@@ -18,7 +18,7 @@ export const FLAGS = [
 ]
 
 // A flag at audience all with one value for this many days is listed for removal (the stack's "remove a flag" rule).
-export const REMOVE_AFTER_DAYS = 30
+const REMOVE_AFTER_DAYS = 30
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const defaultOf = (flag) => flag.values[0]
@@ -40,7 +40,7 @@ export function resolveFlag(flag, { audience, value }, { isAdmin = false, overri
  * The stored row of every flag: `{ look: { audience, value, since }, ... }`. A missing row, or an unknown audience or value, reads as
  * audience admin with the default. `since` is when the row last changed (ISO time), or null for a flag with no row.
  */
-export async function loadFlagRows(run = query) {
+async function loadFlagRows(run = query) {
   const { rows } = await run('select name, audience, value, updated_at from feature_flags')
   const stored = new Map(rows.map((row) => [row.name, row]))
   return Object.fromEntries(
@@ -134,11 +134,15 @@ export async function setFlag({ admin, request }) {
     const before = (await loadFlagConfig(q))[flag.name]
     const audience = body.audience ?? before.audience
     const value = body.value ?? before.value
-    await q(
-      `insert into feature_flags (name, audience, value) values ($1, $2, $3)
-       on conflict (name) do update set audience = excluded.audience, value = excluded.value, updated_at = now()`,
-      [flag.name, audience, value]
-    )
+    // A save that changes neither the value nor the audience leaves the row alone: `since` keeps the time of the last real change,
+    // so a repeated save does not restart the 30 days of isRemovable.
+    if (audience !== before.audience || value !== before.value) {
+      await q(
+        `insert into feature_flags (name, audience, value) values ($1, $2, $3)
+         on conflict (name) do update set audience = excluded.audience, value = excluded.value, updated_at = now()`,
+        [flag.name, audience, value]
+      )
+    }
     if (body.value !== undefined) await recordAdminAction(q, { actor, action: 'set_flag', outcome: 'done', details: { flag: flag.name, from: before.value, to: value } })
     if (body.audience !== undefined) await recordAdminAction(q, { actor, action: 'set_flag_audience', outcome: 'done', details: { flag: flag.name, from: before.audience, to: audience } })
     return loadFlagRows(q)
