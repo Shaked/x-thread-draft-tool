@@ -125,7 +125,7 @@ started" without an issue link, so the follow-up is found as a step 3 task, neve
 
 The model is checked against the rule, not against the `Executor:` line of the issue (that line is written by the
 dispatcher too, so it proves nothing). The rule is in `.claude/rules/stack-models.md` (`child: haiku`): Haiku executes every task unless a dated
-decision by Shaked allows another model for that kind of task. The exceptions (`cleanup` and `weekly` issues) are in
+decision by Shaked allows another model for that kind of task. The exceptions (`cleanup` and `weekly` issues, executor Opus) are in
 `docs/operations/cleanup-review.md` and `docs/operations/weekly-review.md`. Opus judges every pull request before a merge.
 
 For each task, in this order:

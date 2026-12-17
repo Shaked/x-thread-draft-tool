@@ -139,7 +139,7 @@ Dry run (no secret, no network, no message sent). Set `NOTIFY_DRY_RUN=1` and the
 The tests in `tests/unit/notify-telegram.test.js` and `tests/unit/notify-label.test.js` use this path with a fake fetch.
 
 - Try-preview: add the label `try-preview` to a pull request. The pull request's code must contain `.github/workflows/notify-labels.yml`. A pull request event starts the workflow only if that file is there (not checked: whether GitHub uses the pull request's own commit or its test merge). Use a pull request opened after #249.
-- Needs you: the dispatcher or the owner adds the label `owner` to an issue or a pull request that has an open ask. A task session does not add it.
+- Needs you: the dispatcher or the owner adds the label `owner` to an issue or a pull request that has an open ask. A task session does not add it. The label `owner` is valid only with a `## Blocked on you` comment or an `Owner decision:` pull request body. It comes off when Shaked has decided or the item is closed.
 - Cleanup review: add the label `cleanup-pr` to a pull request. The label workflow must be in the default branch (it runs the script from there). A PR whose first body line starts with `Summary:` shows that line.
 - Production: merge a change that creates a production deployment. The message comes from the smoke test that runs after that deployment. A docs-only merge sends nothing.
 

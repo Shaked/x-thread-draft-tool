@@ -312,7 +312,7 @@ All tests run with `npm run test:unit` (vitest, no network, no model, no person)
 
 ## 7. Build steps (task issues under #407)
 
-One task issue per step, one small PR per step. Haiku executes every step (`AGENTS.md`); Sonnet takes a step over
+One task issue per step, one small PR per step. Haiku executes every step (`.claude/rules/stack-models.md`); Sonnet takes a step over
 only when Haiku fails the same step twice. Opus judges every PR. The plugin folders are not part of the app
 build, so step 1a adds `^plugins\/` and `^\.claude-plugin\/` to the skip list in `scripts/vercel-ignore.mjs`, with
 a test.

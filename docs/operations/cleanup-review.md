@@ -4,7 +4,7 @@ Epic #255. Shaked decided the goal on 2026-11-19. This file decides what the age
 
 ## How a run starts
 
-**On demand only** (decided by Shaked on 2026-11-20, task C4 #269). There is no daily schedule.
+**On demand only** (decided by Shaked on 2026-11-20, task C4 #269). There is no daily schedule. Executor: Opus.
 
 - Start it by hand: Actions tab, workflow **Cleanup review (on demand)**, **Run workflow**. The default `dry_run` is off, so the run does the real thing.
 - Dry run: in the same form, set `dry_run` to true. It only prints what it would do and writes nothing (no issue, no tag, no Telegram).
