@@ -10,16 +10,15 @@ from a small file in the project that uses it. The plan and the decisions are in
 | Plugin | Version | What it gives a project |
 |---|---|---|
 | `reply-style` | 0.3.1 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
-| `metrics` | 0.2.0 | Two skills for a central metrics service: how to join it, and how to read its summary and act on it. |
 | `task-janitor` | 0.1.0 | A read-only report of an issue tracker and the Claude Code sessions that work on it, a status board, and the `/janitor` and `/status` commands. |
-| `contract-tests` | 0.1.0 | A method for end-to-end contract tests that run without a person, a client binary, a browser sign-in or a model call. |
-| `pr-workflow` | 0.1.0 | The branch, commit, pull request and check-reading workflow, with one helper over the GitHub REST API. |
+
+The `metrics`, `contract-tests` and `pr-workflow` plugins are now in the shared stack (Shaked/ai).
 
 Each plugin has its own `README.md` (what it does and its settings) and `CHANGELOG.md` (one section per version) under
 `plugins/<name>/`. The list above is the list in [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json).
 
 Requirements: Claude Code, tested with 2.1.332 (the version the CI workflow pins; older versions are not checked). Node 20 for
-the scripts (no npm dependencies), `git` and `gh` for `pr-workflow` and `task-janitor`.
+the scripts (no npm dependencies), `git` and `gh` for `task-janitor`.
 
 ## Install
 
@@ -49,8 +48,8 @@ The project-scope commands write an `extraKnownMarketplaces` entry (a GitHub sou
 `claude plugin install ... --scope project` line once per clone, because the committed entry turns the plugin on but
 does not download it (the install page of the Claude Code docs says so).
 
-Install one plugin at a time, or all five with the same line for each name: `reply-style`, `metrics`, `task-janitor`,
-`contract-tests`, `pr-workflow`, each as `<name>@agent-kit`.
+Install one plugin at a time, or both with the same line for each name: `reply-style` and `task-janitor`, each as
+`<name>@agent-kit`.
 
 Model rule: `.claude/rules/stack-models.md` is rendered from `.claude/stack.json` by the stack's `render-rule` command. It names
 the model for each role of the stack's agents. Claude Code reads it in this repository only; the product's AI apps never see it.
@@ -83,11 +82,10 @@ change.
 
 All plugins read one file in the project: `.claude/agent-kit.json`. Where each plugin looks for it:
 
-- `reply-style` and `metrics`: `$CLAUDE_PROJECT_DIR/.claude/agent-kit.json` when that variable is set; otherwise walk up from the working folder to the folder with `.git`.
+- `reply-style`: `$CLAUDE_PROJECT_DIR/.claude/agent-kit.json` when that variable is set; otherwise walk up from the working folder to the folder with `.git`.
 - `task-janitor`: start at `$CLAUDE_PROJECT_DIR` (or the working folder) and walk up to the file system root.
-- `pr-workflow`: `$CLAUDE_PROJECT_DIR`, else the file at the git root. It does not walk up.
 
-A missing file or key means the default. A file that is not valid JSON stops the command with an error. A key of the wrong type stops `reply-style`, `metrics` and `pr-workflow`, including shared keys such as `repo`; `task-janitor` checks only its own section and ignores a bad shared key. Exit code 2 for `reply-style`, `task-janitor` and `metrics`; exit code 1 for `pr-workflow`. The `reply-style` Stop hook prints a warning instead and lets the turn end.
+A missing file or key means the default. A file that is not valid JSON stops the command with an error. A key of the wrong type stops `reply-style`, including shared keys such as `repo`; `task-janitor` checks only its own section and ignores a bad shared key. Exit code 2 for `reply-style` and `task-janitor`. The `reply-style` Stop hook prints a warning instead and lets the turn end.
 
 Top-level keys (shared by the plugins):
 
@@ -95,7 +93,7 @@ Top-level keys (shared by the plugins):
 |---|---|---|
 | `owner` | `the owner` | The name the reply templates use for the owner; the janitor's owner patterns |
 | `ownerLogin` | empty | The owner's GitHub login (`reply-style`) |
-| `repo` | empty | `owner/name`, for links and for the GitHub search (`task-janitor`); `pr-workflow` reads it too |
+| `repo` | empty | `owner/name`, for links and for the GitHub search (`task-janitor`) |
 
 Per-plugin sections (the full tables are in each plugin's README):
 
@@ -103,9 +101,6 @@ Per-plugin sections (the full tables are in each plugin's README):
 |---|---|
 | `reply-style` | `humans` `["the owner"]`, `allowLines` `[]`, `maxLineLength` `160`, `changelogAreas` `[]`, `extraTemplates` `{}`, `writingSkills` `[]` |
 | `task-janitor` | `replyLint` not set, `manualTestsIssue` not set, `reportIssue` not set, `dispatcherIssue` not set (each a path or a whole number) |
-| `metrics` | `app`, `siteUrl`, `ingestUrl` have no default; `repo` falls back to the top-level `repo`. The plugin reports a missing one |
-| `pr-workflow` | `repo` (or the `AGENT_PR_REPO` variable, or the `origin` remote) |
-| `contract-tests` | none |
 
 Example for a sample project:
 
@@ -145,7 +140,7 @@ something that passed before.
   [plan section 4.5](./plans/plugin-marketplace.md). CI checks it with `node scripts/plugin-manifests.mjs --bumps`.
 - Add a section to `plugins/<name>/CHANGELOG.md` for the new version. Patch for wording, minor for a new rule, template
   or config key with a default, major for a removed or renamed key, template or rule.
-- Edit the plugin, not a copy. The `reply-style`, `task-janitor` and `metrics` skills under `.claude/skills/` are symlinks into `plugins/`. The `pr-workflow` and `contract-tests` plugins have separate skills in this repository.
+- Edit the plugin, not a copy. The `reply-style` and `task-janitor` skills under `.claude/skills/` are symlinks into `plugins/`.
 - Tests: `npm run test:unit` (the manifest, forbidden-word, golden-fixture and config tests run there), and
   `claude plugin validate . --strict` plus `claude plugin validate plugins/<name> --strict` for the manifests. The
   `Plugin CLI` workflow installs every plugin with a pinned Claude Code CLI in an empty config folder.

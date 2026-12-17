@@ -231,8 +231,6 @@
   "tests/unit/permission-policy-hook.test.js": 859,
   "tests/unit/plugin-contract-tests.test.js": 113,
   "tests/unit/plugin-manifests.test.js": 159,
-  "tests/unit/plugin-metrics.test.js": 547,
-  "tests/unit/plugin-pr-workflow.test.js": 1282,
   "tests/unit/plugin-reply-style.test.js": 540,
   "tests/unit/privateKeys.test.js": 530,
   "tests/unit/question-hooks.test.js": 658,

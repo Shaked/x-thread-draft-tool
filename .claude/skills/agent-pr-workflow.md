@@ -1,8 +1,8 @@
 # Skill: Agent Branch, PR and CI Workflow
 
-The generic workflow (scope, branch, commit, pull request, reading checks) is in the `pr-workflow` plugin:
-`plugins/pr-workflow/skills/pr-workflow/SKILL.md`. Read it first. Its helper is `scripts/agent-pr.sh` here,
-which calls the plugin helper; `smoke` is this repo's.
+The generic workflow (scope, branch, commit, pull request, reading checks) is in the `pr-workflow` skill of the
+`pr-workflow@shaked-plugins` plugin (the shared stack, Shaked/ai). Read it first. Its helper is `agent-pr.sh` in that
+skill's folder; `scripts/agent-pr.sh smoke` is this repo's.
 
 ## This repo's rules
 - Planning: write it in the epic or task issue on GitHub, not in files. No code in a planning session.

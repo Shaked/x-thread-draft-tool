@@ -1,6 +1,6 @@
 # Skill: End-to-end contract tests without real clients or LLMs
 
-The method is the plugin skill `contract-tests` (`plugins/contract-tests/skills/contract-tests/SKILL.md`, plugin `contract-tests@agent-kit`). Read it for the nine steps. This file keeps what is specific to this repository: the owner rules, and where the helpers are.
+The method is the `contract-tests` skill of `contract-tests@shaked-plugins` (the shared stack, Shaked/ai). Read it for the nine steps. This file keeps what is specific to this repository: the owner rules, and where the helpers are.
 
 Use it when asked to test a client "end to end", to prove a client can connect, to replace a manual or owner check with an automated one, or when a test would need someone to sign in, click consent or type into an app.
 
