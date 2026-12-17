@@ -107,7 +107,7 @@ or Handoff text. Each step takes its candidates lowest number first:
   issue names, and that is neither held, parked nor needs a written yes. A spec session is a running entry of kind `spec`,
   or a running entry whose issue is still an open epic; at most 2 run at once. The PICK line says to record the pick with
   `kind: "spec"`.
-- Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: Opus diagnoses, then
+- Step 5: an open speed-gate issue with no open pull request. The speed rule in `AGENTS.md` applies: the validator diagnoses, then
   Haiku opens the fix.
 
 For each free slot the tick prints `PICK slot n: #<issue>` with its step, or `EMPTY slot n:` with what each of the five steps
@@ -124,9 +124,9 @@ started" without an issue link, so the follow-up is found as a step 3 task, neve
 ## Models
 
 The model is checked against the rule, not against the `Executor:` line of the issue (that line is written by the
-dispatcher too, so it proves nothing). The rule is in `AGENTS.md` ("Models"): Haiku executes every task unless a dated
-decision by Shaked allows another model for that kind of task. The exceptions (`cleanup` and `weekly` issues, executor
-Opus) are listed in `AGENTS.md` ("Where the work is"). Opus judges every pull request before a merge.
+dispatcher too, so it proves nothing). The rule is in `.claude/rules/stack-models.md` (`child: haiku`): Haiku executes every task unless a dated
+decision by Shaked allows another model for that kind of task. The exceptions (`cleanup` and `weekly` issues, executor Opus) are in
+`docs/operations/cleanup-review.md` and `docs/operations/weekly-review.md`. Opus judges every pull request before a merge.
 
 For each task, in this order:
 
@@ -184,7 +184,7 @@ The dispatcher asks Shaked only about these five kinds of choice:
 - What users see or can do: a change to what a user sees, reads or is allowed to do in the product.
 - Dated decisions: anything Shaked's dated decisions reserve (`AGENTS.md`, "Never"), such as #391 and #165.
 
-Everything else is the dispatcher's to decide: comments, check rules, fix rounds, and models within the rules in `AGENTS.md`.
+Everything else is the dispatcher's to decide: comments, check rules, fix rounds, and models within the rules in `.claude/rules/stack-models.md`.
 It posts each such choice as a `[dispatcher] DECISION` comment that Shaked can reverse, and it does not ask. A question
 that does go to Shaked is written as the reply-style skill says (`.claude/skills/reply-style/SKILL.md`, "Owner questions"):
 the first sentence is the question, and it has no issue or PR number in it.

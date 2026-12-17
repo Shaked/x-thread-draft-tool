@@ -66,7 +66,7 @@ and the server files that show text to a person, listed as `SERVER_TEXT` in `scr
 `server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`,
 `server/session.js`, `server/sealed-writes.js`, `server/http.js`, `server/view-as-redact.js`, `server/data-crypto.js`, everything
 under `server/admin/` and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server
-file that shows text to a person joins `SERVER_TEXT`, with a test.
+file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screens:` entry the validator opens the picture (the `changelog-screens` artifact of the pull request's `Tests` run) and checks that it shows the change.
 
 - A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
   path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. Add ` signed out` (`Screens: / signed out`) for a page

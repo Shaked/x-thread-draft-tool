@@ -473,7 +473,7 @@ Revisions do not wait for the encryption decision; each task waits for the owner
 | H20 | #402 | Privacy sentences in the app (EN and HE) | Haiku 5.5 | Opus | S | H1-Q2 and the tasks it needs |
 | H21 | #754 | Bring your own key: a key in the user's AWS or Google Cloud KMS wraps their user key; design in [issue #754](https://github.com/Shaked/x-thread-draft-tool/issues/754#issuecomment-7393374810) | Opus 5.5 (design) | Opus | M | H13 |
 
-Fallback for every task: if Haiku fails the same step twice, Sonnet does that step (AGENTS.md).
+Fallback for every task: if Haiku fails the same step twice, Sonnet does that step (`.claude/rules/stack-models.md`).
 PR body line of each: `Implements #273 Task H<n>`.
 
 ## 7. Owner questions (posted on #273)
