@@ -71,6 +71,7 @@
     "pr-workflow@shaked-plugins": true,
     "contract-tests@shaked-plugins": true,
     "owner-updates@shaked-plugins": true,
-    "feature-flags@shaked-plugins": true
+    "feature-flags@shaked-plugins": true,
+    "permissions@shaked-plugins": true
   }
 }

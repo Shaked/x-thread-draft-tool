@@ -60,7 +60,8 @@
     "pr-workflow",
     "contract-tests",
     "owner-updates",
-    "feature-flags"
+    "feature-flags",
+    "permissions"
   ],
   "stackVersion": {
     "shaked-stack": "0.5.0",
