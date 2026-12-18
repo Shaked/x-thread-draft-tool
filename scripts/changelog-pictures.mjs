@@ -2,7 +2,7 @@
 // The live notice's pictures for pages (#805 task 2). The deployed commit is a merge commit of a pull request. The
 // pull request's CI run `Tests` uploaded the pictures of the pages its entries name (artifact `changelog-screens`,
 // scripts/changelog-screens.mjs). This downloads them into docs/changelogs/img/ of the checkout, where the notice
-// (scripts/notify-telegram.mjs, findScreenshot) finds and checks them. Never fails: no pull request, no run or no
+// (scripts/deploy-message.mjs, findScreenshot) finds and checks them. Never fails: no pull request, no run or no
 // artifact means no picture, and the notice sends text, as it does for every entry without one.
 //
 //   GH_TOKEN=<token> REPO=<owner/name> DEPLOY_SHA=<commit> node scripts/changelog-pictures.mjs
@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, copyFileSync, mkdirSync, rmSync }
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { findScreenshot } from './notify-telegram.mjs'
+import { findScreenshot } from './deploy-message.mjs'
 
 const ARTIFACT = 'changelog-screens'
 const IMG = 'docs/changelogs/img'

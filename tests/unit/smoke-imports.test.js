@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest'
 // runs may import only `node:*` modules and repository files. This follows every static import of
 // the two scripts, recursively, and fails on any other specifier (a bare package name).
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const ENTRIES = ['scripts/smoke.mjs', 'scripts/notify-telegram.mjs']
+const ENTRIES = ['scripts/smoke.mjs', 'scripts/deploy-message.mjs']
 
 // Every module specifier in an ES module: `import x from 'y'`, `import 'y'`, `export ... from 'y'`
 // and `import('y')`. Only string literals count; the scripts use no other form.
@@ -20,7 +20,7 @@ function specifiers(source) {
 }
 
 describe('deployed smoke job: the scripts it runs need no installed packages', () => {
-  it('follows the imports of smoke.mjs and notify-telegram.mjs and finds only node: and relative paths', () => {
+  it('follows the imports of smoke.mjs and deploy-message.mjs and finds only node: and relative paths', () => {
     const seen = new Set()
     const bare = []
     const queue = [...ENTRIES]

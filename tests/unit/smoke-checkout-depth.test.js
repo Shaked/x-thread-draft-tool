@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, it, expect } from 'vitest'
-import { RANGE_MAX } from '../../scripts/notify-telegram.mjs'
+import { RANGE_MAX } from '../../scripts/deploy-message.mjs'
 
 // #885: the deployed smoke job checks out a shallow clone. The live notice walks RANGE_MAX first-parent commits and reads
 // the parent of the last one, so the clone must hold at least RANGE_MAX + 1 commits to give the same answer as full history.

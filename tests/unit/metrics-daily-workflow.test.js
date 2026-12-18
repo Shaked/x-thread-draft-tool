@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
@@ -17,6 +18,29 @@ function block(name) {
   }
   return out
 }
+
+// The alert program of the alerts job, read from the workflow and run with jq (the same program the job runs).
+function alertJq(alert) {
+  const line = WORKFLOW.split('\n').find((l) => l.includes('--argjson a'))
+  const program = line.slice(line.indexOf("'") + 1, line.lastIndexOf("'"))
+  const out = execFileSync('jq', ['-n', '--argjson', 'a', JSON.stringify(alert), '--arg', 'u', 'https://x.test/admin/metrics', program], { encoding: 'utf8' })
+  return JSON.parse(out)
+}
+const ALERT = { headline: 'Errors over limit', numberLine: 'Number line.', causeLine: 'Cause line.' }
+
+describe('metrics-daily alert message (review FIX round 2)', () => {
+  it('a "Next:" action line is a plain fact, and needsYou stays empty', () => {
+    const got = alertJq({ ...ALERT, actionLine: 'Next: check the failing route.' })
+    expect(got.needsYou).toBe('')
+    expect(got.facts).toEqual(['Number line.', 'Cause line.', 'Next: check the failing route.'])
+  })
+
+  it('a "Needs you:" action line feeds needsYou without its prefix, and is not a fact', () => {
+    const got = alertJq({ ...ALERT, actionLine: 'Needs you: open the errors page.' })
+    expect(got.needsYou).toBe('open the errors page.')
+    expect(got.facts).toEqual(['Number line.', 'Cause line.'])
+  })
+})
 
 describe('metrics-daily workflow (M3)', () => {
   it('runs on a six-hourly schedule with a jittered minute, and by hand', () => {
@@ -60,11 +84,11 @@ describe('metrics-daily workflow (M3)', () => {
   it('has an alerts job (O7, #338) that sends the new alerts with the metrics kind, with no OIDC token', () => {
     const alerts = WORKFLOW.slice(WORKFLOW.indexOf('\n  alerts:\n'))
     expect(alerts).toMatch(/needs: daily/)
-    expect(alerts).toMatch(/^ {4}permissions:\n {6}contents: read\s*$/m)
+    expect(alerts).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\s*$/m)
     expect(alerts).not.toMatch(/id-token/)
-    expect(alerts).toMatch(/NOTIFY_KIND: metrics/)
+    expect(alerts).toMatch(/--kind incident --message "\$RUNNER_TEMP\/alert\.json"/)
     expect(alerts).toMatch(/ALERTS: \$\{\{ needs\.daily\.outputs\.alerts \}\}/)
     // Values reach the script through the environment, never inside the shell text.
-    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.TELEGRAM_\w+) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
+    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.TELEGRAM_\w+|github\.token) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
   })
 })

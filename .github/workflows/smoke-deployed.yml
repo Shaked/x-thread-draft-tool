@@ -56,7 +56,16 @@ jobs:
         with:
           node-version: 24
 
-      # No `npm ci`: scripts/smoke.mjs and scripts/notify-telegram.mjs import only node: modules and
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.0
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
+      # No `npm ci`: scripts/smoke.mjs and scripts/deploy-message.mjs import only node: modules and
       # repository files (tests/unit/smoke-imports.test.js checks it).
 
       - name: Run the smoke test
@@ -99,7 +108,7 @@ jobs:
       # failed, never fail the job (continue-on-error), and send nothing without the two secrets.
       # The commit sha comes in through env, never through ${{ }} inside run; the script reads the title and the description from git (issue #692).
       # The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
-      # the script finds and validates it (docs/changelogs/img/<name>.png, regular file, no symlink, under 200 KB).
+      # deploy-message.mjs finds the path and notify.py checks it (docs/changelogs/img/<name>.png, regular file, no symlink, under 200 KB).
       # The pictures of pages that the deployed pull request's entries name come from its CI run `Tests` (artifact
       # `changelog-screens`, #805 task 2). The smoke step downloads them beside the smoke test, so the 3 to 5 s
       # of the download do not add to the stage (#885). A missing run or artifact only means text; it never fails the job.
@@ -109,10 +118,15 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          NOTIFY_KIND: live
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: smoke-deployed.yml
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
           NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: NOTIFY_SHA="$DEPLOY_SHA" node scripts/notify-telegram.mjs
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/deploy-message.mjs live "$RUNNER_TEMP/ou"
+          python3 -I "$N" --kind deploy --message "$RUNNER_TEMP/ou/message.json" --use-file "$RUNNER_TEMP/ou/use.md" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$GITHUB_RUN_ID"
 
       # Sends when the smoke step failed, or was skipped because checkout or setup-node failed
       # before it ran. !cancelled() keeps a cancelled run (a newer deployment replaced it) silent.
@@ -122,7 +136,12 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          NOTIFY_KIND: failed
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: smoke-deployed.yml
           DEPLOY_SHA: ${{ github.event.deployment.sha }}
           NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: NOTIFY_SHA="$DEPLOY_SHA" node scripts/notify-telegram.mjs
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/deploy-message.mjs failed "$RUNNER_TEMP/ou"
+          python3 -I "$N" --kind incident --message "$RUNNER_TEMP/ou/message.json" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$GITHUB_RUN_ID"

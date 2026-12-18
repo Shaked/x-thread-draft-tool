@@ -213,15 +213,9 @@
   "tests/unit/mcp-ui-write.test.js": 762,
   "tests/unit/metrics-daily-workflow.test.js": 60,
   "tests/unit/metrics-histogram.test.js": 771,
-  "tests/unit/needs-you.test.js": 120,
   "tests/unit/neon-preview-cleanup.test.js": 226,
   "tests/unit/net-lines.test.js": 110,
   "tests/unit/no-native-dialogs.test.js": 58,
-  "tests/unit/notify-label.test.js": 109,
-  "tests/unit/notify-telegram-deploy.test.js": 120,
-  "tests/unit/notify-telegram-golden.test.js": 192,
-  "tests/unit/notify-telegram-photo.test.js": 177,
-  "tests/unit/notify-telegram.test.js": 319,
   "tests/unit/oauth-style-tokens.test.js": 80,
   "tests/unit/ops-emit.test.js": 182,
   "tests/unit/ops-events.test.js": 801,
@@ -262,5 +256,7 @@
   "tests/unit/version.test.js": 101,
   "tests/unit/weekly-review-check.test.js": 133,
   "tests/unit/weekly-review-workflow.test.js": 90,
-  "tests/unit/xLength.test.js": 422
+  "tests/unit/xLength.test.js": 422,
+  "tests/unit/deploy-message.test.js": 120,
+  "tests/unit/notify-label-kinds-workflow.test.js": 10
 }

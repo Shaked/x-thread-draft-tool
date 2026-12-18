@@ -13,7 +13,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const fixture = (name) => read(`./fixtures/reply-lint/${name}.md`)
 const rules = (text, options) => lint(text, options).map((f) => f.rule)
 const templates = (name) => read(`../../.claude/reply-style-templates/${name}`)
-const OTHER_KINDS = ['changelog-entry.md', 'telegram-message.md']
+const OTHER_KINDS = ['changelog-entry.md']
 
 describe('reply-lint on the three real replies', () => {
   it.each(['a', 'b', 'c'])('reply %s fails before the rewrite and passes after', (id) => {
@@ -97,12 +97,6 @@ describe('reply-lint rules', () => {
     expect(rules('# Faster saves\n- A draft opens sooner.\nArea: Speed\nLink: https://x.test/pull/2\nArea: Docs\n', { kind: 'changelog' })).toEqual(['shape'])
     // Labels and code below the heading are not checked.
     expect(rules(entry('Speed', 'https://x.test/pull/2', '\n## Technical details\n\nFixed T7 in `server/x.js`.\n'), { kind: 'changelog' })).toEqual([])
-    // Every example message in the template (six kinds, eight forms, the speed alert among them) passes the Telegram lint.
-    const examples = [...templates('telegram-message.md').matchAll(/^Example:\n```text\n([\s\S]*?)```$/gm)].map((m) => m[1])
-    expect(examples).toHaveLength(8)
-    for (const message of examples) {
-      expect(lint(message, { kind: 'telegram', app: 'Thread Draft' }), message).toEqual([])
-    }
     expect(rules('Production is live\n[Open](https://x.test)', { kind: 'telegram' })).toEqual(['app-name'])
     // #463: the headline needs its emoji, and a "nothing" section is flagged.
     expect(rules('**Thread Draft** · [Production is live](https://x.test)\nT', { kind: 'telegram' })).toEqual(['shape'])
