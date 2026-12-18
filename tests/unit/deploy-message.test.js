@@ -2,6 +2,11 @@
 // Production messages (issue #692, #628): what shipped, from git. A fake git function, no network, no Telegram.
 // The moved tests keep their assertions; the message checks read the fields of the owner-updates message.json.
 import { describe, it, expect, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { deployedChanges, alsoLine, deployMessage, findScreenshot, RANGE_MAX } from '../../scripts/deploy-message.mjs'
 
 const id = (n) => String(n).padStart(40, 'a')
@@ -201,6 +206,22 @@ describe('the production messages (message.json fields)', () => {
     const git = fakeGit({})
     expect(() => deployMessage('live', { sha: '../../x' }, CFG, { git })).toThrow('bad sha')
     expect(git.calls).toHaveLength(0)
+  })
+})
+
+describe('the CLI fallback', () => {
+  it('a bad DEPLOY_SHA still writes a message whose headline url is https and whose item is valid', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'deploy-fallback-'))
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    execFileSync(process.execPath, [join(root, 'scripts/deploy-message.mjs'), 'live', dir], {
+      cwd: root,
+      env: { ...process.env, DEPLOY_SHA: 'zzz', NOTIFY_RUN_URL: '' },
+      encoding: 'utf8',
+    })
+    const message = JSON.parse(readFileSync(join(dir, 'message.json'), 'utf8'))
+    expect(message.headline.url).toMatch(/^https:\/\//)
+    expect(message.title).toBe('production')
+    expect(readFileSync(join(dir, 'item'), 'utf8')).toMatch(/^[A-Za-z0-9._-]{1,40}$/)
   })
 })
 

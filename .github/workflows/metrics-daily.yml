@@ -124,7 +124,7 @@ jobs:
           # A failed send must not stop the next alert: keep going, then fail the job so the run is red.
           failed=0
           while IFS= read -r alert; do
-            jq -n --argjson a "$alert" --arg u "$(jq -r .telegram.siteUrl .claude/stack.json)/admin/metrics" '{kind:"incident",headline:{text:$a.headline[:60],url:$u},facts:([$a.numberLine,$a.causeLine]|map(select(. != null and . != "")|.[:300])),needsYou:(($a.actionLine//"")[:120])}' > "$RUNNER_TEMP/alert.json"
+            jq -n --argjson a "$alert" --arg u "$(jq -r .telegram.siteUrl .claude/stack.json)/admin/metrics" '($a.actionLine // "") as $act | {kind:"incident",headline:{text:$a.headline[:60],url:$u},facts:([$a.numberLine,$a.causeLine,(if ($act|startswith("Needs you: ")) then "" else $act end)]|map(select(. != null and . != "")|.[:300])),needsYou:(if ($act|startswith("Needs you: ")) then ($act|ltrimstr("Needs you: ")|.[:120]) else "" end)}' > "$RUNNER_TEMP/alert.json"
             python3 -I "$N" --kind incident --message "$RUNNER_TEMP/alert.json" --item "metrics-$(jq -r .kind <<<"$alert")" --comment-id "$GITHUB_RUN_ID" || failed=1
           done < <(jq -c '.[]' <<<"${ALERTS}")
           exit "${failed}"

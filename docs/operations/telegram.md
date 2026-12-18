@@ -19,6 +19,6 @@ Its `notify.py` builds and sends each message; this repo only decides when a wor
 Secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, nothing else. Without them a send prints a skip line and the job stays green.
 Deploy messages come from `scripts/deploy-message.mjs`, read from git: the entry's title and first bullet, and its screenshot when it names one.
 
-Dry run (sends nothing): `NOTIFY_DRY_RUN=1 python3 -I .owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py --kind deploy --message <file.json> --item 1`
+Dry run (sends nothing): run notify.py with `NOTIFY_DRY_RUN=1` and `--config <a copy of .claude/stack.json with "transport": "direct">`.
 
 Turn off: set `telegram.enabled` to `false` in `.claude/stack.json`, or one kind to `false` in `telegram.kinds`.

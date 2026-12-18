@@ -193,11 +193,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     writeFileSync(join(dir, 'use.md'), out.use)
     writeFileSync(join(dir, 'item'), out.item)
   } catch {
-    // The fallback: the headline and the title only, so a bad read still sends one message.
-    const sha = String(env.DEPLOY_SHA || '').trim().slice(0, 7) || 'production'
+    // The fallback: the headline and the title only, so a bad read still sends one message. The url is https (the run,
+    // else the site in stack.json) and the item is hex only, so notify.py accepts both.
+    const sha = String(env.DEPLOY_SHA || '').replace(/[^0-9a-f]/gi, '').slice(0, 7) || 'production'
+    const siteUrl = (() => {
+      try {
+        return JSON.parse(readFileSync('.claude/stack.json', 'utf8')).telegram.siteUrl
+      } catch {
+        return ''
+      }
+    })()
+    const url = safeUrl(env.NOTIFY_RUN_URL) || siteUrl
     const headline = kind === 'failed'
-      ? { kind: 'incident', headline: { text: 'Production smoke test failed', url: env.NOTIFY_RUN_URL || '' } }
-      : { kind: 'deploy', headline: { text: 'Production is live', url: '' } }
+      ? { kind: 'incident', headline: { text: 'Production smoke test failed', url } }
+      : { kind: 'deploy', headline: { text: 'Production is live', url } }
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'message.json'), JSON.stringify({ ...headline, title: sha }))
     writeFileSync(join(dir, 'use.md'), '')
