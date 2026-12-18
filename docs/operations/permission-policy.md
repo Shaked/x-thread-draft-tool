@@ -31,7 +31,7 @@ Source of the owner's rules: the dispatcher board (`#653`, section "Never"), rea
 - Running npm scripts: install, lint, build, tests and `npm run precommit:checks`.
 - Pushing to the session's own branch with `git push -u origin <branch>`. Retry network errors; never force-push.
 - Merging the latest `main` into the session's own branch. Never rebase a shared branch.
-- A comment on the session's own task issue, written under the reply-style skill and ending with the Claude Code footer.
+- A comment on the session's own task issue, written under the templated-responses skill and ending with the Claude Code footer.
 
 ## 2. Ask the owner first
 
@@ -77,7 +77,7 @@ not count.
 
 ## 5. The hook that enforces part of the never-list
 
-`scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json` beside the Stop hook
+`scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json`
 (issue `#696`, task N5 of `#407`). It uses no model, no network and no secret. Before a Bash command runs, it reads the command
 as parsed (quotes, `$'...'`, `$(...)`, backticks, `bash -c`, `eval`, heredocs and the wrappers `env`, `sudo`, `timeout`, `xargs` are opened), so
 the usual quoting does not hide an argument. Forms it cannot see through are listed under `notEnforced`. A match
@@ -144,3 +144,14 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
 }
 ```
 <!-- permission-policy:end -->
+
+## 6. The read-only allow hook (stack member `permissions`)
+
+The plugin `permissions@shaked-plugins` adds a PreToolUse hook that lets a call run without a prompt only when it is
+read-only: one plain git read, a `gh api` GET, a file read inside the repository (`ls`, `cat`, `head`, `tail`, `wc`, `stat`,
+`du`, `find`, `grep`), or one `SELECT`, `EXPLAIN` or `SHOW` sent to a database tool named in `.claude/permissions.json`
+(`sql.tools`). Section 1 already allows the reads; the owner allowed the database reads on 2026-12-18. That file lists no
+shell command (`commands` is empty). The database tools can write, so the hook reads the query text; only a read-only
+database role, which the owner creates by hand, makes database reads safe. The hook never denies and never allows a
+never-list case: the hook in section 5 still runs on every Bash call. `.claude/permissions.json` changes only by the
+owner's pull request. Turn it off: set `permissions@shaked-plugins` to `false` in `.claude/settings.json`.
