@@ -31,7 +31,7 @@ Rules:
 - Plain words only in the lines above `## Technical details`. No issue numbers, task ids, file names, code spans,
   model names or emoji. The Technical details part may hold file names and code.
 - Say what a person can now do or see, not how it was built.
-- The first bullet is the news; the old bug goes under Technical details. The lint (`changelog-news`) flags a title or first bullet that names a failure (a 4xx or 5xx code, "failed", "fails", "error", "broken", "crash") or uses a word from `reply-style.changelogJargon` in `.claude/agent-kit.json`. It runs on new entries only.
+- The first bullet is the news; the old bug goes under Technical details. The lint (`changelog-news`) flags a title or first bullet that names a failure (a 4xx or 5xx code, "failed", "fails", "error", "broken", "crash") or uses a word from `jargon` in `.claude/changelog.json`. It runs on new entries only.
 
 Example:
 
@@ -52,7 +52,7 @@ Card diff in the MCP draft view, `server/mcp/ui/`.
 Check the file before you commit it:
 
 ```sh
-npm run reply-lint -- --kind=changelog docs/changelogs/<file>.md
+node scripts/changelog-lint.mjs docs/changelogs/<file>.md
 ```
 
 CI (`.github/workflows/changelog-check.yml`, `scripts/changelog-check.mjs`) runs the same check on every added file,

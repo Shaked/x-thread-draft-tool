@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { AREAS, lint } from './reply-lint.mjs'
+import { AREAS, lint } from './changelog-lint.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const DIR = 'docs/changelogs/'
@@ -65,7 +65,7 @@ function titleOf(text) {
 
 /** Pure: lint findings for the new text, as `line N: rule: message` strings. */
 function lintProblems(text) {
-  return lint(text, { kind: 'changelog' }).map((f) => `line ${f.line}: ${f.rule}: ${f.message}`)
+  return lint(text).map((f) => `line ${f.line}: ${f.rule}: ${f.message}`)
 }
 
 /**
