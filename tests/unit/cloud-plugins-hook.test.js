@@ -116,7 +116,8 @@ describe('cloud-plugins SessionStart hook', () => {
     expect(entry.matcher).toBe('startup|resume')
     expect(entry.hooks[0]).toMatchObject({ type: 'command', timeout: 180 })
     expect(entry.hooks[0].command).toContain('scripts/cloud-plugins.sh')
-    expect(settings.hooks.Stop).toHaveLength(2)
-    expect(settings.hooks.PreToolUse).toHaveLength(2)
+    // The reply hooks left this file (#972 part c2): the stack's plugin brings its own Stop and PreToolUse hooks.
+    expect(settings.hooks).not.toHaveProperty('Stop')
+    expect(settings.hooks.PreToolUse.map((e) => e.matcher)).toEqual(['Bash'])
   })
 })

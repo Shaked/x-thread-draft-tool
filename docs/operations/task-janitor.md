@@ -2,7 +2,7 @@
 
 The janitor is the `task-janitor` plugin of the shared stack (Shaked/ai), enabled in `.claude/settings.json` as `task-janitor@shaked-plugins`. This repository keeps no copy: the skill, the `/janitor` and `/status` commands and the scripts come from the plugin.
 
-- Settings: `.claude/task-janitor.json`. Keys: `reportIssue` (the reports issue), `dispatcherIssue`, `boardIssue`, `manualTestsIssue`, and `replyLint` (the reply-style lint). Defaults: the plugin's README in Shaked/ai.
+- Settings: `.claude/task-janitor.json`. Keys: `reportIssue` (the reports issue), `dispatcherIssue`, `boardIssue`, `manualTestsIssue`. Reply style: not checked (no `replyLint` key). Defaults: the plugin's README in Shaked/ai.
 - Tests: `tests/unit/janitor-weekly-workflow.test.js` (the workflow) and `tests/unit/stack-host-config.test.js` (the settings file).
 
 ## Weekly run

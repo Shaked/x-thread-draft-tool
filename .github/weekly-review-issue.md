@@ -7,7 +7,7 @@ Keep the skill facts and the pinned versions current. Check them against their s
 1. Check the facts in the skill against their sources and update only what you checked, with the source and the date.
 2. Open at most 3 PRs, one theme each.
 3. Merge only what docs/operations/weekly-review.md lets an agent merge; label everything else `owner`.
-4. Post the Handoff (template: .claude/skills/reply-style/templates/handoff.md).
+4. Post the Handoff (template: the templated-responses skill).
 5. Close this issue when done. If nothing changed, close it with the comment "nothing to improve".
 
 ## Files
