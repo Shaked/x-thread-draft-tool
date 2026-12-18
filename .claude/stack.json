@@ -49,7 +49,26 @@
     }
   },
   "telegram": {
-    "enabled": false
+    "enabled": true,
+    "transport": "actions",
+    "tokenEnv": "TELEGRAM_BOT_TOKEN",
+    "chatEnv": "TELEGRAM_CHAT_ID",
+    "appName": "Thread Draft",
+    "siteUrl": "https://x-thread-draft-tool.vercel.app",
+    "previewUrl": "https://x-thread-draft-tool-preview.vercel.app",
+    "kinds": {
+      "needs-you": true,
+      "incident": true,
+      "deploy": true,
+      "preview": true,
+      "status": true,
+      "alert": true,
+      "handoff": false
+    },
+    "headlines": {
+      "cleanup-started": "Cleanup review started",
+      "weekly-started": "Weekly review started"
+    }
   },
   "reply": {
     "hook": false

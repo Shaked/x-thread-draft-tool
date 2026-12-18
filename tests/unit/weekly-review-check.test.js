@@ -22,7 +22,6 @@ import {
   speedFacts,
   speedFlagged,
 } from '../../scripts/weekly-review-check.mjs'
-import { buildMessage } from '../../scripts/notify-telegram.mjs'
 
 const FULL = {
   outdated: [{ name: 'zod', current: '3.0.0', latest: '4.0.0', kind: 'major' }],
@@ -373,15 +372,5 @@ describe('speed signal (task S7, #315): booleans per stage, seconds never in the
     const plan = planWeeklyReview({ current: { ...FULL, speed: null }, lastBody: last, openWeekly: 0 })
     expect(plan.action).toBe('nochange')
     expect(plan.unreadable).toEqual(['speed'])
-  })
-})
-
-describe('the weekly-started Telegram line', () => {
-  it('links to the issue, then the title, and says nothing is needed', () => {
-    const msg = buildMessage('weekly-started', { title: 'Weekly review 2026-11-30', url: 'https://github.com/Shaked/x-thread-draft-tool/issues/1' })
-    expect(msg.plain).toContain('Weekly review started')
-    expect(msg.plain).toContain('Weekly review 2026-11-30')
-    expect(msg.plain).toContain('opens up to three PRs')
-    expect(msg.plain).not.toMatch(/nothing needed/i)
   })
 })

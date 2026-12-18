@@ -13,7 +13,7 @@ name: Cleanup review (on demand)
 # Safety: `contents: write` only to move the tag (through the GitHub API, not a git push), and
 # `issues: write` for the issue. The checkout does not keep the token in .git. Commit titles reach
 # the script only through a file and environment variables, never inside shell text.
-# The Telegram step never fails the job (scripts/notify-telegram.mjs).
+# The Telegram step never fails the job (the owner-updates sender, docs/operations/telegram.md).
 
 on:
   workflow_dispatch:
@@ -27,6 +27,7 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: read
 
 concurrency:
   group: cleanup-review
@@ -54,6 +55,15 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.0
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
 
       - name: Read the last reviewed commit and count open cleanup issues
         id: state
@@ -122,6 +132,11 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: cleanup-review-daily.yml
           ISSUE_TITLE: ${{ steps.plan.outputs.title }}
           ISSUE_URL: ${{ steps.issue.outputs.url }}
-        run: node scripts/cleanup-review-check.mjs notify
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          python3 -I "$N" --kind status --headline-key cleanup-started --item "${ISSUE_URL##*/}" --title "$ISSUE_TITLE" --url "$ISSUE_URL" --comment-id "$GITHUB_RUN_ID"

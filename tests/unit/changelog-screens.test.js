@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { pictureProblem, PICTURE_MAX, screenPlan } from '../../scripts/changelog-screens.mjs'
 import { safePictureName } from '../../scripts/changelog-pictures.mjs'
-import { findScreenshot } from '../../scripts/notify-telegram.mjs'
+import { findScreenshot } from '../../scripts/deploy-message.mjs'
 import { parseScreens, SCREENS_ROUTE } from '../../scripts/screens-route.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')

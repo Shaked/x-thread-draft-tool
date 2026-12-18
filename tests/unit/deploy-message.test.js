@@ -1,10 +1,13 @@
 // @vitest-environment node
-// "Production is live and tested" says what shipped (issue #692). A fake git function, no network, no Telegram.
-import { describe, it, expect } from 'vitest'
-import { deployedChanges, alsoLine, buildMessage, messageFromEnv, cutCaption, CAPTION_MAX, DEFAULT_APP } from '../../scripts/notify-telegram.mjs'
+// Production messages (issue #692, #628): what shipped, from git. A fake git function, no network, no Telegram.
+// The moved tests keep their assertions; the message checks read the fields of the owner-updates message.json.
+import { describe, it, expect, vi } from 'vitest'
+import { deployedChanges, alsoLine, deployMessage, findScreenshot, RANGE_MAX } from '../../scripts/deploy-message.mjs'
 
 const id = (n) => String(n).padStart(40, 'a')
 const PR = (n) => `https://github.com/Shaked/x-thread-draft-tool/pull/${n}`
+const REPO = 'Shaked/x-thread-draft-tool'
+const CFG = { repo: REPO, siteUrl: 'https://x-thread-draft-tool.vercel.app' }
 const entry = ({ title = 'Share links open faster', bullet = 'Opening a share link no longer waits for the images.', link = PR(5) } = {}) =>
   `# ${title}\n\n- ${bullet}\n- A second bullet that is never used.\n\nArea: Sharing\nLink: ${link}\nScreenshot: not needed, no UI change\n`
 
@@ -110,6 +113,7 @@ describe('deployedChanges', () => {
   })
 
   it('walks at most 20 commits', () => {
+    expect(RANGE_MAX).toBe(20)
     const commits = { [id(40)]: merge(400, id(39), { added: entry({ link: PR(400) }) }) }
     for (let n = 39; n >= 0; n--) commits[id(n)] = merge(n, id(n - 1), { files: ['docs/a.md'] })
     const got = deployedChanges(id(40), { git: fakeGit(commits) })
@@ -131,83 +135,102 @@ describe('deployedChanges', () => {
   })
 })
 
-describe('the production messages use it', () => {
-  const app = DEFAULT_APP
+describe('the production messages (message.json fields)', () => {
   const SHA = id(2)
 
-  it('live: five lines with the title, the bullet, the extra titles and the PR link first', () => {
+  it('live: the title comes from the entry, the first bullet is the first fact, and the PR link comes first', () => {
     const git = fakeGit({
       [id(2)]: merge(5, id(1), { added: entry() }),
       [id(1)]: merge(4, id(0), { files: ['docs/a.md'], added: entry({ title: 'Earlier docs merge', link: PR(4) }) }),
       [id(0)]: { ...ROOT, files: ['src/z.js'] },
     })
-    const msg = messageFromEnv({ NOTIFY_KIND: 'live', NOTIFY_SHA: SHA, NOTIFY_RUN_URL: `${app.repoUrl}/actions/runs/1` }, { git })
-    const lines = msg.plain.split('\n')
-    expect(lines).toHaveLength(5)
-    expect(lines[1]).toBe(`${SHA.slice(0, 7)} Share links open faster`)
-    expect(lines[2]).toBe('Opening a share link no longer waits for the images.')
-    expect(lines[3]).toBe('Also in this deploy: Earlier docs merge (PR 4)')
-    expect(lines[4].startsWith(`Pull request: ${PR(5)} · Open production: `)).toBe(true)
+    const { message, item } = deployMessage('live', { sha: SHA, runUrl: `https://github.com/${REPO}/actions/runs/1` }, CFG, { git })
+    expect(message.kind).toBe('deploy')
+    expect(message.headline).toEqual({ text: 'Production is live', url: CFG.siteUrl })
+    expect(message.title).toBe('Share links open faster')
+    expect(message.facts).toEqual(['Opening a share link no longer waits for the images.', 'Also in this deploy: Earlier docs merge (PR 4)'])
+    expect(message.links[0]).toEqual({ label: 'Pull request', url: PR(5) })
+    expect(message.links.map((l) => l.label)).toEqual(['Pull request', 'Commit', 'Run'])
+    expect(message.links[1].url).toBe(`https://github.com/${REPO}/commit/${SHA}`)
+    expect(message.checks).toEqual([{ name: 'Smoke test on production', ok: true }])
+    expect(message).not.toHaveProperty('picture')
+    expect(item).toBe('5')
   })
 
-  it('failed: line 2 uses the changelog title', () => {
+  it('failed: an incident with the entry title, the run as the headline, and the production and commit links', () => {
     const git = fakeGit({ [id(2)]: merge(5, id(1), { added: entry() }), [id(1)]: ROOT })
-    const msg = messageFromEnv({ NOTIFY_KIND: 'failed', NOTIFY_SHA: SHA }, { git })
-    expect(msg.plain.split('\n')[1]).toBe(`${SHA.slice(0, 7)} Share links open faster`)
+    const { message } = deployMessage('failed', { sha: SHA, runUrl: `https://github.com/${REPO}/actions/runs/9` }, CFG, { git })
+    expect(message.kind).toBe('incident')
+    expect(message.title).toBe('Share links open faster')
+    expect(message.headline.url).toBe(`https://github.com/${REPO}/actions/runs/9`)
+    expect(message.links.map((l) => l.label)).toEqual(['Open production', 'Commit'])
   })
 
   it('a PR number without a link gets the repository pull request address', () => {
     const git = fakeGit({ [id(2)]: merge(7, id(1)), [id(1)]: ROOT })
-    const msg = messageFromEnv({ NOTIFY_KIND: 'live', NOTIFY_SHA: SHA }, { git })
-    expect(msg.plain).toContain(`Pull request: ${app.repoUrl}/pull/7`)
+    const { message, item } = deployMessage('live', { sha: SHA }, CFG, { git })
+    expect(message.links[0]).toEqual({ label: 'Pull request', url: `https://github.com/${REPO}/pull/7` })
+    expect(item).toBe('7')
   })
 
-  it('< > & in a title or bullet are escaped in the HTML and left as written in the plain text', () => {
-    const git = fakeGit({
-      [id(2)]: merge(5, id(1), { added: entry({ title: 'Fix <b> & "quotes"', bullet: 'Now a<b>c & d' }) }),
-      [id(1)]: ROOT,
-    })
-    const msg = messageFromEnv({ NOTIFY_KIND: 'live', NOTIFY_SHA: SHA }, { git })
-    expect(msg.html).toContain('Fix &lt;b&gt; &amp; &quot;quotes&quot;')
-    expect(msg.html).toContain('Now a&lt;b&gt;c &amp; d')
-    expect(msg.html).not.toMatch(/<b>c|a<b>/)
-    expect(msg.plain).toContain('Now a<b>c & d')
-  })
-
-  it('without git history it falls back to NOTIFY_TITLE and still sends', () => {
+  it('without git history the title falls back to the short sha and the message still goes', () => {
     const git = () => {
       throw new Error('no git')
     }
-    const msg = messageFromEnv({ NOTIFY_KIND: 'live', NOTIFY_SHA: SHA, NOTIFY_TITLE: 'Fallback title' }, { git })
-    expect(msg.plain.split('\n')[1]).toBe(`${SHA.slice(0, 7)} Fallback title`)
+    const { message, use, item } = deployMessage('live', { sha: SHA }, CFG, { git })
+    expect(message.title).toBe(SHA.slice(0, 7))
+    expect(message).not.toHaveProperty('picture')
+    expect(use).toBe('')
+    expect(item).toBe(SHA.slice(0, 7))
   })
 
-  it('the photo caption is at most 1024 characters, even for the longest allowed text', () => {
-    const long = (c) => c.repeat(400)
-    const msg = buildMessage('live', {
-      sha: SHA,
-      title: long('<'),
-      line: long('&'),
-      prUrl: PR(5),
-      also: [{ title: long('>'), pr: '1' }, { title: long('"'), pr: '2' }],
-      more: 12,
-      runUrl: `${app.repoUrl}/actions/runs/1`,
-    }, app)
-    const caption = cutCaption(msg.html)
-    // Count visible characters with a small scanner: a tag counts 0, an entity counts 1.
-    let visible = 0
-    let inTag = false
-    let inEntity = false
-    for (const ch of caption) {
-      if (inTag) inTag = ch !== '>'
-      else if (inEntity) inEntity = ch !== ';'
-      else if (ch === '<') inTag = true
-      else {
-        visible += 1
-        inEntity = ch === '&'
-      }
+  it('the use text is the added entry, so notify.py can read "Try it" from it', () => {
+    const text = entry()
+    const git = fakeGit({ [id(2)]: merge(5, id(1), { added: text }), [id(1)]: ROOT })
+    expect(deployMessage('live', { sha: SHA }, CFG, { git }).use).toBe(text)
+  })
+
+  it('a changelog entry that names its screenshot gives the picture path', () => {
+    const text = '# Shot\n\n- Shows the thing.\n\nLink: ' + PR(5) + '\nScreenshot: img/20261202-100000-x.png\n'
+    const git = fakeGit({ [id(2)]: merge(5, id(1), { added: text }), [id(1)]: ROOT })
+    const { message } = deployMessage('live', { sha: SHA }, CFG, { git })
+    expect(message.picture).toEqual({ path: 'docs/changelogs/img/20261202-100000-x.png' })
+  })
+
+  it('a sha that is not a commit id is refused before any git call', () => {
+    const git = fakeGit({})
+    expect(() => deployMessage('live', { sha: '../../x' }, CFG, { git })).toThrow('bad sha')
+    expect(git.calls).toHaveLength(0)
+  })
+})
+
+describe('findScreenshot', () => {
+  const PHOTO_SHA = 'a11392e1234567890abcdef'
+  const REL = 'docs/changelogs/img/20261128-010101-demo.png'
+  const fakeGitFs = (entries) => (args) => {
+    if (args[0] === 'diff') return entries.map(([status, path]) => `${status}\t${path}`).join('\n')
+    const path = args[1].split(':')[1]
+    return entries.find(([, p]) => p === path)[2]
+  }
+  const E = 'docs/changelogs/20261128-010101-demo.md'
+  it('returns the image of an added entry with a screenshot line', () => {
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['A', E, 'Title\nScreenshot: img/20261128-010101-demo.png\n']]) })).toBe(REL)
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['A', E, 'Screenshot: ![x](img/20261128-010101-demo.png)']]) })).toBe(REL)
+  })
+  it('returns nothing for "not needed", another name, a changed entry, a bad sha or a git error', () => {
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['A', E, 'Screenshot: not needed, CI only']]) })).toBe('')
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['A', E, 'Screenshot: img/../../x.png']]) })).toBe('')
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['A', E, 'Screenshot: img/other.png']]) })).toBe('')
+    expect(findScreenshot(PHOTO_SHA, { git: fakeGitFs([['M', E, 'Screenshot: img/20261128-010101-demo.png']]) })).toBe('')
+    const never = vi.fn(() => 'A\tdocs/changelogs/x.md')
+    for (const bad of ['--output=/tmp/x', '--upload-pack=x', 'HEAD', '', null, 'abc', 'a'.repeat(41), `${PHOTO_SHA}\n--output=x`]) {
+      expect(findScreenshot(bad, { git: never })).toBe('')
     }
-    expect(visible).toBeLessThanOrEqual(CAPTION_MAX)
-    expect(msg.html.length).toBeLessThan(4096)
+    expect(never).not.toHaveBeenCalled()
+    const seen = []
+    findScreenshot(PHOTO_SHA, { git: (args) => (seen.push(args), '') })
+    expect(seen[0]).toContain('--end-of-options')
+    expect(seen[0].indexOf('--end-of-options')).toBeLessThan(seen[0].indexOf(`${PHOTO_SHA}^1`))
+    expect(findScreenshot(PHOTO_SHA, { git: () => { throw new Error('no') } })).toBe('')
   })
 })

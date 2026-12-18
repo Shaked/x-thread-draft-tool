@@ -17,9 +17,9 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   because the dispatcher rules (#154) name `.claude/skills/reply-style/templates/handoff.md`.
 - The project templates, in [`.claude/reply-style-templates/`](../../.claude/reply-style-templates/) and listed under
   `reply-style.extraTemplates`: `changelog-entry` (`docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`, shown in the app),
-  `telegram-message` (sent by `scripts/notify-telegram.mjs`), `janitor-summary` (a comment on #497, written by
+  `janitor-summary` (a comment on #497, written by
   the task janitor's session report) and `status-board` (`/status`, made by the task janitor's status board, `task-janitor@shaked-plugins`).
-  Apply `pstack:unslop` and `pstack:technical-writing` to the changelog and Telegram ones. A changelog entry is a `#` title of
+  Apply `pstack:unslop` and `pstack:technical-writing` to the changelog entries. A changelog entry is a `#` title of
   3 to 8 words that says what changed for a person, then 1 to 5 short lines; the app shows the title and the first three lines,
   cut at 280 characters. Plain words only: no issue numbers, task ids, file names or code spans. A Telegram message is one
   message per event, at most 5 lines; line 1 is one emoji, the app name in bold, ` · ` and the linked headline

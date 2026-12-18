@@ -2,11 +2,9 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { LIMITS, runAlerts } from '../../server/metrics/alerts.js'
 import { runDailyStep } from '../../server/metrics/daily.js'
-import { buildMessage } from '../../scripts/notify-telegram.mjs'
-import { lint } from '../../scripts/reply-lint.mjs'
 import { setupTestDb } from './helpers/db.js'
 
-// Observability O7 (#338): the three alerts, the state that sends each one once, and the message text.
+// Observability O7 (#338): the three alerts and the state that sends each one once. The message is built by the workflow.
 const NOW = Date.parse('2026-11-26T12:30:00Z')
 const HOUR = '2026-11-26T12:00:00Z'
 const MB = 1024 * 1024
@@ -159,26 +157,5 @@ describe('one problem, one message', () => {
     const first = await runDailyStep({ now: NOW })
     expect(kinds(first.alerts)).toEqual(['errors'])
     expect((await runDailyStep({ now: NOW })).alerts).toEqual([])
-  })
-})
-
-describe('the message', () => {
-  it('passes the Telegram lint for each kind, with a fixture app name that is not hard coded', async () => {
-    await row({ n: 500, e: 50 })
-    await row({ n: 250, k: 41, route: 'GET /slow' })
-    const alerts = await run({ dbBytes: LIMITS.capacityBytes + 1 })
-    expect(kinds(alerts)).toEqual(['errors', 'slow', 'capacity'])
-    const app = { name: 'Recipe Box', repoUrl: 'https://github.com/acme/recipe-box', siteUrl: 'https://recipe-box.example.com', previewUrl: 'https://recipe-box.example.com' }
-    for (const alert of alerts) {
-      const msg = buildMessage('metrics', alert, app)
-      const lines = msg.plain.split('\n')
-      expect(lines.length).toBeLessThanOrEqual(5)
-      expect(lines[0]).toBe(`🚨 Recipe Box · ${alert.headline}: https://recipe-box.example.com/admin/metrics`)
-      expect(msg.html).not.toMatch(/Thread Draft/)
-      const markdown = msg.html
-        .replace(/<b>([^<]+)<\/b>/g, '**$1**')
-        .replace(/<a href="([^"]+)">([^<]+)<\/a>/g, '[$2]($1)')
-      expect(lint(markdown, { kind: 'telegram', app: 'Recipe Box' }), markdown).toEqual([])
-    }
   })
 })

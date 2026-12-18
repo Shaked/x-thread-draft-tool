@@ -12,7 +12,7 @@ const PROJECT_TEMPLATES = new URL('../../.claude/reply-style-templates/', import
 // The task janitor's two templates are in the shared stack (Shaked/ai, plugins/task-janitor); their golden fixtures stay here.
 const JANITOR_KINDS = ['janitor-summary', 'status-board']
 const templateFiles = (dir) => readdirSync(dir).filter((n) => n.endsWith('.md'))
-const KIND_OF_TEMPLATE = { 'changelog-entry': 'changelog', 'telegram-message': 'telegram' }
+const KIND_OF_TEMPLATE = { 'changelog-entry': 'changelog' }
 const options = (kind) => (kind === 'changelog' || kind === 'telegram' || kind === 'question' ? { kind } : { template: true })
 const WANT = {
   'status-report': {
@@ -54,7 +54,7 @@ const WANT = {
 const kinds = [...templateFiles(PLUGIN_TEMPLATES), ...templateFiles(PROJECT_TEMPLATES), ...JANITOR_KINDS.map((k) => `${k}.md`)].map((f) => {
   const name = f.replace(/\.md$/, '')
   return KIND_OF_TEMPLATE[name] || name
-}).concat('question')
+}).concat('question', 'telegram')
 const files = (kind) => readdirSync(new URL(`${kind}/`, GOLDEN)).filter((f) => f.endsWith('.md'))
 const text = (kind, file) => readFileSync(new URL(`${kind}/${file}`, GOLDEN), 'utf8')
 

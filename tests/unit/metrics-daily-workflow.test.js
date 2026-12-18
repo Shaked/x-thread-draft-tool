@@ -60,11 +60,11 @@ describe('metrics-daily workflow (M3)', () => {
   it('has an alerts job (O7, #338) that sends the new alerts with the metrics kind, with no OIDC token', () => {
     const alerts = WORKFLOW.slice(WORKFLOW.indexOf('\n  alerts:\n'))
     expect(alerts).toMatch(/needs: daily/)
-    expect(alerts).toMatch(/^ {4}permissions:\n {6}contents: read\s*$/m)
+    expect(alerts).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\s*$/m)
     expect(alerts).not.toMatch(/id-token/)
-    expect(alerts).toMatch(/NOTIFY_KIND: metrics/)
+    expect(alerts).toMatch(/--kind incident --message "\$RUNNER_TEMP\/alert\.json"/)
     expect(alerts).toMatch(/ALERTS: \$\{\{ needs\.daily\.outputs\.alerts \}\}/)
     // Values reach the script through the environment, never inside the shell text.
-    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.TELEGRAM_\w+) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
+    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.TELEGRAM_\w+|github\.token) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
   })
 })
