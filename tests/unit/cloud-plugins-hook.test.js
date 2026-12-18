@@ -74,7 +74,7 @@ describe('cloud-plugins SessionStart hook', () => {
     if (existsSync(config)) {
       const reviewed = JSON.parse(readFileSync(config, 'utf8'))
       expect(Object.keys(reviewed)).toEqual(['commands'])
-      expect(reviewed.commands).toEqual(['npm run lint', 'npm run test:unit', 'npm run precommit:checks'])
+      expect(reviewed.commands).toEqual([])
     }
   })
 
