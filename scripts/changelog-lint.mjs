@@ -70,7 +70,7 @@ try {
 /** The allowed `Area:` values of an entry (the list in .claude/changelog.json). */
 export const AREAS = CONFIG?.areas ?? []
 
-const LABEL_ANY = /(?<![\w#/])(#\d+|[A-Z]\d+(?:\.\d+)?)(?!\w)/ // an issue number (#12), a task id (T7, Q1)
+const LABEL = /(?<![\w#/])(#\d+|[A-Z]\d+(?:\.\d+)?)(?!\w)/g
 // Checked on the raw line with quotes and backticks around one capital letter removed.
 const OPTION_LETTERS = [
   /(?<![\w/])[A-Z](?:\s*(?:\/|,|\bor\b|\band\b)\s*[A-Z])+(?![\w/])/, // A, B or C; A/B/C; "A" or "B"
@@ -192,7 +192,8 @@ export function lint(text, config = CONFIG) {
     prose.push({ text: raw, n })
     // A line the config allows (allowLines, such as a required PR body line) skips the label and word checks on its visible text.
     const line = rules.allowLines.some((re) => re.test(raw)) ? '' : visible(raw)
-    if (LABEL_ANY.test(line) || /`/.test(raw)) add(n, 'internal-label', 'plain words only: no issue numbers, task ids or code')
+    if (LABEL.test(line) || /`/.test(raw)) add(n, 'internal-label', 'plain words only: no issue numbers, task ids or code')
+    LABEL.lastIndex = 0
     checkWords(raw, line, n, add, rules)
   })
   checkShape(prose, add, rules)

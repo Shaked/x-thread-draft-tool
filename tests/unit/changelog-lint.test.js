@@ -77,7 +77,7 @@ describe('changelog lint: copies of the plugin tests', () => {
     expect(rules(lint('- No title line.', CONFIG))).toEqual(['shape', 'shape', 'shape', 'shape'])
   })
 
-  it('checks the Area and Link lines, and skips the Technical details part', () => {
+  it('checks the changelog Area and Link lines, and skips the Technical details part', () => {
     const entry = (area, link, extra = '') => `# Faster saves\n- A draft opens sooner.\n\nArea: ${area}\nLink: ${link}\n${extra}`
     expect(rules(lint(entry('Speed', 'https://x.test/pull/2'), CONFIG))).toEqual([])
     expect(rules(lint(entry('Billing', 'https://x.test/pull/2'), CONFIG))).toEqual(['shape'])
