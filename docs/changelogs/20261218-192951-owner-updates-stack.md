@@ -5,6 +5,7 @@
 - Dropped lines, owner-approved: preview "What changed", cleanup "What it removes", the status second line, and link previews.
 
 Area: Docs
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/985
 
 ## Technical details
 - `.github/workflows/notify-labels.yml` is the stack example (reusable workflow, `owner` label). `notify-label-kinds.yml` sends `try-preview` and `cleanup-pr` through `notify.py` from the pinned tag.
