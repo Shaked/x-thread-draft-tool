@@ -1,0 +1,7 @@
+{
+  "areas": ["Drafts", "Editor", "AI apps", "Admin", "Design", "Speed", "Security", "Docs"],
+  "jargon": ["master key", "Preview", "503", "sha", "endpoint", "migration"],
+  "humans": ["you", "your", "Shaked", "the owner"],
+  "allowLines": ["^Implements #\\d+ Task "],
+  "maxLineLength": 160
+}

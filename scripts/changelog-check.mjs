@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Changelog check (plan #369, steps 1 and 2). A pull request may add entries under docs/changelogs/. It may change an
 // existing entry only in a batch under docs/changelog-rewrites/ that passes `changelog-rewrite.mjs --check` in the same
-// pull request, and it may not delete one. Each added entry must pass the changelog lint (scripts/reply-lint.mjs
-// --kind=changelog). No network.
+// pull request, and it may not delete one. Each added entry must pass the changelog lint (scripts/changelog-lint.mjs).
+// No network.
 //
 // A visible change (src/, server/mcp/*.js tool text, server/mcp/ui/, server/share/, the files in SERVER_TEXT) needs a picture line in each added entry
 // (#603, #805). A change to a page cannot say "not needed"; its entry names the page with `Screens: /<route>`.
@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { lint } from './reply-lint.mjs'
+import { lint } from './changelog-lint.mjs'
 import { parseScreens } from './screens-route.mjs'
 import { BATCH_DIR, checkBatch, originalFromGit } from './changelog-rewrite.mjs'
 
@@ -43,7 +43,7 @@ export function checkChanges(nameStatus, readText, { covered = new Set() } = {})
       if (!rewritten) findings.push(`${path}: an existing entry may not change or be deleted (git status ${status})`)
       continue
     }
-    for (const f of lint(readText(path), { kind: 'changelog' })) {
+    for (const f of lint(readText(path))) {
       findings.push(`${path} line ${f.line}: ${f.rule}: ${f.message}`)
     }
   }
