@@ -85,7 +85,7 @@ Rows R2, R4, R8, R10 and R11 cite the rule text, not Shaked's words: no dated wo
       "source": { "rule": "templated-responses skill (Shaked/ai)", "quote": "It should use templated responses which it did and then stopped.", "who": "Shaked", "date": "2026-12-04", "url": "https://github.com/Shaked/x-thread-draft-tool/issues/777" },
       "enforcedBy": ".github/workflows/reply-lint-comments.yml",
       "measure": "ownerFormFailing",
-      "cutover": "2026-12-18T22:26:52Z",
+      "cutover": "2026-12-18T23:41:08Z",
       "floor": { "max": 0 },
       "floorReason": "One agent comment to the owner that fails the templated-responses lint is the repeat #777 reports."
     },
