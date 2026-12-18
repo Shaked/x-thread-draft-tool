@@ -1,5 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreBinaries": ["jq"],
   "entry": [
     "api/handler.js",
     "scripts/*.{mjs,js}",
