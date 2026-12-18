@@ -64,12 +64,24 @@ describe('cloud-plugins SessionStart hook', () => {
     expect(installs(calls())).toEqual(['plugin install metrics@shaked-plugins --scope user'])
   })
 
-  it('the repository enables only shaked-plugins entries and never permissions', () => {
+  it('the repository enables only shaked-plugins entries, and permissions only with its reviewed config', () => {
     const { enabledPlugins } = JSON.parse(readFileSync(REPO_SETTINGS, 'utf8'))
     const keys = Object.keys(enabledPlugins)
     expect(keys.length).toBeGreaterThan(0)
     expect(keys.every((k) => k.endsWith('@shaked-plugins') && enabledPlugins[k] === true)).toBe(true)
-    expect(keys).not.toContain('permissions@shaked-plugins')
+    const config = fileURLToPath(new URL('../../.claude/permissions.json', import.meta.url))
+    expect(keys.includes('permissions@shaked-plugins')).toBe(existsSync(config))
+    if (existsSync(config)) {
+      const reviewed = JSON.parse(readFileSync(config, 'utf8'))
+      expect(Object.keys(reviewed)).toEqual(['commands', 'sql'])
+      expect(reviewed.commands).toEqual([])
+      expect(reviewed.sql).toEqual({
+        tools: {
+          'mcp__ec626e6e-2b86-4e4f-8af1-030b2204b22a__run_sql': 'sql',
+          'mcp__Neon__run_sql': 'sql'
+        }
+      })
+    }
   })
 
   it('skips hostile plugin names and runs nothing for them', () => {
