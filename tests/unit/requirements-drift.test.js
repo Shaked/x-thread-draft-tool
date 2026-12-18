@@ -81,6 +81,12 @@ describe('passing fixture', () => {
     expect(rows.R3.finding).toBe(false)
     expect(findingsOf(Object.values(rows)).map((r) => r.id)).toEqual(['R4', 'R6', 'R8', 'R10'])
   })
+
+  it('the stack-replies drift fixture is the passing report plus the weekly workflow footer, byte for byte', () => {
+    const d = fixture('passing.json')
+    const footer = '\n---\n_Posted by the weekly requirements drift check (no model). Rows: docs/operations/requirements.md._\n'
+    expect(formatReport(evaluate(requirements, d), d) + footer).toBe(readFileSync(new URL('./fixtures/stack-replies/good-drift-report.md', import.meta.url), 'utf8'))
+  })
 })
 
 describe('fading fixture', () => {
