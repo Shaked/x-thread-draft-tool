@@ -54,8 +54,8 @@ connector must match across every client (Shaked, 2026-11-20, #273).
 
 ## Platform
 
-- CI Node version: `node-version: 24` in 13 of the 14 workflows that set up Node; `plugin-cli.yml` uses 22
-  (repo, checked 2026-12-07; the move from 20 to 24 merged in PR 649). `package.json` has no `engines` field
+- CI Node version: `node-version: 24` in all 13 workflows that set up Node (repo, checked 2026-12-18; `plugin-cli.yml` used 22
+  until it was deleted in #972 part c2; the move from 20 to 24 merged in PR 649). `package.json` has no `engines` field
   (repo, checked 2026-12-07).
 - Vercel runtime version: the project setting is Node `24.x` (Vercel API, project `x-thread-draft-tool`, checked 2026-12-07).
   CI and production now run the same major, 24. Moving CI to another major is a change to a gate: a PR that waits for

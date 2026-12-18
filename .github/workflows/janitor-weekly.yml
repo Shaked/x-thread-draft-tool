@@ -48,6 +48,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       DRY_RUN: ${{ inputs.dry_run == true }}
+      TEMPLATED_RESPONSES_DIR: .templated-responses/plugins/templated-responses/skills/templated-responses
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -62,6 +63,16 @@ jobs:
           ref: e905438048ce6e926a69c1b7205481ab1abce27b
           path: .stack
           sparse-checkout: plugins/task-janitor/skills/task-janitor
+          persist-credentials: false
+
+      # The reply rules (the lint, the drift check's comment check) come from the stack at a pinned tag, sparse to its skill.
+      - name: Check out the templated-responses skill (Shaked/ai, pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Shaked/ai
+          ref: templated-responses-v0.1.4
+          path: .templated-responses
+          sparse-checkout: plugins/templated-responses/skills/templated-responses
           persist-credentials: false
 
       - name: Set up Node
@@ -82,17 +93,16 @@ jobs:
             mv "$RUNNER_TEMP/cut.md" "$RUNNER_TEMP/report.md"
           fi
           {
-            printf '## TL;DR\nThe weekly janitor read the open issues (pass 1 only) and changed nothing.\nNothing needed from you unless a finding below says `owner`.\n\n'
-            printf '## What you need to do\nNothing.\n\n## Waiting for\nNothing.\n\n## Blocked on you\nNothing.\n\n'
-            printf '## Done\n- Pass 1 report read and posted (checked: script output, reply-style lint).\n\n## Details\n'
+            printf 'Nothing needed from you.\n- The weekly janitor read the open issues and changed nothing: checked.\n\n'
+            printf '<details><summary>Janitor report, pass 1</summary>\n\n'
             cat "$RUNNER_TEMP/report.md"
-            printf '\n---\n_Posted by the weekly janitor workflow (no model)._\n'
+            printf '\n</details>\n\n---\n_Posted by the weekly janitor workflow (no model)._\n'
           } > "$RUNNER_TEMP/comment.md"
           mv "$RUNNER_TEMP/comment.md" "$RUNNER_TEMP/report.md"
           wc -c "$RUNNER_TEMP/report.md"
 
-      - name: Lint the report (reply-style)
-        run: node plugins/reply-style/scripts/reply-lint.mjs --template --config .claude/agent-kit.json "$RUNNER_TEMP/report.md"
+      - name: Lint the report (templated-responses)
+        run: node scripts/stack-reply-check.mjs lint --surface github < "$RUNNER_TEMP/report.md"
 
       - name: Post it on the reports issue
         if: env.DRY_RUN != 'true'
@@ -114,7 +124,7 @@ jobs:
           node scripts/requirements-drift.mjs fetch > "$RUNNER_TEMP/drift-data.json"
           node scripts/requirements-drift.mjs report "$RUNNER_TEMP/drift-data.json" > "$RUNNER_TEMP/drift.md"
           printf '\n---\n_Posted by the weekly requirements drift check (no model). Rows: docs/operations/requirements.md._\n' >> "$RUNNER_TEMP/drift.md"
-          node plugins/reply-style/scripts/reply-lint.mjs --template --config .claude/agent-kit.json "$RUNNER_TEMP/drift.md"
+          node scripts/stack-reply-check.mjs lint --surface github < "$RUNNER_TEMP/drift.md"
           echo "findings=$(node scripts/requirements-drift.mjs count "$RUNNER_TEMP/drift-data.json")" >> "$GITHUB_OUTPUT"
           if [ "$DRY_RUN" = "true" ]; then cat "$RUNNER_TEMP/drift.md"; fi
 

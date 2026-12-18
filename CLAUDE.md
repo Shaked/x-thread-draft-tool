@@ -1,12 +1,12 @@
 # Claude + Codex Working Guide
 
 Read [`AGENTS.md`](./AGENTS.md) first: it holds the rules for every session in this repo, starting with
-its pointer to the stack, which covers replies ([`reply-style` skill](./.claude/skills/reply-style/SKILL.md)).
+its pointer to the stack, which covers replies ([`templated-responses` skill](https://github.com/Shaked/ai/tree/main/plugins/templated-responses)).
 
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-18 00:15:59.864 UTC_
+_Last refreshed: 2026-12-18 22:22:08.163 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -24,7 +24,6 @@ _Last refreshed: 2026-12-18 00:15:59.864 UTC_
 - Skill: High-Risk Feature Concentration: [`.claude/skills/high-risk-features.md`](./.claude/skills/high-risk-features.md)
 - Skill: JS/TS Quality and Type Safety Direction: [`.claude/skills/js-ts-quality.md`](./.claude/skills/js-ts-quality.md)
 - Skill: Product care (what to watch for this product): [`.claude/skills/product-care.md`](./.claude/skills/product-care.md)
-- Skill: Reply style (templates for replies to the owner): [`.claude/skills/reply-style/SKILL.md`](./.claude/skills/reply-style/SKILL.md)
 - Skill: UI debug (screenshots, errors and layout with the right tools): [`.claude/skills/ui-debug/SKILL.md`](./.claude/skills/ui-debug/SKILL.md)
 - Skill: UI design with the design system: [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md)
 <!-- AUTO-INDEX:END -->

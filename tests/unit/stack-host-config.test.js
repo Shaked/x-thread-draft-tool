@@ -24,6 +24,23 @@ function fakeGh() {
   return { dir, log, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_GH_LOG: log } }
 }
 
+describe('.claude/settings.json and .claude/stack.json after the stack reply check (#972 part c2)', () => {
+  it('runs no hook from a plugins/ folder of this repository, keeps the policy and SessionStart hooks', () => {
+    const settings = readJson('.claude/settings.json')
+    expect(JSON.stringify(settings)).not.toContain('plugins/')
+    expect(JSON.stringify(settings.hooks.PreToolUse)).toContain('scripts/permission-policy-hook.mjs')
+    expect(JSON.stringify(settings.hooks.SessionStart)).toContain('scripts/cloud-plugins.sh')
+    expect(settings.hooks).not.toHaveProperty('Stop')
+    expect(settings.enabledPlugins['templated-responses@shaked-plugins']).toBe(true)
+  })
+
+  it('stack.json has no reply.hook switch, and pins templated-responses to the tag version', () => {
+    const stack = readJson('.claude/stack.json')
+    expect(stack).not.toHaveProperty('reply')
+    expect(stack.stackVersion['templated-responses']).toBe('0.1.4')
+  })
+})
+
 describe('.claude/metrics.json is the metrics settings of this repository', () => {
   it('has exactly the four keys, https URLs, and the repo of .claude/stack.json', () => {
     const metrics = readJson('.claude/metrics.json')
@@ -71,16 +88,15 @@ describe('scripts/agent-pr.sh keeps only smoke', () => {
 })
 
 describe('.claude/task-janitor.json is the task janitor settings of this repository', () => {
-  const KEYS = ['boardIssue', 'dispatcherIssue', 'manualTestsIssue', 'replyLint', 'reportIssue']
-  it('has exactly the five keys: four whole numbers and the reply lint path', () => {
+  const KEYS = ['boardIssue', 'dispatcherIssue', 'manualTestsIssue', 'reportIssue']
+  it('has exactly the four keys, and each is a whole number', () => {
     const settings = readJson('.claude/task-janitor.json')
     expect(Object.keys(settings).sort()).toEqual(KEYS)
-    for (const key of KEYS.filter((k) => k !== 'replyLint')) expect(Number.isInteger(settings[key]), key).toBe(true)
-    expect(typeof settings.replyLint).toBe('string')
+    for (const key of KEYS) expect(Number.isInteger(settings[key]), key).toBe(true)
   })
 
-  it('names a reply lint file that exists in this repository', () => {
-    expect(existsSync(join(ROOT, readJson('.claude/task-janitor.json').replyLint))).toBe(true)
+  it('has no replyLint: the janitor reports reply style as not checked', () => {
+    expect(readJson('.claude/task-janitor.json')).not.toHaveProperty('replyLint')
   })
 
   it('is written with 2-space indent and a final newline', () => {

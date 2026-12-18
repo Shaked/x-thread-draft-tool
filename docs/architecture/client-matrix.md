@@ -67,7 +67,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Draft history over REST (#378) | results | none | 2026-11-27 |
 | Share link views over REST (#672) | results | none | 2026-12-02 |
 | Admin flag list (share views switch, #669) | results | none | 2026-12-02 |
-| Agent plugin: reply-style | docs/plans/plugin-marketplace.md | none | 2026-11-26 |
+| Agent skill: templated-responses (stack) | tests/unit/stack-reply-check.test.js | none | 2026-12-18 |
 | Agent skill: ui-debug | tests/unit/ui-debug-skill.test.js | none | 2026-11-26 |
 | Agent skill: verify-thread-draft | tests/unit/verify-thread-draft-skill.test.js | none | 2026-12-08 |
 | Agent skill: ui-design | docs/architecture/ui-components.md | none | 2026-12-02 |
@@ -76,7 +76,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Agent plugin: task-janitor | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
 | Agent plugin: pr-workflow | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
 | Agent plugin: contract-tests | docs/plans/plugin-marketplace.md | none | 2026-11-27 |
-| Agent rule: stack models | docs/marketplace.md | none | 2026-12-16 |
+| Agent rule: stack models | tests/unit/permission-docs.test.js | none | 2026-12-16 |
 | Connect guide | docs/agents/mcp.md | none | 2026-11-26 |
 
 ## Language: en
@@ -112,7 +112,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Draft history over REST (#378) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) |
 | Share link views over REST (#672) | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision |
 | Admin flag list (share views switch, #669) | built: tests/api/admin-flags.test.js | not checked | not checked | not checked | not checked | not checked | not checked | not checked |
-| Agent plugin: reply-style | built: tests/unit/plugin-reply-style.test.js | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | not checked | no: a Claude Code plugin only | no: a Claude Code plugin only |
+| Agent skill: templated-responses (stack) | built: tests/unit/stack-reply-check.test.js | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | no: a Claude Code plugin only | not checked | no: a Claude Code plugin only | no: a Claude Code plugin only |
 | Agent skill: ui-debug | built: tests/unit/ui-debug-skill.test.js | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | not checked | no: a repo developer skill only | no: a repo developer skill only |
 | Agent skill: verify-thread-draft | built: tests/unit/verify-thread-draft-skill.test.js | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | not checked | no: a repo developer skill only | no: a repo developer skill only |
 | Agent skill: ui-design | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only | no: a repo developer skill only |
@@ -157,7 +157,7 @@ Clients are the keys of `clients.json`: Claude web (`claude_ai`), Claude Desktop
 | Draft history over REST (#378) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) | no: MCP tools come in H7 (#380) |
 | Share link views over REST (#672) | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision | no: MCP tool waits for owner decision |
 | Admin flag list (share views switch, #669) | no: English only until #671 | no: English only until #671 | no: English only until #671 | no: English only until #671 | no: English only until #671 | no: English only until #671 | no: English only until #671 | no: English only until #671 |
-| Agent plugin: reply-style | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only |
+| Agent skill: templated-responses (stack) | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only | no: the lint rules are English only |
 | Agent plugin: pr-workflow | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only | no: developer tooling, English only |
 | Agent skill: ui-debug | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only |
 | Agent skill: verify-thread-draft | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only | no: the skill is English only |

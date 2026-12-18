@@ -70,9 +70,6 @@
       "weekly-started": "Weekly review started"
     }
   },
-  "reply": {
-    "hook": false
-  },
   "members": [
     "task-janitor",
     "metrics",
@@ -85,7 +82,7 @@
   "stackVersion": {
     "shaked-stack": "0.5.0",
     "dispatcher-board": "0.6.0",
-    "templated-responses": "0.1.0",
+    "templated-responses": "0.1.4",
     "owner-updates": "0.2.0",
     "permissions": "0.1.0",
     "code-for-capabilities": "0.1.0",

@@ -1,23 +1,23 @@
 // @vitest-environment node
 // Host changelog lint (#972 part c1): the changelog rules moved from the reply-style plugin into scripts/changelog-lint.mjs.
-// Copies of the plugin's changelog tests (same assertions; config objects stand in for agent-kit.json), the golden fixtures,
-// parity with the plugin's `--kind=changelog`, the settings file, and the command line.
+// Copies of the plugin's changelog tests (same assertions; config objects stand in for the settings file), the golden fixtures,
+// the baseline findings of the old plugin lint, the settings file, and the command line.
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CONFIG, lint, loadChangelogConfig } from '../../scripts/changelog-lint.mjs'
-import { lint as replyLint } from '../../scripts/reply-lint.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const LINT = join(ROOT, 'scripts', 'changelog-lint.mjs')
 const FIXTURES = fileURLToPath(new URL('./fixtures/changelog-lint/', import.meta.url))
-const CHANGELOGS = join(ROOT, 'docs', 'changelogs')
-const AGENT_KIT = JSON.parse(readFileSync(join(ROOT, '.claude', 'agent-kit.json'), 'utf8'))
+// The changelog Area list and jargon list as they were in the reply-style settings (A1, #972 part c1).
+const A1_AREAS = ['Drafts', 'Editor', 'AI apps', 'Admin', 'Design', 'Speed', 'Security', 'Docs']
+const A1_JARGON = ['master key', 'Preview', '503', 'sha', 'endpoint', 'migration']
 
-// The rules each bad fixture must fail for (the plugin's map for kind changelog, tests/unit/plugin-reply-style.test.js).
+// The rules each bad fixture must fail for.
 const WANT = { 'bad-label': 'internal-label', 'bad-area': 'shape', 'bad-no-title': 'shape', 'bad-failure-news': 'changelog-news' }
 
 const rules = (findings) => findings.map((f) => f.rule)
@@ -108,19 +108,21 @@ describe('changelog lint: golden fixtures', () => {
   })
 })
 
-describe('changelog lint: parity with the plugin', () => {
-  // The plugin's lint with this repository's settings, the rules this file copies. Every changelog entry and fixture must match it exactly.
-  const texts = [
-    ...readdirSync(CHANGELOGS).filter((f) => f.endsWith('.md')).map((f) => join(CHANGELOGS, f)),
-    ...readdirSync(FIXTURES).filter((f) => f.endsWith('.md')).map((f) => join(FIXTURES, f))
-  ]
+describe('changelog lint: baseline', () => {
+  // The findings the reply-style plugin's `--kind=changelog` gave for each entry and fixture before this file replaced it.
+  // A changed rule or setting must keep these findings, or the baseline is changed in the same pull request with a reason.
+  const BASELINE = JSON.parse(readFileSync(join(FIXTURES, 'baseline.json'), 'utf8'))
 
-  it('finds the same findings as reply-lint --kind=changelog for every entry and fixture', () => {
-    expect(texts.length).toBeGreaterThan(5)
-    for (const path of texts) {
-      const text = readFileSync(path, 'utf8')
-      expect(lint(text, CONFIG), path).toEqual(replyLint(text, { kind: 'changelog' }))
+  it('every entry gives the findings in baseline.json', () => {
+    expect(Object.keys(BASELINE).length).toBeGreaterThan(5)
+    for (const [path, findings] of Object.entries(BASELINE)) {
+      const text = readFileSync(join(ROOT, path), 'utf8')
+      expect(lint(text, CONFIG), path).toEqual(findings)
     }
+  })
+
+  it('the baseline names only files that exist', () => {
+    for (const path of Object.keys(BASELINE)) expect(existsSync(join(ROOT, path)), path).toBe(true)
   })
 })
 
@@ -130,9 +132,9 @@ describe('changelog lint: settings file', () => {
     expect(Object.keys(file).sort()).toEqual(['allowLines', 'areas', 'humans', 'jargon', 'maxLineLength'])
   })
 
-  it('areas and jargon equal the reply-style settings in agent-kit.json (until the plugin copy is deleted)', () => {
-    expect(CONFIG.areas).toEqual(AGENT_KIT['reply-style'].changelogAreas)
-    expect(CONFIG.jargon).toEqual(AGENT_KIT['reply-style'].changelogJargon)
+  it('areas and jargon equal the lists A1 kept (the reply-style settings before the stack)', () => {
+    expect(CONFIG.areas).toEqual(A1_AREAS)
+    expect(CONFIG.jargon).toEqual(A1_JARGON)
   })
 
   it('loads the settings from a file, and names the file and the key when it is broken', () => {
