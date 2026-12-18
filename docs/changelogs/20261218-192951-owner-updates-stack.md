@@ -1,8 +1,8 @@
 # Owner updates come from the shared stack
 
-- Production, label, preview, metrics and speed messages to the owner now come from the owner-updates plugin (tag `owner-updates-v0.2.0`), with the same chat and secrets.
-- The repo's own Telegram scripts and their tests are gone; `scripts/deploy-message.mjs` builds the production messages from git.
-- Dropped lines, owner-approved: preview "What changed", cleanup "What it removes", the status second line, and link previews.
+- Telegram messages to the owner about production, labels, previews, metrics, speed and reviews now come from one shared sender, with the same chat and secrets.
+- The production message takes its title and first line from the changelog entry that the deploy shipped.
+- Dropped lines, approved by the owner: preview "What changed", cleanup "What it removes", the second status line and link previews.
 
 Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/985
