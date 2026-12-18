@@ -4,7 +4,7 @@
 - The app itself does not change.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/972
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/982
 
 ## Technical details
 - Removed the task-janitor plugin folder, its links and its wrapper scripts. The weekly workflow checks out Shaked/ai at a pinned commit (sparse, no credentials kept) and reads the settings from .claude/task-janitor.json.
