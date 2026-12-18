@@ -73,8 +73,14 @@ describe('cloud-plugins SessionStart hook', () => {
     expect(keys.includes('permissions@shaked-plugins')).toBe(existsSync(config))
     if (existsSync(config)) {
       const reviewed = JSON.parse(readFileSync(config, 'utf8'))
-      expect(Object.keys(reviewed)).toEqual(['commands'])
+      expect(Object.keys(reviewed)).toEqual(['commands', 'sql'])
       expect(reviewed.commands).toEqual([])
+      expect(reviewed.sql).toEqual({
+        tools: {
+          'mcp__ec626e6e-2b86-4e4f-8af1-030b2204b22a__run_sql': 'sql',
+          'mcp__Neon__run_sql': 'sql'
+        }
+      })
     }
   })
 
