@@ -152,6 +152,5 @@ read-only: one plain git read, a `gh api` GET, a file read inside the repository
 `du`, `find`, `grep`), or one `SELECT`, `EXPLAIN` or `SHOW` sent to a database tool named in `.claude/permissions.json`
 (`sql.tools`). Section 1 already allows the reads; the owner allowed the database reads on 2026-12-18. That file lists no
 shell command (`commands` is empty). The database tools can write, so the hook reads the query text; only a read-only
-database role, which the owner creates by hand, makes database reads safe. The hook never denies and never allows a
-never-list case: the hook in section 5 still runs on every Bash call. `.claude/permissions.json` changes only by the
+database role, which the owner creates by hand, makes database reads safe. The hook never denies and never allows a never-list case. On Bash calls the hook in section 5 still runs and its deny wins; database calls are read by the query text only. `.claude/permissions.json` changes only by the
 owner's pull request. Turn it off: set `permissions@shaked-plugins` to `false` in `.claude/settings.json`.
