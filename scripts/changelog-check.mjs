@@ -55,7 +55,7 @@ const MCP_TEXT = /^server\/mcp\/(?:render\/)?[^/]+\.js$/ // tool and prompt text
 // Entries that predate the MCP rule and lack the line. Existing entries may not be edited, so these are skipped (#622).
 const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording.md'])
 const SHOT_DIR = 'docs/changelogs/img/'
-const SHOT_MAX = 200 * 1024 // at most 200 KB
+const SHOT_MAX = 200000 // at most 200,000 bytes: the owner-updates notice's pictureBytes, so a larger picture is never sent
 
 // Pages a person opens (#805). A change here cannot say "not needed": the entry names its page with `Screens: /<route>`.
 // server/share/ is the public share page (full HTML); server/oauth/ builds the consent page a person opens (#805);

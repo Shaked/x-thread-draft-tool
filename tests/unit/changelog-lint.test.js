@@ -77,6 +77,12 @@ describe('changelog lint: copies of the plugin tests', () => {
     expect(rules(lint('- No title line.', CONFIG))).toEqual(['shape', 'shape', 'shape', 'shape'])
   })
 
+  it('a Use: line is a field, not one of the 1 to 5 lines: it feeds the owner message "Try it" line', () => {
+    const five = '- One.\n- Two.\n- Three.\n- Four.\n- Five.\n'
+    expect(lint(`# Faster saves\n${five}Use: Open a draft and press Share.\n\nArea: Speed\nLink: https://x.test/pull/2\n`, CONFIG)).toEqual([])
+    expect(lint(`# Faster saves\nUse: Open a draft and press Share.\n- A draft opens sooner.\n\nArea: Speed\nLink: https://x.test/pull/2\n`, CONFIG)).toEqual([])
+  })
+
   it('checks the changelog Area and Link lines, and skips the Technical details part', () => {
     const entry = (area, link, extra = '') => `# Faster saves\n- A draft opens sooner.\n\nArea: ${area}\nLink: ${link}\n${extra}`
     expect(rules(lint(entry('Speed', 'https://x.test/pull/2'), CONFIG))).toEqual([])

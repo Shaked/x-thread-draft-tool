@@ -76,6 +76,10 @@ describe('pictureProblem (#805 task 2): the picture limit is the same as the not
     expect(pictureProblem(PICTURE_MAX + 1, png)).toBe(`the picture is ${PICTURE_MAX + 1} bytes, over 200 KB`)
   })
 
+  it('is the owner-updates notice limit, pictureBytes 200000, so a picture the check passes is one the notice sends', () => {
+    expect(PICTURE_MAX).toBe(200000)
+  })
+
   it('refuses a file that is not a PNG', () => {
     expect(pictureProblem(1000, Buffer.from('<html'))).toBe('the picture is not a PNG')
   })
