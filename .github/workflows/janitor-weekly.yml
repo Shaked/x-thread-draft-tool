@@ -1,7 +1,7 @@
 name: Janitor (weekly, read-only)
 
 # Task J2 (#461). Runs the task janitor's pass 1 (issues) with no model and posts the report as ONE comment
-# on the Janitor reports issue (task-janitor.reportIssue in .claude/agent-kit.json, #497).
+# on the Janitor reports issue (reportIssue in .claude/task-janitor.json, #497).
 # It changes nothing else: no close, no label, no edit, no delete. The one other write is the requirements drift issue
 # (#806, Task 1): it is opened or updated only when a row of docs/operations/requirements.md fades or has no check.
 # The allowed safe fixes need a reader of each
@@ -54,6 +54,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # The task janitor comes from the shared stack (Shaked/ai) at a pinned commit; only its skill folder is fetched.
+      - name: Check out the task janitor (Shaked/ai, pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Shaked/ai
+          ref: e905438048ce6e926a69c1b7205481ab1abce27b
+          path: .stack
+          sparse-checkout: plugins/task-janitor/skills/task-janitor
+          persist-credentials: false
+
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -62,8 +72,8 @@ jobs:
       - name: Snapshot and report (GitHub search only)
         run: |
           set -euo pipefail
-          node scripts/janitor.mjs fetch > "$RUNNER_TEMP/snapshot.json"
-          node scripts/janitor.mjs report "$RUNNER_TEMP/snapshot.json" > "$RUNNER_TEMP/report.md"
+          node .stack/plugins/task-janitor/skills/task-janitor/scripts/janitor.mjs fetch > "$RUNNER_TEMP/snapshot.json"
+          node .stack/plugins/task-janitor/skills/task-janitor/scripts/janitor.mjs report "$RUNNER_TEMP/snapshot.json" > "$RUNNER_TEMP/report.md"
           # One comment stays under GitHub's limit: keep whole lines up to 60 000 bytes, close an open code block, say so.
           if [ "$(wc -c < "$RUNNER_TEMP/report.md")" -gt 60000 ]; then
             head -c 60000 "$RUNNER_TEMP/report.md" | sed '$d' > "$RUNNER_TEMP/cut.md"
@@ -88,7 +98,7 @@ jobs:
         if: env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
-          ISSUE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('.claude/agent-kit.json','utf8'))['task-janitor'].reportIssue)")
+          ISSUE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('.claude/task-janitor.json','utf8')).reportIssue)")
           case "$ISSUE" in ''|*[!0-9]*) echo "reportIssue is not a number"; exit 1;; esac
           gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/report.md"
 

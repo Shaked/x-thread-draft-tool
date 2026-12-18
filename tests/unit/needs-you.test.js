@@ -44,9 +44,10 @@ describe('the skip reasons of the real cases', () => {
 })
 
 describe('DECISION_RECORD', () => {
-  it('is the same pattern as the task janitor uses', () => {
-    const board = readFileSync(new URL('../../plugins/task-janitor/scripts/status-board.mjs', import.meta.url), 'utf8')
-    expect(board).toContain(`const DECISION_RECORD = ${DECISION_RECORD.toString()}`)
+  it('is the same pattern as the task janitor uses (its status board in Shaked/ai at e905438, status-board.mjs line 80)', () => {
+    // The janitor is in the shared stack, not in this repository, so the pattern is written out here and compared literally.
+    expect(DECISION_RECORD.source).toBe(String.raw`^(?:\*\*)?(?:owner decisions?|decisions?|dispatcher decision)\b|^dispatcher\b[^\n]*\b(?:applying|applied) the default\b`)
+    expect(DECISION_RECORD.flags).toBe('i')
   })
 })
 

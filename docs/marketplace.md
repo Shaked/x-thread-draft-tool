@@ -10,15 +10,14 @@ from a small file in the project that uses it. The plan and the decisions are in
 | Plugin | Version | What it gives a project |
 |---|---|---|
 | `reply-style` | 0.3.1 | Reply templates for an agent that reports to a repository owner, a lint for them, and an opt-in Stop hook. |
-| `task-janitor` | 0.1.0 | A read-only report of an issue tracker and the Claude Code sessions that work on it, a status board, and the `/janitor` and `/status` commands. |
 
-The `metrics`, `contract-tests` and `pr-workflow` plugins are now in the shared stack (Shaked/ai).
+The `task-janitor`, `metrics`, `contract-tests` and `pr-workflow` plugins are now in the shared stack (Shaked/ai).
 
 Each plugin has its own `README.md` (what it does and its settings) and `CHANGELOG.md` (one section per version) under
 `plugins/<name>/`. The list above is the list in [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json).
 
 Requirements: Claude Code, tested with 2.1.332 (the version the CI workflow pins; older versions are not checked). Node 20 for
-the scripts (no npm dependencies), `git` and `gh` for `task-janitor`.
+the scripts (no npm dependencies).
 
 ## Install
 
@@ -48,8 +47,7 @@ The project-scope commands write an `extraKnownMarketplaces` entry (a GitHub sou
 `claude plugin install ... --scope project` line once per clone, because the committed entry turns the plugin on but
 does not download it (the install page of the Claude Code docs says so).
 
-Install one plugin at a time, or both with the same line for each name: `reply-style` and `task-janitor`, each as
-`<name>@agent-kit`.
+This marketplace holds one plugin, `reply-style`: install it as `reply-style@agent-kit`.
 
 Model rule: `.claude/rules/stack-models.md` is rendered from `.claude/stack.json` by the stack's `render-rule` command. It names
 the model for each role of the stack's agents. Claude Code reads it in this repository only; the product's AI apps never see it.
@@ -80,27 +78,25 @@ change.
 
 ## Settings: `.claude/agent-kit.json`
 
-All plugins read one file in the project: `.claude/agent-kit.json`. Where each plugin looks for it:
+The `reply-style` plugin reads one file in the project, `.claude/agent-kit.json`. It looks for it like this:
 
 - `reply-style`: `$CLAUDE_PROJECT_DIR/.claude/agent-kit.json` when that variable is set; otherwise walk up from the working folder to the folder with `.git`.
-- `task-janitor`: start at `$CLAUDE_PROJECT_DIR` (or the working folder) and walk up to the file system root.
 
-A missing file or key means the default. A file that is not valid JSON stops the command with an error. A key of the wrong type stops `reply-style`, including shared keys such as `repo`; `task-janitor` checks only its own section and ignores a bad shared key. Exit code 2 for `reply-style` and `task-janitor`. The `reply-style` Stop hook prints a warning instead and lets the turn end.
+A missing file or key means the default. A file that is not valid JSON stops the command with an error. A key of the wrong type stops `reply-style`, including shared keys such as `repo`. Exit code 2 for `reply-style`. The `reply-style` Stop hook prints a warning instead and lets the turn end. The task janitor reads `.claude/task-janitor.json`: see [docs/operations/task-janitor.md](./operations/task-janitor.md).
 
 Top-level keys (shared by the plugins):
 
 | Key | Default | Used by |
 |---|---|---|
-| `owner` | `the owner` | The name the reply templates use for the owner; the janitor's owner patterns |
+| `owner` | `the owner` | The name the reply templates use for the owner |
 | `ownerLogin` | empty | The owner's GitHub login (`reply-style`) |
-| `repo` | empty | `owner/name`, for links and for the GitHub search (`task-janitor`) |
+| `repo` | empty | `owner/name`, for links (`reply-style`) |
 
 Per-plugin sections (the full tables are in each plugin's README):
 
 | Section | Keys with their defaults |
 |---|---|
 | `reply-style` | `humans` `["the owner"]`, `allowLines` `[]`, `maxLineLength` `160`, `changelogAreas` `[]`, `extraTemplates` `{}`, `writingSkills` `[]` |
-| `task-janitor` | `replyLint` not set, `manualTestsIssue` not set, `reportIssue` not set, `dispatcherIssue` not set (each a path or a whole number) |
 
 Example for a sample project:
 
@@ -112,9 +108,6 @@ Example for a sample project:
     "humans": ["Sam", "the owner"],
     "allowLines": ["^Implements #\\d+ Task "],
     "maxLineLength": 160
-  },
-  "task-janitor": {
-    "reportIssue": 12
   }
 }
 ```
@@ -140,7 +133,7 @@ something that passed before.
   [plan section 4.5](./plans/plugin-marketplace.md). CI checks it with `node scripts/plugin-manifests.mjs --bumps`.
 - Add a section to `plugins/<name>/CHANGELOG.md` for the new version. Patch for wording, minor for a new rule, template
   or config key with a default, major for a removed or renamed key, template or rule.
-- Edit the plugin, not a copy. The `reply-style` and `task-janitor` skills under `.claude/skills/` are symlinks into `plugins/`.
+- Edit the plugin, not a copy. The `reply-style` skill under `.claude/skills/` is a symlink into `plugins/`.
 - Tests: `npm run test:unit` (the manifest, forbidden-word, golden-fixture and config tests run there), and
   `claude plugin validate . --strict` plus `claude plugin validate plugins/<name> --strict` for the manifests. The
   `Plugin CLI` workflow installs every plugin with a pinned Claude Code CLI in an empty config folder.

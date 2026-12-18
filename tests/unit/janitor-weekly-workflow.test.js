@@ -115,4 +115,26 @@ describe('weekly janitor workflow', () => {
     expect(create).toMatch(/-f "labels\[\]=task"/)
   })
 
+  // The task janitor is the stack's (Shaked/ai) at a pinned commit: a sparse checkout with no credentials kept.
+  it('checks out the stack at a 40-hex commit, sparse to the janitor skill, and keeps no credentials', () => {
+    const step = code.slice(code.indexOf('- name: Check out the task janitor'), code.indexOf('- name: Set up Node'))
+    expect(step).toMatch(/uses: actions\/checkout@[0-9a-f]{40}/)
+    expect(step).toMatch(/^\s*repository: Shaked\/ai$/m)
+    expect(step).toMatch(/^\s*ref: [0-9a-f]{40}$/m)
+    expect(step).toMatch(/^\s*path: \.stack$/m)
+    expect(step).toMatch(/^\s*sparse-checkout: plugins\/task-janitor\/skills\/task-janitor$/m)
+    expect(step).toMatch(/^\s*persist-credentials: false$/m)
+  })
+
+  // The janitor runs from that checkout, and the report issue comes from .claude/task-janitor.json (not the agent kit).
+  it('runs the janitor from the pinned checkout and reads the report issue from .claude/task-janitor.json', () => {
+    expect(code.indexOf('- name: Check out the task janitor')).toBeLessThan(code.indexOf('janitor.mjs fetch'))
+    expect(code).toContain('node .stack/plugins/task-janitor/skills/task-janitor/scripts/janitor.mjs fetch')
+    expect(code).toContain('node .stack/plugins/task-janitor/skills/task-janitor/scripts/janitor.mjs report')
+    expect(code).not.toMatch(/(^|[^/\w.-])scripts\/janitor\.mjs/m)
+    const post = code.slice(code.indexOf('- name: Post it on the reports issue'), code.indexOf('- name: Print the report'))
+    expect(post).toContain("readFileSync('.claude/task-janitor.json','utf8')).reportIssue")
+    expect(post).not.toContain('agent-kit')
+  })
+
 })
