@@ -18,7 +18,7 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
 - The project templates, in [`.claude/reply-style-templates/`](../../.claude/reply-style-templates/) and listed under
   `reply-style.extraTemplates`: `changelog-entry` (`docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`, shown in the app),
   `telegram-message` (sent by `scripts/notify-telegram.mjs`), `janitor-summary` (a comment on #497, written by
-  `scripts/session-janitor.mjs report`) and `status-board` (`/status`, made by `scripts/status-board.mjs`).
+  the task janitor's session report) and `status-board` (`/status`, made by the task janitor's status board, `task-janitor@shaked-plugins`).
   Apply `pstack:unslop` and `pstack:technical-writing` to the changelog and Telegram ones. A changelog entry is a `#` title of
   3 to 8 words that says what changed for a person, then 1 to 5 short lines; the app shows the title and the first three lines,
   cut at 280 characters. Plain words only: no issue numbers, task ids, file names or code spans. A Telegram message is one
@@ -72,7 +72,7 @@ so a reply makes sense without the agent's context. Owner request of 2026-11-21,
   run red and adds the label `reply-style-fail` to the issue or PR. Why a label: a check run attaches to a commit, so it cannot
   show on a tracker issue; the label is visible there and the janitor reports every open issue that carries it. The job lints only the comment that triggered it,
   so old comments do not turn it red.
-- Janitor (#486): `scripts/janitor.mjs report` lints the newest 10 HANDOFF comments in the `--comments` file and lists each
+- Janitor (#486): the task janitor's `report` lints the newest 10 HANDOFF comments in the `--comments` file and lists each
   failure with its link under "Reply style".
 - Session links and tested templates (#521): a `Waiting for` item that names a session carries its session link next to the task link
   (`[session](https://claude.ai/code/session_<id>)`), enforced by the rule `session-link`; opening the link in the Claude app is not checked.

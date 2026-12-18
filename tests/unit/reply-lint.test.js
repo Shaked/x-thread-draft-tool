@@ -69,9 +69,10 @@ describe('reply-lint rules', () => {
   })
 
   it('every reply template has the fixed headings in order', () => {
-    const dirs = [new URL('../../plugins/reply-style/skills/reply-style/templates/', import.meta.url), new URL('../../.claude/reply-style-templates/', import.meta.url), new URL('../../plugins/task-janitor/skills/task-janitor/templates/', import.meta.url)]
+    // The task janitor's two templates are checked in the shared stack (Shaked/ai), so this repository's reply templates are read here.
+    const dirs = [new URL('../../plugins/reply-style/skills/reply-style/templates/', import.meta.url), new URL('../../.claude/reply-style-templates/', import.meta.url)]
     const files = dirs.flatMap((dir) => readdirSync(dir).filter((f) => !OTHER_KINDS.includes(f)).map((f) => new URL(f, dir)))
-    expect(files.length).toBeGreaterThanOrEqual(7)
+    expect(files.length).toBeGreaterThanOrEqual(5)
     for (const file of files) {
       const found = [...read(file).matchAll(/^## (.+)$/gm)].map((m) => m[1]).filter((h) => HEADINGS.includes(h))
       expect(found, file.pathname).toEqual(HEADINGS)

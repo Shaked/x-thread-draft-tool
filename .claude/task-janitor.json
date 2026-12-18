@@ -1,0 +1,7 @@
+{
+  "reportIssue": 497,
+  "dispatcherIssue": 154,
+  "boardIssue": 653,
+  "manualTestsIssue": 430,
+  "replyLint": "plugins/reply-style/scripts/reply-lint.mjs"
+}

@@ -9,8 +9,8 @@ const GOLDEN = new URL('./fixtures/reply-lint/golden/', import.meta.url)
 // The plugin's five templates, and this repo's project templates (listed in .claude/agent-kit.json under extraTemplates).
 const PLUGIN_TEMPLATES = new URL('../../plugins/reply-style/skills/reply-style/templates/', import.meta.url)
 const PROJECT_TEMPLATES = new URL('../../.claude/reply-style-templates/', import.meta.url)
-// The task janitor's two templates (plugins/task-janitor), which the janitor skill lists.
-const JANITOR_TEMPLATES = new URL('../../plugins/task-janitor/skills/task-janitor/templates/', import.meta.url)
+// The task janitor's two templates are in the shared stack (Shaked/ai, plugins/task-janitor); their golden fixtures stay here.
+const JANITOR_KINDS = ['janitor-summary', 'status-board']
 const templateFiles = (dir) => readdirSync(dir).filter((n) => n.endsWith('.md'))
 const KIND_OF_TEMPLATE = { 'changelog-entry': 'changelog', 'telegram-message': 'telegram' }
 const options = (kind) => (kind === 'changelog' || kind === 'telegram' || kind === 'question' ? { kind } : { template: true })
@@ -31,7 +31,7 @@ const WANT = {
     'bad-old-entry': 'changelog-news', 'bad-jargon': 'changelog-news', 'bad-failure-news': 'changelog-news'
   },
   'janitor-summary': { 'bad-missing-heading': 'headings', 'bad-bare-label': 'bare-label', 'bad-session-link': 'session-link' },
-  // The status board (#499): its good fixture is the golden output of scripts/status-board.mjs (tests/unit/status-board.test.js).
+  // The status board (#499): its good fixture is the golden output of the task janitor's status board (Shaked/ai, evals/task-janitor/tests/status-board.test.mjs).
   'status-board': { 'bad-blocked-group': 'blocked', 'bad-waiting-you': 'waiting-human', 'bad-bare-label': 'bare-label', 'bad-steps-count': 'steps', 'bad-session-link': 'session-link' },
   // A question asked with the question tool (#797, #817): the hook lints its text as kind question. good-1, good-2 and good-3 pass.
   // bad-claim-question is the question about the CLAIM comment as the dispatcher posted it (#817): a form, a link, no question mark.
@@ -51,7 +51,7 @@ const WANT = {
   }
 }
 // `question` is not a template: its fixtures are the questions the question-tool hook lints (#797).
-const kinds = [...templateFiles(PLUGIN_TEMPLATES), ...templateFiles(PROJECT_TEMPLATES), ...templateFiles(JANITOR_TEMPLATES)].map((f) => {
+const kinds = [...templateFiles(PLUGIN_TEMPLATES), ...templateFiles(PROJECT_TEMPLATES), ...JANITOR_KINDS.map((k) => `${k}.md`)].map((f) => {
   const name = f.replace(/\.md$/, '')
   return KIND_OF_TEMPLATE[name] || name
 }).concat('question')
@@ -105,8 +105,7 @@ describe('reply-lint golden fixtures', () => {
     for (const f of templateFiles(PLUGIN_TEMPLATES)) expect(skill.includes(`templates/${f}`), `${f} is not in the skill`).toBe(true)
     const extra = Object.values(JSON.parse(readFileSync(new URL('../../.claude/agent-kit.json', import.meta.url), 'utf8'))['reply-style'].extraTemplates)
     for (const f of templateFiles(PROJECT_TEMPLATES)) expect(extra, `${f} is not in extraTemplates`).toContain(`.claude/reply-style-templates/${f}`)
-    const janitorSkill = readFileSync(new URL('../../plugins/task-janitor/skills/task-janitor/SKILL.md', import.meta.url), 'utf8')
-    for (const f of templateFiles(JANITOR_TEMPLATES)) expect(janitorSkill.includes(`templates/${f}`), `${f} is not in the task-janitor skill`).toBe(true)
+    // The task janitor's skill lists its two templates in Shaked/ai: its skill file is not in this repository, so it is not read here.
     for (const path of extra) expect(existsSync(new URL(`../../${path}`, import.meta.url)), `${path} is listed but missing`).toBe(true)
     for (const rule of RULES) expect(before.includes(`\`${rule}\``), `rule ${rule} is not in "Before you send"`).toBe(true)
   })

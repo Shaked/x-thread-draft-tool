@@ -97,7 +97,7 @@ Connect an AI app over MCP (Claude, Claude Code, Codex, ChatGPT): [docs/agents/m
 ## Plugin marketplace
 
 This repository is also a Claude Code plugin marketplace, `agent-kit`, with generic skills, hooks and scripts for agents:
-`reply-style` and `task-janitor`. Any project can install them. The `metrics`, `contract-tests` and `pr-workflow` plugins are now in the shared stack (Shaked/ai).
+`reply-style`. Any project can install it. The `task-janitor`, `metrics`, `contract-tests` and `pr-workflow` plugins are now in the shared stack (Shaked/ai).
 
 ```
 /plugin marketplace add Shaked/x-thread-draft-tool

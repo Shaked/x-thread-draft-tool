@@ -1,6 +1,6 @@
 // @vitest-environment node
-// What the shared stack reads from this repository: .claude/metrics.json, and the one wrapper that stays here
-// (scripts/agent-pr.sh, smoke only). Every GitHub call goes through a fake gh on PATH, so no test reaches the network.
+// What the shared stack reads from this repository: .claude/metrics.json and .claude/task-janitor.json, and the one
+// wrapper that stays here (scripts/agent-pr.sh, smoke only). Every GitHub call goes through a fake gh on PATH, so no test reaches the network.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,5 +67,24 @@ describe('scripts/agent-pr.sh keeps only smoke', () => {
     const calls = readFileSync(gh.log, 'utf8').trim().split('\n')
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatch(/^api repos\/acme\/sample-app\/actions\/workflows\/smoke-deployed\.yml\/runs\?head_sha=[0-9a-f]{40}/)
+  })
+})
+
+describe('.claude/task-janitor.json is the task janitor settings of this repository', () => {
+  const KEYS = ['boardIssue', 'dispatcherIssue', 'manualTestsIssue', 'replyLint', 'reportIssue']
+  it('has exactly the five keys: four whole numbers and the reply lint path', () => {
+    const settings = readJson('.claude/task-janitor.json')
+    expect(Object.keys(settings).sort()).toEqual(KEYS)
+    for (const key of KEYS.filter((k) => k !== 'replyLint')) expect(Number.isInteger(settings[key]), key).toBe(true)
+    expect(typeof settings.replyLint).toBe('string')
+  })
+
+  it('names a reply lint file that exists in this repository', () => {
+    expect(existsSync(join(ROOT, readJson('.claude/task-janitor.json').replyLint))).toBe(true)
+  })
+
+  it('is written with 2-space indent and a final newline', () => {
+    const text = readText('.claude/task-janitor.json')
+    expect(text).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`)
   })
 })
