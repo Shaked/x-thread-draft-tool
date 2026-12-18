@@ -4,7 +4,7 @@
 - The app itself does not change.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/983
 
 ## Technical details
 - `.claude/stack.json` lists the stack member `permissions`; `.claude/settings.json` enables `permissions@shaked-plugins`.
