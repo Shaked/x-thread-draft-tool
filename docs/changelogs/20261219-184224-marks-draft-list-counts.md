@@ -5,7 +5,7 @@
 
 Use: Mark a few words in a draft, then go back to your draft list.
 Area: Drafts
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1004
 
 ## Technical details
 
