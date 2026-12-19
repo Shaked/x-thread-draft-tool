@@ -124,7 +124,7 @@ describe('weekly janitor workflow', () => {
       expect(step).toMatch(/^\s*sparse-checkout: plugins\/templated-responses\/skills\/templated-responses$/m)
       expect(text).toContain('TEMPLATED_RESPONSES_DIR: .templated-responses/plugins/templated-responses/skills/templated-responses')
     }
-    expect(STACK.stackVersion['templated-responses']).toBe('0.1.5')
+    expect(STACK.stackVersion['templated-responses']).toBe('0.1.6')
   })
 
   it('cuts a long report by whole lines, closes an open code block, and does not claim a model wrote it', () => {

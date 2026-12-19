@@ -1,10 +1,10 @@
 # Telegram notices
 
-The owner gets Telegram messages from the owner-updates plugin of the shared stack (`Shaked/ai`, tag `owner-updates-v0.2.0`).
+The owner gets Telegram messages from the owner-updates plugin of the shared stack (`Shaked/ai`, tag `owner-updates-v0.2.1`).
 Its `notify.py` builds and sends each message; this repo only decides when a workflow calls it.
 
-- Plugin docs at the tag: [SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.0/plugins/owner-updates/skills/owner-updates/SKILL.md), [config.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.0/plugins/owner-updates/skills/owner-updates/references/config.md),
-  [setup.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.0/plugins/owner-updates/skills/owner-updates/references/setup.md).
+- Plugin docs at the tag: [SKILL.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.1/plugins/owner-updates/skills/owner-updates/SKILL.md), [config.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.1/plugins/owner-updates/skills/owner-updates/references/config.md),
+  [setup.md](https://github.com/Shaked/ai/blob/owner-updates-v0.2.1/plugins/owner-updates/skills/owner-updates/references/setup.md).
 - Settings: the `telegram` section of [`.claude/stack.json`](../../.claude/stack.json).
 
 | Workflow | Kinds sent |
