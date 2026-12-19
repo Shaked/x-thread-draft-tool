@@ -12,7 +12,8 @@ const OPEN_PANELS = []
 // A modal dialog in a portal on <body>, outside #root. While it is open #root is inert (set through the DOM,
 // React 18.2 has no `inert` prop) and the page does not scroll. Tab stays inside, Escape and the scrim close it
 // (unless `dismissible` is false), and focus goes back to the element that was focused when it opened.
-// `actions`: [{ label, variant, onClick, autoFocus, disabledReason, loading, disabled }]; the one with `autoFocus` gets focus first.
+// `actions`: [{ label, variant, onClick, autoFocus, disabledReason, loading, disabled, ariaLabel }]; the one with `autoFocus` gets focus first.
+// `ariaLabel` (optional) is the button's accessible name when it must say more than the label, and starts with the label (WCAG 2.5.3).
 // `disabledReason` keeps the button focusable and shows the reason (see Button); `loading` ignores clicks.
 // `placement`: 'center' (default), 'sheet-start' (a drawer on the inline start edge) or 'sheet-end' (on the inline end edge: the app menu).
 // Focus goes to the first element inside `[data-autofocus]` when there is one (a link or a button), else the first control.
@@ -95,7 +96,7 @@ export default function Dialog({ open, onClose, title, description, children, ac
           <div className="ui-dialog__actions">
             {actions.map((action) => (
               <span key={action.label} className="ui-dialog__action" data-autofocus={action.autoFocus ? '' : undefined}>
-                <Button variant={action.variant ?? 'secondary'} onClick={action.onClick} disabledReason={action.disabledReason} loading={action.loading} disabled={action.disabled}>
+                <Button variant={action.variant ?? 'secondary'} onClick={action.onClick} disabledReason={action.disabledReason} loading={action.loading} disabled={action.disabled} ariaLabel={action.ariaLabel}>
                   {action.label}
                 </Button>
               </span>

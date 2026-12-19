@@ -1,6 +1,6 @@
 // The rules of a finger stroke (docs/plans/draft-marks-brush.md 3.3 and 3.4): pure functions, so each rule is checked here without a browser.
 import { describe, expect, it } from 'vitest'
-import { applyOutcome, onTop, strokeOutcome, strokeRange } from '../../src/utils/markStroke.js'
+import { applyOutcome, onTop, quoteAround, strokeOutcome, strokeRange, withoutWord } from '../../src/utils/markStroke.js'
 import { wordsOf } from '../../src/utils/markWords.js'
 
 const word = (text, n) => wordsOf(text)[n]
@@ -229,5 +229,123 @@ describe('onTop: the drawing rule (3.4)', () => {
   it('answers 0 when nothing tells two marks apart: the caller takes the later one in the list', () => {
     expect(onTop(m(4, 7), m(4, 7))).toBe(0)
     expect(onTop(m(4, 7, { created_at: 't' }), m(4, 7, { created_at: 't' }))).toBe(0)
+  })
+})
+
+// Remove word (3.7, Task 4): the mark's range with the tapped word taken out.
+describe('withoutWord', () => {
+  const text = 'one two three four five'
+  const whole = at(text, 'one two three four')
+
+  it('the first word: the mark starts at the next word (a trim)', () => {
+    expect(withoutWord(text, whole, at(text, 'one'))).toEqual({ type: 'trim', ...at(text, 'two three four') })
+  })
+
+  it('the last word: the mark ends at the previous word (a trim)', () => {
+    expect(withoutWord(text, whole, at(text, 'four'))).toEqual({ type: 'trim', ...at(text, 'one two three') })
+  })
+
+  it('a middle word: two parts, the left from the mark’s start to the word before, the right from the word after to the mark’s end', () => {
+    expect(withoutWord(text, whole, at(text, 'three'))).toEqual({ type: 'split', left: at(text, 'one two'), right: at(text, 'four') })
+    expect(withoutWord(text, whole, at(text, 'two'))).toEqual({ type: 'split', left: at(text, 'one'), right: at(text, 'three four') })
+  })
+
+  it('a mark of one word has nothing to keep', () => {
+    expect(withoutWord(text, at(text, 'two'), at(text, 'two'))).toEqual({ type: 'all' })
+  })
+
+  it('a word that is not inside the mark, or no word, changes nothing', () => {
+    expect(withoutWord(text, whole, at(text, 'five'))).toEqual({ type: 'none' })
+    expect(withoutWord(text, whole, { start: 1, end: 2 })).toEqual({ type: 'none' })
+    expect(withoutWord(text, whole, undefined)).toEqual({ type: 'none' })
+  })
+
+  it('the space and the punctuation next to the word leave with it', () => {
+    const quoted = 'Say "hello", then (wait) and go.'
+    const run = at(quoted, 'hello", then (wait) and')
+    expect(withoutWord(quoted, run, at(quoted, 'then'))).toEqual({ type: 'split', left: at(quoted, 'hello'), right: at(quoted, 'wait) and') })
+    expect(withoutWord(quoted, run, at(quoted, 'hello'))).toEqual({ type: 'trim', ...at(quoted, 'then (wait) and') })
+    expect(withoutWord(quoted, run, at(quoted, 'and'))).toEqual({ type: 'trim', ...at(quoted, 'hello", then (wait') })
+  })
+
+  it('a mark that starts or ends inside a word keeps its partial edge word', () => {
+    const edit = { start: text.indexOf('two') + 1, end: text.indexOf('four') + 2 } // "wo three fo"
+    expect(withoutWord(text, edit, at(text, 'three'))).toEqual({ type: 'split', left: { start: edit.start, end: text.indexOf('two') + 3 }, right: { start: text.indexOf('four'), end: edit.end } })
+    expect(withoutWord(text, edit, at(text, 'two'))).toEqual({ type: 'trim', start: text.indexOf('three'), end: edit.end })
+    expect(withoutWord(text, edit, at(text, 'four'))).toEqual({ type: 'trim', start: edit.start, end: text.indexOf('three') + 5 })
+  })
+
+  it('Hebrew and the same offsets in English give the same answer (I-B10)', () => {
+    const hebrew = 'אחת שתיים שלוש ארבע'
+    const english = 'aaa bbbbb cccc dddd'
+    expect(wordsOf(hebrew).map((w) => w.end - w.start)).toEqual(wordsOf(english).map((w) => w.end - w.start))
+    const there = withoutWord(hebrew, { start: 0, end: hebrew.length }, word(hebrew, 1))
+    expect(there).toEqual(withoutWord(english, { start: 0, end: english.length }, word(english, 1)))
+    expect(there).toEqual({ type: 'split', left: at(hebrew, 'אחת'), right: at(hebrew, 'שלוש ארבע') })
+  })
+
+  it('an emoji is one word and the offsets after it count UTF-16 units', () => {
+    const emoji = 'go 😀 now 👍🏽 end'
+    const run = at(emoji, 'go 😀 now 👍🏽 end')
+    expect(withoutWord(emoji, run, at(emoji, '😀'))).toEqual({ type: 'split', left: at(emoji, 'go'), right: at(emoji, 'now 👍🏽 end') })
+    expect(withoutWord(emoji, run, at(emoji, '👍🏽'))).toEqual({ type: 'split', left: at(emoji, 'go 😀 now'), right: at(emoji, 'end') })
+  })
+})
+
+describe('quoteAround', () => {
+  const long = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima'
+
+  it('a word near the start of the quote: no cut, the quote in three pieces', () => {
+    const run = at(long, 'alpha bravo charlie delta')
+    expect(quoteAround(long, run, at(long, 'bravo'))).toEqual({ cut: false, before: 'alpha ', word: 'bravo', after: ' charlie delta' })
+    expect(quoteAround(long, run, at(long, 'alpha'))).toEqual({ cut: false, before: '', word: 'alpha', after: ' bravo charlie delta' })
+  })
+
+  it('a word exactly 24 units in is not cut; 25 is', () => {
+    for (const [lead, cut] of [[23, false], [24, true]]) {
+      const text = `${'a'.repeat(lead)} word`
+      expect(quoteAround(text, { start: 0, end: text.length }, at(text, 'word')).cut, `starts at ${lead + 1}`).toBe(cut)
+    }
+  })
+
+  it('a word far into a long quote: the quote starts at the earliest word start at most 24 units before it', () => {
+    const run = { start: 0, end: long.length }
+    const pieces = quoteAround(long, run, at(long, 'juliet'))
+    expect(pieces.cut).toBe(true)
+    expect(pieces.word).toBe('juliet')
+    expect(pieces.after).toBe(' kilo lima')
+    expect(pieces.before.length).toBeLessThanOrEqual(24)
+    // "juliet" starts at 56, so the quote may start at 32 or later: "golf" at 39 is the earliest word start there ("foxtrot" at 31 is 25 before).
+    expect(pieces.before).toBe('golf hotel india ')
+    expect(long.indexOf(pieces.before)).toBe(39)
+  })
+
+  it('never starts before the mark', () => {
+    const run = at(long, 'hotel india juliet kilo lima')
+    expect(quoteAround(long, run, at(long, 'lima'))).toEqual({ cut: false, before: 'hotel india juliet kilo ', word: 'lima', after: '' })
+    const far = at(long, 'charlie delta echo foxtrot golf hotel india juliet')
+    const pieces = quoteAround(long, far, at(long, 'juliet'))
+    expect(pieces.cut).toBe(true)
+    expect(far.start).toBeLessThan(long.indexOf(pieces.before))
+  })
+
+  it('a word whose start has no earlier word start within 24 units starts the quote at itself', () => {
+    const text = `${'a'.repeat(40)} ${'b'.repeat(10)}`
+    expect(quoteAround(text, { start: 0, end: text.length }, at(text, 'b'.repeat(10)))).toEqual({ cut: true, before: '', word: 'b'.repeat(10), after: '' })
+  })
+
+  it('Hebrew', () => {
+    const hebrew = 'שלום לכולם היום אני רוצה לספר לכם על הכלי החדש שבניתי'
+    const pieces = quoteAround(hebrew, { start: 0, end: hebrew.length }, at(hebrew, 'החדש'))
+    expect(pieces.cut).toBe(true)
+    expect(pieces.word).toBe('החדש')
+    expect(pieces.after).toBe(' שבניתי')
+    expect(hebrew.endsWith(`${pieces.before}${pieces.word}${pieces.after}`)).toBe(true)
+  })
+
+  it('no tapped word: the whole quote, as today', () => {
+    const run = at(long, 'alpha bravo')
+    expect(quoteAround(long, run, undefined)).toEqual({ cut: false, before: 'alpha bravo', word: '', after: '' })
+    expect(quoteAround(long, run, at(long, 'echo'))).toEqual({ cut: false, before: 'alpha bravo', word: '', after: '' })
   })
 })

@@ -47,9 +47,10 @@ export default function MarkView({ posts, kind, brush = false }) {
     } else if (outcome.type === 'create') act(post, outcome)
   }
 
-  function act(post, outcome) {
+  // A tap on a marked word opens its dialog; with the brush on it says which word was tapped, for "Remove word" (3.6).
+  function act(post, outcome, word) {
     const range = { start: outcome.start, end: outcome.end, quote: post.text.slice(outcome.start, outcome.end) }
-    if (outcome.type === 'open') store.openMark(outcome.id)
+    if (outcome.type === 'open') store.openMark(outcome.id, ...(brush ? [{ word }] : []))
     else if (outcome.type === 'grow') store.grow(outcome.id, range)
     else if (kind === 'note') store.openNew({ ...range, post_id: post.id, kind, note: '' })
     else store.create({ ...range, post_id: post.id, kind })
@@ -61,7 +62,7 @@ export default function MarkView({ posts, kind, brush = false }) {
     if (!post) return
     const word = { start: Number(spot.dataset.start), end: Number(spot.dataset.end) }
     const outcome = tapOutcome({ text: post.text, marks: shown.filter((mark) => mark.post_id === post.id), word, kind })
-    if (outcome.type !== 'none') act(post, outcome)
+    if (outcome.type !== 'none') act(post, outcome, word)
   }
 
   return (
