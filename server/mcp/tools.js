@@ -21,7 +21,7 @@ import { stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
 import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
-import { RESOLVE_FAILED, marksText, resolveText } from './marks-text.js'
+import { MARKS_ERROR, RESOLVE_FAILED, marksText, resolveText } from './marks-text.js'
 
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE_DATA_CHARS = 933_336 // 700,000 bytes as base64: about 66 KB of the 1,000,000-byte MCP body stay for the envelope
@@ -111,7 +111,9 @@ const TOOLS = [
       if (owned.failure) return owned.failure
       // The marks (plan section 6): only when GET /drafts/:id says there are some, so a draft with none costs no more statements.
       const found = owned.hasMarks && owned.draft.locked !== true ? await readMarks(ctx, args.id) : null
-      const res = json({ draft: { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) }, ...(found ? { marks: found.marks, mark_kinds: found.kinds } : {}) })
+      const draft = { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) }
+      if (found?.failed) return withText(json({ draft, marks_error: MARKS_ERROR }), MARKS_ERROR)
+      const res = json({ draft, ...(found ? { marks: found.marks, mark_kinds: found.kinds } : {}) })
       return found ? withText(res, marksText(found.marks)) : res
     }
   },
@@ -991,10 +993,12 @@ async function fetchOwnedDraft(ctx, id) {
 /**
  * The open marks of a draft for get_draft: { marks, kinds } from GET /drafts/:id/marks, or null with no marks or when the route
  * refuses (403 when the flag changed, 409 when the draft was locked since the read): then the result has no marks, as it should.
+ * Any other failure is { failed: true }: the result says the marks could not be read, so it is not taken for "no marks".
  */
 async function readMarks(ctx, id) {
   const res = await ctx.rest('GET', `/drafts/${enc(id)}/marks`)
-  if (res.status !== 200) return null
+  if (res.status === 403 || res.status === 409) return null
+  if (res.status !== 200) return { failed: true }
   const { marks, kinds } = await res.json()
   return Array.isArray(marks) && marks.length > 0 ? { marks, kinds } : null
 }

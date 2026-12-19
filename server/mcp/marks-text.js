@@ -15,8 +15,12 @@ const MEANS = 'What each mark means (מה כל סימון אומר):'
 const NOTE_LABEL = 'Note (הערה):'
 const CHANGED = ', the text changed (הטקסט השתנה)'
 const REMOVED = ', its post was removed (הפוסט נמחק)'
-const MORE_EN = (k) => `... ${k} more marks: fix and clear these, then call get_draft again.`
-const MORE_HE = (k) => `... עוד ${k} סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
+const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: fix and clear these, then call get_draft again.`
+const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
+
+/** The text of a get_draft result when the marks route failed (not 403 or 409): said, so a failed read is not read as "no marks". */
+export const MARKS_ERROR =
+  'The marks of this draft could not be read now: call get_draft again.\n' + 'לא ניתן היה לקרוא עכשיו את הסימונים של הטיוטה: לקרוא שוב את הטיוטה.'
 
 /** The resolve line after a failed clear: the write worked, the marks are still open. */
 export const RESOLVE_FAILED =
@@ -55,7 +59,7 @@ export function marksText(marks) {
     const here = marks.slice(0, count)
     const kinds = [...new Set(here.map((mark) => mark.kind))].map(kindOf)
     const lines = [INTRO_EN.replace('<n>', total), INTRO_HE.replace('<n>', total)]
-    if (kinds.length) lines.push('', MEANS, ...kinds.map(({ label, en, he }) => `- ${label}: ${[en, he].filter(Boolean).join(' ')}`))
+    if (kinds.length) lines.push('', MEANS, ...kinds.map(({ label, en, he }) => `- ${en?.startsWith(`${label}: `) ? '' : `${label}: `}${[en, he].filter(Boolean).join(' ')}`))
     here.forEach((mark, i) => lines.push('', ...markLines(mark, i + 1)))
     if (count < total) lines.push('', MORE_EN(total - count), MORE_HE(total - count))
     return lines.join('\n')
@@ -65,7 +69,8 @@ export function marksText(marks) {
 /** The line after an edit that clears marks: from the answer of POST /drafts/:id/marks/resolve ({ cleared, not_found, open }). */
 export function resolveText({ cleared, not_found: notFound, open }) {
   const gone = notFound.length
-  const en = `Cleared ${cleared.length} marks; ${open} left on this draft.${gone ? ` ${gone} were already cleared.` : ''}`
-  const he = `נסגרו ${cleared.length} סימונים; נשארו ${open} בטיוטה.${gone ? ` ${gone} כבר נסגרו.` : ''}`
+  const k = cleared.length
+  const en = `Cleared ${k === 1 ? '1 mark' : `${k} marks`}; ${open} left on this draft.${gone ? ` ${gone === 1 ? '1 was' : `${gone} were`} already cleared.` : ''}`
+  const he = `${k === 1 ? 'נסגר סימון אחד' : `נסגרו ${k} סימונים`}; ${open === 1 ? 'נשאר אחד' : `נשארו ${open}`} בטיוטה.${gone ? ` ${gone === 1 ? 'אחד כבר נסגר' : `${gone} כבר נסגרו`}.` : ''}`
   return `${en}\n${he}`
 }

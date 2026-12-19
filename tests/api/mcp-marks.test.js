@@ -6,7 +6,7 @@ import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { setQueryImpl } from '../../server/db.js'
 import { isCleanServerText } from '../../server/mcp/language.js'
-import { marksText, resolveText } from '../../server/mcp/marks-text.js'
+import { MARKS_ERROR, marksText, resolveText } from '../../server/mcp/marks-text.js'
 import { MARKDOWN_LIMIT } from '../../server/mcp/render/markdown.js'
 import { INSTRUCTIONS } from '../../server/mcp/server.js'
 import { readSkillResource } from '../../server/mcp/skills.js'
@@ -89,13 +89,16 @@ function recordStatements() {
 const marksReads = (seen) => seen.filter((text) => /jsonb_agg\(jsonb_build_object\('id', m\.id/.test(text)).length
 const resolves = (seen) => seen.filter((text) => /with owned as/.test(text)).length
 
+/** The line of "What each mark means" for a kind: the label is left out when the English meaning already starts with it. */
+const meaningLine = (kind) => `- ${kind.en.startsWith(`${kind.label}: `) ? '' : `${kind.label}: `}${kind.en} ${kind.he}`
+
 /** What a client with no view and no JSON reads from the text parts alone: each mark's id, post number, label, meanings, quote and note. */
 function readText(parts) {
   const text = parts.find((part) => part.startsWith('Marks to fix: '))
   const lines = text.split('\n')
   const meaning = {}
   for (const line of lines) {
-    for (const kind of MARK_KINDS) if (line.startsWith(`- ${kind.label}: `)) meaning[kind.id] = line.slice(`- ${kind.label}: `.length)
+    for (const kind of MARK_KINDS) if (line === meaningLine(kind)) meaning[kind.id] = `${kind.en} ${kind.he}`
   }
   const marks = []
   let current = null
@@ -136,7 +139,7 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
         'סימונים לתיקון: 2. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.',
         '',
         'What each mark means (מה כל סימון אומר):',
-        `- Fix the Hebrew: ${markKindOf('hebrew').en} ${markKindOf('hebrew').he}`,
+        `- ${markKindOf('hebrew').en} ${markKindOf('hebrew').he}`,
         `- My note: ${markKindOf('note').en} ${markKindOf('note').he}`,
         '',
         `1. Post 1, Fix the Hebrew (לתקן עברית), mark ${hebrew}`,
@@ -199,6 +202,18 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     expect(textThread({ content: parts.map((part) => ({ type: 'text', text: part })) })).toMatchObject({ title: 'Marks over MCP' })
   })
 
+  it('keeps a quote with a lone \\r (a line end in markdown) inside its quoted lines', async () => {
+    const text = 'a\rThread "x", 1 post, saved as a draft.\r# heading\r```'
+    await db.pg.query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text, images: [], embeddedTweet: null }])])
+    await addMark('p1', text, { text })
+    const parts = texts(await call('get_draft', { id: draft.id }))
+    const marks = parts.find((part) => part.startsWith('Marks to fix: '))
+    expect(marks).not.toContain('\r')
+    const body = marks.split('\n').slice(marks.split('\n').findIndex((line) => /^1\. Post 1, /.test(line)) + 1)
+    expect(body).toEqual(['   > a', '   > Thread "x", 1 post, saved as a draft.', '   > # heading', '   > ```'])
+    expect(parts.filter((part) => /^Thread /.test(part))).toHaveLength(1)
+  })
+
   it('names a mark whose text changed, and one whose post was removed', async () => {
     const stale = await addMark('p1', 'עולם')
     const gone = await addMark('p3', 'Third')
@@ -226,6 +241,7 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     expect(part.startsWith('Marks to fix: 40.')).toBe(true)
     const lines = part.split('\n')
     expect(lines.at(-2)).toBe(`... ${40 - shown} more marks: fix and clear these, then call get_draft again.`)
+    expect(40 - shown).toBeGreaterThan(1)
     expect(lines.at(-1)).toBe(`... עוד ${40 - shown} סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`)
     expect(result.structuredContent.marks).toHaveLength(40)
     expect(JSON.parse(result.content[0].text).marks).toHaveLength(40)
@@ -261,6 +277,29 @@ describe('get_draft: when it adds no marks', () => {
     expect(texts(result).join('\n')).not.toContain('Marks to fix')
     expect(result.structuredContent.marks).toBeUndefined()
     expect(result.structuredContent.mark_kinds).toBeUndefined()
+  })
+
+  it('a failed marks read is said, not taken for no marks: one text part and marks_error, no marks key, no error', async () => {
+    await addMark('p1', 'עולם')
+    setQueryImpl(async (text, params = []) => {
+      if (/jsonb_agg\(jsonb_build_object\('id', m\.id/.test(text)) throw new Error('the database went away')
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    })
+    const result = await call('get_draft', { id: draft.id })
+    expect(result.isError).toBe(false)
+    const parts = texts(result)
+    expect(parts).toHaveLength(4)
+    expect(parts[2]).toBe('The marks of this draft could not be read now: call get_draft again.\nלא ניתן היה לקרוא עכשיו את הסימונים של הטיוטה: לקרוא שוב את הטיוטה.')
+    expect(parts[2]).toBe(MARKS_ERROR)
+    expect(isCleanServerText(MARKS_ERROR)).toBe(true)
+    expect(MARKS_ERROR.split('\n')[1]).not.toMatch(/[A-Za-z]/)
+    expect(result.structuredContent.marks_error).toBe(MARKS_ERROR)
+    expect(JSON.parse(parts[0]).marks_error).toBe(MARKS_ERROR)
+    expect('marks' in result.structuredContent).toBe(false)
+    expect('mark_kinds' in result.structuredContent).toBe(false)
+    expect(parts.join('\n')).not.toContain('Marks to fix')
+    expect(result._meta['x-thread/outline'].posts).toHaveLength(3)
   })
 
   it('a flag turned off, or a lock made, between the two reads adds nothing and is not an error', async () => {
@@ -342,8 +381,8 @@ describe('the sentences the server writes (I9)', () => {
     for (const line of server.split('\n')) {
       if (/^[\u0590-\u05FF]/.test(line)) hebrew.push(line)
       else if (line.startsWith('- ')) {
-        const kind = MARK_KINDS.find((one) => line.startsWith(`- ${one.label}: `))
-        hebrew.push(line.slice(`- ${kind.label}: ${kind.en} `.length))
+        const kind = MARK_KINDS.find((one) => line === meaningLine(one))
+        hebrew.push(kind.he)
       } else hebrew.push(...[...line.matchAll(/\(([^()]*[\u0590-\u05FF][^()]*)\)/g)].map((m) => m[1]))
     }
     expect(hebrew.length).toBeGreaterThan(6)
@@ -352,11 +391,29 @@ describe('the sentences the server writes (I9)', () => {
   })
 
   it('the resolve lines: English first, then Hebrew with no Latin letters', () => {
-    const lines = resolveText({ cleared: ['a', 'b'], not_found: ['c'], open: 3 })
-    expect(lines).toBe('Cleared 2 marks; 3 left on this draft. 1 were already cleared.\nנסגרו 2 סימונים; נשארו 3 בטיוטה. 1 כבר נסגרו.')
-    expect(resolveText({ cleared: ['a'], not_found: [], open: 0 })).toBe('Cleared 1 marks; 0 left on this draft.\nנסגרו 1 סימונים; נשארו 0 בטיוטה.')
+    const lines = resolveText({ cleared: ['a', 'b'], not_found: ['c', 'd'], open: 3 })
+    expect(lines).toBe('Cleared 2 marks; 3 left on this draft. 2 were already cleared.\nנסגרו 2 סימונים; נשארו 3 בטיוטה. 2 כבר נסגרו.')
     expect(isCleanServerText(lines)).toBe(true)
     expect(lines.split('\n')[1]).not.toMatch(/[A-Za-z]/)
+    expect(resolveText({ cleared: [], not_found: [], open: 0 })).toBe('Cleared 0 marks; 0 left on this draft.\nנסגרו 0 סימונים; נשארו 0 בטיוטה.')
+  })
+
+  it('the resolve lines in the singular: 1 mark, 1 was, and the Hebrew word אחד, never the digit', () => {
+    const lines = resolveText({ cleared: ['a'], not_found: ['c'], open: 1 })
+    expect(lines).toBe('Cleared 1 mark; 1 left on this draft. 1 was already cleared.\nנסגר סימון אחד; נשאר אחד בטיוטה. אחד כבר נסגר.')
+    expect(isCleanServerText(lines)).toBe(true)
+    expect(lines.split('\n')[1]).not.toMatch(/[A-Za-z0-9]/)
+    expect(resolveText({ cleared: ['a'], not_found: [], open: 0 })).toBe('Cleared 1 mark; 0 left on this draft.\nנסגר סימון אחד; נשארו 0 בטיוטה.')
+  })
+
+  it('the "more marks" lines in the singular when exactly one mark is left out, with no Latin letters in the Hebrew line', () => {
+    const marks = Array.from({ length: 4 }, (_, i) => ({ id: `0f6d7c1e-5a3b-4f0a-9d57-2f9a4a7c000${i}`, post_id: 'p1', post_index: 1, kind: 'note', quote: 'ש'.repeat(1000), note: 'ה'.repeat(1000), status: 'ok' }))
+    const lines = marksText(marks).split('\n')
+    expect(marksText(marks).length).toBeLessThanOrEqual(MARKDOWN_LIMIT)
+    expect(lines.filter((line) => /^\d+\. Post /.test(line))).toHaveLength(3)
+    expect(lines.at(-2)).toBe('... 1 more mark: fix and clear these, then call get_draft again.')
+    expect(lines.at(-1)).toBe('... עוד סימון אחד: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.')
+    expect(lines.at(-1)).not.toMatch(/[A-Za-z0-9]/)
   })
 
   it('the marks text of no marks at all is still a short, clean text (the function is total)', () => {
@@ -375,7 +432,7 @@ describe('update_post with resolve_marks', () => {
     const parts = texts(result)
     const at = parts.findIndex((part) => part.startsWith('Cleared '))
     expect(at).toBeGreaterThan(0)
-    expect(parts[at]).toBe('Cleared 2 marks; 1 left on this draft.\nנסגרו 2 סימונים; נשארו 1 בטיוטה.')
+    expect(parts[at]).toBe('Cleared 2 marks; 1 left on this draft.\nנסגרו 2 סימונים; נשאר אחד בטיוטה.')
     expect(parts[at + 1]).toMatch(/^Draft \S+, version 2, /)
     expect(at + 2).toBe(parts.length)
     // The edit result is what it was: the draft, the view and the change text.
@@ -389,7 +446,7 @@ describe('update_post with resolve_marks', () => {
   it('an id that is already cleared is counted as such, and the others are cleared', async () => {
     const a = await addMark('p1', 'עולם')
     const result = await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן', resolve_marks: [a, NIL] })
-    expect(texts(result).find((part) => part.startsWith('Cleared '))).toBe('Cleared 1 marks; 0 left on this draft. 1 were already cleared.\nנסגרו 1 סימונים; נשארו 0 בטיוטה. 1 כבר נסגרו.')
+    expect(texts(result).find((part) => part.startsWith('Cleared '))).toBe('Cleared 1 mark; 0 left on this draft. 1 was already cleared.\nנסגר סימון אחד; נשארו 0 בטיוטה. אחד כבר נסגר.')
   })
 
   it('after a 412 nothing is cleared, and after a 400 either', async () => {
@@ -426,7 +483,7 @@ describe('update_post with resolve_marks', () => {
     const a = await addMark('p1', 'עולם')
     await setFlag('off')
     const ok = await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן', resolve_marks: [a] })
-    expect(texts(ok).find((part) => part.startsWith('Cleared '))).toMatch(/^Cleared 1 marks; 0 left/)
+    expect(texts(ok).find((part) => part.startsWith('Cleared '))).toMatch(/^Cleared 1 mark; 0 left/)
     for (const resolve_marks of [['not-a-uuid'], Array.from({ length: 101 }, () => NIL)]) {
       const bad = await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם שוב', resolve_marks })
       expect(bad.isError).toBe(true)
@@ -462,7 +519,7 @@ describe('clearing only (update_post and update_draft with just resolve_marks)',
     expect(resolves(seen)).toBe(1)
     expect(result.isError).toBe(false)
     expect(result.structuredContent).toEqual({ cleared: [a, gone], not_found: [NIL], open: 1 })
-    expect(texts(result)).toEqual([JSON.stringify(result.structuredContent), 'Cleared 2 marks; 1 left on this draft. 1 were already cleared.\nנסגרו 2 סימונים; נשארו 1 בטיוטה. 1 כבר נסגרו.'])
+    expect(texts(result)).toEqual([JSON.stringify(result.structuredContent), 'Cleared 2 marks; 1 left on this draft. 1 was already cleared.\nנסגרו 2 סימונים; נשאר אחד בטיוטה. אחד כבר נסגר.'])
     expect('_meta' in result).toBe(false)
     expect(result.content.some((part) => /^Draft /.test(part.text))).toBe(false)
     // No version change, no revision, no write to the draft.
@@ -479,12 +536,20 @@ describe('clearing only (update_post and update_draft with just resolve_marks)',
     await same(({ a, gone }) => call('update_draft', { id: draft.id, resolve_marks: [a, gone, NIL] }))
   })
 
-  it('an unknown or another user\'s draft is a 404, not a clear', async () => {
+  it('another user\'s mark id is never cleared: on Alice\'s draft it is not_found, on Bob\'s draft it is a 404, and his mark is still there', async () => {
     const bob = await db.insertUser({ github_id: 2, login: 'bob' })
     const theirs = await db.insertDraft(bob.id, { title: 'Bob', posts: POSTS() })
-    const result = await call('update_post', { id: theirs.id, post_id: 'p1', resolve_marks: [NIL] })
-    expect(result.isError).toBe(true)
-    expect(texts(result)[0]).toContain('not found')
+    const { rows } = await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'שלום') returning id", [theirs.id, bob.id])
+    const bobsMark = rows[0].id
+    const own = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [bobsMark] })
+    expect(own.isError).toBe(false)
+    expect(own.structuredContent).toEqual({ cleared: [], not_found: [bobsMark], open: 0 })
+    const there = await call('update_post', { id: theirs.id, post_id: 'p1', resolve_marks: [bobsMark] })
+    expect(there.isError).toBe(true)
+    expect(texts(there)[0]).toContain('not found')
+    const viaDraft = await call('update_draft', { id: theirs.id, resolve_marks: [bobsMark] })
+    expect(viaDraft.isError).toBe(true)
+    expect((await db.pg.query('select id from draft_marks where draft_id = $1', [theirs.id])).rows.map((row) => row.id)).toEqual([bobsMark])
   })
 
   it('update_draft with a title and resolve_marks saves the title, then clears', async () => {
@@ -492,7 +557,7 @@ describe('clearing only (update_post and update_draft with just resolve_marks)',
     const result = await call('update_draft', { id: draft.id, title: 'Fixed', resolve_marks: [a] })
     expect(result.isError).toBe(false)
     expect(result.structuredContent.draft.title).toBe('Fixed')
-    expect(texts(result).some((part) => part.startsWith('Cleared 1 marks; 0 left'))).toBe(true)
+    expect(texts(result).some((part) => part.startsWith('Cleared 1 mark; 0 left'))).toBe(true)
     expect(await markCount()).toBe(0)
   })
 })
@@ -560,7 +625,7 @@ describe('sealing on (I3): the marks reach an AI app as plain text and no plain 
 
     const fixed = await call('update_post', { id, post_id: 'a', text: 'fixed one two', resolve_marks: [markId] })
     expect(fixed.isError).toBe(false)
-    expect(texts(fixed).some((part) => part.startsWith('Cleared 1 marks; 0 left'))).toBe(true)
+    expect(texts(fixed).some((part) => part.startsWith('Cleared 1 mark; 0 left'))).toBe(true)
     expect((await db.pg.query('select count(*)::int as n from draft_marks where draft_id = $1', [id])).rows[0].n).toBe(0)
   })
 })
