@@ -1,0 +1,162 @@
+// @vitest-environment node
+// #984: the nine write tools of the draft connector draw no thread card by default. get_draft shows the card once, after the
+// last write. The feature flag mcp_write_card (server/admin/flags.js) at every_write gives the write tools their card again.
+// Each test runs the real MCP route on an in-process database.
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { route } from '../../server/router.js'
+import { issuePair } from '../../server/oauth/tokens.js'
+import { FLAGS } from '../../server/admin/flags.js'
+import { uiResourceUri } from '../../server/mcp/ui/index.js'
+import { INSTRUCTIONS } from '../../server/mcp/server.js'
+import { readSkillResource } from '../../server/mcp/skills.js'
+import { getPrompt } from '../../server/mcp/prompts.js'
+import { APP_URL, setupTestDb } from './helpers/db.js'
+
+const MCP = `${APP_URL}/api/mcp`
+const NEXT = ' When all writes are done, call get_draft once to show the thread.'
+const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
+const THREAD_URI = uiResourceUri('thread')
+const DRAFT_ID = '00000000-0000-4000-8000-000000000001'
+
+let db
+let token
+
+beforeAll(async () => {
+  db = await setupTestDb()
+})
+
+beforeEach(async () => {
+  await db.reset()
+  await db.pg.query("insert into oauth_clients (client_id, kind, client_name) values ('xtc_write_card', 'registered', 'Test') on conflict do nothing")
+  const alice = await db.insertUser({ github_id: 1, login: 'alice' })
+  const { rows } = await db.pg.query(
+    "insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_write_card', 'drafts', $2) returning id",
+    [alice.id, MCP]
+  )
+  token = (await issuePair(rows[0].id)).access_token
+  await db.pg.query("delete from feature_flags where name = 'mcp_write_card'")
+})
+
+async function rpc(method, params) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${token}` }
+  const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }))
+  return (await res.json()).result
+}
+const call = (name, args) => rpc('tools/call', { name, arguments: args })
+const listed = async () => (await rpc('tools/list', {})).tools
+const toolNamed = async (name) => (await listed()).find((tool) => tool.name === name)
+// The flag row, set the way the Flags page sets it (audience and value).
+const setWriteCard = (audience, value) =>
+  db.pg.query(
+    `insert into feature_flags (name, audience, value) values ('mcp_write_card', $1, $2)
+     on conflict (name) do update set audience = excluded.audience, value = excluded.value`,
+    [audience, value]
+  )
+const lastText = (result) => result.content.at(-1).text
+const textsOf = (result) => result.content.map((part) => part.text)
+
+describe('#984: the flag mcp_write_card', () => {
+  it('is an admin flag with get_draft_only as its default (the new behaviour) and every_write as the value before #984', () => {
+    const flag = FLAGS.find((item) => item.name === 'mcp_write_card')
+    expect(flag).toBeDefined()
+    expect(flag.chooser).toBe('admin')
+    expect(flag.values).toEqual(['get_draft_only', 'every_write'])
+    expect(flag.values[0]).toBe('get_draft_only')
+    expect(flag.meaning).toContain('get_draft_only')
+    expect(flag.meaning).toContain('every_write')
+  })
+})
+
+describe('#984: tools/list and the view of each write tool', () => {
+  it('by default the nine write tools have no view key, and get_draft keeps its view', async () => {
+    for (const name of NO_CARD) expect((await toolNamed(name))._meta, name).toBeUndefined()
+    expect((await toolNamed('get_draft'))._meta['openai/outputTemplate']).toBe(uiResourceUri('thread'))
+  })
+
+  it('#984: the descriptions keep their wording, so the discovery floors hold: the next step is in the state line and the instructions', async () => {
+    for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) expect((await toolNamed(name)).description, name).toContain('use the text, not get_draft.')
+  })
+
+  it('with every_write for this account, the nine write tools carry the thread view again', async () => {
+    await setWriteCard('all', 'every_write')
+    for (const name of NO_CARD) {
+      const tool = await toolNamed(name)
+      expect(tool._meta, name).toEqual({ ui: { resourceUri: THREAD_URI }, 'ui/resourceUri': THREAD_URI, 'openai/outputTemplate': THREAD_URI })
+    }
+  })
+
+  it('the list is cached as shared only when the flag gives the default list; with every_write it is private', async () => {
+    expect((await rpc('tools/list', {})).cacheScope).toBe('public')
+    await setWriteCard('all', 'every_write')
+    expect((await rpc('tools/list', {})).cacheScope).toBe('private')
+  })
+
+  it('a value for admins only (audience admin) does not change the list of a normal account', async () => {
+    await setWriteCard('admin', 'every_write')
+    expect((await toolNamed('update_post'))._meta).toBeUndefined()
+  })
+})
+
+describe('#984: a write result is the same with either value, except the next step in its state line', () => {
+  it('by default create_draft ends with the next step; with every_write it ends with the state line before #984', async () => {
+    const posts = [{ text: 'One' }, { text: 'Two' }]
+    const defaults = await call('create_draft', { title: 'Default', posts })
+    expect(defaults.isError).not.toBe(true)
+    expect(lastText(defaults).endsWith(NEXT)).toBe(true)
+    expect(defaults._meta['x-thread/posts'].map((post) => post.text)).toEqual(['One', 'Two'])
+
+    await setWriteCard('all', 'every_write')
+    const flagged = await call('create_draft', { title: 'Flagged', posts })
+    expect(flagged.isError).not.toBe(true)
+    expect(lastText(flagged)).not.toContain('call get_draft once')
+    expect(flagged._meta['x-thread/posts'].map((post) => post.text)).toEqual(['One', 'Two'])
+    expect(Object.keys(flagged.structuredContent)).toEqual(Object.keys(defaults.structuredContent))
+    expect(textsOf(flagged).length).toBe(textsOf(defaults).length)
+  })
+
+  it('by default update_post ends with the next step, its text parts stay, and structuredContent keeps its shape', async () => {
+    const made = await call('create_draft', { title: 'Edit', posts: [{ text: 'First' }, { text: 'Second' }] })
+    const postId = made.structuredContent.draft.posts[1].id
+    const edited = await call('update_post', { id: made.structuredContent.draft.id, post_id: postId, text: 'Second, edited', version: made.structuredContent.draft.version })
+    expect(edited.isError).not.toBe(true)
+    expect(lastText(edited)).toMatch(/ When all writes are done, call get_draft once to show the thread\.$/)
+    expect(edited._meta['x-thread/posts'].map((post) => post.text)).toEqual(['First', 'Second, edited'])
+    expect(edited.structuredContent.draft.version).toBe(made.structuredContent.draft.version + 1)
+  })
+
+  it('get_draft keeps its card and has no next step, with either value', async () => {
+    const made = await call('create_draft', { title: 'Read', posts: [{ text: 'Only' }] })
+    const got = await call('get_draft', { id: made.structuredContent.draft.id })
+    expect(got.isError).not.toBe(true)
+    expect(lastText(got)).not.toContain('call get_draft once')
+    expect(got._meta['x-thread/outline'].posts).toHaveLength(1)
+    await setWriteCard('all', 'every_write')
+    expect(lastText(await call('get_draft', { id: made.structuredContent.draft.id }))).not.toContain('call get_draft once')
+  })
+})
+
+describe('#984: the instructions, the skill and the prompts say to call get_draft once at the end', () => {
+  it('INSTRUCTIONS says it in English and in Hebrew, and stays within 1024 bytes', () => {
+    expect(INSTRUCTIONS).toContain('read the draft once')
+    expect(INSTRUCTIONS).toContain('קרא את הטיוטה פעם אחת')
+    expect(Buffer.byteLength(INSTRUCTIONS)).toBeLessThanOrEqual(1024)
+  })
+
+  it('the skill says it in English and in Hebrew, next to the edit-first rules', () => {
+    const skill = readSkillResource('skill://x-thread-drafts/SKILL.md')[0].text
+    expect(skill).toContain('call `get_draft` once')
+    expect(skill).toContain('קרא ל-get_draft פעם אחת')
+  })
+
+  it('the thread prompts and the edit prompts say to call get_draft once after the last write', () => {
+    const text = (name, args) => {
+      const got = getPrompt(name, args, { origin: APP_URL })
+      expect(got.problem, name).toBeUndefined()
+      return JSON.stringify(got.result)
+    }
+    expect(text('thread_from_notes', { notes: 'A note' })).toContain('call `get_draft` once')
+    expect(text('new_thread', { topic: 'Coffee' })).toContain('call `get_draft` once')
+    expect(text('tighten_draft', { draft: DRAFT_ID })).toContain('call `get_draft` once')
+    expect(text('rewrite_hook', { draft: DRAFT_ID })).toContain('call `get_draft` once')
+  })
+})

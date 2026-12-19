@@ -64,7 +64,8 @@ describe('the admin over REST', () => {
       ['components', 'default', ['default', 'rare'], 'default'],
       ['share_views', 'off', ['off', 'on'], 'off'],
       ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow'],
-      ['header', 'right', ['right', 'left'], 'right']
+      ['header', 'right', ['right', 'left'], 'right'],
+      ['mcp_write_card', 'get_draft_only', ['get_draft_only', 'every_write'], 'get_draft_only'] // #984
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })

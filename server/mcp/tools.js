@@ -17,7 +17,7 @@ import { mcpAdminReason } from '../admin/role.js'
 import { PREVIOUS_POST } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
 import { changeMeta, changesText } from './edit-result.js'
-import { stateLine } from './state-line.js'
+import { NO_CARD_WRITES, stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
 import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
@@ -784,11 +784,15 @@ function describe(name, base) {
 // xMaxLength (X weighted limit) is checked here, not by JSON Schema, so clients get a plain schema without it.
 const publicSchema = (schema) => JSON.parse(JSON.stringify(schema, (key, value) => (key === 'xMaxLength' ? undefined : value)))
 
-/** The tools/list entries the caller may see: the normal tools, plus the admin tools this caller may see. */
-export function listTools(caller, origin) {
+/**
+ * The tools/list entries the caller may see: the normal tools, plus the admin tools this caller may see. `writeCard` is true when the
+ * flag mcp_write_card is every_write for this caller: then the nine write tools carry the thread view again (#984). The default is false.
+ */
+export function listTools(caller, origin, { writeCard = false } = {}) {
   const normal = TOOLS.map(({ name, description, inputSchema }) => {
     const [title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint] = META[name]
-    const uri = VIEW_OF[name] ? uiResourceUri(VIEW_OF[name]) : null
+    const hidden = !writeCard && NO_CARD_WRITES.includes(name)
+    const uri = VIEW_OF[name] && !hidden ? uiResourceUri(VIEW_OF[name]) : null
     return {
       name,
       title,
@@ -832,7 +836,7 @@ export async function callTool(name, args, { caller, origin }) {
       if (text) result.content.push({ type: 'text', text })
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
-    addStateLine(result, name, args, origin)
+    addStateLine(result, name, args, origin, writeCardOf(name, caller))
     return result
   } catch (err) {
     logError(`[mcp] tool failed ${name}`, err)
@@ -850,11 +854,16 @@ function threadTexts(name, result, origin) {
   return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
 }
 
+/** #984: whether the flag mcp_write_card is every_write for this caller (read with the caller). Only the nine write tools use it. */
+function writeCardOf(name, caller) {
+  return !NO_CARD_WRITES.includes(name) || caller?.writeCard === true
+}
+
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */
-function addStateLine(result, name, args, origin) {
+function addStateLine(result, name, args, origin, writeCard) {
   if (result.isError) return
   const uploadOnly = name === 'add_image_from_url' && args.postId === undefined && args.replace === undefined
-  const line = stateLine(result.structuredContent?.draft, name, origin, { postId: args.postId ?? args.post_id, uploadOnly, uploadLink: result.structuredContent?.upload !== undefined })
+  const line = stateLine(result.structuredContent?.draft, name, origin, { postId: args.postId ?? args.post_id, uploadOnly, uploadLink: result.structuredContent?.upload !== undefined, writeCard })
   if (line) result.content.push({ type: 'text', text: line })
 }
 

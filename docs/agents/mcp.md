@@ -190,11 +190,19 @@ Every draft result ends with a state line (id, version, post count, images, edit
 
 Some tools can show their result as a small view inside an app that supports MCP Apps:
 
-- `get_draft`, `create_draft`, `create_thread_from_text` and `split_text` show the thread view: X-style
-  post cards, a character counter, your images and an "Open in editor" link.
-- The edit tools (`update_draft`, `add_post`, `update_post`, `remove_post`, `move_post`, `remove_image`,
-  `add_image_from_url`) show the thread view too, drawn from the draft as saved by that edit, never from an
-  earlier read. They show only what changed. The view has each changed post now with its text before the edit,
+- `get_draft` and `split_text` show the thread view: X-style post cards, a character counter, your images and an
+  "Open in editor" link.
+- By default (#984) the write tools `create_draft`, `create_thread_from_text`, `update_draft`, `add_post`,
+  `update_post`, `remove_post`, `move_post`, `remove_image` and `add_image_from_url` draw no card. Their state line
+  and the server instructions say to call `get_draft` once after the last write, and that card shows the finished
+  thread. The tool descriptions keep their wording: the discovery floors depend on it (#984).
+  The feature flag `mcp_write_card` is set on the Flags page: `get_draft_only` (the default) or `every_write`,
+  which gives the nine write tools the thread view again, as before #984. The flag is read per account in the
+  token check. Its audience decides who gets the value: nobody, everyone (`all`), or only the accounts that manage
+  flags (the default audience). Hosts may keep an older tool list until they list the tools again.
+- With `every_write`, the edit tools (`update_draft`, `add_post`, `update_post`, `remove_post`, `move_post`,
+  `remove_image`, `add_image_from_url`) show the thread view too, drawn from the draft as saved by that edit, never
+  from an earlier read. They show only what changed. The view has each changed post now with its text before the edit,
   each removed post, the new version and a "Show all posts" button. The text quotes each changed post as it is now,
   so a result stays short. A repeat of the same edit writes nothing and says so in one line. The whole draft is shown instead when
   it has fewer than 4 posts, when most of its posts changed, when another write landed since the edit read the
