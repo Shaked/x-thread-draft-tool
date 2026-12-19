@@ -194,8 +194,10 @@ Some tools can show their result as a small view inside an app that supports MCP
   "Open in editor" link.
 - By default (#984) the write tools `create_draft`, `create_thread_from_text`, `update_draft`, `add_post`,
   `update_post`, `remove_post`, `move_post`, `remove_image` and `add_image_from_url` draw no card. Their state line
-  and the server instructions say to call `get_draft` once after the last write, and that card shows the finished
-  thread. The tool descriptions keep their wording: the discovery floors depend on it (#984).
+  says to call `get_draft` once after the last write, and that card shows the finished thread. The server
+  instructions say to read the draft once without naming a tool, because a tool name there moves the discovery
+  floors (#984); the skill and the prompts name `get_draft`. The tool descriptions keep their wording for the same
+  reason. Switching to `every_write` does not change the instructions, the skill or the prompts.
   The feature flag `mcp_write_card` is set on the Flags page: `get_draft_only` (the default) or `every_write`,
   which gives the nine write tools the thread view again, as before #984. The flag is read per account in the
   token check. Its audience decides who gets the value: nobody, everyone (`all`), or only the accounts that manage

@@ -51,6 +51,12 @@ describe('changelogEntries', () => {
     expect(entry).toMatchObject({ area: null, link: null, details: '', summary: '' })
   })
 
+  it('keeps a Use line out of the public summary, wherever it sits, and does not let it displace a content line', () => {
+    const text = '# Saves\n\nUse: Open a draft and press Share.\n- A draft opens sooner.\n\nArea: Speed\nLink: https://x.test/pull/5\n'
+    const [entry] = changelogEntries([file('20261218-100000-use.md', text)])
+    expect(entry).toMatchObject({ summary: 'A draft opens sooner.', details: '' })
+  })
+
   it('reads indented Area and Link lines, as the lint does', () => {
     const [entry] = changelogEntries([file('20261125-100002-indent.md', '# I\n\n- Works.\n\n  Area: Admin\n  Link: https://x.test/pull/3\n')])
     expect(entry).toMatchObject({ area: 'Admin', link: 'https://x.test/pull/3', summary: 'Works.' })

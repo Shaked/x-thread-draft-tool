@@ -28,6 +28,9 @@ Rules:
 - `Area:` is one word from this list: Drafts, Editor, AI apps, Admin, Design, Speed, Security, Docs. The page groups
   the entries by it.
 - `Link:` is the address of the pull request. It starts with `https://`. The page links to it.
+- `Use:` (optional) is one plain line on how a person tries the change. The owner's production message shows the first
+  `Use:` line as "Try it:" and a second `Use:` line after it (two are shown). Put it after the 1 to 5 lines, not before
+  them: it is a field, like `Area:` and `Link:`.
 - Plain words only in the lines above `## Technical details`. No issue numbers, task ids, file names, code spans,
   model names or emoji. The Technical details part may hold file names and code.
 - Say what a person can now do or see, not how it was built.
@@ -41,6 +44,7 @@ Example:
 - After an AI app edits a draft, its card shows the changed posts, each with its text before the edit.
 - A button shows the whole thread.
 
+Use: Ask an AI app to edit a draft, then open its card.
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/430
 
@@ -77,12 +81,13 @@ file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screen
   `<entry name>.png` as an artifact. The live notice of the deploy downloads it (`docs/operations/telegram.md`). A page
   entry with no artifact (the job failed, or the commit has no pull request) sends text only.
 - The job's picture is 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB,
-  over the limit; 136 KB at scale 1). At most 200 KB, checked by the job. `ui-shot` allows one answer, `404 /api/keys/me`
+  over the limit; 136 KB at scale 1). At most 200,000 bytes, checked by the job. `ui-shot` allows one answer, `404 /api/keys/me`
   for a dev user with no key record (server/routes/keys.js); every other failure still fails the picture.
 - Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
 - Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.
   The path is relative to the entry's folder. Any other link (`docs/changelogs/img/...`, a URL, a `../` path) fails the check.
-- The PNG is at most 200 KB (exactly 200 KB passes), at device scale 2, from the pull request's own build. Take it with the
+- The PNG is at most 200,000 bytes (exactly 200,000 passes; the owner notice's `pictureBytes` limit, so a larger picture
+  would be sent as text), at device scale 2, from the pull request's own build. Take it with the
   `ui-debug` skill's script: `node scripts/ui-shot.mjs --user admin --routes <page> --widths 390 --scale 2 --out test-results/ui-shot`.
   It writes `test-results/ui-shot/<route>-390-light-en.png`: `/` becomes `home`, `/admin/users` becomes `admin-users`.
   Copy that file to `docs/changelogs/img/<same name>.png`. It needs the built app and the local API (see the skill).

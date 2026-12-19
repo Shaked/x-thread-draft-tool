@@ -25,6 +25,15 @@ const SHARE_VIEWS = [
   { value: 'on', label: 'On' }
 ]
 
+// Off and On, like the share view log (draft-marks plan section 8).
+const MARKS = SHARE_VIEWS
+
+// The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
+const WRITE_CARD = [
+  { value: 'get_draft_only', label: 'One card, at the end' },
+  { value: 'every_write', label: 'A card after each save' }
+]
+
 const HEADERS = [
   { value: 'right', label: 'Menu on the right' },
   { value: 'left', label: 'Menu on the left' }
@@ -139,6 +148,16 @@ export default function AdminFlagsPage() {
           <FlagControls flags={state.flags} name="header" legend="Top bar" options={HEADERS} choose={choose('header')} />
         </Section>
       )}
+      {flagOf(state.flags, 'marks') && (
+        <Section title="Marks" headingLevel={2} description="Mark mode in the editor: tap words to mark what an AI app should fix.">
+          <FlagControls flags={state.flags} name="marks" legend="Marks" options={MARKS} choose={choose('marks')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'mcp_write_card') && (
+        <Section title="MCP write card" headingLevel={2} description="AI apps show a card after each save, or one card at the end, from get_draft.">
+          <FlagControls flags={state.flags} name="mcp_write_card" legend="MCP write card" options={WRITE_CARD} choose={choose('mcp_write_card')} />
+        </Section>
+      )}
     </Stack>
   )
 }
@@ -152,7 +171,7 @@ function FlagControls({ flags, name, legend, options, choose }) {
   const flag = flagOf(flags, name)
   return (
     <Stack gap={4}>
-      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views') || name === 'encryption' ? 'column' : 'row'} />
+      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views' && name !== 'marks') || name === 'encryption' ? 'column' : 'row'} />
       <SegmentedControl legend="Who gets it" value={flag?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} help={flag?.removable ? removableText(options, flag.value) : undefined} />
     </Stack>
   )

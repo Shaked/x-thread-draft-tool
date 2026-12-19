@@ -141,7 +141,7 @@ function checkWords(raw, line, n, add, rules) {
  * or see: no failure as the news (an HTTP status code, "failed", "error", "broken", "crash") and no word from `jargon`.
  */
 function checkChangelogNews(body, add, rules) {
-  const first = body.slice(1).find(({ text }) => !/^(Area|Link|Screenshot):/.test(text.trim()))
+  const first = body.slice(1).find(({ text }) => !/^(Area|Link|Screenshot|Use):/.test(text.trim()))
   for (const { n, text } of [body[0], first].filter(Boolean)) {
     const failure = FAILURE_AS_NEWS.exec(text)
     if (failure) add(n, 'changelog-news', `"${failure[0]}" makes the old failure the news. Say what a person can now do or see`)
@@ -157,7 +157,7 @@ function checkShape(lines, add, rules) {
   if (!/^# \S/.test(first)) add(1, 'shape', 'start with one "# " title that says what changed for a person')
   const fields = (name) => body.filter(({ text }) => text.trim().startsWith(`${name}:`))
   checkChangelogNews(body, add, rules)
-  const rest = body.slice(1).filter(({ text }) => !/^(Area|Link):/.test(text.trim()))
+  const rest = body.slice(1).filter(({ text }) => !/^(Area|Link|Use):/.test(text.trim()))
   if (rest.length < 1 || rest.length > 5) add(1, 'shape', 'write 1 to 5 short lines under the title')
   const area = fields('Area')
   if (area.length !== 1) {

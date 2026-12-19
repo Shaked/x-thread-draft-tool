@@ -3,7 +3,7 @@
 // The CI job `changelog-screens` (.github/workflows/tests.yml) runs this on the built app; the deploy notice later
 // downloads the pictures from that job (scripts/changelog-pictures.mjs). Each picture is <out>/<entry name>.png:
 // 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB, over the
-// 200 KB limit), and at most 200 KB (the same limit as the notice). `Screens: /<route> signed out` takes it signed out.
+// 200 KB limit), and at most 200,000 bytes (the notice's pictureBytes). `Screens: /<route> signed out` takes it signed out.
 //
 //   BASE_SHA=<base commit> node scripts/changelog-screens.mjs --out test-results/changelog-screens
 //
@@ -16,7 +16,7 @@ import { parseScreens } from './screens-route.mjs'
 import { shotName } from './ui-shot.mjs'
 
 const DIR = 'docs/changelogs/'
-export const PICTURE_MAX = 200 * 1024 // the same limit as the notice and the changelog check
+export const PICTURE_MAX = 200000 // the owner-updates notice's pictureBytes, and the changelog check's SHOT_MAX
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47]
 
 /**
@@ -38,7 +38,7 @@ export function screenPlan(nameStatus, readText) {
 
 /** Pure: the problem with a picture of `size` bytes whose first four bytes are `head`, or '' when it is a PNG of at most PICTURE_MAX bytes. */
 export function pictureProblem(size, head) {
-  if (size > PICTURE_MAX) return `the picture is ${size} bytes, over 200 KB`
+  if (size > PICTURE_MAX) return `the picture is ${size} bytes, over 200,000 bytes`
   if (!PNG_MAGIC.every((b, i) => head[i] === b)) return 'the picture is not a PNG'
   return ''
 }

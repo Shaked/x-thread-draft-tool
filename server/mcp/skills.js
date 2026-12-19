@@ -40,10 +40,10 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
 
 1. Writing a thread: when the user asks for a thread or posts, save it with \`create_thread_from_text\` (or
    \`create_draft\`) and give the draft url; you may show the posts as a short preview. A draft publishes nothing;
-   \`delete_draft\` removes it. \`split_text\` only shows the split and saves nothing. Show the posts only when no card shows them.
+   \`delete_draft\` removes it. \`split_text\` only shows the split and saves nothing. Show the posts only when no card shows them. After the last write, call \`get_draft\` once to show the thread.
 2. Tighten: call \`get_draft_outline\` to see which posts are over 280 characters, read their text with \`get_draft\`,
    propose shorter text as before and after, as block quotes. With the \`tighten_draft\` prompt, change a post after the
-   user agrees; for a direct request, change it at once.
+   user agrees.
 3. Review: \`get_draft\` and \`export_draft\` (numbered). List problems and a fix for each.
    To count posts or characters, use \`get_draft_outline\`, not \`get_draft\`. \`list_drafts\` returns summaries; pass detail full only when you need the posts.
 4. Share: \`create_share_link\` makes read links: by default one use, expiring after 1 hour; with one_time false, until it expires. \`revoke_share_link\` stops a link (or all of a draft's links) at once.
@@ -74,7 +74,7 @@ Edit first, then show (the same rules in English and Hebrew):
 - R2. Change only what was asked: one \`update_post\` per changed post; other posts stay as they are. Use \`update_draft\`
   with posts only when the user asks to rewrite the whole thread.
 - R3. Short answer: say in one or two lines what changed, with the draft link as the state line gives it. Do not repeat
-  post text a card already shows. Show post text only when the user asks or no card shows it, and then only the changed posts.
+  post text a card already shows. Show post text only when the user asks or no card shows it, and then only the changed posts. After the last write, call \`get_draft\` once.
 - R4. Options and post text as quotes: each is a numbered item, its text a block quote (\`> \`). Never a block of code
   (R8 is the one exception), never a table. Lists and bullets are normal markdown.
 - R5. Hebrew: keep the user's language and keep Hebrew exactly as written: no monospace, no fence, no direction characters.
@@ -114,11 +114,11 @@ Which one should I use for post 1?
 - Tool names, ids and JSON stay in ASCII.
 - The app counts UTF-16 units. Each Hebrew letter and each vowel mark counts 1, a simple emoji counts 2.
   This matches how X counts Hebrew. Links and some emoji can count differently on X.
-- Mixed Hebrew and English text can display in an odd order; that is display only, the text is unchanged.
+- Mixed text can display in an odd order; the text is unchanged.
 
 ## Prompts
 
-The connector also offers seven prompts (slash commands): \`thread_from_notes\`, \`tighten_draft\`,
+The connector also offers seven prompts: \`thread_from_notes\`, \`tighten_draft\`,
 \`review_before_publish\`, \`rewrite_hook\`, \`new_thread\`, \`my_drafts\` and \`share_draft\`.
 
 ## Safety
