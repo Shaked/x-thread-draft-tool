@@ -70,6 +70,30 @@ describe('tapOutcome: rule 1, a tap inside a mark', () => {
   })
 })
 
+describe('tapOutcome: which mark a tap opens where two overlap (onTop)', () => {
+  const text = 'one two three'
+  const two = () => word(text, 1)
+  const open = (marks) => tapOutcome({ text, marks, word: two(), kind: 'hebrew' })
+
+  it('opens the shorter mark when two start at the same word', () => {
+    expect(open([{ id: 'long', kind: 'hebrew', start: 4, end: 13 }, { id: 'short', kind: 'note', start: 4, end: 7 }])).toEqual({ type: 'open', id: 'short' })
+    expect(open([{ id: 'short', kind: 'note', start: 4, end: 7 }, { id: 'long', kind: 'hebrew', start: 4, end: 13 }])).toEqual({ type: 'open', id: 'short' })
+  })
+
+  it('opens the mark made later on the same range, whatever their order in the list', () => {
+    const newer = { id: 'newer', kind: 'note', start: 4, end: 7, created_at: '2026-12-19T10:00:00.000Z' }
+    const older = { id: 'older', kind: 'hebrew', start: 4, end: 7, created_at: '2026-12-19T09:00:00.000Z' }
+    expect(open([newer, older])).toEqual({ type: 'open', id: 'newer' })
+    expect(open([older, newer])).toEqual({ type: 'open', id: 'newer' })
+  })
+
+  it('counts a mark with no created_at as the newest, then takes the later one in the list', () => {
+    const saved = { id: 'saved', kind: 'hebrew', start: 4, end: 7, created_at: '2026-12-19T09:00:00.000Z' }
+    expect(open([{ id: 'unsaved', kind: 'note', start: 4, end: 7 }, saved])).toEqual({ type: 'open', id: 'unsaved' })
+    expect(open([{ id: 'a', kind: 'hebrew', start: 4, end: 7 }, { id: 'b', kind: 'note', start: 4, end: 7 }])).toEqual({ type: 'open', id: 'b' })
+  })
+})
+
 describe('tapOutcome: rule 2, growing a mark', () => {
   it('grows a mark of the chosen kind to the word right after it', () => {
     const text = 'one two three'

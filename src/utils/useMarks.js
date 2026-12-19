@@ -34,6 +34,10 @@ const failureOf = (error, { creating = false } = {}) => {
  *   `cancelled()` says the dialog was closed: during that save, no POST is sent; while the POST was on the way, the new mark is then
  *   cleared, not shown.
  *   A `patch` with `start`, `end` and `quote` (the dialog's word buttons) shows the new range once the server has it;
+ * - `merge(id, { start, end, quote }, absorb)`: a stroke's join (docs/plans/draft-marks-brush.md 3.5). The keeper `id` shows the joined range
+ *   and the marks of `absorb` leave the screen at once; one job of the keeper's queue sends its PATCH (400 ms after the last change, as `grow`)
+ *   and then one resolve for every absorbed mark. Two merges close together send every absorbed id;
+ * - `clearQuietly(id)`: clears a mark at once with the resolve route, with no toast, and drops it from the list (a half-done split, a cancelled note);
  * - `resolveId(id)`: the current id of a mark made in this session (an optimistic id becomes the server's id when the POST answers).
  * A write that fails puts the mark back to what the server last said, reloads the list and shows a danger toast.
  */
@@ -42,7 +46,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const [loaded, setLoaded] = useState(false)
   const [epoch, setEpoch] = useState(0)
   const confirmed = useRef(new Map()) // id -> the mark as the server last answered
-  const queues = useRef(new Map()) // id -> { id, chain, timer, range, running, dead }
+  const queues = useRef(new Map()) // id -> { id, chain, timer, range, absorb, running, dead }
   const aliases = useRef(new Map()) // optimistic id -> server id
   const etag = useRef(null)
   const counter = useRef(0)
@@ -178,7 +182,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     const key = resolveId(id)
     let queue = queues.current.get(key)
     if (!queue) {
-      queue = { id: key, chain: Promise.resolve(), timer: null, range: null, running: 0, dead: false }
+      queue = { id: key, chain: Promise.resolve(), timer: null, range: null, absorb: new Set(), running: 0, dead: false }
       queues.current.set(key, queue)
     }
     return queue
@@ -186,12 +190,20 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const enqueue = (queue, job) => {
     queue.running += 1
     writes.current += 1
-    const run = queue.chain.then(() => (queue.dead ? { ok: false } : job())).finally(() => {
+    const run = queue.chain.then(() => (queue.dead ? skip(queue) : job())).finally(() => {
       queue.running -= 1
       writes.current += 1
     })
     queue.chain = run.catch(() => {})
     return run
+  }
+  // A job of a dead queue does not run. Marks a merge left on it (its POST failed) work again and show again; a queue that was itself
+  // absorbed has already handed its set on (merge).
+  const skip = (queue) => {
+    const left = takeAbsorbed(queue)
+    left.forEach(release)
+    if (left.length) reload()
+    return { ok: false }
   }
   const forget = (queue) => {
     queue.dead = true
@@ -242,15 +254,43 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     })
   }
 
+  // The marks a merge took in, waiting on the keeper's queue: the keeper's PATCH and their resolve are one job, so `busy()` stays true between
+  // them and a poll cannot bring them back. A job takes the set with the range it sends (`takeAbsorbed`) and clears it.
+  const takeAbsorbed = (queue) => {
+    const taken = [...queue.absorb]
+    queue.absorb.clear()
+    return taken
+  }
+  // An absorbed mark's queue is done: its server row is cleared (success) or must work again (failure, the list is read again).
+  const release = (other) => {
+    other.dead = false
+    if (queues.current.get(other.id) === other) queues.current.delete(other.id)
+  }
+  const clearAbsorbed = async (others) => {
+    // A POST already on the way finishes first, so its server id is known; a mark whose POST failed has no row and is left out.
+    await Promise.all(others.map((other) => other.chain))
+    const ids = others.map((other) => other.id).filter((id) => !String(id).startsWith(LOCAL))
+    if (ids.length) await marksApi.resolve(latest.current.draftId, ids)
+    others.forEach(forget)
+  }
+
   const sendRange = (queue) => {
-    const range = queue.range
+    const sent = queue.range
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      // Taken when the job runs: a merge that absorbs this mark meanwhile still hands them on. A newer range waiting goes now, with them.
+      const range = queue.range ?? sent
+      clearTimeout(queue.timer)
+      queue.timer = null
+      queue.range = null
+      const others = takeAbsorbed(queue)
       try {
         settle(queue, await marksApi.update(latest.current.draftId, queue.id, range))
+        if (others.length) await clearAbsorbed(others)
         return { ok: true }
       } catch (error) {
+        others.forEach(release)
         rollback(queue, error)
         return { ok: false, status: error?.status }
       }
@@ -267,6 +307,29 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     queue.timer = setTimeout(() => sendRange(queue), GROW_DELAY_MS)
   }
 
+  // A stroke that joins marks (3.5): the keeper shows the joined range, the absorbed marks leave the screen, their own writes stop, and the
+  // keeper's queue sends one PATCH and one resolve for all of them (every `merge` before that send adds its ids).
+  const merge = (id, range, absorb) => {
+    const queue = queueOf(id)
+    const gone = absorb.map((other) => queueOf(other)).filter((other) => other !== queue)
+    const hidden = new Set([...absorb, ...gone.map((other) => other.id)])
+    for (const other of gone) {
+      clearTimeout(other.timer)
+      other.timer = null
+      other.range = null
+      other.dead = true
+      // A mark that was itself waiting to resolve others hands them on.
+      other.absorb.forEach((inner) => queue.absorb.add(inner))
+      other.absorb.clear()
+      queue.absorb.add(other)
+    }
+    setList((marks) => marks.filter((mark) => !hidden.has(mark.id)).map((mark) => (mark.id === queue.id ? { ...mark, ...range } : mark)))
+    queue.range = range
+    writes.current += 1
+    clearTimeout(queue.timer)
+    queue.timer = setTimeout(() => sendRange(queue), GROW_DELAY_MS)
+  }
+
   // The dialog's writes wait for the server. A change of range that is still waiting for its 400 ms goes out with them.
   const update = (id, patch) => {
     const queue = queueOf(id)
@@ -275,14 +338,26 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      const others = takeAbsorbed(queue)
       try {
         settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), 'start' in patch)
+        if (others.length) await clearAbsorbed(others)
         return { ok: true }
       } catch (error) {
+        others.forEach(release)
         rollback(queue, error)
         return { ok: false, status: error?.status }
       }
     })
+  }
+
+  // Clears a mark at once, with no toast of its own: the resolve route, then the mark leaves the list and `confirmed` (a poll that answered
+  // between the POST and the resolve may show it). A resolve that fails reads the list again.
+  const clearQuietly = async (id) => {
+    await marksApi.resolve(latest.current.draftId, [id]).catch(() => reload())
+    confirmed.current.delete(id)
+    setList((marks) => marks.filter((mark) => mark.id !== id))
+    writes.current += 1
   }
 
   const createNow = async (spec, { cancelled = () => false } = {}) => {
@@ -298,11 +373,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       const saved = await marksApi.create(latest.current.draftId, spec)
       if (cancelled()) {
         // Cancel came while the POST was on the way: Cancel leaves no mark, so the new one is cleared at once.
-        await marksApi.resolve(latest.current.draftId, [saved.id]).catch(() => reload())
-        // A poll that answered between the POST and the resolve may show it: it goes from the screen too.
-        confirmed.current.delete(saved.id)
-        setList((marks) => marks.filter((mark) => mark.id !== saved.id))
-        writes.current += 1
+        await clearQuietly(saved.id)
         return { ok: false, cancelled: true }
       }
       confirmed.current.set(saved.id, saved)
@@ -323,12 +394,19 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      const others = takeAbsorbed(queue) // marks a waiting merge took in go with their keeper
       try {
-        await marksApi.resolve(latest.current.draftId, [queue.id])
+        await Promise.all(others.map((other) => other.chain))
+        const extra = others.map((other) => other.id).filter((other) => !String(other).startsWith(LOCAL))
+        await marksApi.resolve(latest.current.draftId, [queue.id, ...extra])
+        others.forEach(forget)
         forget(queue)
         say('Mark removed', 'neutral')
         return { ok: true }
       } catch (error) {
+        // The marks a waiting merge took in were hidden: they work again, and the list is read again so they show.
+        others.forEach(release)
+        if (others.length) reload()
         say(failureOf(error))
         return { ok: false, status: error?.status }
       }
@@ -336,5 +414,5 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
 
   const marks = useMemo(() => marksOf(posts, list), [posts, list])
-  return { marks, loaded, create, grow, createNow, update, remove, resolveId, reload }
+  return { marks, loaded, create, grow, merge, createNow, clearQuietly, update, remove, resolveId, reload }
 }

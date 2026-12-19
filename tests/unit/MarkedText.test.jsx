@@ -67,6 +67,31 @@ describe('MarkedText', () => {
     expect(marksIn(inner).map((mark) => mark.id)).toEqual(['outer', 'inner', 'outer'])
   })
 
+  it('draws the shorter mark where two start at the same word, so a mark inside another always shows (onTop)', () => {
+    const p = draw('one two three', [
+      { id: 'short', kind: 'shorter', start: 4, end: 7 },
+      { id: 'long', kind: 'hebrew', start: 4, end: 13 }
+    ])
+    expect(marksIn(p)).toEqual([
+      { kind: 'shorter', id: 'short', text: 'two' },
+      { kind: 'hebrew', id: 'long', text: ' three' }
+    ])
+  })
+
+  it('draws the mark made later (created_at) on the same range, and one with no created_at as the newest', () => {
+    const range = { start: 4, end: 7 }
+    const older = draw('one two three', [
+      { id: 'new', kind: 'voice', ...range, created_at: '2026-12-19T10:00:00.000Z' },
+      { id: 'old', kind: 'hebrew', ...range, created_at: '2026-12-19T09:00:00.000Z' }
+    ])
+    expect(marksIn(older)).toEqual([{ kind: 'voice', id: 'new', text: 'two' }])
+    const unsaved = draw('one two three', [
+      { id: 'unsaved', kind: 'voice', ...range },
+      { id: 'saved', kind: 'hebrew', ...range, created_at: '2026-12-19T09:00:00.000Z' }
+    ])
+    expect(marksIn(unsaved)).toEqual([{ kind: 'voice', id: 'unsaved', text: 'two' }])
+  })
+
   it('ignores a mark that is empty, outside the text, of an unknown kind or has no whole offsets', () => {
     const p = draw('one two', [
       { id: 'a', kind: 'hebrew', start: 2, end: 2 },
