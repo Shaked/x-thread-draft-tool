@@ -143,7 +143,7 @@ export default function AdminFlagsPage() {
         </Section>
       )}
       {flagOf(state.flags, 'marks') && (
-        <Section title="Marks" headingLevel={2} description={flagOf(state.flags, 'marks').meaning}>
+        <Section title="Marks" headingLevel={2} description="Mark mode in the editor: tap words to mark what an AI app should fix.">
           <FlagControls flags={state.flags} name="marks" legend="Marks" options={MARKS} choose={choose('marks')} />
         </Section>
       )}

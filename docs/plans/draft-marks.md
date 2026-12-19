@@ -568,6 +568,7 @@ Deviations:
 - Task 1: `server/admin/delete-user.js` (the `marks` count in the dry run) moved from Task 2 to Task 1, with `tests/api/admin-schema.test.js` (`draft_marks` in the list of tables with a path to users) and `tests/api/admin-delete.test.js`: `admin-schema.test.js` fails for any new table that reaches users until the A9 delete counts cover it. Task 2's file list and tests are updated.
 - Task 1: also changed, outside its Files list, to keep tests and docs true: `tests/api/auth.test.js` and `tests/api/flag-audience.test.js` (the flags answer has the sixth key `marks`), `tests/api/oauth-migration.test.js` (the migration list), `server/openapi.js` (one word: the `flags` description names `marks`), and the flag lists in `docs/agents/api.md`, `docs/operations/admin.md` and `docs/features/platform-and-auth.md`. New test files: `tests/api/draft-marks-schema.test.js` (migration twice, range checks, cascade) and `tests/unit/markKinds.test.js`.
 - Design review (fable): agents without MCP: `GET /drafts/:id/marks` answers `kinds` (label and meaning of each kind present), and `docs/agents/api.md` and `public/llms.txt` always get the marks routes.
+- Task 1: the Marks section has its own one-sentence description (ui-design copy limit), not the flag's meaning.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |

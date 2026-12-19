@@ -161,7 +161,7 @@ describe('admin feature flags page', () => {
     const user = userEvent.setup()
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Marks', level: 2 })).toBeInTheDocument()
-    expect(screen.getByText('Mark mode in the editor.')).toBeInTheDocument()
+    expect(screen.getByText('Mark mode in the editor: tap words to mark what an AI app should fix.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Off' }).checked).toBe(true)
     await user.click(screen.getByRole('radio', { name: 'On' }))
     await waitFor(() => expect(screen.getByRole('radio', { name: 'On' }).checked).toBe(true))
