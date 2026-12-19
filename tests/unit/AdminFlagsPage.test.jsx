@@ -174,6 +174,35 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
   })
 
+  it('sets the mcp_write_card value from the MCP write card section (#984)', async () => {
+    const state = { value: 'get_draft_only', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', 'default'),
+            flag('components', 'default'),
+            { name: 'mcp_write_card', value: state.value, audience: state.audience, audiences: ['none', 'admin', 'all'], effective: state.value, values: ['get_draft_only', 'every_write'], default: 'get_draft_only', meaning: '' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'MCP write card', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'One card, at the end' }).checked).toBe(true)
+    await user.click(screen.getByRole('radio', { name: 'A card after each save' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'A card after each save' }).checked).toBe(true))
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
+    expect(posts).toEqual([{ name: 'mcp_write_card', value: 'every_write' }])
+  })
+
   it('shows no Marks section when the server lists no marks flag', async () => {
     vi.stubGlobal('fetch', flagsApi())
     renderPage()

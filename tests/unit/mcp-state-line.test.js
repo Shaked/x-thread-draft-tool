@@ -9,12 +9,16 @@ const HINTS = [
   /^To change a post, call update_post with this id, the post's id from posts, and version \d+\.$/,
   'Call get_draft for the text, or update_post to change a post.',
   'Saved. Say in one line what changed; quote only the changed posts, not the whole draft.',
+  'Saved. Say what changed.', // #984: the edit's hint without a card
   'Saved. Say in one line what changed; if no card shows the thread, quote the changed posts.',
   'Saved. The image is uploaded, not in a post yet. Say this in one line.',
   /^Saved\. Post \d+ has \d of 4 images\. Say this in one line\.$/,
   /^Saved\. Say in one line which images changed; the draft has \d+ images? in all\.$/
 ]
-const hintOf = (line) => line.replace(/^.*?Editor: \S+\. /, '')
+// #984: by default a write tool's hint ends with the next step (NEXT), because its card is not shown. The fixed hints above are checked without it.
+const NEXT = ' When all writes are done, call get_draft once to show the thread.'
+const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
+const hintOf = (line) => line.replace(/^.*?Editor: \S+\. /, '').replace(NEXT, '')
 const matches = (hint) => HINTS.some((expected) => (typeof expected === 'string' ? expected === hint : expected.test(hint)))
 const post = (id, text, images = []) => ({ id, text, images: images.map((url) => ({ url })) })
 const draft = (posts, extra = {}) => ({ id: ID, version: 3, title: 'T', posts, ...extra })
@@ -53,18 +57,40 @@ describe('stateLine', () => {
 
   it('the image hint names the post number and its count of 4; without a post it gives the draft total', () => {
     const d = draft([post('a', 'one'), post('b', 'two', ['u1', 'u2', 'u3'])])
-    expect(stateLine(d, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\.$/)
-    expect(stateLine(d, 'remove_image', ORIGIN, { postId: 'unknown' })).toMatch(/ the draft has 3 images in all\.$/)
-    expect(stateLine(d, 'remove_image', ORIGIN)).toMatch(/ the draft has 3 images in all\.$/)
+    expect(stateLine(d, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
+    expect(stateLine(d, 'remove_image', ORIGIN, { postId: 'unknown' })).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once to show the thread\.$/)
+    expect(stateLine(d, 'remove_image', ORIGIN)).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once to show the thread\.$/)
   })
 
   it('the image hint keeps the per-post count when the draft is already an outline (Codex review on #549)', () => {
     const summary = { id: ID, version: 3, post_count: 2, over_limit_count: 0, image_count: 3, posts: [{ id: 'a', index: 1, image_count: 0 }, { id: 'b', index: 2, image_count: 3 }] }
-    expect(stateLine(summary, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\.$/)
+    expect(stateLine(summary, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
   })
 
   it('an upload that is not in a post has its own hint', () => {
-    expect(stateLine(draft([post('a', 'one')]), 'add_image_from_url', ORIGIN, { uploadOnly: true })).toMatch(/ Saved\. The image is uploaded, not in a post yet\. Say this in one line\.$/)
+    expect(stateLine(draft([post('a', 'one')]), 'add_image_from_url', ORIGIN, { uploadOnly: true })).toMatch(/ Saved\. The image is uploaded, not in a post yet\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
+  })
+
+  it('#984: by default the nine write tools end their hint with the next step; no other tool does', () => {
+    const d = draft([post('a', 'one'), post('b', 'two', ['https://x.test/1.png'])])
+    for (const tool of STATE_LINE_TOOLS) {
+      const line = stateLine(d, tool, ORIGIN, { postId: 'b' })
+      expect(line.endsWith(NEXT), tool).toBe(NO_CARD.includes(tool))
+    }
+  })
+
+  it('#984: with writeCard (the flag every_write) no hint has the next step, and the hints are the ones before #984', () => {
+    const d = draft([post('a', 'one'), post('b', 'two', ['https://x.test/1.png'])])
+    for (const tool of STATE_LINE_TOOLS) {
+      const line = stateLine(d, tool, ORIGIN, { postId: 'b', writeCard: true })
+      expect(line, tool).not.toContain('call get_draft once')
+      expect(matches(hintOf(line)), `${tool}: ${hintOf(line)}`).toBe(true)
+    }
+  })
+
+  it('#984: a locked draft and an upload link keep their hints, with no next step', () => {
+    expect(stateLine(draft([post('a', 'one')], { locked: true }), 'update_post', ORIGIN)).not.toContain('call get_draft once')
+    expect(stateLine(draft([post('a', 'one')]), 'add_image_from_url', ORIGIN, { uploadLink: true })).not.toContain('call get_draft once')
   })
 
   it('never holds a title, post text or image url', () => {

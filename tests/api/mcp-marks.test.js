@@ -576,8 +576,9 @@ describe('no new tool, and the descriptions', () => {
     expect(tools.find((tool) => tool.name === 'update_post').inputSchema.required).toEqual(['id', 'post_id'])
   })
 
-  it('leaves the server instructions as they were (1021 of 1024 bytes)', () => {
-    expect(Buffer.byteLength(INSTRUCTIONS, 'utf8')).toBe(1021)
+  // #984 changed the instructions (the next step after the last write), so the pin is the new size.
+  it('the server instructions are 1019 of 1024 bytes', () => {
+    expect(Buffer.byteLength(INSTRUCTIONS, 'utf8')).toBe(1019)
   })
 
   it('the skill names the marks in English and in Hebrew', () => {

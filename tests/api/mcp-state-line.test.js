@@ -89,7 +89,7 @@ describe('the state line (#390)', () => {
 
   it('the image hint after remove_image names the post and its count', async () => {
     const result = await call('remove_image', { draftId: draft.id, post_id: 'p1' })
-    expect(lineOf(result)).toMatch(/, 0 images\. Editor: \S+\. Saved\. Post 1 has 0 of 4 images\. Say this in one line\.$/)
+    expect(lineOf(result)).toMatch(/, 0 images\. Editor: \S+\. Saved\. Post 1 has 0 of 4 images\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/) // #984: the next step, by default
   })
 
   it('errors, including a 412, have no state line', async () => {

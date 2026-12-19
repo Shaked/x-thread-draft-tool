@@ -1,7 +1,7 @@
 // @vitest-environment node
 // #405 (B1 a): an assistant reads a draft with get_draft, then edits it. The edit's result must show the draft as
 // saved after the edit (the new text and version), never the state get_draft showed before it.
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { uiResourceUri } from '../../server/mcp/ui/index.js'
@@ -39,10 +39,21 @@ async function rpc(method, params) {
 const call = (name, args) => rpc('tools/call', { name, arguments: args })
 
 describe('#405: get_draft, then update_post', () => {
-  it('every edit tool shows the thread view', async () => {
+  // #984: by default an edit draws no card; the flag mcp_write_card at every_write gives each edit tool the thread view again.
+  it('by default no edit tool shows a view: the card comes from get_draft at the end', async () => {
     const { tools } = await rpc('tools/list', {})
-    const uri = uiResourceUri('thread')
-    for (const name of EDIT_TOOLS) expect(tools.find((tool) => tool.name === name)._meta?.['openai/outputTemplate'], name).toBe(uri)
+    for (const name of EDIT_TOOLS) expect(tools.find((tool) => tool.name === name)._meta?.['openai/outputTemplate'], name).toBeUndefined()
+  })
+
+  it('with mcp_write_card at every_write, every edit tool shows the thread view', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mcp_write_card', 'all', 'every_write')")
+    try {
+      const { tools } = await rpc('tools/list', {})
+      const uri = uiResourceUri('thread')
+      for (const name of EDIT_TOOLS) expect(tools.find((tool) => tool.name === name)._meta?.['openai/outputTemplate'], name).toBe(uri)
+    } finally {
+      await db.pg.query("delete from feature_flags where name = 'mcp_write_card'")
+    }
   })
 
   it('the edit result carries the new text and version for the view, and no text from before the edit', async () => {
@@ -58,7 +69,7 @@ describe('#405: get_draft, then update_post', () => {
     // The text: only the changed post as it is now, never the rest of the draft (the view has the text before).
     const text = edited.content.slice(1).map((part) => part.text).join('\n')
     expect(text).toMatch(/^\*\*Post 2\/6\*\*, edited/)
-    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say in one line what changed; quote only the changed posts, not the whole draft\./) // #390: the hint is in the state line
+    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say what changed\. When all writes are done, call get_draft once to show the thread\.$/) // #390: the hint is in the state line (#984: the next step, by default)
     expect(text).toContain('**Post 2/6**, edited\n> new post 2')
     expect(text).not.toMatch(/old post/)
     // A replay (the same text again) writes nothing: one short line, not the whole draft.
@@ -134,19 +145,37 @@ describe('#405: get_draft, then update_post', () => {
 
 // #405: the note says the result has the post text, so the assistant need not fetch it. Only duplicate_draft, whose
 // result is the outline alone, keeps the old note that sends it to get_draft.
-describe('#405: the result note on each draft tool', () => {
-  const NEW_NOTE = 'use the text, not get_draft.'
+describe('#405 and #984: the result note on each draft tool', () => {
+  // The note before #984: the flag mcp_write_card at every_write.
+  const RESULT_NOTE = 'use the text, not get_draft.'
+  // #984, by default (get_draft_only): the same number of words, with the next step, so the discovery floors do not move.
+  const NO_CARD_NOTE = 'use the text, finally call get_draft once.'
   const OLD_NOTE = 'use get_draft for the text.'
   const NOTE_TOOLS = ['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'create_draft', 'create_thread_from_text']
+  const descriptionOf = async (name) => ((await rpc('tools/list', {})).tools.find((tool) => tool.name === name)?.description ?? '')
 
-  it('the eight tools that return post text have the new note; duplicate_draft keeps the old one', async () => {
-    const { tools } = await rpc('tools/list', {})
-    const description = (name) => tools.find((tool) => tool.name === name)?.description ?? ''
+  afterEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'mcp_write_card'")
+  })
+
+  it('#984: by default the eight tools that return post text say to call get_draft once; duplicate_draft keeps the old note', async () => {
     for (const name of NOTE_TOOLS) {
-      expect(description(name), name).toContain(NEW_NOTE)
-      expect(description(name), name).not.toContain(OLD_NOTE)
+      const description = await descriptionOf(name)
+      expect(description, name).toContain(NO_CARD_NOTE)
+      expect(description, name).not.toContain(RESULT_NOTE)
     }
-    expect(description('duplicate_draft')).toContain(OLD_NOTE)
-    expect(description('duplicate_draft')).not.toContain(NEW_NOTE)
+    const duplicate = await descriptionOf('duplicate_draft')
+    expect(duplicate).toContain(OLD_NOTE)
+    expect(duplicate).not.toContain(NO_CARD_NOTE)
+  })
+
+  it('#984: with mcp_write_card at every_write, the eight keep the result note before #984, and add_image_from_url has none', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mcp_write_card', 'all', 'every_write')")
+    for (const name of NOTE_TOOLS) {
+      const description = await descriptionOf(name)
+      expect(description, name).toContain(RESULT_NOTE)
+      expect(description, name).not.toContain(NO_CARD_NOTE)
+    }
+    expect(await descriptionOf('add_image_from_url')).not.toContain(NO_CARD_NOTE)
   })
 })

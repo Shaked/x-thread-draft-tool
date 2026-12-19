@@ -28,6 +28,12 @@ const SHARE_VIEWS = [
 // Off and On, like the share view log (draft-marks plan section 8).
 const MARKS = SHARE_VIEWS
 
+// The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
+const WRITE_CARD = [
+  { value: 'get_draft_only', label: 'One card, at the end' },
+  { value: 'every_write', label: 'A card after each save' }
+]
+
 const HEADERS = [
   { value: 'right', label: 'Menu on the right' },
   { value: 'left', label: 'Menu on the left' }
@@ -145,6 +151,11 @@ export default function AdminFlagsPage() {
       {flagOf(state.flags, 'marks') && (
         <Section title="Marks" headingLevel={2} description="Mark mode in the editor: tap words to mark what an AI app should fix.">
           <FlagControls flags={state.flags} name="marks" legend="Marks" options={MARKS} choose={choose('marks')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'mcp_write_card') && (
+        <Section title="MCP write card" headingLevel={2} description="AI apps show a card after each save, or one card at the end, from get_draft.">
+          <FlagControls flags={state.flags} name="mcp_write_card" legend="MCP write card" options={WRITE_CARD} choose={choose('mcp_write_card')} />
         </Section>
       )}
     </Stack>

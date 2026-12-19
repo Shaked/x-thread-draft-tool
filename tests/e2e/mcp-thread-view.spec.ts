@@ -190,7 +190,8 @@ test('without a host that can call tools, the thread has no "Create share link"'
 
 // #405 (B1 b): the host called get_draft, then update_post. The card of update_post shows the new text of the one
 // changed post and its old text, not the other posts; "Show all 6 posts" draws the whole thread, as saved.
-test('after update_post the card shows only the changed post, before and after, in Hebrew', async ({ page }) => {
+// #984: with the flag mcp_write_card at every_write, a write draws its card: the card shows only the changed post.
+test('with mcp_write_card at every_write, after update_post the card shows only the changed post, before and after, in Hebrew', async ({ page }) => {
   const { changeMeta } = await import('../../server/mcp/edit-result.js')
   const before = { title: 'שרשור', version: 1, posts: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, text: `פוסט ישן ${n}`, images: [] })) }
   const after = { ...before, version: 2, posts: before.posts.map((post) => (post.id === 'p2' ? { ...post, text: 'פוסט חדש 2 ' + XSS } : post)) }
@@ -211,9 +212,26 @@ test('after update_post the card shows only the changed post, before and after, 
   await expect(frame.getByText('פוסט ישן 2')).toHaveCount(0)
 })
 
+// #984: by default a write draws no card. After the last write, get_draft shows the thread: the changed post in place, and no list of changes.
+test('by default, the get_draft card after update_post shows the whole thread with the changed post in Hebrew', async ({ page }) => {
+  const after = { title: 'שרשור', version: 2, posts: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, text: n === 2 ? 'פוסט חדש 2 ' + XSS : `פוסט ישן ${n}`, images: [] })) }
+  const got = {
+    content: [{ type: 'text', text: 'fixture' }],
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000003', title: after.title, version: 2, posts: after.posts.map((post) => ({ id: post.id })) } },
+    _meta: { 'x-thread/outline': { posts: after.posts.map((post) => ({ chars: post.text.length, over_limit: false })) }, 'x-thread/posts': after.posts }
+  }
+  await load(page, got as unknown as typeof FIXTURE)
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('article')).toHaveCount(6)
+  await expect(frame.getByText('פוסט חדש 2 ' + XSS)).toBeVisible()
+  await expect(frame.getByText('פוסט ישן 2')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Show all 6 posts' })).toHaveCount(0)
+})
+
 // #392 (W5): a draft saved with 1 post, then update_draft with 7 posts. The newest card says "7 posts" and shows all 7,
 // built from the result as the server sends it (changeMeta of the 1-post draft before and the 7-post draft after).
-test('after update_draft with 7 posts the new card says 7 posts and shows all 7', async ({ page }) => {
+// #984: with the flag at every_write, the write's own card shows the 7 posts.
+test('with mcp_write_card at every_write, after update_draft with 7 posts the new card says 7 posts and shows all 7', async ({ page }) => {
   const { changeMeta } = await import('../../server/mcp/edit-result.js')
   const before = { title: 'Seven', version: 1, posts: [{ id: 'p1', text: 'Only one', images: [] }] }
   const posts = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, text: `Post number ${n} with its full text`, images: [] }))
@@ -229,6 +247,21 @@ test('after update_draft with 7 posts the new card says 7 posts and shows all 7'
   await expect(frame.locator('article')).toHaveCount(7)
   await expect(frame.getByText('Post number 7 with its full text')).toBeVisible()
   await expect(frame.getByText('Only one')).toHaveCount(0)
+})
+
+// #984: by default the get_draft card after update_draft with 7 posts says 7 posts and shows all 7, with no list of changes.
+test('by default, the get_draft card after update_draft with 7 posts says 7 posts and shows all 7', async ({ page }) => {
+  const posts = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, text: `Post number ${n} with its full text`, images: [] }))
+  const got = {
+    content: [{ type: 'text', text: 'fixture' }],
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000004', title: 'Seven', version: 2, posts: posts.map((post) => ({ id: post.id })) } },
+    _meta: { 'x-thread/outline': { posts: posts.map((post) => ({ chars: post.text.length, over_limit: false })) }, 'x-thread/posts': posts }
+  }
+  await load(page, got as unknown as typeof FIXTURE)
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('header p').first()).toContainText('7 posts')
+  await expect(frame.locator('article')).toHaveCount(7)
+  await expect(frame.getByText('Post number 7 with its full text')).toBeVisible()
 })
 
 // #420 (plan 4.3): "Add image" under a post. The view shrinks the chosen file and asks the host to call add_image_from_url

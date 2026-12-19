@@ -75,7 +75,7 @@ describe('/api/auth/me tells each account what it gets', () => {
   })
 
   it('answers the six flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mcp_write_card: 'get_draft_only' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mcp_write_card: 'get_draft_only' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 
