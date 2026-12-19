@@ -61,7 +61,7 @@ After a deploy, an open tab still asks for script files of the old build. Those 
 ## 9. Before and after, and what goes in the PR
 - Take "before" shots first: `--out docs/screenshots/<task>/before`. After the fix: `--out docs/screenshots/<task>/after`. Same routes, widths, themes and languages.
 - Attach to the PR: the after shots for each width (phone and desktop, light and dark, and right-to-left when text direction matters), the one-line result of `report.json` (cases, failures, warnings), and the command you ran. Link the images from the PR text; `report.json` and trace files are ignored by git.
-- Any text you post (PR, issue comment, handoff) uses the `reply-style` skill and passes `npm run reply-lint`.
+- Any text you post (PR, issue comment, handoff) uses the `templated-responses` skill and passes `npm run reply-lint`.
 - Keep the number of committed images small: the changed pages only.
 
 ## 10. Checklist

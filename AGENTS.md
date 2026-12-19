@@ -2,7 +2,7 @@ Requires the stack and its required skills.
 # Agents
 
 ## Stack
-Replies, model roles and owner questions: `reply-style` and `.claude/rules/stack-models.md`.
+Replies, model roles and owner questions: `templated-responses` and `.claude/rules/stack-models.md`.
 
 ## Using the product as an agent
 JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; details in docs/agents/api.md.

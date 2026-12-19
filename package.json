@@ -22,7 +22,7 @@
     "eval:contract": "node tests/eval/discovery/score.mjs && node tests/eval/contract/format.mjs",
     "screens": "playwright test --project=screens",
     "slop": "node scripts/slop-scan.mjs",
-    "reply-lint": "node scripts/reply-lint.mjs",
+    "reply-lint": "node scripts/stack-reply-check.mjs lint",
     "dup": "jscpd",
     "precommit:checks": "npm run docs:refresh && npm run lint && npm run build && npm run test:unit",
     "prepare": "git config core.hooksPath .githooks || true",
