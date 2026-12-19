@@ -5,7 +5,7 @@
 - Nothing changes on screen yet.
 
 Area: Editor
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1010
 
 ## Technical details
 

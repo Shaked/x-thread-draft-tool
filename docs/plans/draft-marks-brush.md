@@ -381,7 +381,7 @@ What else changed:
 ## 12. Status
 - [x] Task 0: this plan (docs only), PR #1008
 - [x] Task 1: the `mark_brush` flag (PR #1009)
-- [x] Task 2: stroke rules and writes (PR TBD)
+- [x] Task 2: stroke rules and writes (PR #1010)
 - [ ] Task 3: the brush in mark mode
 - [ ] Task 4: Remove word
 - [ ] Task 5: finish
