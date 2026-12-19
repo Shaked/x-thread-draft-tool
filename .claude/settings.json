@@ -44,5 +44,20 @@
     "owner-updates@shaked-plugins": true,
     "feature-flags@shaked-plugins": true,
     "permissions@shaked-plugins": true
+  },
+  "permissions": {
+    "deny": [
+      "mcp__Neon",
+      "mcp__claude_ai_Neon",
+      "mcp__ec626e6e-2b86-4e4f-8af1-030b2204b22a",
+      "Bash(psql *)",
+      "Bash(pg_dump *)",
+      "Bash(pg_restore *)",
+      "Bash(pgcli *)",
+      "Bash(mysql *)",
+      "Bash(neonctl *)",
+      "Bash(fly postgres *)",
+      "Bash(flyctl postgres *)"
+    ]
   }
 }

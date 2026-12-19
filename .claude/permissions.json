@@ -1,9 +1,3 @@
 {
-  "commands": [],
-  "sql": {
-    "tools": {
-      "mcp__ec626e6e-2b86-4e4f-8af1-030b2204b22a__run_sql": "sql",
-      "mcp__Neon__run_sql": "sql"
-    }
-  }
+  "commands": []
 }
