@@ -5,6 +5,7 @@
 
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/995
+Screens: /admin/flags
 
 ## Technical details
 - `server/admin/flags.js`: flag `mcp_write_card` (get_draft_only default, every_write). Read in `server/mcp/rate.js`.
