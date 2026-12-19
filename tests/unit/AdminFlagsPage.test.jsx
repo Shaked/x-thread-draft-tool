@@ -138,6 +138,49 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
   })
 
+  it('sets the marks flag value and its audience from the Marks section (draft-marks Task 1)', async () => {
+    const state = { value: 'off', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', 'default'),
+            flag('components', 'default'),
+            { name: 'marks', value: state.value, audience: state.audience, audiences: ['none', 'admin', 'all'], effective: state.value, values: ['off', 'on'], default: 'off', meaning: 'Mark mode in the editor.' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Marks', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('Mark mode in the editor.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Off' }).checked).toBe(true)
+    await user.click(screen.getByRole('radio', { name: 'On' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'On' }).checked).toBe(true))
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
+    expect(posts()).toEqual([{ name: 'marks', value: 'on' }])
+    // Every section has a "Who gets it" control; the Marks section is the last one, and its "Everyone" sets the audience only.
+    await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(posts()[1]).toEqual({ name: 'marks', audience: 'all' })
+    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('shows no Marks section when the server lists no marks flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Marks' })).toBeNull()
+  })
+
   it('shows no Top bar section when the server lists no header flag', async () => {
     vi.stubGlobal('fetch', flagsApi())
     renderPage()

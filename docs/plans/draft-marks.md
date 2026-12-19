@@ -394,7 +394,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Files:
   - `src/utils/markAnchor.js`
   - `server/routes/marks.js` and `server/router.js`
-  - `server/routes/lock.js` (delete marks on lock) and `server/admin/delete-user.js` (count)
+  - `server/routes/lock.js` (delete marks on lock; the `marks` count of `server/admin/delete-user.js` was done in Task 1)
   - `server/openapi.js`, `docs/agents/api.md` and `public/llms.txt`
   - `docs/architecture/capabilities.md` (rows; the MCP cells say `no: comes in ... Task 3`, the UI cells `Task 5`, the counts row `Task 8`)
 - Acceptance: everything in section 5, plus invariants I1 to I6 and I8.
@@ -414,7 +414,6 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - `tests/api/plaintext-leak-scan.test.js` (canary);
     - `tests/api/tenant-isolation.test.js` and `tests/api/view-as-private.test.js` (the new routes);
     - `tests/api/lock-draft.test.js` (marks are gone after a lock);
-    - `tests/api/admin-delete.test.js` (the count);
     - `tests/api/openapi.test.js` and `tests/api/llms-txt.test.js`;
     - `tests/api/surface-alignment.test.js`;
     - `tests/api/mcp-coverage.test.js` (POST and PATCH excluded with the section 6 reason; GET and resolve excluded "until docs/plans/draft-marks.md Task 3");
@@ -566,6 +565,8 @@ Deviations:
 - Design review (fable): `get_draft`'s description and triggers change (I7 allowed no change). Without it 6 of the 8 new request phrases miss the top 3 of the discovery gate. The exact texts and the 8 phrases (intent `edit_post`) passed the gate in memory with 0 failures.
 - Design review (fable): the MCP thread view still shows no marks, on purpose (the AI app reads them as text; the owner sees them in the web app). One view test proves that a result with marks still draws every post.
 - Design review (fable): the client matrix has three rows with every cell written out. The Grok cells are `not checked` until Shaked's hand check, which the Task 9 Handoff names.
+- Task 1: `server/admin/delete-user.js` (the `marks` count in the dry run) moved from Task 2 to Task 1, with `tests/api/admin-schema.test.js` (`draft_marks` in the list of tables with a path to users) and `tests/api/admin-delete.test.js`: `admin-schema.test.js` fails for any new table that reaches users until the A9 delete counts cover it. Task 2's file list and tests are updated.
+- Task 1: also changed, outside its Files list, to keep tests and docs true: `tests/api/auth.test.js` and `tests/api/flag-audience.test.js` (the flags answer has the sixth key `marks`), `tests/api/oauth-migration.test.js` (the migration list), `server/openapi.js` (one word: the `flags` description names `marks`), and the flag lists in `docs/agents/api.md`, `docs/operations/admin.md` and `docs/features/platform-and-auth.md`. New test files: `tests/api/draft-marks-schema.test.js` (migration twice, range checks, cascade) and `tests/unit/markKinds.test.js`.
 - Design review (fable): agents without MCP: `GET /drafts/:id/marks` answers `kinds` (label and meaning of each kind present), and `docs/agents/api.md` and `public/llms.txt` always get the marks routes.
 
 ## 12. Risks and open questions (each with the default taken)
@@ -596,7 +597,7 @@ Deviations:
 
 ## 13. Status
 - [x] Task 0: this plan (docs only), PR #993
-- [ ] Task 1: flag, table and kinds, PR —
+- [x] Task 1: flag, table and kinds, PR —
 - [ ] Task 2: REST routes, anchoring, lock cleanup, PR —
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
 - [ ] Task 4: mark mode screen, PR —

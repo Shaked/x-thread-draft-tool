@@ -14,7 +14,8 @@ export const FLAGS = [
   { name: 'share_views', chooser: 'admin', values: ['off', 'on'], meaning: 'When on, each successful open of a share link records the time, country, a truncated IP prefix, a browser summary and the viewer\'s GitHub account if signed in. Only the owner of the draft sees the log.' },
   { name: 'encryption', chooser: 'admin', values: ['shadow', 'no', 'yes'], meaning: 'What the encrypt-existing-drafts job does with an account\'s old drafts. shadow: encrypted, with the plain copy kept side by side and checked on every run. no: the job skips the account\'s old drafts (they stay plain). yes: encrypted and the plain copy deleted, also when a draft is locked. New saves are always encrypted. An account the admin set by hand (admin_set_user_encryption) keeps its own value unless the audience is none.' },
   // Added last. No row is seeded: a missing row reads as audience admin with `right`.
-  { name: 'header', chooser: 'admin', values: ['right', 'left'], meaning: 'Where the menu button sits in the top bar of signed-in pages. right: the logo and app name first, the menu button last, and the menu opens from that side. left: the menu button first, the menu opens from that side, and the app name is on two lines with a line of stitches under it.' }
+  { name: 'header', chooser: 'admin', values: ['right', 'left'], meaning: 'Where the menu button sits in the top bar of signed-in pages. right: the logo and app name first, the menu button last, and the menu opens from that side. left: the menu button first, the menu opens from that side, and the app name is on two lines with a line of stitches under it.' },
+  { name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' }
 ]
 
 // A flag at audience all with one value for this many days is listed for removal (the stack's "remove a flag" rule).
@@ -73,7 +74,7 @@ export function isRemovable(flag, { audience, since }, now = Date.now()) {
 }
 
 /**
- * The value of every flag for one account: `{ look, components, share_views, encryption, header }`. `githubId` decides who is an admin
+ * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks }`. `githubId` decides who is an admin
  * (server/admin/role.js); `ownEncryption` is the value the admin set for this account (`users.ui_flags.encryption`), if any. That value
  * is an override for a normal account only: the admin always gets the flag's value.
  */

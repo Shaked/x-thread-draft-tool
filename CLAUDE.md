@@ -6,10 +6,11 @@ its pointer to the stack, which covers replies ([`reply-style` skill](./.claude/
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-18 00:15:59.864 UTC_
+_Last refreshed: 2026-12-19 00:14:37.652 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
+- Draft Marks: [`docs/features/draft-marks.md`](./docs/features/draft-marks.md)
 - Media Attachments: [`docs/features/media-attachments.md`](./docs/features/media-attachments.md)
 - Platform and Auth: [`docs/features/platform-and-auth.md`](./docs/features/platform-and-auth.md)
 - Sharing and Export: [`docs/features/sharing-and-export.md`](./docs/features/sharing-and-export.md)
