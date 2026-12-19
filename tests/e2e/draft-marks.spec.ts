@@ -6,6 +6,8 @@
 // Task 6 (the marks list under each post, in both modes, and the word buttons of the dialog) runs on the same draft.
 // Task 7 (mark selected text in edit mode) runs on drafts of its own, so the Hebrew draft keeps its text.
 // Task 8 (mark counts in the draft list) opens the list `/` as the admin, with drafts of its own.
+// The brush plan's Task 3 (docs/plans/draft-marks-brush.md) runs at the end of the file on a draft of its own with the flag `mark_brush` on (it is on for
+// the whole file, so the Task 5 taps above also prove that taps still work with it), with real touch input through CDP, and one long-quote layout check.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -26,6 +28,7 @@ let plainToken = ''
 let draftId = ''
 let plainDraftId = ''
 let hebrewDraftId = ''
+let brushDraftId = ''
 
 const HEBREW_FIRST = 'GitHub הוא מקום טוב לשמור קוד, ואני כותב שם כל יום.'
 const posts = [
@@ -42,6 +45,9 @@ const HEBREW_POSTS = [
   { id: 'h3', text: 'אני מקווה שתאהבו אותו כמו שאני אוהב אותו.', images: [], embeddedTweet: null }
 ]
 
+// The brush draft of the plan's Task 3: the Hebrew posts, and an English one with a long word and three words in a row to stroke to the right.
+const BRUSH_POSTS = [...HEBREW_POSTS, { id: 'h4', text: 'Internationalization helps me write threads in English and mark words that need a fix.', images: [], embeddedTweet: null }]
+
 async function adminSession() {
   const session = await api.post('/api/dev/session', { data: { login: `marks-admin-${Date.now()}`, admin: true }, headers: { origin: APP_ORIGIN } })
   const cookie = session.headersArray().find((h) => h.name.toLowerCase() === 'set-cookie')?.value.match(/xt_session=([^;]+)/)?.[1]
@@ -49,15 +55,17 @@ async function adminSession() {
   return cookie!
 }
 
-async function setFlag(value: 'on' | 'off') {
+async function setNamedFlag(name: 'marks' | 'mark_brush', value: 'on' | 'off') {
   const cookie = await adminSession()
-  const set = await api.post('/api/admin/flags', { data: { name: 'marks', value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
-  expect(set.ok(), `set the marks flag ${value}`).toBeTruthy()
+  const set = await api.post('/api/admin/flags', { data: { name, value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
+  expect(set.ok(), `set the ${name} flag ${value}`).toBeTruthy()
 }
+const setFlag = (value: 'on' | 'off') => setNamedFlag('marks', value)
 
 test.beforeAll(async () => {
   api = await playwrightRequest.newContext({ baseURL: BASE })
   await setFlag('on')
+  await setNamedFlag('mark_brush', 'on')
   adminCookie = await adminSession()
   plainToken = (await (await api.post('/api/dev/token', { data: { login: `marks-plain-${Date.now()}` } })).json()).token as string
   const make = async (headers: Record<string, string>, title: string) => {
@@ -70,10 +78,14 @@ test.beforeAll(async () => {
   const hebrew = await api.post('/api/drafts', { headers: { origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}` }, data: { title: 'סימונים', posts: HEBREW_POSTS } })
   expect(hebrew.ok(), await hebrew.text()).toBeTruthy()
   hebrewDraftId = (await hebrew.json()).draft.id as string
+  const brush = await api.post('/api/drafts', { headers: { origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}` }, data: { title: 'מכחול', posts: BRUSH_POSTS } })
+  expect(brush.ok(), await brush.text()).toBeTruthy()
+  brushDraftId = (await brush.json()).draft.id as string
   mkdirSync(OUT, { recursive: true })
 })
 
 test.afterAll(async () => {
+  await setNamedFlag('mark_brush', 'off')
   await setFlag('off')
   await api.dispose()
 })
@@ -222,14 +234,14 @@ test('a swatch changes the hint line and is remembered on the device', async ({ 
   const { context, page } = await open(browser, 390)
   try {
     await enter(page)
-    await expect(page.getByText('Tap words: Fix the Hebrew')).toBeVisible()
+    await expect(page.getByText('Swipe or tap words: Fix the Hebrew')).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Fix the Hebrew' })).toBeChecked()
     await page.locator('.ui-swatch__option').nth(2).click()
-    await expect(page.getByText('Tap words: Make it shorter')).toBeVisible()
+    await expect(page.getByText('Swipe or tap words: Make it shorter')).toBeVisible()
     await expect(page.getByRole('radio', { name: 'Make it shorter' })).toBeChecked()
     await page.reload()
     await page.getByRole('group', { name: 'Mark colour' }).waitFor()
-    await expect(page.getByText('Tap words: Make it shorter')).toBeVisible()
+    await expect(page.getByText('Swipe or tap words: Make it shorter')).toBeVisible()
     // The keyboard moves between swatches, as in any radio group.
     await page.getByRole('radio', { name: 'Make it shorter' }).focus()
     await page.keyboard.press('ArrowRight')
@@ -247,7 +259,8 @@ test('the text in mark mode is not selectable, keeps its lines and has no tap de
       const css = getComputedStyle(el)
       return { select: css.userSelect, wrap: css.whiteSpace, touch: css.touchAction, lineHeight: parseFloat(css.lineHeight) / parseFloat(css.fontSize) }
     })
-    expect(style).toEqual({ select: 'none', wrap: 'pre-wrap', touch: 'manipulation', lineHeight: 2 })
+    // The flag mark_brush is on for this file: a sideways stroke belongs to the page, up and down and pinch-zoom still work (brush plan 3.2).
+    expect(style).toEqual({ select: 'none', wrap: 'pre-wrap', touch: 'pan-y pinch-zoom', lineHeight: 2 })
   } finally {
     await context.close()
   }
@@ -901,3 +914,340 @@ test('the draft list shows "<n> marks" on a draft with marks, "1 mark" for one, 
     await again.context.close()
   }
 })
+
+// The brush plan's Task 3: the finger brush in mark mode, on the brush draft at 390 x 664 with real touch input (CDP `Input.dispatchTouchEvent`, which goes
+// through the browser's touch-action and scrolling as a finger does; whether iOS Safari does the same is not checked here: the phone checks of the plan's Handoff).
+const brushOffsets = (post: number, quote: string) => {
+  const start = BRUSH_POSTS[post - 1].text.indexOf(quote)
+  expect(start, `"${quote}" is in post ${post}`).toBeGreaterThanOrEqual(0)
+  return { start, end: start + quote.length }
+}
+const brushSpan = (page: Page, post: number, word: string) => {
+  const { start, end } = brushOffsets(post, word)
+  return page.locator('.marked-text').nth(post - 1).locator(`span[data-start="${start}"][data-end="${end}"]`).filter({ hasText: word }).first()
+}
+// The quote from the first word to the last word of a run of words in one post.
+const runOf = (post: number, first: string, last: string) => {
+  const { start } = brushOffsets(post, first)
+  const { end } = brushOffsets(post, last)
+  return { start, end, quote: BRUSH_POSTS[post - 1].text.slice(start, end) }
+}
+const brushSummary = async () => (await marksOn(brushDraftId)).map((mark) => [mark.kind, mark.quote, mark.start, mark.end, mark.note])
+const centre = async (locator: Locator) => {
+  const found = await box(locator)
+  return { x: found.x + found.width / 2, y: found.y + found.height / 2 }
+}
+type Point = { x: number; y: number }
+// Points from `from` to `to`, a few pixels apart, as a finger sliding.
+const slide = (from: Point, to: Point, step = 6): Point[] => {
+  const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / step))
+  return Array.from({ length: count + 1 }, (_, i) => ({ x: from.x + ((to.x - from.x) * i) / count, y: from.y + ((to.y - from.y) * i) / count }))
+}
+async function touchDown(page: Page, points: Point[]) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]] })
+  for (const point of points.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
+  return { lift: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }), cancel: () => cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }) }
+}
+const touchStroke = async (page: Page, points: Point[]) => (await touchDown(page, points)).lift()
+// A stroke from the middle of one word to the middle of another, in one post.
+async function strokeWords(page: Page, post: number, from: string, to: string) {
+  await touchStroke(page, slide(await centre(brushSpan(page, post, from)), await centre(brushSpan(page, post, to))))
+}
+const openBrush = async (browser: Browser, kind: string, options: OpenOptions = {}) => {
+  await clearMarks(brushDraftId)
+  const opened = await open(browser, 390, { id: brushDraftId, mode: 'mark', touch: true, kind, ...options })
+  await writesFromAppOrigin(opened.context)
+  await opened.page.getByRole('group', { name: 'Mark colour' }).waitFor()
+  return opened
+}
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
+
+test('a sideways touch stroke over three words of a Hebrew post marks them as one mark, in both directions, and the page does not scroll', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'hebrew')
+  try {
+    const run = runOf(1, 'שלום', 'היום')
+    const before = await scrollY(page)
+    // The first word of a Hebrew line is at the right: this stroke goes to the left.
+    expect((await centre(brushSpan(page, 1, 'שלום'))).x, 'Hebrew starts at the right').toBeGreaterThan((await centre(brushSpan(page, 1, 'היום'))).x)
+    await strokeWords(page, 1, 'שלום', 'היום')
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
+    await expect.poll(brushSummary).toEqual([['hebrew', run.quote, run.start, run.end, '']])
+    expect(await scrollY(page), 'the page did not scroll').toBe(before)
+    expect(await marksOn(brushDraftId), 'one mark').toHaveLength(1)
+
+    // The same three words the other way, to the right: from the third word to the first.
+    await clearMarks(brushDraftId)
+    await page.reload()
+    await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    await expect(page.locator('mark')).toHaveCount(0)
+    await strokeWords(page, 1, 'היום', 'שלום')
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
+    await expect.poll(brushSummary).toEqual([['hebrew', run.quote, run.start, run.end, '']])
+    expect(await scrollY(page)).toBe(before)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a touch stroke to the right over three words of an English post is one mark', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'voice')
+  try {
+    const run = runOf(4, 'helps', 'write')
+    await page.locator('.marked-text').nth(3).scrollIntoViewIfNeeded()
+    await strokeWords(page, 4, 'helps', 'write')
+    await expect(page.locator('mark.mark--voice')).toHaveText(run.quote)
+    await expect.poll(brushSummary).toEqual([['voice', run.quote, run.start, run.end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a touch stroke of 20 px inside one long word marks that word', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'shorter')
+  try {
+    await page.locator('.marked-text').nth(3).scrollIntoViewIfNeeded()
+    const word = await box(brushSpan(page, 4, 'Internationalization'))
+    expect(word.width, 'a word wide enough for a 20 px stroke').toBeGreaterThan(60)
+    const from = { x: word.x + 10, y: word.y + word.height / 2 }
+    await touchStroke(page, slide(from, { x: from.x + 20, y: from.y }, 4))
+    const { start, end } = brushOffsets(4, 'Internationalization')
+    await expect.poll(brushSummary).toEqual([['shorter', 'Internationalization', start, end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a tap on a word still makes a one-word mark, with the brush on', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'voice')
+  try {
+    await brushSpan(page, 1, 'היום').tap()
+    const { start, end } = brushOffsets(1, 'היום')
+    await expect.poll(brushSummary).toEqual([['voice', 'היום', start, end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a vertical touch swipe that starts on a word scrolls the page and saves no mark', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'hebrew')
+  try {
+    const before = await scrollY(page)
+    expect(before).toBe(0)
+    const word = await centre(brushSpan(page, 3, 'מקווה'))
+    // Up from the third post's word, 150 px (the finger moves up, the page goes down).
+    await touchStroke(page, slide(word, { x: word.x, y: Math.max(40, word.y - 150) }, 10))
+    await expect.poll(() => scrollY(page), { message: 'the page scrolled' }).toBeGreaterThan(before)
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn(brushDraftId)).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a touch that starts diagonally paints nothing and writes nothing', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'hebrew')
+  try {
+    const word = await centre(brushSpan(page, 1, 'שלום'))
+    // 15 px sideways and 12 px down in the first 12 px or more: less than twice as far sideways as down.
+    const held = await touchDown(page, slide(word, { x: word.x - 14, y: word.y + 12 }, 3))
+    await expect(page.locator('mark')).toHaveCount(0)
+    await held.lift()
+    await page.waitForTimeout(600)
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn(brushDraftId)).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a second stroke next to the first joins it: still one mark, longer', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'hebrew')
+  try {
+    const first = runOf(1, 'שלום', 'לכולם')
+    await strokeWords(page, 1, 'שלום', 'לכולם')
+    await expect.poll(brushSummary).toEqual([['hebrew', first.quote, first.start, first.end, '']])
+    const id = (await marksOn(brushDraftId))[0].id
+    const joined = runOf(1, 'שלום', 'אני')
+    await strokeWords(page, 1, 'היום', 'אני')
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(joined.quote)
+    await expect.poll(brushSummary).toEqual([['hebrew', joined.quote, joined.start, joined.end, '']])
+    expect((await marksOn(brushDraftId))[0].id, 'the same mark grew').toBe(id)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a stroke that bridges two marks of the chosen kind makes one mark and clears the other', async ({ browser }) => {
+  await clearMarks(brushDraftId)
+  for (const word of ['שלום', 'היום']) {
+    const made = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h1', ...brushOffsets(1, word), quote: word, kind: 'hebrew', note: '' } })
+    expect(made.status(), await made.text()).toBe(201)
+  }
+  const { context, page } = await open(browser, 390, { id: brushDraftId, mode: 'mark', touch: true, kind: 'hebrew' })
+  await writesFromAppOrigin(context)
+  try {
+    await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    await expect(page.locator('mark.mark--hebrew')).toHaveCount(2)
+    const run = runOf(1, 'שלום', 'היום')
+    const middle = await box(brushSpan(page, 1, 'לכולם'))
+    const from = { x: middle.x + 8, y: middle.y + middle.height / 2 }
+    await touchStroke(page, slide(from, { x: from.x + 20, y: from.y }, 4))
+    await expect(page.locator('mark.mark--hebrew')).toHaveCount(1)
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
+    await expect.poll(brushSummary).toEqual([['hebrew', run.quote, run.start, run.end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a mouse drag at 1280 x 800 over three words is one mark', async ({ browser }) => {
+  await clearMarks(brushDraftId)
+  const { context, page } = await open(browser, 1280, { id: brushDraftId, mode: 'mark', kind: 'clearer' })
+  await writesFromAppOrigin(context)
+  try {
+    await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    const run = runOf(1, 'שלום', 'היום')
+    const from = await centre(brushSpan(page, 1, 'שלום'))
+    const to = await centre(brushSpan(page, 1, 'היום'))
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    for (const point of slide(from, to).slice(1)) await page.mouse.move(point.x, point.y)
+    await page.mouse.up()
+    await expect(page.locator('mark.mark--clearer')).toHaveText(run.quote)
+    await expect.poll(brushSummary).toEqual([['clearer', run.quote, run.start, run.end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a mouse drag in My note opens the dialog with the stroke’s quote and keeps it open; Cancel leaves no mark and no paint', async ({ browser }) => {
+  await clearMarks(brushDraftId)
+  const { context, page } = await open(browser, 1280, { id: brushDraftId, mode: 'mark', kind: 'note' })
+  await writesFromAppOrigin(context)
+  try {
+    await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    const run = runOf(1, 'שלום', 'היום')
+    const from = await centre(brushSpan(page, 1, 'שלום'))
+    const to = await centre(brushSpan(page, 1, 'היום'))
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    for (const point of slide(from, to).slice(1)) await page.mouse.move(point.x, point.y)
+    await page.mouse.up()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('blockquote')).toHaveText(run.quote)
+    // The click that follows a drag lands on the view's root, not on the scrim: the dialog stays open.
+    await page.waitForTimeout(500)
+    await expect(dialog).toBeVisible()
+    expect(await marksOn(brushDraftId), 'nothing is saved before Save').toEqual([])
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn(brushDraftId)).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('with the flag off the text keeps touch-action manipulation and a stroke marks nothing', async ({ browser }) => {
+  await setNamedFlag('mark_brush', 'off')
+  try {
+    const { context, page } = await openBrush(browser, 'hebrew')
+    try {
+      expect(await page.locator('.marked-text').first().evaluate((el) => getComputedStyle(el).touchAction)).toBe('manipulation')
+      await expect(page.getByText('Tap words: Fix the Hebrew')).toBeVisible()
+      await expect(page.getByText(/Swipe/)).toHaveCount(0)
+      await strokeWords(page, 1, 'שלום', 'היום')
+      await page.waitForTimeout(600)
+      expect(await marksOn(brushDraftId)).toEqual([])
+    } finally {
+      await context.close()
+    }
+  } finally {
+    await setNamedFlag('mark_brush', 'on')
+  }
+})
+
+const HINT_KINDS: [string, string][] = [['hebrew', 'Fix the Hebrew'], ['voice', 'Rephrase like me'], ['shorter', 'Make it shorter'], ['clearer', 'Make it clearer'], ['note', 'My note']]
+for (const width of [390, 375, 320]) {
+  test(`the hint fits one line at ${width} px with every colour, the text is 32 px from each edge and nothing scrolls sideways`, async ({ browser }) => {
+    await clearMarks(brushDraftId)
+    const { context, page } = await open(browser, width, { id: brushDraftId, mode: 'mark', touch: true })
+    try {
+      await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+      for (const [kind, label] of HINT_KINDS) {
+        await page.locator('.ui-swatch__option').nth(HINT_KINDS.findIndex(([id]) => id === kind)).click()
+        const hint = page.locator('.mark-toolbar__hint')
+        await expect(hint).toHaveText(`Swipe or tap words: ${label}`)
+        const lines = await hint.evaluate((el) => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size
+        })
+        expect(lines, `the hint is one line (${label})`).toBe(1)
+      }
+      expect(await noSidewaysScroll(page)).toBe(true)
+      if (width === 390) {
+        for (const text of await page.locator('.marked-text').all()) {
+          const found = await box(text)
+          expect(found.x, 'at least 32 px from the left edge').toBeGreaterThanOrEqual(32)
+          expect(found.x + found.width, 'at least 32 px from the right edge').toBeLessThanOrEqual(390 - 32)
+        }
+      }
+    } finally {
+      await context.close()
+    }
+  })
+}
+
+test('the stroke’s preview is the saved look: pictures during a stroke, light and dark, right to left; a cancel saves nothing', async ({ browser }) => {
+  for (const theme of ['light', 'dark'] as const) {
+    const { context, page } = await openBrush(browser, 'hebrew', { theme })
+    try {
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('dir', 'rtl')
+        document.documentElement.setAttribute('lang', 'he')
+      })
+      const held = await touchDown(page, slide(await centre(brushSpan(page, 1, 'שלום')), await centre(brushSpan(page, 1, 'היום'))))
+      await expect(page.locator('mark[data-mark="preview"]')).toHaveText(runOf(1, 'שלום', 'היום').quote)
+      await page.screenshot({ path: path.join(OUT, `brush-stroke-390-${theme}-rtl.png`) })
+      await held.cancel()
+      await expect(page.locator('mark')).toHaveCount(0)
+      await page.waitForTimeout(600)
+      expect(await marksOn(brushDraftId), 'a cancelled stroke writes nothing').toEqual([])
+    } finally {
+      await context.close()
+    }
+  }
+})
+
+// The page layout bug found in Task 2: a long quote in a marks list made the page wider than the phone (a `1fr` grid track never gets narrower than its
+// content). The list row cuts a long quote with an ellipsis, so the page keeps the screen's width, in mark mode and in edit mode.
+for (const width of [390, 320]) {
+  for (const mode of ['mark', 'edit'] as const) {
+    test(`a mark with a long quote does not widen the page at ${width} px, in ${mode} mode`, async ({ browser }) => {
+      await clearMarks(brushDraftId)
+      const quotes = [['שלום', 'רוצה', 'hebrew'], ['שלום', 'לכם', 'voice'], ['שלום', 'שבניתי', 'shorter']] // about 25, 34 and 55 characters
+      for (const [first, last, kind] of quotes) {
+        const start = brushOffsets(1, first).start
+        const end = brushOffsets(1, last).end
+        const made = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h1', start, end, quote: BRUSH_POSTS[0].text.slice(start, end), kind, note: '' } })
+        expect(made.status(), await made.text()).toBe(201)
+      }
+      const longEnglish = brushOffsets(4, 'Internationalization')
+      const english = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h4', start: longEnglish.start, end: longEnglish.start + 70, quote: BRUSH_POSTS[3].text.slice(longEnglish.start, longEnglish.start + 70), kind: 'clearer', note: '' } })
+      expect(english.status(), await english.text()).toBe(201)
+      const { context, page } = await open(browser, width, { id: brushDraftId, mode, touch: true })
+      try {
+        await page.locator('.post-marks__row').first().waitFor()
+        await expect(page.locator('.post-marks__row')).toHaveCount(4)
+        expect(await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])).toEqual([width, width])
+        for (const row of await page.locator('.post-marks__row').all()) expect((await box(row)).x + (await box(row)).width, 'a row ends inside the screen').toBeLessThanOrEqual(width)
+        if (mode === 'mark' && width === 390) await page.screenshot({ path: path.join(OUT, 'marks-long-quote-390.png') })
+      } finally {
+        await context.close()
+      }
+    })
+  }
+}
