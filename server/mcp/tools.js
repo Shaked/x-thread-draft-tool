@@ -14,13 +14,14 @@ import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
-import { PREVIOUS_POST } from '../routes/drafts.js'
+import { PREVIOUS_POST, isUuid } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
 import { changeMeta, changesText } from './edit-result.js'
 import { NO_CARD_WRITES, stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
 import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
+import { MARKS_ERROR, RESOLVE_FAILED, marksText, resolveText } from './marks-text.js'
 
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE_DATA_CHARS = 933_336 // 700,000 bytes as base64: about 66 KB of the 1,000,000-byte MCP body stay for the envelope
@@ -52,6 +53,13 @@ const LOCKED = {
   description: 'true only when the user asks for a locked (private) draft; they turn on private drafts in the browser first. Write-only for you.' + SEALED_NOTE + ' Images: add_image_from_url with url.'
 }
 const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description: 'The draft version from get_draft. The change is refused if the draft changed since.' }
+// docs/plans/draft-marks.md section 6: the marks an edit fixes, cleared after the save.
+const RESOLVE_MARKS = {
+  type: 'array',
+  items: UUID,
+  maxItems: 100,
+  description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.'
+}
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
 const FORMATS = { type: 'string', enum: ['json', 'text', 'formatted'], default: 'json' }
 
@@ -89,7 +97,7 @@ const TOOLS = [
   },
   {
     name: 'get_draft',
-    description: 'Read one of your drafts by id, with the text of every post. Use get_draft_outline to count posts and characters. Use get_draft only when you need the text.' + CONTENT_NOTE,
+    description: 'Read one of your drafts by id: the text of every post and its marks. Use get_draft_outline to count posts and characters.' + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -102,7 +110,13 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     run: async (args, ctx) => {
       const owned = await fetchOwnedDraft(ctx, args.id)
-      return owned.failure ?? json({ draft: { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) } })
+      if (owned.failure) return owned.failure
+      // The marks (plan section 6): only when GET /drafts/:id says there are some, so a draft with none costs no more statements.
+      const found = owned.hasMarks && owned.draft.locked !== true ? await readMarks(ctx, args.id) : null
+      const draft = { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) }
+      if (found?.failed) return withText(json({ draft, marks_error: MARKS_ERROR }), MARKS_ERROR)
+      const res = json({ draft, ...(found ? { marks: found.marks, mark_kinds: found.kinds } : {}) })
+      return found ? withText(res, marksText(found.marks)) : res
     }
   },
   {
@@ -127,15 +141,20 @@ const TOOLS = [
     description: 'Change the title and/or posts of one of your drafts. Omitted fields stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
-      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION },
+      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION, resolve_marks: RESOLVE_MARKS },
       required: ['id']
     },
-    run: async (args, { rest, origin }) => {
+    run: async (args, ctx) => {
+      const { rest, origin } = ctx
+      const ids = markIdsOf(args)
+      if (ids?.error) return ids.error
+      // With only id and resolve_marks: no read and no write, the marks are cleared (plan section 6).
+      if (ids && args.title === undefined && args.posts === undefined) return clearMarks(ctx, args.id, ids)
       // The draft before the write, so the result can show what changed (#405). Not a check: the PATCH checks.
       const read = await rest('GET', `/drafts/${enc(args.id)}`)
       const before = read.status === 200 ? (await read.json()).draft : null
       const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts', 'allow_long']), ifMatch(args.version)))
-      return outlineResult(withBefore(res, before), origin)
+      return withResolved(ctx, await outlineResult(withBefore(res, before), origin), args.id, ids)
     }
   },
   {
@@ -382,13 +401,19 @@ const TOOLS = [
           type: ['string', 'null'],
           description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
         },
-        version: VERSION
+        version: VERSION,
+        resolve_marks: RESOLVE_MARKS
       },
       required: ['id', 'post_id']
     },
-    run: (args, ctx) => {
-      if (args.text === undefined && args.embeddedTweet === undefined) return json({ error: 'Give text, embeddedTweet or both.' }, 400)
-      return updatePostText(ctx, args)
+    run: async (args, ctx) => {
+      const ids = markIdsOf(args)
+      if (ids?.error) return ids.error
+      const edits = args.text !== undefined || args.embeddedTweet !== undefined
+      if (!edits && !ids) return json({ error: 'Give text, embeddedTweet, resolve_marks or a mix.' }, 400)
+      // Only resolve_marks: no read and no write. post_id is not looked up, so a mark whose post was removed clears too.
+      if (!edits) return clearMarks(ctx, args.id, ids)
+      return withResolved(ctx, await updatePostText(ctx, args), args.id, ids)
     }
   },
   {
@@ -551,6 +576,7 @@ for (const tool of TOOLS) {
   }
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {
+      if (!body.draft) return undefined // only resolve_marks was given: the result is the resolve answer, with no view
       const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
       const before = typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF]
       return { ...threadMeta(ctx, body.draft, after.posts), ...(body.draft.locked === true ? {} : { 'x-thread/changes': changeMeta(before ?? null, after) }) }
@@ -624,8 +650,8 @@ const TOOL_TABLE = {
   get_draft: {
     title: 'Get draft',
     hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
-    routes: ['GET /drafts/:id'],
-    triggers: ['open or show a thread', 'לפתוח טיוטה, להציג שרשור']
+    routes: ['GET /drafts/:id', 'GET /drafts/:id/marks'],
+    triggers: ['open or show a thread, read marked words', 'לפתוח טיוטה, להציג שרשור, סימונים שסימנתי']
   },
   get_draft_outline: {
     title: 'Get draft outline',
@@ -672,7 +698,7 @@ const TOOL_TABLE = {
   update_draft: {
     title: 'Update draft',
     hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
-    routes: ['PATCH /drafts/:id'],
+    routes: ['PATCH /drafts/:id', 'POST /drafts/:id/marks/resolve'],
     triggers: ['edit a thread or its title', 'לערוך טיוטה, לעדכן שרשור, לשנות כותרת']
   },
   add_image_from_url: {
@@ -702,7 +728,7 @@ const TOOL_TABLE = {
   update_post: {
     title: 'Update post',
     hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
-    routes: ['PATCH /drafts/:id/posts/:postId'],
+    routes: ['PATCH /drafts/:id/posts/:postId', 'POST /drafts/:id/marks/resolve'],
     triggers: ['edit or shorten one tweet', 'לערוך ציוץ אחד, לקצר פוסט']
   },
   remove_post: {
@@ -828,7 +854,8 @@ export async function callTool(name, args, { caller, origin }) {
   try {
     const res = await tool.run(args, ctx)
     const result = await toToolResult(res)
-    if (tool.resultMeta && res.status < 400 && result.structuredContent) result._meta = tool.resultMeta(result.structuredContent, ctx, res)
+    const meta = tool.resultMeta && res.status < 400 && result.structuredContent ? tool.resultMeta(result.structuredContent, ctx, res) : undefined
+    if (meta) result._meta = meta
     // #405: get_draft with view compact tells the thread view to show the heading only.
     if (name === 'get_draft' && args.view === 'compact' && result._meta) result._meta['x-thread/display'] = 'compact'
     // #352 (G1): the thread view's tools add the thread as markdown after the JSON, for apps that show no view.
@@ -971,9 +998,52 @@ function restAs(origin, caller) {
 async function fetchOwnedDraft(ctx, id) {
   const res = await ctx.rest('GET', `/drafts/${enc(id)}`)
   if (res.status !== 200) return { failure: res }
-  const { draft } = await res.json()
+  const { draft, has_marks: hasMarks } = await res.json()
   if (String(draft.user_id) !== String(ctx.caller.uid)) return { failure: json({ error: 'Draft not found' }, 404) }
-  return { draft }
+  return { draft, hasMarks: hasMarks === true }
+}
+
+/**
+ * The open marks of a draft for get_draft: { marks, kinds } from GET /drafts/:id/marks, or null with no marks or when the route
+ * refuses (403 when the flag changed, 409 when the draft was locked since the read): then the result has no marks, as it should.
+ * Any other failure is { failed: true }: the result says the marks could not be read, so it is not taken for "no marks".
+ */
+async function readMarks(ctx, id) {
+  const res = await ctx.rest('GET', `/drafts/${enc(id)}/marks`)
+  if (res.status === 403 || res.status === 409) return null
+  if (res.status !== 200) return { failed: true }
+  const { marks, kinds } = await res.json()
+  return Array.isArray(marks) && marks.length > 0 ? { marks, kinds } : null
+}
+
+const MARK_IDS_PROBLEM = 'resolve_marks must be 1 to 100 mark ids from get_draft.'
+
+/**
+ * The ids of resolve_marks: null when none were given (an empty list counts as none), the ids, or { error } for a value the resolve
+ * route would refuse, found before anything is written.
+ */
+function markIdsOf(args) {
+  const ids = args.resolve_marks
+  if (ids === undefined || (Array.isArray(ids) && ids.length === 0)) return null
+  if (ids.length > 100 || !ids.every((one) => typeof one === 'string' && isUuid(one))) return { error: json({ error: MARK_IDS_PROBLEM }, 400) }
+  return ids
+}
+
+/** Clears marks and nothing else: the route's answer ({ cleared, not_found, open }) with the resolve line as its text, and no draft. */
+async function clearMarks(ctx, id, ids) {
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  if (res.status !== 200) return res
+  return withText(res, resolveText(await res.clone().json()))
+}
+
+/**
+ * An edit's result with the marks it fixed cleared, after a successful write (a failed one clears nothing). The resolve line goes
+ * after the edit's text parts; when the clearing fails the line says the marks are still open (the write stays).
+ */
+async function withResolved(ctx, result, id, ids) {
+  if (!ids || result.status >= 400) return result
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  return withText(result, res.status === 200 ? resolveText(await res.json()) : RESOLVE_FAILED)
 }
 
 async function toToolResult(res) {

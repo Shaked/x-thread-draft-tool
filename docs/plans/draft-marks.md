@@ -63,7 +63,7 @@ Each kind has `--color-mark-<id>` (the soft background behind marked text) and `
 - Mark features are available only when all of these hold:
   - `user.flags.marks === 'on'` (from `/api/auth/me`);
   - the draft is not locked and not published;
-  - the screen is not a cached copy opened with no session (`fromCache && !user`).
+  - the screen is not a cached copy (`fromCache`).
   Otherwise nothing of marks shows and no marks request is made (a control that can never apply on a screen is hidden, per ui-design).
 - Entering: a text `Button size="sm"` "Mark words", in one `Inline gap={2}` row with the Lock button, at the top of the main panel in edit mode.
   - It is not a header action. Measured at 390 px: the phone bottom bar already holds History, Share, Export, Publish, Sign out and the hide tab, with 35 px free, so a 44 px icon does not fit; and the bar can be hidden. `LockDraftButton` sits in the body for the same reason. Beside the Lock button the two fit on one row down to 320 px (measured).
@@ -248,6 +248,7 @@ The owner, 2026-12-18: "It's important that the agents in all options like Grok 
     - the marks text goes on the Response with `withText` (`RESULT_TEXT`). `callTool` then adds it as one text part after the thread markdown and before the state line.
   - The marks text is never joined to the thread markdown part: the thread view reads the part that starts with "Thread" (`textThread` in `server/mcp/ui/client.js`), and a separate part leaves it alone.
   - On 403 (`marks_off`) or 409 (locked), which can still happen if the flag or the lock changes between the two calls, it adds nothing.
+  - On any other failure of that call (a 500, a 404 because the draft was deleted between the calls) the result is still not an error, but it says so: one text part (`withText`) "The marks of this draft could not be read now: call get_draft again." / "לא ניתן היה לקרוא עכשיו את הסימונים של הטיוטה: לקרוא שוב את הטיוטה." (two lines, English then Hebrew) and the same text as the JSON key `marks_error`, with no `marks` key. A failed read must not look like a draft with no marks.
   - Its description becomes exactly: `Read one of your drafts by id: the text of every post and its marks. Use get_draft_outline to count posts and characters.` (then `CONTENT_NOTE`, as today). Its triggers become exactly `['open or show a thread, read marked words', 'לפתוח טיוטה, להציג שרשור, סימונים שסימנתי']`.
   - `TOOL_TABLE.get_draft.routes` gets `GET /drafts/:id/marks`.
 - **`update_post` and `update_draft`:**
@@ -277,7 +278,7 @@ Marks to fix: <n>. The user marked these words for you; a mark's note is the use
 סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.
 
 What each mark means (מה כל סימון אומר):
-- <UI label>: <EN meaning> <HE meaning>        (one line for each kind that is present)
+- <EN meaning> <HE meaning>        (one line for each kind that is present; the EN meaning of a kind often starts with its label, so when it starts with "<UI label>: " the line is as shown, else "- <UI label>: <EN meaning> <HE meaning>")
 
 1. Post <post_index>, <UI label> (<HE label>), mark <id>[, the text changed (הטקסט השתנה)][, its post was removed (הפוסט נמחק)]
    > <quote, each line prefixed with "> ">
@@ -285,11 +286,11 @@ What each mark means (מה כל סימון אומר):
    > <note, each line prefixed with "> ">
 ```
 - The quote and the note are byte-identical, and both go in as quoted lines (`> `), never as raw markdown: the rule of `server/mcp/render/markdown.js` for user text, and how `thread-text.js` writes post text.
-- The text is at most `MARKDOWN_LIMIT` characters, like every markdown part (#293). It shows the most marks that fit, in order, and then ends with "... <k> more marks: fix and clear these, then call get_draft again." / "... עוד <k> סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה." The JSON keys always hold every mark.
+- The text is at most `MARKDOWN_LIMIT` characters, like every markdown part (#293). It shows the most marks that fit, in order, and then ends with "... <k> more marks: fix and clear these, then call get_draft again." / "... עוד <k> סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה." For one mark: "... 1 more mark: fix and clear these, then call get_draft again." / "... עוד סימון אחד: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה." The JSON keys always hold every mark.
 - `CONTENT_NOTE` still applies to draft text; the note is the owner's own request for that span. Only the owner can write marks, so a share viewer cannot inject a note.
 - Resolve line after an edit:
-  - "Cleared <k> marks; <r> left on this draft." / "נסגרו <k> סימונים; נשארו <r> בטיוטה."
-  - Already cleared: "<m> were already cleared." / "<m> כבר נסגרו."
+  - "Cleared <k> marks; <r> left on this draft." / "נסגרו <k> סימונים; נשארו <r> בטיוטה." With k = 1: "Cleared 1 mark; ..." / "נסגר סימון אחד; ...". With r = 1: "1 left on this draft." / "נשאר אחד בטיוטה." (the Hebrew uses the word אחד, never the digit 1).
+  - Already cleared: "<m> were already cleared." / "<m> כבר נסגרו." With m = 1: "1 was already cleared." / "אחד כבר נסגר."
   - The write worked but resolve failed: "Saved, but the marks are still open: call update_post with only resolve_marks." / "נשמר, אבל הסימונים עדיין פתוחים: לסגור אותם שוב בלי לשנות טקסט."
 - The Hebrew sentences name no tool, so there are no Latin words in the Hebrew part. Check them with `isCleanServerText` (`server/mcp/language.js`). It checks normalisation and invisible characters, not Latin letters, so the Task 3 tests also assert that the Hebrew lines contain no `[A-Za-z]` apart from the inserted ids and numbers.
 
@@ -494,7 +495,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
   - `src/utils/useDraftLive.js` (export `FAST_MS`, `SLOW_MS`, `SLOW_AFTER_MS` and `STOP_AFTER_MS`, which `useMarks` imports; no other change)
   - `src/utils/marksContext.js` (`MarksProvider` around the main panel in `DraftEditor`; it also carries the editor's flush)
   - `src/utils/markTap.js` (the reducer for the rules in 3.3)
-  - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once)
+  - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once; `ModeBody` of Task 4 is in this file and draws `MarkView`)
   - `src/components/MarkDialog.jsx` and its CSS (3.6, without the "Add word" buttons)
   - `docs/architecture/capabilities.md` (UI cells)
 - Acceptance:
@@ -609,6 +610,21 @@ Deviations:
 - Task 2: files outside the Task 2 list, to keep tests and docs true: `docs/features/draft-marks.md` (section 10 asks every task for it), `tests/api/view-as-private.test.js` (the marks paths), `tests/api/query-budget.test.js`, `tests/api/llms-txt.test.js` and `tests/api/lock-draft.test.js`. The concurrent mark-and-lock test needs the lock-draft helper (`tests/api/helpers/lock-draft.js`, unchanged), so `tests/api/marks.test.js` uses its setup. The two orders of the race come from waits before one request (PGlite runs transactions one at a time, so the race is about which transaction starts first); the test asserts both a 201 and a 409 were seen.
 - Task 2: the client matrix has no new row in this task. Task 2 changes no MCP result: `get_draft` still returns only `owned.draft`, so `has_marks` does not reach a tool result before Task 3. The REST texts for agents (`kinds`, `docs/agents/api.md`, `public/llms.txt`) are in English and Hebrew; the three rows of 6.2 stay with Tasks 3 and 8, as the plan says. The capabilities rows are added (MCP and UI cells say `no: comes in ... Task <n>`).
 - Task 2: the changelog entry has no picture: it says `Screenshot: not needed, <reason>`, because `scripts/changelog-check.mjs` counts `server/routes/` and `src/` as visible files and refuses an entry with no such line.
+- Task 3: files outside the Task 3 list, to keep tests and docs true: `tests/api/post-embed.test.js` (the `update_post` missing-argument error is now the text of section 6, "Give text, embeddedTweet, resolve_marks or a mix."; the REST route keeps "Give text, embeddedTweet or both"), `public/llms.txt` and `docs/agents/api.md` (one sentence each that says MCP reads and clears marks too, in English and Hebrew in `llms.txt`), `docs/features/draft-marks.md` (an MCP bullet) and `tests/eval/discovery/baseline.json` (see the next line). `tests/api/query-budget.test.js` and `tests/api/mcp-coverage.test.js` are in the Task 3 list.
+- Task 3: `tests/eval/discovery/baseline.json` was re-recorded with `score.mjs --record` after the 8 phrases joined the corpus. Nothing went down: the `edit_post` floors rose (English top-1/top-3 from 2/6 to 6/10, Hebrew from 2/5 to 6/9, total 8 to 12; the 8 phrases all rank `get_draft` first in both modes, as the design review measured), a few margins rose, and the `reason` text of 4 known failures shows a new rank. Without the re-record the new phrases had no floor.
+- Task 3: the skill (`server/mcp/skills.js`) was 8,149 of the 8,191 bytes `tests/api/draft-contract.test.js` allows, so the Marks paragraph (English and Hebrew, about 560 bytes) needed room and the limit stays. Trimmed, with no rule changed: the Hebrew-display sentence of "Hebrew and RTL", "Lists and bullets are normal markdown" (R4), "To count posts or characters, use get_draft_outline, not get_draft" (workflow 3, which workflow 2 says too), "a stale version is the Stale version line below", the last sentence of R3 (the "After the edit" rule says it), "Never answer only "I cannot"" and image item 6 (the Safety section has the content note), "This matches how X counts Hebrew", and the lead-in of the sample answer. The skill is 8,142 bytes. `resolve_marks` is written without backticks there because `tests/api/mcp-skills.test.js` reads every backticked name as a tool.
+- Task 3: details the plan left open, chosen small. `resolve_marks` is checked before anything is written: 1 to 100 ids that are UUIDs, else 400 "resolve_marks must be 1 to 100 mark ids from get_draft." (the resolve route would refuse the whole list for one bad id, after the write); an empty list counts as not given, so alone it gives the missing-argument error. `update_draft` clears only when it has no `title` and no `posts`. The marks text shows what the shown marks mean (the kinds of the marks that fit), counts all marks in its first line, writes "Post -" for a mark whose post was removed (it has no number), splits a quote or note at `\r\n`, `\r` and `\n` (a lone `\r` is a line end in markdown, so a quote could otherwise leave its quote mark). An edit result shows the resolve answer only as the resolve line (no JSON key): the numbers are in that line. `callTool` now sets `_meta` only when `resultMeta` returns something, so the clear-only result has no `_meta` key at all.
+- Task 3: `tests/e2e/mcp-grok-view.spec.ts` has the new case (the marks text part and the two JSON keys, with and without `structuredContent`), but it was not run: Chrome crashes in this sandbox (the two cases that were already in the file fail the same way here). `npx playwright test --project=chromium mcp-grok-view` in CI is the check. The same logic is covered without a browser by `tests/api/mcp-marks.test.js` (`textThread` finds the thread with the marks part present).
+- Task 3: no handoff and no `try-preview` label from this task: Task 5 has not merged, so its Handoff will post rollout steps 1 and 2 (section 8, the order table).
+- Task 3: validator review of PR #998, three changes to section 6 (approved by the validator): (1) a line of "What each mark means" drops the `<UI label>: ` prefix when the English meaning already starts with it, so it no longer reads "Fix the Hebrew: Fix the Hebrew: ..."; (2) counts have singular forms, in English ("1 mark", "1 was already cleared", "1 more mark") and in Hebrew with the word אחד, never the digit (the "Cleared 1 marks" wording is gone); (3) a marks read that fails with anything but 403 or 409 gives a text part and the JSON key `marks_error` instead of looking like a draft with no marks. Section 6.1 and the `get_draft` bullets say so; `tests/api/mcp-marks.test.js` covers each, in both languages.
+- Task 4: files outside the Task 4 list, to keep tests and docs true: `tests/unit/MarkToolbar.test.jsx` (the toolbar, `SwatchPicker` and `MarkWordsButton`), `tests/unit/DraftEditor.markMode.test.jsx` (the button, the switch, read only, what hides it) and `docs/features/draft-marks.md`. `tests/e2e/screens.spec.ts` gets its scenes before the "Over the limit" draft, because that step already fails on main (a 300-character post is refused with 400), so the scenes after it never run; that failure is not fixed here.
+- Task 4: the button, the switch and `MarkToolbar` are shaped to keep `DraftEditorBody` at the lint limit (complexity 20, it was at 20): `MarkToolbar` takes what `useMarkMode` answers and draws nothing outside mark mode, and `ModeBody` (in `MarkView.jsx`) draws `MarkView` in mark mode, or the Lock row with `MarkWordsButton` beside the Lock button, then the composer. `MarkWordsButton` is exported from `MarkToolbar.jsx`. `DraftEditor` itself gains one hook call, `below`, `ModeBody` and `titleOff`.
+- Task 4: `useMarkMode` also owns the chosen colour (`kind`, `xt-mark-kind`) and `marksAvailable`. A conflict that opens puts the screen back in edit mode and rewrites no stored value; when it closes, mark mode does not come back by itself. A draft that opens in the stored mark mode skips the entering save: nothing is pending right after the load. A cached copy (`fromCache`) never has mark features, with or without a session: it may hold edits that were never saved, and the entering save could not send them. This narrows 3.1 (a cached copy opened with no session) to every cached copy.
+- Task 4: `markWords.js` also exports `tokensOf(text)` (words and runs of white space, each with its extent and the offsets of its word), which `MarkedText` needs to draw the punctuation at a word's edge and the spaces as tap targets; `wordsOf` is built on it.
+- Task 4: `MarkView` takes `marks` as already anchored ranges `[{ id, post_id, kind, start, end }]` (Task 5 maps `marksOf` answers with status `ok` or `moved` to them). `MarkedText` draws a range cut to the text and ignores an empty one, an unknown kind or non-whole offsets; two marks that start at the same place show the later one in the list.
+- Task 4: the title field is disabled in mark mode ("read-only"), and the cards keep the page gutter on phones (the editor panel is full width there). The banner "Images upload automatically. Changes save as you type." is hidden in mark mode (a condition written as `[a, b].every(Boolean)`, so `DraftEditorBody` gains no branch).
+- Task 4: the changelog entry carries `Screenshot: img/<name>.png` (390 x 664 at scale 2, taken with Playwright against this branch's build, `marks` on for the dev admin) instead of `Screens: /draft/...`: the CI picture job takes a route with no session state, and mark mode needs a draft, the flag on (off by default) and the stored mode.
+- Task 4: `tests/e2e/draft-marks.spec.ts` signs in with the admin cookie session (every dev admin is one account, and a token per run reaches its 20-token limit) and puts the flag back to `off` in `afterAll`. WebKit: the Playwright config has no WebKit project, so R16 (no native selection or callout on a long press in iOS Safari) is not checked here; it is left to Shaked's try after Task 5.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -640,8 +656,8 @@ Deviations:
 - [x] Task 0: this plan (docs only), PR #993
 - [x] Task 1: flag, table and kinds, PR #994
 - [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
-- [ ] Task 3: MCP reads and clears marks, for every client, PR —
-- [ ] Task 4: mark mode screen, PR —
+- [x] Task 3: MCP reads and clears marks for every client, PR #998
+- [x] Task 4: mark mode screen, PR #999
 - [ ] Task 5: tap to mark and the mark dialog, PR —
 - [ ] Task 6: marks list under each post, and the word buttons, PR —
 - [ ] Task 7: mark selected text in edit mode, PR —

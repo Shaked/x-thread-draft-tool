@@ -57,7 +57,15 @@
         { "lang": "en", "text": "Set the embedded tweet of post 3 to a tweet I paste", "expect": ["update_post"] },
         { "lang": "en", "text": "Clear the embedded tweet of the second post", "expect": ["update_post"] },
         { "lang": "he", "text": "הטמע ציוץ מצוטט בפוסט 3", "expect": ["update_post"] },
-        { "lang": "he", "text": "נקה את הציוץ המוטמע של הפוסט השני", "expect": ["update_post"] }
+        { "lang": "he", "text": "נקה את הציוץ המוטמע של הפוסט השני", "expect": ["update_post"] },
+        { "lang": "en", "text": "Fix the words I marked in my thread", "expect": ["get_draft"] },
+        { "lang": "en", "text": "Read my marks and notes on the launch thread and apply them", "expect": ["get_draft"] },
+        { "lang": "en", "text": "Fix the marked words in my last thread", "expect": ["get_draft"] },
+        { "lang": "en", "text": "Read the marks on my coffee thread", "expect": ["get_draft"] },
+        { "lang": "he", "text": "תתקן את מה שסימנתי בשרשור", "expect": ["get_draft"] },
+        { "lang": "he", "text": "סימנתי כמה דברים בשרשור, תתקן את מה שסימנתי", "expect": ["get_draft"] },
+        { "lang": "he", "text": "תעבור על הסימונים בשרשור ותתקן אותם", "expect": ["get_draft"] },
+        { "lang": "he", "text": "תתקן את המילים שסימנתי בשרשור האחרון", "expect": ["get_draft"] }
       ]
     },
     {

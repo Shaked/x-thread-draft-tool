@@ -37,7 +37,7 @@ describe('.claude/settings.json and .claude/stack.json after the stack reply che
   it('stack.json has no reply.hook switch, and pins templated-responses to the tag version', () => {
     const stack = readJson('.claude/stack.json')
     expect(stack).not.toHaveProperty('reply')
-    expect(stack.stackVersion['templated-responses']).toBe('0.1.4')
+    expect(stack.stackVersion['templated-responses']).toBe('0.1.5')
   })
 })
 

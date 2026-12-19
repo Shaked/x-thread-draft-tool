@@ -1,0 +1,17 @@
+/* Mark mode: a list of post cards with no bullets, and the post number above the text. On a phone the editor panel is full width,
+   so the cards keep the page gutter, like the header above them. */
+@media (width < 768px) {
+  .mark-view {
+    padding-inline: var(--page-gutter);
+  }
+}
+
+.mark-view__post {
+  list-style: none;
+}
+
+.mark-view__number {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
