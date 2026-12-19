@@ -3,7 +3,7 @@
 - The admin page has a new Marks switch, off for everyone until the admin turns it on. Nothing else changes yet.
 
 Area: Admin
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/994
 
 ## Technical details
 

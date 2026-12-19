@@ -630,7 +630,7 @@ Deviations:
 
 ## 13. Status
 - [x] Task 0: this plan (docs only), PR #993
-- [x] Task 1: flag, table and kinds, PR —
+- [x] Task 1: flag, table and kinds, PR #994
 - [ ] Task 2: REST routes, anchoring, lock cleanup, PR —
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
 - [ ] Task 4: mark mode screen, PR —
