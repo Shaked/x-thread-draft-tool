@@ -9,6 +9,7 @@ import { useViewAs, viewAsReason } from '../utils/viewAs'
 import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
+import { detectRTL } from '../utils/textDir.js'
 import { usePostCopy } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
 import LongPostNotice from './LongPostNotice'
@@ -47,11 +48,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const isOverLimit = charCount > MAX_CHARS
   const copy = usePostCopy(post, imageIndex)
 
-
-  const detectRTL = (text) => {
-    const rtlRegex = /[\u0591-\u07FF\u200F\u202B\u202E\uFB1D-\uFDFD\uFE70-\uFEFC]/
-    return rtlRegex.test(text)
-  }
 
   const isRTL = detectRTL(text)
 

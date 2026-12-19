@@ -1,0 +1,5 @@
+/* The line under the swatches: what a tap does. Plain text on the header, never on a mark colour. */
+.mark-toolbar__hint {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}

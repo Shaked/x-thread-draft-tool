@@ -29,6 +29,9 @@ import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
 import UnlockDraft from '../components/UnlockDraft'
 import LockDraftButton from '../components/LockDraftButton'
+import { ModeBody } from '../components/MarkView'
+import MarkToolbar from '../components/MarkToolbar'
+import { useMarkMode } from '../utils/useMarkMode'
 import LockNotice from '../components/LockNotice'
 import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
@@ -676,6 +679,7 @@ function DraftEditorBody({ user }) {
 
   const published = Boolean(draft) && publishedOf(draft, refusedMessage)
   const screen = screenStateOf({ loading, error, sealedDraft, draft, conflict, published, signedOut })
+  const marks = useMarkMode({ user, draft, published, fromCache, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
 
   if (screen === 'loading') {
     return (
@@ -698,6 +702,7 @@ function DraftEditorBody({ user }) {
 
   // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
   const frozen = frozenOf(viewAs, swapping, fromCache, user, published)
+  const titleOff = [frozen, marks.markMode].some(Boolean) // mark mode shows the draft read-only, the title included
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
 
@@ -709,7 +714,7 @@ function DraftEditorBody({ user }) {
         back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
-            <Input value={draft.title} onChange={handleTitleChange} disabled={frozen} ariaLabel="Draft title" placeholder="Untitled Draft" />
+            <Input value={draft.title} onChange={handleTitleChange} disabled={titleOff} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
         status={
@@ -725,6 +730,7 @@ function DraftEditorBody({ user }) {
             <LockNotice show={locked} />
           </>
         }
+        below={<MarkToolbar mode={marks} />}
         actions={
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
@@ -749,8 +755,10 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
-            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+            <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+              lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
+              <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+            </ModeBody>
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -800,7 +808,7 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
-            {!draft.is_published && (
+            {[!draft.is_published, !marks.markMode].every(Boolean) && (
               <Banner tone="info" role="none">
                 Images upload automatically. Changes save as you type.
               </Banner>

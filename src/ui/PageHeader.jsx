@@ -35,7 +35,8 @@ function Brand({ lockup }) {
 // its glyph on the content's start edge, the drawer on the inline start edge, and the brand as a two-line lockup with a running stitch under it).
 // The feature flag `header` chooses: /api/auth/me answers what this account gets (`user.flags.header`, #956). Anything else is 'right'.
 // `layout` overrides the flag; pages do not pass it.
-export default function PageHeader({ title, subtitle, back, actions, menu = true, bar = true, sticky = false, titleSlot, status, layout }) {
+// `below` is a node rendered last, under the status, so it sticks with a sticky header (the mark mode toolbar).
+export default function PageHeader({ title, subtitle, back, actions, menu = true, bar = true, sticky = false, titleSlot, status, below, layout }) {
   const flag = useCurrentUser()?.flags?.header
   const left = (layout ?? flag) === 'left'
   const className = ['ui-page-header', sticky && 'ui-page-header--sticky', left && 'ui-page-header--left'].filter(Boolean).join(' ')
@@ -61,6 +62,7 @@ export default function PageHeader({ title, subtitle, back, actions, menu = true
       {titleSlot ?? <h1 className="ui-page-header__title">{title}</h1>}
       {subtitle && <p className="ui-page-header__subtitle">{subtitle}</p>}
       {status}
+      {below}
     </header>
   )
 }
