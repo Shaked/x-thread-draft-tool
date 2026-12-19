@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import App from '../../src/App.jsx'
@@ -172,6 +172,50 @@ describe('admin feature flags page', () => {
     await waitFor(() => expect(posts()).toHaveLength(2))
     expect(posts()[1]).toEqual({ name: 'marks', audience: 'all' })
     expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('sets the mark_brush flag value and its audience from the Mark brush section (draft-marks-brush Task 1)', async () => {
+    const state = { value: 'off', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', 'default'),
+            flag('components', 'default'),
+            { name: 'marks', value: 'off', audience: 'admin', audiences: ['none', 'admin', 'all'], effective: 'off', values: ['off', 'on'], default: 'off', meaning: 'Mark mode in the editor.' },
+            { name: 'mark_brush', value: state.value, audience: state.audience, audiences: ['none', 'admin', 'all'], effective: state.value, values: ['off', 'on'], default: 'off', meaning: 'Swipe across words.' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Mark brush', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('Mark mode: swipe across words to mark them, and remove one word from a mark.')).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Mark brush' })
+    expect(within(group).getByRole('radio', { name: 'Off' }).checked).toBe(true)
+    await user.click(within(group).getByRole('radio', { name: 'On' }))
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Mark brush' })).getByRole('radio', { name: 'On' }).checked).toBe(true))
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
+    expect(posts()).toEqual([{ name: 'mark_brush', value: 'on' }])
+    // The Mark brush section is the last one, so its "Everyone" is the last; it sets the audience only.
+    await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(posts()[1]).toEqual({ name: 'mark_brush', audience: 'all' })
+  })
+
+  it('shows no Mark brush section when the server lists no mark_brush flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Mark brush' })).toBeNull()
   })
 
   it('shows no Marks section when the server lists no marks flag', async () => {
