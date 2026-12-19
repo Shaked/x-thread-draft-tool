@@ -2,7 +2,8 @@
 // PreToolUse command hook: denies the never-list of docs/operations/permission-policy.md before a Bash command runs.
 // No model, no network, no secret. It reads the tool call JSON on stdin and the rules from the machine-readable block in
 // the policy doc. A match prints a deny decision on stdout; anything else prints nothing, so the normal permission flow decides.
-// It never allows: an allow would skip the owner's prompts. It is fail-safe, not fail-closed: if the policy or the input
+// It allows one command only, a merge pinned to a full sha in allowedRepo (MERGE below), which the owner wants run without a
+// prompt after review; any other allow would skip the owner's prompts. It is fail-safe, not fail-closed: if the policy or the input
 // cannot be read, it warns on stderr and stays silent, and it always exits 0.
 // Every decision is one JSON line on stderr: tool, decision (deny or silent) and rule id. Never the command text.
 // `--dry-run [file]` prints the decision for a JSON file (or stdin) on stdout and logs nothing. `--policy <file>` reads another policy.
@@ -354,7 +355,11 @@ export const CHECKS = {
   },
 }
 
-/** { decision: 'deny' | 'silent', rule, reason, warnings } for one tool call. Pure: no input text is returned. */
+// The one allowed command, matched on the whole raw text: no space, quote or shell operator can be added. GitHub refuses
+// the merge when the head is no longer that sha.
+const MERGE = /^gh api -X PUT repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pulls\/([1-9][0-9]{0,6})\/merge -f merge_method=merge -f sha=([0-9a-f]{40})(?: --jq '\.merged,\.sha')?$/
+
+/** { decision: 'deny' | 'allow' | 'silent', rule, reason, warnings } for one tool call. Pure: no input text is returned. */
 export function decide(input, policy) {
   const tool = typeof input?.tool_name === 'string' ? input.tool_name : ''
   const command = input?.tool_input?.command
@@ -378,6 +383,10 @@ export function decide(input, policy) {
     if ((check.raw && check.raw(command)) || (check.cmd && cmds.some((c) => check.cmd(c, ctx)))) {
       return { tool, decision: 'deny', rule: r.id, reason: r.reason, warnings }
     }
+  }
+  const m = MERGE.exec(command)
+  if (m && !warnings.length && `${m[1]}/${m[2]}`.toLowerCase() === policy.allowedRepo.toLowerCase()) {
+    return { tool, decision: 'allow', rule: 'merge-pinned-sha', reason: 'merge pinned to the reviewed sha', warnings }
   }
   return { tool, decision: 'silent', rule: 'none', warnings }
 }
@@ -412,6 +421,8 @@ export function run(argv, io) {
     if (dry) io.stdout(JSON.stringify({ tool: d.tool, decision: d.decision, rule: d.rule, reason: d.reason ?? null }))
     else if (d.decision === 'deny') {
       io.stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason } }))
+    } else if (d.decision === 'allow') {
+      io.stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: d.reason } }))
     }
   } catch (e) {
     io.stderr(`permission-policy hook: internal error (${e.message}); staying silent`)

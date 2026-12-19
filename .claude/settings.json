@@ -58,10 +58,6 @@
       "Bash(neonctl *)",
       "Bash(fly postgres *)",
       "Bash(flyctl postgres *)"
-    ],
-    "allow": [
-      "Bash(gh api -X PUT repos/*/pulls/*/merge -f merge_method=merge -f sha=*)",
-      "Bash(bash */dispatcher-board/scripts/merge-at-sha.sh *)"
     ]
   }
 }
