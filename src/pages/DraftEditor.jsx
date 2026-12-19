@@ -32,6 +32,7 @@ import LockDraftButton from '../components/LockDraftButton'
 import { ModeBody } from '../components/MarkView'
 import MarkToolbar from '../components/MarkToolbar'
 import { useMarkMode } from '../utils/useMarkMode'
+import { MarksProvider } from '../utils/marksContext'
 import LockNotice from '../components/LockNotice'
 import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
@@ -755,10 +756,12 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
-              lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
-              <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
-            </ModeBody>
+            <MarksProvider draftId={id} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
+              <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+                lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
+                <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+              </ModeBody>
+            </MarksProvider>
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>

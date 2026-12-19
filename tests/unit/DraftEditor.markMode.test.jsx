@@ -1,9 +1,10 @@
-// Mark mode in the editor (docs/plans/draft-marks.md Task 4): the button, the switch, the read-only screen and what hides them.
+// Mark mode in the editor (docs/plans/draft-marks.md Tasks 4 and 5): the button, the switch, the read-only screen and what hides them.
+// Where mark features are not available, no marks request is made either (Task 5).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
-import { draftsApi } from '../../src/utils/api'
+import { draftsApi, keysApi, marksApi } from '../../src/utils/api'
 import { get as idbGet } from 'idb-keyval'
 import { MODE_KEY } from '../../src/utils/useMarkMode'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -12,7 +13,8 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 vi.mock('../../src/utils/api', () => ({
   draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn() },
   authApi: { login: vi.fn() },
-  keysApi: { get: vi.fn() }
+  keysApi: { get: vi.fn() },
+  marksApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), resolve: vi.fn() }
 }))
 vi.mock('idb-keyval', () => ({ set: vi.fn(async () => {}), get: vi.fn(async () => undefined), del: vi.fn(async () => {}) }))
 // A plain text box per post stands for the editor, so the test can see that mark mode has none.
@@ -50,6 +52,7 @@ beforeEach(() => {
   localStorage.clear()
   draftsApi.get.mockResolvedValue(draft())
   draftsApi.update.mockResolvedValue({ ...draft(), version: 4 })
+  marksApi.list.mockResolvedValue({ changed: true, marks: [], etag: '"3.0"' })
 })
 afterEach(() => {
   cleanup()
@@ -110,18 +113,34 @@ describe('DraftEditor mark mode', () => {
     expect(document.querySelector('textarea')).toBeNull()
   })
 
+  it('loads the marks of the draft once when mark features are available, and draws them', async () => {
+    marksApi.list.mockResolvedValue({
+      changed: true,
+      etag: '"3.a"',
+      marks: [{ id: 'm1', post_id: 'p2', kind: 'shorter', start: 0, end: 6, quote: 'second', note: '', status: 'ok' }]
+    })
+    localStorage.setItem(MODE_KEY, 'mark')
+    renderEditor()
+    await waitFor(() => expect(document.querySelector('mark[data-mark="m1"]')).not.toBeNull())
+    expect(document.querySelector('mark[data-mark="m1"]').textContent).toBe('second')
+    expect(marksApi.list).toHaveBeenCalledTimes(1)
+    expect(marksApi.list).toHaveBeenCalledWith('d1')
+  })
+
   it('shows nothing of marks when the flag is off, even if mark was the last mode', async () => {
     localStorage.setItem(MODE_KEY, 'mark')
     renderEditor(owner('off'))
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
     expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
   })
 
   it('shows nothing of marks when the answer has no marks flag', async () => {
     renderEditor({ id: 'u1', login: 'owner' })
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
   })
 
   it('shows nothing of marks on a published draft', async () => {
@@ -129,6 +148,19 @@ describe('DraftEditor mark mode', () => {
     renderEditor()
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing of marks on a locked draft, even if mark was the last mode', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    draftsApi.get.mockResolvedValue(draft({ locked: true }))
+    keysApi.get.mockResolvedValue({ id: 'k1' })
+    renderEditor()
+    // With no key open in this tab, the screen asks for one and shows no text.
+    await screen.findByRole('button', { name: 'Unlock' })
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
   })
 
   it('saves a pending edit before the screen switches, and the edit is still there after Done', async () => {
@@ -153,6 +185,7 @@ describe('DraftEditor mark mode', () => {
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
     expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
   })
 
   it('stays in edit mode with a toast when the pending save fails', async () => {
