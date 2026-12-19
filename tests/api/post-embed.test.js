@@ -149,7 +149,7 @@ describe('MCP update_post with embeddedTweet', () => {
 
     const neither = await call('update_post', { id: draft.id, post_id: 'p5' })
     expect(neither.isError).toBe(true)
-    expect(neither.content[0].text).toContain('Give text, embeddedTweet or both.')
+    expect(neither.content[0].text).toContain('Give text, embeddedTweet, resolve_marks or a mix.')
     const bad = await call('update_post', { id: draft.id, post_id: 'p5', embeddedTweet: 'nope' })
     expect(bad.isError).toBe(true)
   })

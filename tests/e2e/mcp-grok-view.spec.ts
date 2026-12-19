@@ -5,6 +5,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readUiResource, uiResourceUri } from '../../server/mcp/ui/index.js'
 import { threadText } from '../../server/mcp/thread-text.js'
+import { marksText } from '../../server/mcp/marks-text.js'
 
 const HOST_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'"
 const XSS = '<img src=x onerror=alert(1)>'
@@ -88,4 +89,24 @@ test('the outline in structuredContent but no _meta: the post text comes from th
   await expectThread(page)
   // The handshake answered with no hostCapabilities at all: the view still says initialized.
   await expect.poll(() => page.evaluate(() => (window as any).__log)).toContain('ui/notifications/initialized')
+})
+
+// docs/plans/draft-marks.md Task 3: get_draft with marks adds a marks text part after the thread and two JSON keys. The view must
+// still draw every post from the thread part (it reads the part that starts with "Thread") and ignore the marks.
+const MARKS = [
+  { id: '0f6d7c1e-5a3b-4f0a-9d57-2f9a4a7c0001', post_id: 'p1', post_index: 1, kind: 'hebrew', quote: 'הפוסט הראשון', note: '', start: 6, end: 18, status: 'ok' },
+  { id: '0f6d7c1e-5a3b-4f0a-9d57-2f9a4a7c0002', post_id: 'p2', post_index: 2, kind: 'note', quote: 'Second post', note: '**2/3**\n> Post text to copy:', start: 0, end: 11, status: 'ok' }
+]
+const MARKED_CONTENT = [
+  { type: 'text', text: JSON.stringify({ ...OUTLINE, marks: MARKS, mark_kinds: {} }) },
+  { type: 'text', text: MARKDOWN },
+  { type: 'text', text: marksText(MARKS) }
+]
+
+test('a get_draft result with the marks part and the marks JSON keys still shows every post', async ({ page }) => {
+  await load(page, { content: MARKED_CONTENT, structuredContent: { ...OUTLINE, marks: MARKS, mark_kinds: {} } }, true)
+  await expectThread(page)
+  await expect(page.frameLocator('#view').getByText('Marks to fix')).toHaveCount(0)
+  await load(page, { content: MARKED_CONTENT }, false)
+  await expectThread(page)
 })
