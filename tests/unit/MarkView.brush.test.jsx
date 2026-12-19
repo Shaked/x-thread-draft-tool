@@ -207,7 +207,8 @@ describe('taps (I-B5)', () => {
     show({ initial: [], kind: 'voice' })
     stroke(wordAt('p1', 'two'), wordAt('p1', 'three'))
     calls.create.mockClear()
-    act(() => { root().click() }) // the capture target
+    // The capture target; a click from a pointer has `detail` 1 or more.
+    act(() => { root().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
     expect(calls.create).not.toHaveBeenCalled()
     expect(calls.grow).not.toHaveBeenCalled()
     pointer('pointerdown', wordSpan(wordAt('p1', 'four')))

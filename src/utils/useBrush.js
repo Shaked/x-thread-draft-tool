@@ -71,8 +71,13 @@ export function useBrush({ enabled, rootRef, posts, onLift }) {
 
     const onDown = (event) => {
       swallow = false
-      if (gesture && event.pointerId !== gesture.id) return reset() // a second pointer: leave the pinch to the browser
-      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return undefined
+      // A second pointer (not the primary one): leave the pinch to the browser. Judged by `isPrimary`, so a touch whose pointerup was never seen
+      // does not make the next real touch count as a second one.
+      if (!event.isPrimary) {
+        if (gesture) reset()
+        return undefined
+      }
+      if (event.pointerType === 'mouse' && event.button !== 0) return undefined
       const text = event.target.closest?.('.marked-text')
       const postId = text?.closest('[data-post]')?.dataset.post
       if (gesture) reset()
@@ -124,15 +129,18 @@ export function useBrush({ enabled, rootRef, posts, onLift }) {
       if (gesture && event.pointerId === gesture.id) reset()
     }
     const onKey = (event) => {
+      swallow = false // a key press is not the click of a stroke
       if (event.key === 'Escape' && gesture?.phase === 'stroke') reset()
     }
     const onHidden = () => {
       if (document.hidden && gesture) reset()
     }
-    // The click a browser may send after a stroke lands on the root (the capture target): the first one is ignored; the next pointerdown resets that.
+    // The click a browser may send after a stroke lands on the root (the capture target): the first pointer click is ignored; the next pointerdown or
+    // key press resets that. A touch stroke sends no click at all, so a click with `detail === 0` (a key, a screen reader) is never swallowed.
     const onClick = (event) => {
       if (!swallow) return
       swallow = false
+      if (event.detail === 0) return
       event.stopPropagation()
       event.preventDefault()
     }

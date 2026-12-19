@@ -295,6 +295,15 @@ describe('what cancels a stroke (I-B4)', () => {
     noWrite(view)
   })
 
+  it('a touch whose pointerup was never seen does not make the next real touch a second pointer', () => {
+    const view = start()
+    pointer('pointerdown', word('a', 'one'), { pointerId: 1 }) // never lifted
+    pointer('pointerdown', word('a', 'two'), { pointerId: 2, isPrimary: true })
+    pointer('pointermove', root, { pointerId: 2, clientX: over(word('a', 'three'), 20) })
+    flush()
+    expect(view.result.current).toEqual({ postId: 'a', range: { start: range('a', 'two').start, end: range('a', 'three').end } })
+  })
+
   it('Escape', () => {
     const view = running()
     act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
@@ -333,14 +342,41 @@ describe('the click after a stroke', () => {
     return view
   }
 
+  // A click from a pointer has `detail` 1 or more; a click from a key or a screen reader has 0.
+  const pointerClick = (target) => act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })) })
+  const keyClick = (target) => act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })) })
+
   it('is swallowed once, before React or any other handler below the root sees it', () => {
     const seen = []
     document.body.addEventListener('click', (event) => seen.push(event.target))
     stroke()
-    act(() => { root.click() })
+    pointerClick(root)
     expect(seen).toEqual([])
-    act(() => { word('a', 'two').click() })
+    pointerClick(word('a', 'two'))
     expect(seen).toEqual([word('a', 'two')])
+  })
+
+  it('never swallows a keyboard or screen-reader click (detail 0): a touch stroke makes no click, so the flag stays armed', () => {
+    const row = document.createElement('button')
+    root.append(row)
+    const seen = []
+    row.addEventListener('click', () => seen.push('row'))
+    stroke() // a touch stroke, and no click follows
+    keyClick(row) // Enter or Space on a marks list row
+    expect(seen).toEqual(['row'])
+    pointerClick(row) // the flag was cleared by that click: a pointer click is not swallowed either
+    expect(seen).toEqual(['row', 'row'])
+  })
+
+  it('is cleared by a key press, so the next pointer click is not lost', () => {
+    const row = document.createElement('button')
+    root.append(row)
+    const seen = []
+    row.addEventListener('click', () => seen.push('row'))
+    stroke()
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' })) })
+    pointerClick(row)
+    expect(seen).toEqual(['row'])
   })
 
   it('is reset by the next pointerdown, so a real tap is never lost', () => {
