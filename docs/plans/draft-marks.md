@@ -657,7 +657,7 @@ Deviations:
 - [x] Task 1: flag, table and kinds, PR #994
 - [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
 - [x] Task 3: MCP reads and clears marks for every client, PR #998
-- [x] Task 4: mark mode screen, PR #TBD
+- [x] Task 4: mark mode screen, PR #999
 - [ ] Task 5: tap to mark and the mark dialog, PR —
 - [ ] Task 6: marks list under each post, and the word buttons, PR —
 - [ ] Task 7: mark selected text in edit mode, PR —

@@ -5,7 +5,7 @@
 - Tapping words does nothing yet.
 
 Area: Editor
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/999
 
 ## Technical details
 
