@@ -212,6 +212,15 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/revisions/1?against=current`, { cookie }))).toBe(2)
   })
 
+  it('REST GET /api/drafts/:id/marks and POST /api/drafts/:id/marks/resolve: 2 each, the session check and one statement (docs/plans/draft-marks.md Task 2)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post')", [draft.id, alice.id])
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/marks`, { cookie }))).toBe(2)
+    const { id } = (await db.pg.query('select id from draft_marks where draft_id = $1', [draft.id])).rows[0]
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/marks/resolve`, { method: 'POST', cookie, body: { ids: [id] } }))).toBe(2)
+  })
+
   it('REST GET /api/drafts with the session cookie: 2', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie }))).toBe(2)

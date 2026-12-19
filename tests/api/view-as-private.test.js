@@ -109,12 +109,23 @@ describe('view as shows counts only (#385)', () => {
   })
 
   it('a draft, its export, its history and its share views answer 403 "Viewing as cannot open drafts."', async () => {
-    for (const path of [`/drafts/${draft.id}`, `/drafts/${draft.id}/export`, `/drafts/${draft.id}/revisions`, `/drafts/${draft.id}/revisions/1`, `/drafts/${draft.id}/share-views`, `/drafts/${draft.id}/rows`]) {
+    for (const path of [`/drafts/${draft.id}`, `/drafts/${draft.id}/export`, `/drafts/${draft.id}/revisions`, `/drafts/${draft.id}/revisions/1`, `/drafts/${draft.id}/share-views`, `/drafts/${draft.id}/rows`, `/drafts/${draft.id}/marks`]) {
       const res = await call('GET', path, viewing)
       expect({ path, status: res.status, error: (await res.json()).error }).toEqual({ path, status: 403, error: 'Viewing as cannot open drafts.' })
     }
     // The answer is the same for a draft that does not exist: it does not say whether one exists.
     expect((await call('GET', `/drafts/${NIL}`, viewing)).status).toBe(403)
+  })
+
+  it('the marks routes answer 403 to a view-as caller, writes too, and write nothing', async () => {
+    const send = (method, path, body) => route(apiRequest(`/api${path}`, { method, body, cookie: viewing, headers: { 'x-xt-admin': '1' } }))
+    const mark = { post_id: `${MARK}-postid`, start: 0, end: 5, quote: MARK.slice(0, 5), kind: 'hebrew' }
+    for (const [method, path, body] of [['POST', `/drafts/${draft.id}/marks`, mark], ['PATCH', `/drafts/${draft.id}/marks/${NIL}`, { kind: 'voice' }], ['POST', `/drafts/${draft.id}/marks/resolve`, { ids: [NIL] }], ['POST', `/drafts/${NIL}/marks`, mark]]) {
+      const res = await send(method, path, body)
+      // A write is refused by the session itself ("read-only"); the route's own check is the one the GET test above covers.
+      expect({ method, path, status: res.status, error: (await res.json()).error }).toEqual({ method, path, status: 403, error: expect.stringMatching(/^Viewing as /) })
+    }
+    expect((await db.pg.query('select count(*)::int as n from draft_marks')).rows[0].n).toBe(0)
   })
 
   it('the target\'s own session still sees everything', async () => {

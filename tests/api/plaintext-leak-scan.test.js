@@ -100,6 +100,10 @@ const sealedDrafts = [] // #394 PR B: the locked drafts an API token and an AI a
 // must reach no query: a database's parameter or slow-query log would keep it. null when not capturing.
 let lockedParams = null
 let lockedParamsDone = []
+// Draft marks (docs/plans/draft-marks.md Task 2): every query parameter sent while a mark is written and read, with sealing on.
+let markParams = null
+let markParamsDone = []
+let markId
 
 /** Every byte field as text, so a marker stored as bytes is found too. */
 const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
@@ -432,6 +436,7 @@ beforeAll(async () => {
       throw failure
     }
     if (lockedParams) lockedParams.push(JSON.stringify(params, asText))
+    if (markParams) markParams.push(JSON.stringify(params, asText))
     if (swapParams) swapParams.push(JSON.stringify(params, asText))
     const result = await db.pg.query(text, params)
     return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
@@ -473,6 +478,17 @@ beforeAll(async () => {
   await rest('alice REST share', { method: 'POST', path: `/drafts/${draftEn.id}/share-tokens`, cookie: aliceCookie, body: {} })
   await rest('alice REST export', { path: `/drafts/${draftEn.id}/export?format=text`, cookie: aliceCookie })
 
+  // Draft marks (Task 2): a mark with the English marker as its quote and the Hebrew one in its note, written, changed and read while
+  // sealing is on. The quote and the note are draft text: no table, log line, query parameter or other caller's answer may hold them.
+  await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+  markParams = []
+  const mark = await rest('alice REST mark create', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: 'note', note: `${HE} הערה` } })
+  markId = (await mark.json()).mark.id
+  await rest('alice REST mark change', { method: 'PATCH', path: `/drafts/${draftEn.id}/marks/${markId}`, cookie: aliceCookie, body: { note: `${EN} changed` } })
+  await rest('alice REST marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie })
+  markParamsDone = markParams
+  markParams = null
+
   // Errors that happen: bad JSON, a stale If-Match, an injected MCP failure. Every answer is checked below,
   // except the owner's own stale-save answer, which is checked on its own.
   seen.push([
@@ -499,6 +515,10 @@ beforeAll(async () => {
   await mcpCall('bob MCP get_draft', bobMcp, 'tools/call', { name: 'get_draft', arguments: { id: draftEn.id } })
   await mcpCall('bob MCP update_post', bobMcp, 'tools/call', { name: 'update_post', arguments: { id: draftHe.id, post_id: 'h1', text: `${EN} bob` } })
   await mcpCall('bob MCP export_draft', bobMcp, 'tools/call', { name: 'export_draft', arguments: { id: draftEn.id } })
+  await rest('bob REST marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: bobCookie })
+  await rest('bob REST mark create', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: bobCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: 'hebrew' } })
+  await rest('bob REST mark change', { method: 'PATCH', path: `/drafts/${draftEn.id}/marks/${markId}`, cookie: bobCookie, body: { note: `${HE} bob` } })
+  await rest('bob REST marks resolve', { method: 'POST', path: `/drafts/${draftEn.id}/marks/resolve`, cookie: bobCookie, body: { ids: [markId] } })
 
   // Admin "view as": start (website only), the list under view-as (both halves of the published filter), one draft
   // (refused by design), and a stale PATCH under view-as. Only the owner's own request gets a 412.
@@ -521,6 +541,8 @@ beforeAll(async () => {
     await rest('admin view-as: outline', { path: `/drafts/${draft.id}/outline`, cookie: viewAsCookie, headers: ADMIN_WEB })
     await rest('admin view-as: export', { path: `/drafts/${draft.id}/export?format=text`, cookie: viewAsCookie, headers: ADMIN_WEB })
   }
+  await rest('admin view-as: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin own cookie: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: adminCookie, headers: ADMIN_WEB })
   await rest('admin view-as: stale patch', { method: 'PATCH', path: `/drafts/${draftEn.id}`, cookie: viewAsCookie, headers: { ...ADMIN_WEB, 'if-match': '"99999"' }, body: { title: `${EN} viewed` } })
 
   // The revision routes (#378): alice reads her own history (owner answers, not scanned for the marker). Every other caller
@@ -636,6 +658,29 @@ describe('plaintext leak scan (issue #384)', () => {
     expect(others).toHaveLength(2)
     for (const [where, text] of others) expect(statusOf(text), where).not.toBe(412)
     expect(leaksIn(others)).toEqual([])
+  })
+
+  it('the marks routes answer the owner (201, 200, 200) and everyone else with no text: bob 404, the admin\'s own cookie 404, view-as 403 (docs/plans/draft-marks.md I3, I6)', () => {
+    const status = (prefix) => seen.filter(([where]) => where.startsWith(prefix)).map(([, text]) => statusOf(text))
+    expect(status('alice REST mark')).toEqual([201, 200, 200]) // create, change, list
+    expect(status('bob REST mark')).toEqual([404, 404, 404, 404])
+    expect(status('admin own cookie: marks')).toEqual([404])
+    expect(status('admin view-as: marks')).toEqual([403])
+    const others = seen.filter(([where]) => /^(bob REST mark|admin view-as: marks|admin own cookie: marks)/.test(where))
+    expect(others).toHaveLength(6)
+    expect(leaksIn(others)).toEqual([])
+  })
+
+  it('the mark is stored sealed and reads back plain to its owner (a control), and no query parameter of the mark calls holds a piece of a marker', async () => {
+    const { rows } = await db.pg.query('select quote, note from draft_marks where id = $1', [markId])
+    expect(rows).toHaveLength(1)
+    expect(looksSealed(rows[0].quote)).toBe(true)
+    expect(looksSealed(rows[0].note)).toBe(true)
+    const own = seen.find(([where]) => where === 'alice REST marks list')[1]
+    expect(own).toContain(EN) // a control: the owner reads the quote and the changed note in plain text
+    expect(own).not.toContain('xenc1:')
+    expect(markParamsDone.length).toBeGreaterThan(5)
+    expect(leaksIn(markParamsDone.map((text, index) => [`mark query parameters ${index}`, text]))).toEqual([])
   })
 
   it('the revision routes answer the owner with 200 and everyone else with no text (#378)', () => {

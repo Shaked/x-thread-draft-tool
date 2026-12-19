@@ -127,6 +127,31 @@ describe('lock an existing draft (#400)', () => {
     expect(await draftState(id)).toEqual(locked)
   })
 
+  it('locking deletes the marks of the draft (their quote and note are text the server could read); a lock that is refused keeps them; unlocking makes none (docs/plans/draft-marks.md I4)', async () => {
+    const { id } = await plainDraftWithHistory()
+    const other = (await (await call('/drafts', { method: 'POST', body: { title: 'Other', posts: [{ id: 'a', text: 'Other text' }] } })).json()).draft.id
+    const addMark = (draftId, quote, note) =>
+      db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote, note) values ($1, $2, 'a', 'note', 0, 5, $3, $4)", [draftId, carol.id, quote, note])
+    const marksOf = async (draftId) => (await db.pg.query('select quote, note from draft_marks where draft_id = $1', [draftId])).rows
+    await addMark(id, `${MARK} quote`, `${MARK_HE} note`)
+    await addMark(other, 'kept', 'kept too')
+    expect(await allTables()).toContain(MARK_HE) // a control: the marks hold the marker
+
+    // A refused lock (a stale version) rolls the whole swap back, the marks with it.
+    const { body } = await lockUpload(id)
+    const was = await draftState(id)
+    expect((await call(`/drafts/${id}/lock`, { method: 'POST', body, headers: { 'if-match': `"${was.draft.version - 1}"` } })).status).toBe(412)
+    expect(await marksOf(id)).toHaveLength(1)
+
+    await swapDraft(id, true, key)
+    expect(await marksOf(id)).toEqual([])
+    expect(await allTables()).not.toContain(MARK_HE)
+    expect(await marksOf(other)).toEqual([{ quote: 'kept', note: 'kept too' }]) // another draft is not touched
+
+    await swapDraft(id, false, key)
+    expect(await marksOf(id)).toEqual([])
+  })
+
   it('a stale version is 412 and nothing changes', async () => {
     const { id } = await plainDraftWithHistory()
     const { body } = await lockUpload(id)
