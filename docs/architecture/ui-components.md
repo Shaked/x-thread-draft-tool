@@ -103,6 +103,7 @@ Some components have a second implementation behind the Components feature flag 
 | `sticky` | boolean | `false` | Stays at the top while the page scrolls, with a bottom border. |
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
+| `below` | node | | Rendered last inside the header, under the status, so it stays with a `sticky` header (the editor's mark mode toolbar). |
 | `layout` | `right` \| `left` | the flag | Overrides the feature flag `header` (`user.flags.header` of `/api/auth/me`, #961), which chooses the bar's order; with neither, `right`. `right`: logo and name (or Back), actions, the menu button last; the drawer opens on the inline end edge. `left` (#961): the menu button first, its glyph on the content's start edge, then the logo on a soft mount with the name on two lines and a running stitch under it (or Back), then the actions; the drawer opens on the inline start edge. Any other value is `right`. A page does not pass it. |
 
 - States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge is in the menu drawer, never in the bar, in both layouts. `left` brand states: hover (a `--space-1` ring of `--color-accent-soft` around the mount), pressed, focus-visible (a solid focus ring around the link; the stitch hides); under 360 px only the mount and logo show. Order of the bar and what never goes in it: the style guide, "Header bar".
@@ -449,6 +450,21 @@ Some components have a second implementation behind the Components feature flag 
 
 - States: a radio group with native radios, so the arrow keys move between segments; each segment is at least 44 px high; the focus ring shows on the segment; the checked segment has the accent soft background.
 - Example: `<SegmentedControl legend="Theme" orientation="column" value={value} onChange={setValue} options={[{ value: 'light', label: 'Light' }]} />`
+
+## SwatchPicker
+- File: `src/ui/SwatchPicker.jsx` (+ `SwatchPicker.css`)
+- Status: built (the mark mode toolbar)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `legend` | string | required | The fieldset legend, visually hidden, read by screen readers. |
+| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. |
+| `options` | `[{ value, label }]` | required | One swatch each. The label names the radio and is not drawn. |
+| `onChange` | function | required | Called with the new value. |
+
+- States: a radio group with native radios, so the arrow keys move between swatches. A swatch is a 44 x 44 cell with no gap to the next; inside it is "Aa" (`aria-hidden`) on the kind's background with the kind's underline style, so colour is not the only signal. Hover (inside `@media (hover: hover)`) draws a `--color-border` ring; checked draws a `--border-width-strong` `--color-accent` ring around the sample; focus-visible draws the base focus ring on the cell. No disabled or loading state: the picker is always usable.
+- Example: `<SwatchPicker legend="Mark colour" value="hebrew" onChange={setKind} options={[{ value: 'hebrew', label: 'Fix the Hebrew' }]} />`
 
 ## Toast
 - File: `src/ui/Toast.jsx` (exports `ToastProvider` and `useToast`)
