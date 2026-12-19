@@ -6,10 +6,11 @@ its pointer to the stack, which covers replies ([`templated-responses` skill](ht
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-18 22:22:08.163 UTC_
+_Last refreshed: 2026-12-19 10:58:48.462 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
+- Draft Marks: [`docs/features/draft-marks.md`](./docs/features/draft-marks.md)
 - Media Attachments: [`docs/features/media-attachments.md`](./docs/features/media-attachments.md)
 - Platform and Auth: [`docs/features/platform-and-auth.md`](./docs/features/platform-and-auth.md)
 - Sharing and Export: [`docs/features/sharing-and-export.md`](./docs/features/sharing-and-export.md)
