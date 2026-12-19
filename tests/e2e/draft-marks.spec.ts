@@ -1,9 +1,10 @@
-// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4, 5 and 6). Runs in the required `chromium` project against the local API and the built app.
+// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4 to 7). Runs in the required `chromium` project against the local API and the built app.
 // The flag `marks` is turned on for the admin audience in beforeAll with the admin's browser session (as the dev admin), and put back in afterAll;
 // no other spec reads it. The page signs in with that admin session (a cookie: every dev admin is one account, and a token per run would fill its
 // 20-token limit), so the account gets `marks: on`. A second, ordinary user has the flag off and gets no marks request.
 // Task 5 (tap to mark, the mark dialog) runs on its own Hebrew draft at 390 x 664 with touch taps, and reads what the API holds after each tap.
 // Task 6 (the marks list under each post, in both modes, and the word buttons of the dialog) runs on the same draft.
+// Task 7 (mark selected text in edit mode) runs on drafts of its own, so the Hebrew draft keeps its text.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -672,6 +673,151 @@ test('pictures: mark mode at 390 x 664, right to left', async ({ browser }) => {
     const done = await box(page.getByRole('button', { name: 'Done' }))
     expect(first.x).toBeGreaterThan(done.x)
     await page.screenshot({ path: path.join(OUT, 'mark-mode-390-rtl.png') })
+  } finally {
+    await context.close()
+  }
+})
+
+// Task 7: mark selected text in edit mode ("Mark text" under each post), on its own Hebrew draft at 390 x 664 with touch taps.
+// The selection is made with setSelectionRange (a real finger selection is a phone check: WebKit and real phones are not run here).
+async function makeDraft(title: string, list: typeof HEBREW_POSTS, extra: Record<string, unknown> = {}) {
+  const made = await api.post('/api/drafts', { headers: adminHeaders(), data: { title, posts: list, ...extra } })
+  expect(made.ok(), await made.text()).toBeTruthy()
+  return (await made.json()).draft.id as string
+}
+const selectIn = (page: Page, post: number, start: number, end: number) =>
+  page.locator('textarea.post-textarea').nth(post - 1).evaluate((el: HTMLTextAreaElement, [a, b]) => {
+    el.focus()
+    el.setSelectionRange(a, b)
+  }, [start, end] as const)
+const markText = (page: Page, post: number) => page.getByRole('button', { name: `Mark text in post ${post}` })
+
+test('edit mode: type, select part of the text, tap Mark text; the note pop-up opens and Enter saves the exact characters', async ({ browser }) => {
+  const id = await makeDraft('סימון טקסט', HEBREW_POSTS)
+  const { context, page } = await open(browser, 390, { id, mode: 'edit', touch: true })
+  await writesFromAppOrigin(context)
+  try {
+    const textarea = page.locator('textarea.post-textarea').nth(1)
+    // Typed text that is not saved yet: Save waits for the editor's save, so the server checks the quote against it.
+    await textarea.click()
+    await textarea.press('End')
+    await page.keyboard.type(' והמשך מוקלד')
+    const text = `${HEBREW_POSTS[1].text} והמשך מוקלד`
+    await expect(textarea).toHaveValue(text)
+    // A space (trimmed), a typed word and part of the next one: the characters, not whole words.
+    const start = text.indexOf(' והמשך')
+    const end = text.indexOf('מוקלד') + 3
+    await selectIn(page, 2, start, end)
+    const button = markText(page, 2)
+    expect((await box(button)).height, 'a 44 px target').toBeGreaterThanOrEqual(44)
+    await button.tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('blockquote')).toHaveText(text.slice(start + 1, end))
+    await expect(page.getByLabel('Note', { exact: true })).toBeFocused()
+    await expect(page.getByRole('radio', { name: 'My note' }).last()).toBeChecked()
+    expect(await marksOn(id), 'nothing is saved before Save').toEqual([])
+    await page.getByLabel('Note', { exact: true }).fill('לכתוב את זה אחרת')
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(async () => (await marksOn(id)).map((mark) => [mark.post_id, mark.kind, mark.start, mark.end, mark.quote, mark.note])).toEqual([
+      ['h2', 'note', start + 1, end, text.slice(start + 1, end), 'לכתוב את זה אחרת']
+    ])
+    // The typed text was saved first.
+    const saved = await api.get(`/api/drafts/${id}`, { headers: adminHeaders() })
+    expect((await saved.json()).draft.posts[1].text).toBe(text)
+    // The mark is listed under its post.
+    await expect(markRows(page, 2)).toHaveCount(1)
+    await expect(markRows(page, 2).locator('.post-marks__note')).toHaveText('לכתוב את זה אחרת')
+  } finally {
+    await context.close()
+  }
+})
+
+test('edit mode: Mark text with nothing selected says so; Cancel saves nothing; a changed post says to select again', async ({ browser }) => {
+  const id = await makeDraft('סימון טקסט 2', HEBREW_POSTS)
+  const { context, page } = await open(browser, 390, { id, mode: 'edit', touch: true })
+  await writesFromAppOrigin(context)
+  try {
+    await selectIn(page, 1, 3, 3)
+    await markText(page, 1).tap()
+    await expect(page.getByText('Select text in the post first.')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    await selectIn(page, 1, 0, 4)
+    await markText(page, 1).tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog.locator('blockquote')).toHaveText('שלום')
+    await page.getByRole('button', { name: 'Cancel' }).tap()
+    await expect(dialog).toHaveCount(0)
+    expect(await marksOn(id), 'Cancel leaves no mark').toEqual([])
+
+    // The server says the text at those offsets changed (409 stale_text): the toast asks for a new selection.
+    await page.route(/\/api\/drafts\/[^/]+\/marks$/, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'The post text changed. Save, then mark again.', code: 'stale_text' }) })
+        : route.fallback())
+    await selectIn(page, 1, 0, 4)
+    await markText(page, 1).tap()
+    await page.getByLabel('Note', { exact: true }).fill('הערה')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('The post changed. Select the text again.')).toBeVisible()
+    expect(await marksOn(id)).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+for (const width of [320, 390]) {
+  test(`edit mode at ${width} px: the post toolbar with Mark text and a post over the limit wraps, nothing scrolls sideways`, async ({ browser }) => {
+    const long = [{ id: 'l1', text: 'מילה '.repeat(60), images: [], embeddedTweet: null }]
+    const id = await makeDraft('ארוך', long, { allow_long: true })
+    const { context, page } = await open(browser, width, { id, mode: 'edit' })
+    try {
+      await expect(page.locator('.char-counter.over-limit')).toBeVisible()
+      const button = markText(page, 1)
+      await expect(button).toBeVisible()
+      expect(await noSidewaysScroll(page), 'no sideways scroll').toBe(true)
+      const toolbar = await box(page.locator('.post-toolbar').first())
+      const counter = await box(page.locator('.char-counter').first())
+      const mark = await box(button)
+      for (const part of [mark, counter]) expect(part.x + part.width, 'inside the toolbar').toBeLessThanOrEqual(toolbar.x + toolbar.width + 1)
+      expect(mark.height).toBeGreaterThanOrEqual(44)
+      await page.locator('.post-toolbar').first().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await page.screenshot({ path: path.join(OUT, `mark-text-toolbar-${width}.png`) })
+    } finally {
+      await context.close()
+    }
+  })
+}
+
+test('pictures: Mark text in edit mode opens the note pop-up on the selected words, 390 x 664', async ({ browser }) => {
+  const id = await makeDraft('סימון טקסט 3', HEBREW_POSTS)
+  const { context, page } = await open(browser, 390, { id, mode: 'edit', touch: true })
+  try {
+    const text = HEBREW_POSTS[0].text
+    const start = text.indexOf('הכלי החדש')
+    await selectIn(page, 1, start, start + 'הכלי החדש'.length)
+    // The selected words with "Mark text" under the post, then the pop-up it opens.
+    await page.evaluate(() => {
+      const header = document.querySelector('.ui-page-header')?.getBoundingClientRect().height ?? 0
+      const post = document.querySelector('.post-box')?.getBoundingClientRect().top ?? 0
+      window.scrollTo(0, window.scrollY + post - header - 8)
+    })
+    await expect(markText(page, 1)).toBeInViewport()
+    await page.screenshot({ path: path.join(OUT, 'mark-text-selection-390.png') })
+    await markText(page, 1).tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await page.getByLabel('Note', { exact: true }).fill('לכתוב את שם הכלי')
+    await expect.poll(async () => {
+      const before = (await box(dialog)).y
+      await page.waitForTimeout(100)
+      return (await box(dialog)).y === before
+    }).toBe(true)
+    await page.screenshot({ path: path.join(OUT, 'mark-text-dialog-390.png'), animations: 'disabled' })
+    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), 'no serious axe issue').toEqual([])
   } finally {
     await context.close()
   }

@@ -15,6 +15,8 @@ import PostCopyMenu from './PostCopyMenu'
 import LongPostNotice from './LongPostNotice'
 import PostMarks from './PostMarks'
 import { LockedDraftContext } from '../utils/lockedDrafts.js'
+import { useMarksContext } from '../utils/marksContext.js'
+import { useToast } from '../ui/Toast'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -261,6 +263,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             showEmbedInput={showEmbedInput}
             setShowEmbedInput={setShowEmbedInput}
             embedActive={Boolean(showEmbedInput || embeddedTweet)}
+            markText={<MarkTextButton post={post} index={index} textareaRef={textareaRef} />}
           />
 
           <CharCounter count={charCount} max={MAX_CHARS} over={isOverLimit} />
@@ -361,7 +364,8 @@ function ToolbarActions({
   imageCount,
   showEmbedInput,
   setShowEmbedInput,
-  embedActive
+  embedActive,
+  markText
 }) {
   if (readOnly) return null
   return (
@@ -399,7 +403,57 @@ function ToolbarActions({
         disabledReason={reason}
         onClick={() => setShowEmbedInput(!showEmbedInput)}
       />
+
+      {markText}
     </div>
+  )
+}
+
+// The selected range without the white space at its ends, with its quote from the post text; null when nothing is left (3.4).
+function trimmedSelection(text, range) {
+  if (!range || !Number.isInteger(range.start) || !Number.isInteger(range.end)) return null
+  let start = Math.max(0, Math.min(range.start, range.end))
+  let end = Math.min(text.length, Math.max(range.start, range.end))
+  while (start < end && /\s/u.test(text[start])) start += 1
+  while (end > start && /\s/u.test(text[end - 1])) end -= 1
+  return end > start ? { start, end, quote: text.slice(start, end) } : null
+}
+
+// A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
+const MAX_MARK = 1000
+
+// "Mark text" (docs/plans/draft-marks.md 3.4): marks the text selected in this post with a note. Shown only while mark features are available,
+// and always enabled then: the selection is not tracked into state (selection events differ between iOS Safari and Android Chrome). The
+// selection is read when the press starts (`pointerdown`, or the key that presses it), before the tap can blur the textarea or collapse the
+// selection, and the click uses that stored range once. Only a click with no press before it (assistive technology that clicks directly, such
+// as a screen reader's browse mode) reads the selection at click time. Preventing `mousedown` keeps the focus and the visible selection in the
+// textarea where the browser allows it; nothing depends on that. The dialog opens in the same tap (a phone shows the keyboard only for a focus
+// made during the tap) with the note focused; Save waits for the editor's pending save, then creates the mark (`createNow`).
+function MarkTextButton({ post, index, textareaRef }) {
+  const store = useMarksContext()
+  const toast = useToast()
+  const range = useRef(null)
+  if (!store.enabled) return null
+  const read = () => {
+    const textarea = textareaRef.current
+    return textarea ? { start: textarea.selectionStart, end: textarea.selectionEnd } : null
+  }
+  const remember = () => {
+    range.current = read()
+  }
+  const mark = () => {
+    const picked = trimmedSelection(post.text ?? '', range.current ?? read())
+    range.current = null
+    if (!picked) return toast({ message: 'Select text in the post first.' })
+    if (picked.end - picked.start > MAX_MARK) return toast({ message: 'Select at most 1000 characters.' })
+    store.openNew({ post_id: post.id, ...picked, kind: 'note', note: '' })
+  }
+  return (
+    <span onPointerDownCapture={remember} onKeyDownCapture={remember} onMouseDown={(event) => event.preventDefault()}>
+      <Button size="sm" haspopup="dialog" ariaLabel={`Mark text in post ${index + 1}`} onClick={mark}>
+        Mark text
+      </Button>
+    </span>
   )
 }
 

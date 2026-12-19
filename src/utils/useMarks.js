@@ -9,6 +9,8 @@ import { FAST_MS, SLOW_AFTER_MS, SLOW_MS, STOP_AFTER_MS } from './useDraftLive'
 const GROW_DELAY_MS = 400
 const NOT_SAVED = 'Mark not saved. Check your connection.'
 const CLEARED = 'This mark was already cleared.'
+// A mark made from a selection in edit mode whose text the server no longer holds at those offsets (3.4): select again, do not "save".
+const SELECT_AGAIN = 'The post changed. Select the text again.'
 const LOCAL = 'local-' // the id of a mark shown before its POST has answered
 
 // Why a write failed, in words for the toast. A 404 on a change is a mark that an AI app (or another tab) cleared meanwhile; a 404 on a new
@@ -20,19 +22,22 @@ const failureOf = (error, { creating = false } = {}) => {
 }
 
 /**
- * `useMarks(draftId, { enabled, posts, notify })`. `enabled` is false when mark features are not available (the flag is off, the draft is
+ * `useMarks(draftId, { enabled, posts, notify, flush })`. `enabled` is false when mark features are not available (the flag is off, the draft is
  * locked or published, a cached copy): then nothing loads and no request is made. `posts` are the posts on screen. `notify(message, tone)`
- * shows a toast. Answers:
+ * shows a toast. `flush()` saves the editor's pending edits; `createNow` waits for it before its POST. Answers:
  * - `marks`: every mark with its `status` (`ok`, `moved`, `stale` or `gone`) and `post_index`, from `marksOf`;
  * - `create(spec)`: a new mark that shows at once (`spec`: `{ post_id, start, end, quote, kind }`);
  * - `grow(id, { start, end, quote })`: a longer mark that shows at once; its PATCH goes out 400 ms after the last call;
  * - `createNow(spec, { cancelled })`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer
- *   `{ ok, status }`. `cancelled()` says the dialog was closed while the POST was on the way: the new mark is then cleared, not shown.
+ *   `{ ok, status }`. `createNow` first waits for `flush` (a selection made in edit mode may not be saved yet: the server checks the quote
+ *   against the saved text), and answers a 409 `stale_text` with "The post changed. Select the text again." (3.4).
+ *   `cancelled()` says the dialog was closed: during that save, no POST is sent; while the POST was on the way, the new mark is then
+ *   cleared, not shown.
  *   A `patch` with `start`, `end` and `quote` (the dialog's word buttons) shows the new range once the server has it;
  * - `resolveId(id)`: the current id of a mark made in this session (an optimistic id becomes the server's id when the POST answers).
  * A write that fails puts the mark back to what the server last said, reloads the list and shows a danger toast.
  */
-export function useMarks(draftId, { enabled, posts, notify }) {
+export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const [list, setList] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [epoch, setEpoch] = useState(0)
@@ -46,7 +51,7 @@ export function useMarks(draftId, { enabled, posts, notify }) {
   const paused = useRef(false)
   const latest = useRef({})
   useEffect(() => {
-    latest.current = { list, notify, draftId }
+    latest.current = { list, notify, draftId, flush }
   })
 
   const resolveId = useCallback((id) => aliases.current.get(id) ?? id, [])
@@ -283,6 +288,13 @@ export function useMarks(draftId, { enabled, posts, notify }) {
   const createNow = async (spec, { cancelled = () => false } = {}) => {
     writes.current += 1
     try {
+      // The pending edits first (3.4): the quote of a selection is checked against the saved text, so the POST goes after the editor's save.
+      await latest.current.flush?.()
+      // Cancel came during that save: nothing is saved (3.4), so no POST and nothing to clear.
+      if (cancelled()) {
+        writes.current += 1
+        return { ok: false, cancelled: true }
+      }
       const saved = await marksApi.create(latest.current.draftId, spec)
       if (cancelled()) {
         // Cancel came while the POST was on the way: Cancel leaves no mark, so the new one is cleared at once.
@@ -299,7 +311,8 @@ export function useMarks(draftId, { enabled, posts, notify }) {
       writes.current += 1
       return { ok: true, mark: saved }
     } catch (error) {
-      say(failureOf(error, { creating: true }))
+      // The text changed between the selection and the save: 3.4's own words, before the server's (failureOf).
+      say(error?.code === 'stale_text' ? SELECT_AGAIN : failureOf(error, { creating: true }))
       return { ok: false, status: error?.status }
     }
   }
