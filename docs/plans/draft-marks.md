@@ -1,6 +1,6 @@
 # Plan: mark what the AI should fix (mark mode and notes)
 
-Owner: Shaked. Planner: Opus, 2026-12-18. Status: done (Tasks 0 to 9 built, 2026-12-19; Task 9's PR TBD); the rollout (section 8) and the Grok hand check (6.2) are Shaked's steps. Design check: done on 2026-12-18, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`). Its changes are the "Design review (fable)" lines under "Deviations" (section 11).
+Owner: Shaked. Planner: Opus, 2026-12-18. Status: done (Tasks 0 to 9 built, 2026-12-19; Task 9's PR #1005); the rollout (section 8) and the Grok hand check (6.2) are Shaked's steps. Design check: done on 2026-12-18, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`). Its changes are the "Design review (fable)" lines under "Deviations" (section 11).
 Implementers: Sonnet, one task per PR. Each PR body says `Implements docs/plans/draft-marks.md Task <n>`, which is needed for the net-lines rule.
 
 ## 1. Goal
@@ -696,4 +696,4 @@ Deviations:
 - [x] Task 6: marks list under each post, and the word buttons, PR #1001
 - [x] Task 7: mark selected text in edit mode, PR #1002
 - [x] Task 8: mark counts in the draft list, PR #1004
-- [x] Task 9: finish and rollout handoff, PR TBD
+- [x] Task 9: finish and rollout handoff, PR #1005
