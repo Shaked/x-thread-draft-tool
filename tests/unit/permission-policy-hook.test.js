@@ -161,3 +161,35 @@ describe('the process', () => {
     expect(b.err).toBe('')
   })
 })
+
+describe('the pinned merge allow', () => {
+  const sha = 'a'.repeat(40)
+  const merge = `gh api -X PUT repos/Shaked/x-thread-draft-tool/pulls/12/merge -f merge_method=merge -f sha=${sha}`
+  it('allows the exact merge, with or without the jq line', () => {
+    expect(decide(call(merge), policy).decision).toBe('allow')
+    expect(decide(call(`${merge} --jq '.merged,.sha'`), policy).decision).toBe('allow')
+    expect(decide(call(merge.replace('Shaked/x-thread-draft-tool', 'shaked/X-Thread-Draft-Tool')), policy).decision).toBe('allow')
+  })
+  it('prints an allow decision from the hook', () => {
+    const r = cli(JSON.stringify(call(merge)))
+    expect(JSON.parse(r.out).hookSpecificOutput.permissionDecision).toBe('allow')
+  })
+  it.each([
+    ['another repository', merge.replace('Shaked/x-thread-draft-tool', 'Shaked/other')],
+    ['a short sha', merge.replace(sha, 'abc123')],
+    ['an empty sha', merge.replace(sha, '')],
+    ['another merge method', merge.replace('merge_method=merge', 'merge_method=squash')],
+    ['a flag after the sha', `${merge} -f merge_method=squash`],
+    ['an input file', `${merge} --input body.json`],
+    ['another jq', `${merge} --jq '.'`],
+    ['a chained command', `${merge}; rm -rf /tmp/x`],
+    ['a pipe', `${merge} | sh`],
+    ['a newline', `${merge}\necho hi`],
+    ['another endpoint', `gh api -X PUT repos/Shaked/x-thread-draft-tool/contents/a.txt -f x=/pulls/1/merge -f merge_method=merge -f sha=${sha}`],
+    ['a collaborator', `gh api -X PUT repos/Shaked/x-thread-draft-tool/collaborators/eve -f permission=admin -f x=/pulls/1/merge -f merge_method=merge -f sha=${sha}`],
+    ['gh pr merge', 'gh pr merge 12'],
+    ['a leading space', ` ${merge}`],
+  ])('does not allow %s', (_name, command) => {
+    expect(decide(call(command), policy).decision).not.toBe('allow')
+  })
+})
