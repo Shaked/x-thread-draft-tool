@@ -150,7 +150,7 @@ Marks whose post was removed (`gone`) show in one more `PostMarks` list after th
 
 ### 3.7 Live updates and Claude's fixes
 - `useMarks(draftId, { enabled })` loads `GET /drafts/:id/marks` when the editor opens.
-- It polls the same route with `If-None-Match` every 4 s, only while the page is visible and the draft has at least one open mark. After 2 min with no change and no input it polls every 15 s, and after 10 min it pauses until input. These are the same constants as `useDraftLive`; import them from there.
+- It polls the same route with `If-None-Match` every 4 s, only while the page is visible and the draft has at least one open mark. After 2 min with no change and no input it polls every 15 s, and after 10 min it pauses until input. These are the same constants as `useDraftLive` (`FAST_MS`, `SLOW_MS`, `SLOW_AFTER_MS`, `STOP_AFTER_MS`); import them from there. Today they are not exported: Task 5 exports them.
 - With no open marks it never polls. Only the owner adds marks, so a new mark from another device shows on reload or on a visibility change, which triggers one check.
 - Marks Claude clears disappear on the next poll. The text Claude changed arrives through the existing live update. The browser re-anchors every mark against the text it holds (`anchorMark`).
 - Marks are never written to IndexedDB (`draftCache`).
@@ -209,22 +209,23 @@ Rules:
 | `GET /drafts/:id/marks` | none | `200 { draft_id, version, marks: [Mark], kinds }`, sorted by post order then `start`. `kinds` has one entry for each kind present: `{ <id>: { label, label_he, en, he } }` from `markKinds.js`, so an agent that reads only this route knows what each mark asks for. `ETag: "<version>.<first 16 hex of md5 of id:updated_at of every mark, by id>"`; `If-None-Match` with that tag gives `304` with no body. | 403 marks_off; 404; 409 locked (`code: 'locked'`, "This draft is locked. Marks work only on drafts that are not locked.") |
 | `POST /drafts/:id/marks` | `{ post_id, start, end, quote, kind, note? }` | `201 { mark: Mark }` | 400 (shape, kind, lengths, kind `note` with an empty note: "A note mark needs a note.", a value that looks sealed: "This text cannot be saved", from `notSealedLooking`); 403; 404 draft or post (`POST_NOT_FOUND`); 409 locked; 409 published (`PUBLISHED_ERROR`); 409 "This draft has 100 marks. Clear some first." (`code: 'too_many'`); 409 "The post text changed. Save, then mark again." (`code: 'stale_text'`, when `anchorMark` against the stored text is `stale`) |
 | `PATCH /drafts/:id/marks/:markId` | any of `{ kind, note }`, and `{ start, end, quote }` together | `200 { mark: Mark }`; sets `updated_at` | as POST (the note rule is checked on the row as it will be after the change); 404 "This mark was already cleared." |
-| `POST /drafts/:id/marks/resolve` | `{ ids: [uuid] }`, 1 to 100 | `200 { cleared: [id], not_found: [id], open: <marks left> }`; idempotent; works with the flag off and on locked or published drafts | 400; 404 draft |
+| `POST /drafts/:id/marks/resolve` | `{ ids: [uuid] }`, 1 to 100 | `200 { cleared: [id], not_found: [id], open: <marks left> }`; idempotent; works with the flag off and on locked or published drafts; one statement (the owner check, the delete and the count of what is left) | 400; 404 draft |
 
 `Mark` is `{ id, post_id, post_index, kind, quote, note, start, end, status, created_at, updated_at }`, with `status` one of `ok`, `moved`, `stale` or `gone`. `start` and `end` are the anchored offsets.
 
 How POST works:
 1. Validate the body.
-2. Run one statement: the draft (posts, locked, is_published), the flag value and the mark count.
+2. Open a transaction and run one statement: the draft row with `for update` (posts, locked, is_published), the flag value and the mark count. This is the same row lock that `server/routes/lock.js` takes, so a lock and a mark write never interleave: either the mark is inserted before the lock deletes the marks, or the mark write sees `locked` and answers 409 (I4).
 3. `openDraft` and find the post.
 4. Run `anchorMark` with the offsets and quote that were sent: `ok` or `moved` stores the anchored offsets, `stale` answers 409. This is how an unsaved edit in another tab is caught.
 5. Pick the id with `randomUUID()`.
 6. `sealerFor(session)`: with a key, seal the quote and the note. An empty note is stored as `''`. Plain text never reaches SQL when sealing is on.
-7. Insert.
+7. Insert, then commit. Steps 2 to 7 are one transaction. `PATCH` takes the same `for update` lock in its own transaction before it changes a mark.
 
 Reads `readValues` the quote and the note. A value that does not open answers as the draft routes do (500 or 503).
 
 Other places that change:
+- `server/routes/drafts.js` `GET /drafts/:id`: the 200 answer for a draft that is not locked gets `has_marks` (a boolean) beside `draft`. It is one more column of the existing single statement, so the route still runs one statement: `case when version = $3::int then null else (select (<flagValueSql('off')> = 'on') and not drafts.locked and exists (select 1 from draft_marks m where m.draft_id = drafts.id) from users u <flagJoin('marks')> where u.id = drafts.user_id) end as has_marks`. A scalar subquery, not a join, because the statement names `id`, `title` and the dates without a table and `users` has columns of the same names. It is `null` when unchanged, like the other columns of `UNLESS_UNCHANGED`, so the 304 poll returns nothing new and still answers before it is read. Flag off, a locked draft or no marks gives `false`. The locked answer and the 304 do not change.
 - `server/data-crypto.js`: `FIELDS` gets `markQuote` and `markNote`. The place is `{ userId, draftId: canonicalId(draftId), postId: <mark id>, field }`. The mark id is server-made and unique, so a sealed note moved to another mark does not open.
 - `server/routes/lock.js`: inside the lock transaction, `delete from draft_marks where draft_id = $1` (a locked draft must hold no text the server can read). Unlock does nothing.
 - `server/admin/delete-user.js`: add a `marks` count to the dry run. The rows go with the cascade.
@@ -242,17 +243,22 @@ The owner, 2026-12-18: "It's important that the agents in all options like Grok 
 - **Without MCP:** `GET /drafts/:id/marks` and the resolve route, in `docs/agents/api.md`, `/api/openapi.json` and `public/llms.txt` (section 5).
 
 - **`get_draft`:**
-  - After `fetchOwnedDraft`, the tool calls `rest('GET', '/drafts/:id/marks')`. When the answer is 200 with at least one mark:
+  - `fetchOwnedDraft` also returns the `has_marks` of the `GET /drafts/:id` answer (section 5). Only when `has_marks` is true and the draft is not locked does the tool call `rest('GET', '/drafts/:id/marks')`, so a draft with no marks costs no more statements than today (`MCP get_draft: 2` in `tests/api/query-budget.test.js` is never raised). When the answer is 200 with at least one mark:
     - the JSON body (so `structuredContent` and the first text part) gets two top-level keys beside `draft`: `marks` (the route's array) and `mark_kinds` (the route's `kinds`: label and meaning, English and Hebrew, of each kind present);
     - the marks text goes on the Response with `withText` (`RESULT_TEXT`). `callTool` then adds it as one text part after the thread markdown and before the state line.
   - The marks text is never joined to the thread markdown part: the thread view reads the part that starts with "Thread" (`textThread` in `server/mcp/ui/client.js`), and a separate part leaves it alone.
-  - On 403 (`marks_off`) or 409 (locked) it adds nothing.
+  - On 403 (`marks_off`) or 409 (locked), which can still happen if the flag or the lock changes between the two calls, it adds nothing.
   - Its description becomes exactly: `Read one of your drafts by id: the text of every post and its marks. Use get_draft_outline to count posts and characters.` (then `CONTENT_NOTE`, as today). Its triggers become exactly `['open or show a thread, read marked words', 'לפתוח טיוטה, להציג שרשור, סימונים שסימנתי']`.
   - `TOOL_TABLE.get_draft.routes` gets `GET /drafts/:id/marks`.
 - **`update_post` and `update_draft`:**
   - A new optional `resolve_marks` argument: `{ type: 'array', items: UUID, maxItems: 100, description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.' }`.
   - After a successful write (status < 400), the tool calls `rest('POST', '/drafts/:id/marks/resolve', { ids })` and appends the resolve line. A failed write (412, 400 and so on) clears nothing.
-  - `update_post` with `resolve_marks` and no `text` or `embeddedTweet` only clears the marks, for stale marks and marks the AI app decides need no change. Its missing-argument error becomes "Give text, embeddedTweet, resolve_marks or a mix."
+  - `update_post` with `resolve_marks` and no `text` or `embeddedTweet` only clears the marks, for stale and gone marks and marks the AI app decides need no change. Its missing-argument error becomes "Give text, embeddedTweet, resolve_marks or a mix."
+    - It sends no PATCH. It calls only the resolve route and returns `json({ cleared, not_found, open })` (the route's answer) with the resolve line (6.1) as its text part (`withText`).
+    - That result has no `draft` key, so it has no view meta, no thread or changes text (`threadTexts` needs `_meta`) and no state line (`stateLine` gives null without a draft).
+    - The edit tools' `resultMeta` (the `EDIT_TOOLS` loop in `server/mcp/tools.js`) reads `body.draft.title`, so it starts with `if (!body.draft) return undefined`.
+    - `post_id` stays in `required` (no schema change, so `tests/api/mcp-schema.test.js` and the discovery score do not move: the scorer reads name, title and description only). The AI app gives the post id of the marks, but when only `resolve_marks` is given the value is not looked up or checked, so a mark whose post was removed (`gone`) clears too.
+    - `update_draft` with only `id` and `resolve_marks` (no `title` or `posts`) behaves the same: no read, no PATCH, the same result.
   - `TOOL_TABLE` routes for both tools get `POST /drafts/:id/marks/resolve`. Their descriptions and triggers do not change.
 - **Discovery** (`tests/eval/discovery/intents.json`, intent `edit_post`, each with `expect: ["get_draft"]`):
   - English: "Fix the words I marked in my thread", "Read my marks and notes on the launch thread and apply them", "Fix the marked words in my last thread", "Read the marks on my coffee thread".
@@ -284,8 +290,8 @@ What each mark means (מה כל סימון אומר):
 - Resolve line after an edit:
   - "Cleared <k> marks; <r> left on this draft." / "נסגרו <k> סימונים; נשארו <r> בטיוטה."
   - Already cleared: "<m> were already cleared." / "<m> כבר נסגרו."
-  - The write worked but resolve failed: "Saved, but the marks are still open: call update_post with only resolve_marks." / "נשמר, אבל הסימונים עדיין פתוחים."
-- The Hebrew sentences name no tool, so there are no Latin words in the Hebrew part. Check them with `isCleanServerText` (`server/mcp/language.js`).
+  - The write worked but resolve failed: "Saved, but the marks are still open: call update_post with only resolve_marks." / "נשמר, אבל הסימונים עדיין פתוחים: לסגור אותם שוב בלי לשנות טקסט."
+- The Hebrew sentences name no tool, so there are no Latin words in the Hebrew part. Check them with `isCleanServerText` (`server/mcp/language.js`). It checks normalisation and invisible characters, not Latin letters, so the Task 3 tests also assert that the Hebrew lines contain no `[A-Za-z]` apart from the inserted ids and numbers.
 
 ### 6.2 Client matrix (`docs/architecture/client-matrix.md`)
 New feature rows, in Features and in both language tables, all with Needs `none`:
@@ -325,7 +331,7 @@ Until the task that builds a surface has merged, its cell says `no: comes in doc
 - **Leak scan** (`tests/api/plaintext-leak-scan.test.js`): add a mark with a canary quote and note while sealing is on, and expect no plain copy in any table, answer, log line or query parameter.
 
 ## 8. Feature flag
-`server/admin/flags.js` `FLAGS` gets:
+`server/admin/flags.js` `FLAGS` gets, appended at the end (`tests/api/flag-conformance.test.js` reads `FLAGS[3]` by index):
 `{ name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' }`
 
 - No seed row, so it reads as audience `admin` with `off`: nobody gets it until the admin sets the value to `on`.
@@ -334,11 +340,11 @@ Until the task that builds a surface has merged, its cell says `no: comes in doc
   1. On preview, as the admin: value `on`, audience `admin`.
   2. Shaked tries it (`try-preview`).
   3. Then audience `all` in production.
-- Shaked can start early: the Handoff of Task 5 gives steps 1 and 2, because from Task 5 (with Task 3 merged) he can mark and an AI app can fix.
+- Shaked can start early, once both Task 3 and Task 5 have merged: then he can mark and an AI app can fix. The Handoff of Task 5 gives steps 1 and 2 and the `try-preview` label only if Task 3 has merged; otherwise the later of Tasks 3 and 5 posts them.
 
 ## 9. Invariants (checked at every checkpoint)
 - **I1** A mark write never changes `drafts.version`, `drafts.posts` or `drafts.title`, and never makes a revision.
-- **I2** `GET /drafts/:id` and its 304 poll run the same statements as before (`tests/api/draft-poll.test.js` unchanged).
+- **I2** `GET /drafts/:id` and its 304 poll run the same number of statements; `tests/api/draft-poll.test.js` unchanged. The one draft statement only gains the `has_marks` column (section 5), which is `null` on the unchanged path.
 - **I3** With sealing on, no plain quote or note is stored or sent to SQL.
 - **I4** A locked draft has no marks.
 - **I5** Flag off: no mark UI, and the marks routes other than resolve answer 403.
@@ -360,7 +366,7 @@ Order: a task starts when the tasks it needs have merged. Shaked wants to use th
 | 2 REST routes | 1 | agents can read and clear marks over REST |
 | 4 mark mode screen | 1 | the read-only screen and the colours show (flag on) |
 | 3 MCP | 2 | every AI app reads and clears marks |
-| 5 tap to mark, dialog | 2, 4 | **Shaked can mark, and an AI app fixes** (with 3) |
+| 5 tap to mark, dialog | 2, 4 | **Shaked can mark, and an AI app fixes** (once 3 has merged too; the later of 3 and 5 posts the try-preview handoff) |
 | 6 marks list, word buttons | 5 | marks show in edit mode too |
 | 7 mark selected text | 6 | character-precise marks from edit mode |
 | 8 counts in the draft list | 2, 3 | the list shows which drafts have marks |
@@ -371,7 +377,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 ### Task 1: flag, table and kinds (nothing visible)
 - Files:
   - `db/migrations/026_draft_marks.sql`
-  - `server/admin/flags.js` (the `marks` flag)
+  - `server/admin/flags.js` (the `marks` flag: append it at the end of `FLAGS`, because `tests/api/flag-conformance.test.js` reads `FLAGS[3]` by index)
   - `server/data-crypto.js` (`FIELDS` gets `markQuote` and `markNote`)
   - `server/encrypt-job.js` (column classes)
   - `src/pages/admin/AdminFlagsPage.jsx` (the Marks section)
@@ -380,13 +386,13 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Acceptance:
   - The migration applies twice cleanly.
   - `/api/auth/me` gives `flags.marks` `off` to everyone, and the admin too until set.
-  - `otherColumns` lists no unclassified column.
+  - `otherColumns` lists no unclassified `draft_marks.*` column.
   - `seal` and `open` round-trip for the new fields, and a value sealed for one mark id does not open for another.
 - Tests:
   - `tests/api/flag-audience.test.js` and `tests/api/admin-flags.test.js` (the new flag, its default, audiences);
   - `tests/api/flag-conformance.test.js` passes;
   - `tests/api/data-crypto.test.js` (the new fields, and the place binding);
-  - the encrypt-job column test;
+  - `tests/api/encrypt-drafts.test.js` (the `otherColumns` cases): no `draft_marks.*` column in `unclassified`;
   - `tests/unit/AdminFlagsPage.test.jsx` (the section sets the value and the audience);
   - `tests/unit/markKinds.test.js` (new): 5 kinds, each with every text of section 2, and Hebrew texts with no Latin words.
 
@@ -394,6 +400,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Files:
   - `src/utils/markAnchor.js`
   - `server/routes/marks.js` and `server/router.js`
+  - `server/routes/drafts.js` (`has_marks` in `GET /drafts/:id`, section 5)
   - `server/routes/lock.js` (delete marks on lock) and `server/admin/delete-user.js` (count)
   - `server/openapi.js`, `docs/agents/api.md` and `public/llms.txt`
   - `docs/architecture/capabilities.md` (rows; the MCP cells say `no: comes in ... Task 3`, the UI cells `Task 5`, the counts row `Task 8`)
@@ -408,17 +415,20 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - flag off is 403 but resolve works;
     - locked is 409, published is 409;
     - a stale quote is 409 `stale_text`;
-    - a write leaves `version` and the revision count unchanged.
+    - a write leaves `version` and the revision count unchanged;
+    - `GET /drafts/:id` gives `has_marks` true with an open mark, and false with no marks, with the flag off and on a locked draft; the 304 answer is unchanged.
   - Sealing on: the stored quote and note match `SEALED_RE` and read back plain.
   - Update these tests:
     - `tests/api/plaintext-leak-scan.test.js` (canary);
     - `tests/api/tenant-isolation.test.js` and `tests/api/view-as-private.test.js` (the new routes);
     - `tests/api/lock-draft.test.js` (marks are gone after a lock);
+    - `tests/api/marks.test.js` also runs a mark `POST` and a lock request at the same time, many rounds, and expects that the locked draft never holds a mark afterwards;
     - `tests/api/admin-delete.test.js` (the count);
     - `tests/api/openapi.test.js` and `tests/api/llms-txt.test.js`;
     - `tests/api/surface-alignment.test.js`;
     - `tests/api/mcp-coverage.test.js` (POST and PATCH excluded with the section 6 reason; GET and resolve excluded "until docs/plans/draft-marks.md Task 3");
-    - `tests/api/query-budget.test.js` (GET marks: the session check plus 1 statement when nothing is sealed).
+    - `tests/api/query-budget.test.js` (GET marks and resolve: the session check plus 1 statement each when nothing is sealed; the existing `GET /drafts/:id` and `MCP get_draft: 2` cases stay as they are);
+    - `tests/api/draft-poll.test.js` passes unchanged (I2).
 
 ### Task 3: MCP reads and clears marks, for every client (needs Task 2)
 - Files:
@@ -431,18 +441,25 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
   - `tests/api/mcp-coverage.test.js` (drop the "until Task 3" exclusions)
 - Acceptance:
   - `get_draft` shows the marks text in English and Hebrew, exactly as in 6.1, as its own text part, and the two JSON keys.
-  - `update_post` with `resolve_marks` saves, then clears, and the result has the resolve line. Alone, it only clears. After a 412 nothing is cleared.
+  - `get_draft` on a draft with no marks (`has_marks` false) makes no marks request.
+  - `update_post` with `resolve_marks` saves, then clears, and the result has the resolve line. Alone, it only clears, as section 6 says. After a 412 nothing is cleared.
   - Flag off or a locked draft: no marks block and no JSON keys.
   - `tests/api/mcp-discovery.test.js` passes with the texts of section 6. Never refresh the baseline down.
 - Tests:
   - `tests/api/mcp-marks.test.js` (new):
     - the cases above, Hebrew byte-identity of quote and note, `isCleanServerText` on server sentences, a stale and a gone mark;
+    - the Hebrew lines of the marks text and of the resolve lines contain no `[A-Za-z]` apart from inserted ids and numbers;
+    - clear only: `update_post` with `id`, `post_id` and only `resolve_marks` returns `{ cleared, not_found, open }`, its text parts are the JSON and the resolve line, with no `_meta` and no state line; it clears a `gone` mark, also with a `post_id` that is no longer in the draft; an id already cleared is in `not_found`;
+    - the same with `update_draft` given only `id` and `resolve_marks`;
     - a text-only client: from the text parts alone (no `structuredContent`, no `_meta`) it finds every mark's id, post number, label, English and Hebrew meaning, quote and note;
     - a JSON-only client: the same from `structuredContent` alone (`marks` and `mark_kinds`);
     - a quote or note with a markdown link, a fence and a line that starts with "Thread" stays inside its quoted lines;
     - more marks than fit `MARKDOWN_LIMIT`: the text ends with the "more marks" line and the JSON has them all.
   - `tests/e2e/mcp-grok-view.spec.ts`: one more case, a result with the marks text part and the JSON keys still shows every post.
+  - `tests/api/query-budget.test.js`: new cases "MCP get_draft on a draft with marks: 3" and "MCP update_post with resolve_marks: 3". The existing cases stay, `MCP get_draft: 2` included; never raise one.
   - `tests/api/client-matrix.test.js`, `tests/api/mcp-schema.test.js`, `tests/api/mcp-skills.test.js`, `tests/api/mcp-contract.test.js`, `tests/api/mcp-default-use.test.js`, `tests/api/mcp-language.test.js` and `tests/api/draft-contract.test.js` pass.
+
+- Handoff: if Task 5 has merged, rollout steps 1 and 2 (section 8) and the `try-preview` label; otherwise Task 5 posts them.
 
 ### Task 4: mark mode screen (needs Task 1; no marks request yet, taps do nothing yet)
 - Files:
@@ -474,6 +491,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Files:
   - `src/utils/api.js` (`marksApi`: `list(id, etag)`, `create`, `update`, `resolve`)
   - `src/utils/useMarks.js` (load, anchor with `anchorMark`, poll per 3.7, optimistic writes, the per-mark queue)
+  - `src/utils/useDraftLive.js` (export `FAST_MS`, `SLOW_MS`, `SLOW_AFTER_MS` and `STOP_AFTER_MS`, which `useMarks` imports; no other change)
   - `src/utils/marksContext.js` (`MarksProvider` around the main panel in `DraftEditor`; it also carries the editor's flush)
   - `src/utils/markTap.js` (the reducer for the rules in 3.3)
   - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once)
@@ -495,7 +513,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - tap the mark, Remove, and it is gone;
     - a server 500 (route stub) restores the screen and shows the toast;
     - one RTL screenshot of a Hebrew draft with 3 marks.
-- Handoff: steps 1 and 2 of the rollout (section 8) and the `try-preview` label, so Shaked can try it on his phone. It also asks him for the phone checks of R16 and R19 that this task covers (long press, the keyboard with the note pop-up, Enter saves).
+- Handoff: rollout steps 1 and 2 (section 8) and the `try-preview` label only if Task 3 has merged; otherwise the later of Tasks 3 and 5 posts them, so Shaked can try it on his phone. The same Handoff asks him for the phone checks of R16 and R19 that this task covers (long press, the keyboard with the note pop-up, Enter saves).
 
 ### Task 6: marks list under each post, and the word buttons (needs Task 5)
 - Files:
@@ -523,7 +541,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Files:
   - the `GET /drafts` summary in `server/routes/drafts.js`: `mark_count`, a count subquery in the same statement, only when the flag is on;
   - `server/view-as-redact.js` (`mark_count` in `DRAFT_FIELDS`, as a count);
-  - `server/mcp/render/markdown.js` (" · <n> marks to fix" in the row's state, so the count is in the text table that every client gets);
+  - `server/mcp/render/markdown.js` (` · <n> marks to fix (<n> סימונים לתיקון)` after the row's state in `draftsTable`, so the count is in the text table that every client gets, in English and Hebrew);
   - `src/components/DraftList.jsx` (a `Badge` "<n> marks" on the row);
   - the capabilities row and the client-matrix row "Mark counts in list_drafts".
 - Acceptance:
@@ -532,11 +550,11 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
   - View-as sees the count only.
 - Tests:
   - `tests/api/drafts.test.js` (`mark_count`), `tests/api/query-budget.test.js`, `tests/api/view-as.test.js`.
-  - The MCP list text in `tests/api/mcp-marks.test.js`.
+  - The MCP list text in `tests/api/mcp-marks.test.js`: the row has both the English and the Hebrew part, the Hebrew part has no `[A-Za-z]`, and the JSON part has `mark_count`.
   - `tests/e2e/draft-list.spec.ts` (the badge).
 
 ### Task 9: finish
-- Files: `docs/features/draft-marks.md` (final), `README.md` (features), `docs/architecture/capabilities.md` and `docs/architecture/client-matrix.md` (no `no: comes in` cells left), and `docs/plans/index.md` (mark the plan done).
+- Files: `docs/features/draft-marks.md` (final), `README.md` (features), `docs/architecture/capabilities.md` and `docs/architecture/client-matrix.md` (no `no: comes in` cells left), and this plan (mark it done: tick Task 9 in section 13 and set the Status in the header to done). `docs/plans/current.md` and `docs/plans/index.md` are stubs ("Moved to issue #154") that track no plans, so neither changes.
 - Acceptance: grep shows no "comes in docs/plans/draft-marks.md" text. The Handoff gives Shaked the rollout steps from section 8 and the Grok hand check from 6.2, and the `try-preview` label is set on the PR.
 - Tests: the full unit and API suite, plus `npm run smoke` against `npm run dev:api`.
 
@@ -567,6 +585,15 @@ Deviations:
 - Design review (fable): the MCP thread view still shows no marks, on purpose (the AI app reads them as text; the owner sees them in the web app). One view test proves that a result with marks still draws every post.
 - Design review (fable): the client matrix has three rows with every cell written out. The Grok cells are `not checked` until Shaked's hand check, which the Task 9 Handoff names.
 - Design review (fable): agents without MCP: `GET /drafts/:id/marks` answers `kinds` (label and meaning of each kind present), and `docs/agents/api.md` and `public/llms.txt` always get the marks routes.
+- Validator review (Codex finding on PR #993): mark `POST` and `PATCH` take the draft row lock (`for update`) in one transaction, as `server/routes/lock.js` does, so a mark cannot land on a draft that a lock request has just emptied (I4). Task 2 adds a concurrent mark-and-lock test.
+- Validator review: `get_draft` must stay at 2 statements (`tests/api/query-budget.test.js`). `GET /drafts/:id` gets a flag-gated `has_marks` column in its one statement (Task 2), and `get_draft` calls the marks route only when `has_marks` is true and the draft is not locked. I2 now says "the same number of statements". Task 3 adds the budget cases "MCP get_draft on a draft with marks: 3" and "MCP update_post with resolve_marks: 3"; resolve is one statement.
+- Validator review: the clear-only path of `update_post` and `update_draft` returns the resolve answer with the resolve line, no view meta and no state line; the edit tools' `resultMeta` returns undefined without `body.draft`; `post_id` stays required but is not checked then. Task 3 tests it, with a `gone` mark.
+- Validator review: rollout steps 1 and 2 and `try-preview` come in the Task 5 Handoff only if Task 3 has merged; otherwise the later of Tasks 3 and 5 posts them (section 8, the order table, Tasks 3 and 5).
+- Validator review: the `list_drafts` row text is bilingual, ` · <n> marks to fix (<n> סימונים לתיקון)`, tested in both languages (Task 8).
+- Validator review: `isCleanServerText` does not check Latin letters, so Task 3 also asserts no `[A-Za-z]` in the Hebrew lines; the Hebrew resolve-failure line now says what to do (6.1).
+- Validator review: Task 1 names `tests/api/encrypt-drafts.test.js` (no unclassified `draft_marks.*` column) and appends the flag at the end of `FLAGS` (`flag-conformance.test.js` uses `FLAGS[3]`).
+- Validator review: Task 9 no longer edits `docs/plans/index.md` (a stub, as is `docs/plans/current.md`); the plan is marked done in its own header and section 13.
+- Validator review: the `useDraftLive` poll constants are not exported today; Task 5 exports them and lists `src/utils/useDraftLive.js` in its Files.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
