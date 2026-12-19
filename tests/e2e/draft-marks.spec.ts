@@ -1,8 +1,9 @@
-// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4 and 5). Runs in the required `chromium` project against the local API and the built app.
+// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4, 5 and 6). Runs in the required `chromium` project against the local API and the built app.
 // The flag `marks` is turned on for the admin audience in beforeAll with the admin's browser session (as the dev admin), and put back in afterAll;
 // no other spec reads it. The page signs in with that admin session (a cookie: every dev admin is one account, and a token per run would fill its
 // 20-token limit), so the account gets `marks: on`. A second, ordinary user has the flag off and gets no marks request.
 // Task 5 (tap to mark, the mark dialog) runs on its own Hebrew draft at 390 x 664 with touch taps, and reads what the API holds after each tap.
+// Task 6 (the marks list under each post, in both modes, and the word buttons of the dialog) runs on the same draft.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -535,6 +536,109 @@ test('pictures: a Hebrew draft with 3 marks, right to left, and the note pop-up'
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), 'the dialog has no serious axe issue').toEqual([])
   } finally {
     await dialogShot.context.close()
+    await clearMarks()
+  }
+})
+
+// Task 6: the marks list under each post and the word buttons, on the Hebrew draft at 390 x 664.
+const markRows = (page: Page, post: number) => page.locator('.post-box').nth(post - 1).locator('.post-marks__row')
+
+test('edit mode lists a mark under its post; the row opens the dialog to change the note, and Remove clears it', async ({ browser }) => {
+  await clearMarks()
+  await addMark(1, 'הכלי החדש', 'voice')
+  await addMark(3, 'מקווה', 'note', 'לכתוב בלשון רבים')
+  const { context, page } = await open(browser, 390, { id: hebrewDraftId, mode: 'edit', touch: true })
+  await writesFromAppOrigin(context)
+  try {
+    await expect(page.locator('textarea.post-textarea')).toHaveCount(3)
+    const row = page.getByRole('button', { name: 'Rephrase like me: הכלי החדש' })
+    await expect(row).toBeVisible()
+    await expect(markRows(page, 1)).toHaveCount(1)
+    await expect(markRows(page, 2)).toHaveCount(0)
+    await expect(markRows(page, 3)).toHaveCount(1)
+    await expect(markRows(page, 3).locator('.post-marks__note')).toHaveText('לכתוב בלשון רבים')
+    const rowBox = await box(row)
+    expect(rowBox.height, 'a 44 px row').toBeGreaterThanOrEqual(44)
+    expect(rowBox.x + rowBox.width, 'the row fits the screen').toBeLessThanOrEqual(390)
+    expect(await noSidewaysScroll(page), 'no sideways scroll').toBe(true)
+
+    await row.tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save' })).toBeFocused()
+    await page.getByLabel('Note', { exact: true }).fill('בלי המילה החדש')
+    await page.getByRole('button', { name: 'Save' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(markRows(page, 1).locator('.post-marks__note')).toHaveText('בלי המילה החדש')
+    expect((await summary()).find(([, quote]) => quote === 'הכלי החדש')).toEqual(['voice', 'הכלי החדש', offsetsOf(1, 'הכלי החדש').start, offsetsOf(1, 'הכלי החדש').end, 'בלי המילה החדש'])
+
+    await markRows(page, 1).tap()
+    await page.getByRole('button', { name: 'Remove mark' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('Mark removed')).toBeVisible()
+    await expect(markRows(page, 1)).toHaveCount(0)
+    expect((await marksOn()).map((mark) => mark.quote)).toEqual(['מקווה'])
+  } finally {
+    await context.close()
+  }
+})
+
+test('the dialog’s word buttons grow a mark by one word and stop at the ends of the post', async ({ browser }) => {
+  await clearMarks()
+  await addMark(3, 'אני', 'shorter')
+  const { context, page } = await openHebrew(browser, 'hebrew')
+  try {
+    // The marks list shows in mark mode too, under the post's text.
+    await expect(page.locator('.mark-view__post').nth(2).locator('.post-marks__row')).toHaveCount(1)
+    await wordSpan(page, 3, 'אני').tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    const before = page.getByRole('button', { name: 'Add word before' })
+    const after = page.getByRole('button', { name: 'Add word after' })
+    await expect(before).toHaveAttribute('aria-disabled', 'true')
+    await expect(dialog.getByText('Start of the post')).toBeVisible()
+    expect((await box(after)).height, 'a 44 px button').toBeGreaterThanOrEqual(44)
+    await after.tap()
+    await after.tap()
+    await expect(dialog.locator('blockquote')).toHaveText('אני מקווה שתאהבו')
+    await page.getByRole('button', { name: 'Save' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('mark.mark--shorter')).toHaveText('אני מקווה שתאהבו')
+    const grown = offsetsOf(3, 'אני מקווה שתאהבו')
+    expect(await summary()).toEqual([['shorter', 'אני מקווה שתאהבו', grown.start, grown.end, '']])
+
+    // At the end of the post "Add word after" stops: a tap marks the last word, a second tap opens its mark.
+    const lastWord = page.locator('.marked-text').nth(2).locator('[data-start]').last()
+    await lastWord.tap()
+    await expect.poll(async () => (await marksOn()).length).toBe(2)
+    await lastWord.tap()
+    await expect(dialog).toBeVisible()
+    await expect(after).toHaveAttribute('aria-disabled', 'true')
+    await expect(dialog.getByText('End of the post')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).tap()
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('pictures: the marks list under the posts in edit mode, 390 x 664', async ({ browser }) => {
+  await clearMarks()
+  await addMark(1, 'שלום לכולם', 'hebrew')
+  await addMark(1, 'הכלי החדש', 'note', 'לכתוב את שם הכלי')
+  await addMark(2, 'שרשורים', 'shorter')
+  const { context, page } = await open(browser, 390, { id: hebrewDraftId, mode: 'edit' })
+  try {
+    await expect(page.locator('.post-marks__row')).toHaveCount(3)
+    // The first post's text and its marks list right under the sticky header.
+    await page.evaluate(() => {
+      const header = document.querySelector('.ui-page-header')?.getBoundingClientRect().height ?? 0
+      const post = document.querySelector('.post-box')?.getBoundingClientRect().top ?? 0
+      window.scrollTo(0, window.scrollY + post - header - 8)
+    })
+    await page.screenshot({ path: path.join(OUT, 'post-marks-390.png') })
+  } finally {
+    await context.close()
     await clearMarks()
   }
 })

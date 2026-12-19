@@ -13,6 +13,7 @@ import { detectRTL } from '../utils/textDir.js'
 import { usePostCopy } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
 import LongPostNotice from './LongPostNotice'
+import PostMarks from './PostMarks'
 import { LockedDraftContext } from '../utils/lockedDrafts.js'
 import './PostBox.css'
 
@@ -266,6 +267,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         </div>
 
         <LongPostNotice postId={post.id} over={isOverLimit} locked={locked} onShorten={() => textareaRef.current?.focus()} />
+
+        <PostMarks postId={post.id} />
 
         <UrlDetectionStatus show={detectingUrls} />
 

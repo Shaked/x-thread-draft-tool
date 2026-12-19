@@ -9,12 +9,14 @@ import { FAST_MS, SLOW_AFTER_MS, SLOW_MS, STOP_AFTER_MS } from './useDraftLive'
 const GROW_DELAY_MS = 400
 const NOT_SAVED = 'Mark not saved. Check your connection.'
 const CLEARED = 'This mark was already cleared.'
+const LOCAL = 'local-' // the id of a mark shown before its POST has answered
 
 // Why a write failed, in words for the toast. A 404 on a change is a mark that an AI app (or another tab) cleared meanwhile; a 404 on a new
-// mark is a post or draft that is gone, which is "not saved" too. The limit of 100 marks has its own words from the server.
+// mark is a post or draft that is gone, which is "not saved" too. A 403 or 409 with a code is the server's reason in its own words (the flag
+// was turned off, the draft was locked or published, the post text changed, the limit of 100 marks): the connection is fine then.
 const failureOf = (error, { creating = false } = {}) => {
   if (error?.status === 404 && !creating) return CLEARED
-  return error?.code === 'too_many' ? error.message : NOT_SAVED
+  return [403, 409].includes(error?.status) && error?.code && error?.message ? error.message : NOT_SAVED
 }
 
 /**
@@ -24,7 +26,9 @@ const failureOf = (error, { creating = false } = {}) => {
  * - `marks`: every mark with its `status` (`ok`, `moved`, `stale` or `gone`) and `post_index`, from `marksOf`;
  * - `create(spec)`: a new mark that shows at once (`spec`: `{ post_id, start, end, quote, kind }`);
  * - `grow(id, { start, end, quote })`: a longer mark that shows at once; its PATCH goes out 400 ms after the last call;
- * - `createNow(spec)`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer `{ ok, status }`;
+ * - `createNow(spec, { cancelled })`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer
+ *   `{ ok, status }`. `cancelled()` says the dialog was closed while the POST was on the way: the new mark is then cleared, not shown.
+ *   A `patch` with `start`, `end` and `quote` (the dialog's word buttons) shows the new range once the server has it;
  * - `resolveId(id)`: the current id of a mark made in this session (an optimistic id becomes the server's id when the POST answers).
  * A write that fails puts the mark back to what the server last said, reloads the list and shows a danger toast.
  */
@@ -193,22 +197,25 @@ export function useMarks(draftId, { enabled, posts, notify }) {
     setList((marks) => marks.filter((mark) => mark.id !== queue.id))
   }
   // A write failed: the mark goes back to what the server last said (or disappears when it never existed), the list is read again.
+  // A mark still being created has its optimistic id; one a poll has dropped since (cleared elsewhere) is not "creating".
   const rollback = (queue, error) => {
-    const creating = !confirmed.current.has(queue.id)
+    const creating = String(queue.id).startsWith(LOCAL)
     if (error?.status === 404 || creating) forget(queue)
     else setList((marks) => marks.map((mark) => (mark.id === queue.id ? confirmed.current.get(queue.id) : mark)))
     say(failureOf(error, { creating }))
     reload()
   }
-  const settle = (queue, saved) => {
+  // The server's answer to a change. The range is taken only from the dialog's own change (`range`): a grow tap may have come since a PATCH left.
+  const settle = (queue, saved, range = false) => {
     confirmed.current.set(saved.id, saved)
-    setList((marks) => marks.map((mark) => (mark.id === queue.id ? { ...mark, kind: saved.kind, note: saved.note, updated_at: saved.updated_at } : mark)))
+    const next = { kind: saved.kind, note: saved.note, updated_at: saved.updated_at, ...(range && { start: saved.start, end: saved.end, quote: saved.quote }) }
+    setList((marks) => marks.map((mark) => (mark.id === queue.id ? { ...mark, ...next } : mark)))
   }
 
   // A new mark of any kind but `note`: it shows now and is sent now.
   const create = (spec) => {
     counter.current += 1
-    const id = `local-${counter.current}`
+    const id = `${LOCAL}${counter.current}`
     setList((marks) => [...marks, { ...spec, id, note: '', status: 'ok' }])
     const queue = queueOf(id)
     enqueue(queue, async () => {
@@ -264,7 +271,7 @@ export function useMarks(draftId, { enabled, posts, notify }) {
     queue.range = null
     return enqueue(queue, async () => {
       try {
-        settle(queue, await marksApi.update(latest.current.draftId, queue.id, body))
+        settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), 'start' in patch)
         return { ok: true }
       } catch (error) {
         rollback(queue, error)
@@ -273,10 +280,16 @@ export function useMarks(draftId, { enabled, posts, notify }) {
     })
   }
 
-  const createNow = async (spec) => {
+  const createNow = async (spec, { cancelled = () => false } = {}) => {
     writes.current += 1
     try {
       const saved = await marksApi.create(latest.current.draftId, spec)
+      if (cancelled()) {
+        // Cancel came while the POST was on the way: Cancel leaves no mark, so the new one is cleared at once.
+        await marksApi.resolve(latest.current.draftId, [saved.id]).catch(() => reload())
+        writes.current += 1
+        return { ok: false, cancelled: true }
+      }
       confirmed.current.set(saved.id, saved)
       // A poll that answered first may already show it.
       setList((marks) => [...marks.filter((mark) => mark.id !== saved.id), saved])
