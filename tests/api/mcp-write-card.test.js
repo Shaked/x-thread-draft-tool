@@ -73,8 +73,20 @@ describe('#984: tools/list and the view of each write tool', () => {
     expect((await toolNamed('get_draft'))._meta['openai/outputTemplate']).toBe(uiResourceUri('thread'))
   })
 
-  it('#984: the descriptions keep their wording, so the discovery floors hold: the next step is in the state line and the instructions', async () => {
-    for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) expect((await toolNamed(name)).description, name).toContain('use the text, not get_draft.')
+  it('#984: by default the eight write tools with a result note say to call get_draft once; add_image_from_url has no note, as on main', async () => {
+    for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) {
+      const description = (await toolNamed(name)).description
+      expect(description, name).toContain('use the text, finally call get_draft once.')
+      expect(description, name).not.toContain('use the text, not get_draft.')
+    }
+    expect((await toolNamed('add_image_from_url')).description).not.toContain('call get_draft once')
+  })
+
+  it('#984: with every_write the eight keep the note before #984', async () => {
+    await setWriteCard('all', 'every_write')
+    for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) {
+      expect((await toolNamed(name)).description, name).toContain('use the text, not get_draft.')
+    }
   })
 
   it('with every_write for this account, the nine write tools carry the thread view again', async () => {

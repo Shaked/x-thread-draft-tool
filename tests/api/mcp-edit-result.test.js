@@ -146,9 +146,10 @@ describe('#405: get_draft, then update_post', () => {
 // #405: the note says the result has the post text, so the assistant need not fetch it. Only duplicate_draft, whose
 // result is the outline alone, keeps the old note that sends it to get_draft.
 describe('#405 and #984: the result note on each draft tool', () => {
-  // #984: the descriptions keep their wording with either flag value, because the discovery floors (tests/api/mcp-discovery.test.js)
-  // depend on it. The next step lives in the state line and the server instructions, not in the descriptions.
+  // The note before #984: the flag mcp_write_card at every_write.
   const RESULT_NOTE = 'use the text, not get_draft.'
+  // #984, by default (get_draft_only): the same number of words, with the next step, so the discovery floors do not move.
+  const NO_CARD_NOTE = 'use the text, finally call get_draft once.'
   const OLD_NOTE = 'use get_draft for the text.'
   const NOTE_TOOLS = ['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'create_draft', 'create_thread_from_text']
   const descriptionOf = async (name) => ((await rpc('tools/list', {})).tools.find((tool) => tool.name === name)?.description ?? '')
@@ -157,17 +158,24 @@ describe('#405 and #984: the result note on each draft tool', () => {
     await db.pg.query("delete from feature_flags where name = 'mcp_write_card'")
   })
 
-  it('#984: by default the eight tools that return post text keep the result note; duplicate_draft keeps the old note', async () => {
-    for (const name of NOTE_TOOLS) expect(await descriptionOf(name), name).toContain(RESULT_NOTE)
+  it('#984: by default the eight tools that return post text say to call get_draft once; duplicate_draft keeps the old note', async () => {
+    for (const name of NOTE_TOOLS) {
+      const description = await descriptionOf(name)
+      expect(description, name).toContain(NO_CARD_NOTE)
+      expect(description, name).not.toContain(RESULT_NOTE)
+    }
     const duplicate = await descriptionOf('duplicate_draft')
     expect(duplicate).toContain(OLD_NOTE)
-    expect(duplicate).not.toContain(RESULT_NOTE)
+    expect(duplicate).not.toContain(NO_CARD_NOTE)
   })
 
-  it('#984: with mcp_write_card at every_write the descriptions are the same as by default', async () => {
-    const before = await descriptionOf('update_post')
+  it('#984: with mcp_write_card at every_write, the eight keep the result note before #984, and add_image_from_url has none', async () => {
     await db.pg.query("insert into feature_flags (name, audience, value) values ('mcp_write_card', 'all', 'every_write')")
-    expect(await descriptionOf('update_post')).toBe(before)
-    expect(before).toContain(RESULT_NOTE)
+    for (const name of NOTE_TOOLS) {
+      const description = await descriptionOf(name)
+      expect(description, name).toContain(RESULT_NOTE)
+      expect(description, name).not.toContain(NO_CARD_NOTE)
+    }
+    expect(await descriptionOf('add_image_from_url')).not.toContain(NO_CARD_NOTE)
   })
 })
