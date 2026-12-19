@@ -608,7 +608,7 @@ Deviations:
 - Task 2: `GET /drafts/:id/marks` is one statement (the draft, the flag and the marks as `jsonb_agg`), so its budget is the session check plus 1 (`tests/api/query-budget.test.js`, a new case, not a raise). `resolve` is one statement too (a data-modifying CTE; `open` is the count before the delete minus the rows deleted).
 - Task 2: files outside the Task 2 list, to keep tests and docs true: `docs/features/draft-marks.md` (section 10 asks every task for it), `tests/api/view-as-private.test.js` (the marks paths), `tests/api/query-budget.test.js`, `tests/api/llms-txt.test.js` and `tests/api/lock-draft.test.js`. The concurrent mark-and-lock test needs the lock-draft helper (`tests/api/helpers/lock-draft.js`, unchanged), so `tests/api/marks.test.js` uses its setup. The two orders of the race come from waits before one request (PGlite runs transactions one at a time, so the race is about which transaction starts first); the test asserts both a 201 and a 409 were seen.
 - Task 2: the client matrix has no new row in this task. Task 2 changes no MCP result: `get_draft` still returns only `owned.draft`, so `has_marks` does not reach a tool result before Task 3. The REST texts for agents (`kinds`, `docs/agents/api.md`, `public/llms.txt`) are in English and Hebrew; the three rows of 6.2 stay with Tasks 3 and 8, as the plan says. The capabilities rows are added (MCP and UI cells say `no: comes in ... Task <n>`).
-- Task 2: the changelog entry has `Link: TBD` until the pull request exists, and no picture: it says `Screenshot: not needed, <reason>`, because `scripts/changelog-check.mjs` counts `server/routes/` and `src/` as visible files and refuses an entry with no such line.
+- Task 2: the changelog entry has no picture: it says `Screenshot: not needed, <reason>`, because `scripts/changelog-check.mjs` counts `server/routes/` and `src/` as visible files and refuses an entry with no such line.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -639,7 +639,7 @@ Deviations:
 ## 13. Status
 - [x] Task 0: this plan (docs only), PR #993
 - [x] Task 1: flag, table and kinds, PR #994
-- [x] Task 2: REST routes, anchoring and lock cleanup, PR #TBD
+- [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
 - [ ] Task 4: mark mode screen, PR —
 - [ ] Task 5: tap to mark and the mark dialog, PR —

@@ -5,7 +5,7 @@
 - Locking a draft deletes its marks.
 
 Area: AI apps
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/996
 
 ## Technical details
 
