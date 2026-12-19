@@ -375,6 +375,9 @@ describe('MarkDialog in mark mode', () => {
     marksApi.resolve.mockResolvedValue({ cleared: ['m4'], not_found: [], open: 0 })
     fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'הערה' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    // Save first waits for the editor's pending save (Task 7), then sends the POST: Cancel comes while the POST is on the way.
+    await act(async () => {})
+    expect(marksApi.create).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await act(async () => answer({ ...saved, id: 'm4', kind: 'note', start: 10, end: 14, quote: 'שלוש', note: 'הערה' }))

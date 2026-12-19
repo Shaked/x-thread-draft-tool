@@ -376,6 +376,41 @@ describe('useMarks: optimistic writes', () => {
     expect(result.current.marks).toEqual([])
   })
 
+  it('createNow waits for the editor’s flush before its POST (Task 7)', async () => {
+    let release
+    const flush = vi.fn(() => new Promise((resolve) => (release = resolve)))
+    const { result, rerender } = start()
+    await settle()
+    rerender({ flush })
+    marksApi.create.mockResolvedValue(serverMark({ id: 'n2', kind: 'note', note: 'x' }))
+    let pending
+    act(() => {
+      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' })
+    })
+    await settle()
+    expect(flush).toHaveBeenCalledTimes(1)
+    expect(marksApi.create).not.toHaveBeenCalled()
+    await act(async () => {
+      release(true)
+      await pending
+    })
+    expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' })
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['n2'])
+  })
+
+  it('a 409 stale_text on createNow says "The post changed. Select the text again." (3.4), not the server’s words', async () => {
+    const { result, notify } = start()
+    await settle()
+    marksApi.create.mockRejectedValue(Object.assign(new Error('The post text changed. Save, then mark again.'), { status: 409, code: 'stale_text' }))
+    let outcome
+    await act(async () => {
+      outcome = await result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' })
+    })
+    expect(outcome).toEqual({ ok: false, status: 409 })
+    expect(notify).toHaveBeenCalledWith('The post changed. Select the text again.', 'danger')
+    expect(result.current.marks).toEqual([])
+  })
+
   it('the limit of 100 marks shows the server’s words', async () => {
     const { result, notify } = start()
     await settle()
