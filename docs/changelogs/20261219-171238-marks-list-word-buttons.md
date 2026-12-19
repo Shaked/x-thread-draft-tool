@@ -7,7 +7,7 @@
 
 Use: Open a draft with marks and look under each post.
 Area: Editor
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1001
 
 ## Technical details
 
