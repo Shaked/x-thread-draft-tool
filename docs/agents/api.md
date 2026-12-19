@@ -402,7 +402,7 @@ permitted. Use the two stable domains.
 **Databases behind previews:** each Preview deployment can get its own Neon branch. If a new
 preview answers 401 to a token that worked before, create a new token on that preview.
 
-Only `main` and the stable branch `claude/lucid-sagan-bbciuo` deploy (`vercel.json` `git.deploymentEnabled`). A PR is put on the stable preview by the runbook's P-PREVIEW (`docs/plans/hardening-finish.md`).
+Only `main` and the stable branch `claude/lucid-sagan-bbciuo` deploy (`vercel.json` `git.deploymentEnabled`). The preview domain belongs to that branch. `.github/workflows/stable-preview.yml` fast-forwards it to `main` after each push, unless it holds a pull request's head; run that workflow by hand with a sha to show a pull request there, or with `main` to put `main` back. Deploys come only from GitHub: never deploy or move the alias with the Vercel tools.
 
 **Neon preview branches:** `.github/workflows/neon-preview-cleanup.yml` runs `scripts/neon-preview-cleanup.mjs`. On each PR push it runs `preflight`: reuse the PR's `preview/<branch>`, or make room when the project is at its branch limit (`branches_limit`, 10 on the free plan), or stop with exit 2. On close it deletes that PR's branch. A daily run deletes merged and closed-unmerged previews after 24 hours. `main`, the default, primary, delete-restricted or protected branches are never deleted by the cleanup. The cleanup script skips the stable preview only: `STABLE_PREVIEW` in `scripts/neon-preview-cleanup.mjs` (`preview/claude/lucid-sagan-bbciuo`) is a skip rule for the cleanup, not a protection against deletion. The Neon copy of the stable preview made on 2026-11-08 was deleted on 2026-12-03 (#752). A new preview deploy can still make a copy of production data.
 
