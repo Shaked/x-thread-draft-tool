@@ -190,12 +190,20 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const enqueue = (queue, job) => {
     queue.running += 1
     writes.current += 1
-    const run = queue.chain.then(() => (queue.dead ? { ok: false } : job())).finally(() => {
+    const run = queue.chain.then(() => (queue.dead ? skip(queue) : job())).finally(() => {
       queue.running -= 1
       writes.current += 1
     })
     queue.chain = run.catch(() => {})
     return run
+  }
+  // A job of a dead queue does not run. Marks a merge left on it (its POST failed) work again and show again; a queue that was itself
+  // absorbed has already handed its set on (merge).
+  const skip = (queue) => {
+    const left = takeAbsorbed(queue)
+    left.forEach(release)
+    if (left.length) reload()
+    return { ok: false }
   }
   const forget = (queue) => {
     queue.dead = true
@@ -267,11 +275,16 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
 
   const sendRange = (queue) => {
-    const range = queue.range
-    const others = takeAbsorbed(queue)
+    const sent = queue.range
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      // Taken when the job runs: a merge that absorbs this mark meanwhile still hands them on. A newer range waiting goes now, with them.
+      const range = queue.range ?? sent
+      clearTimeout(queue.timer)
+      queue.timer = null
+      queue.range = null
+      const others = takeAbsorbed(queue)
       try {
         settle(queue, await marksApi.update(latest.current.draftId, queue.id, range))
         if (others.length) await clearAbsorbed(others)
@@ -321,11 +334,11 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const update = (id, patch) => {
     const queue = queueOf(id)
     const body = { ...queue.range, ...patch }
-    const others = takeAbsorbed(queue)
     clearTimeout(queue.timer)
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      const others = takeAbsorbed(queue)
       try {
         settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), 'start' in patch)
         if (others.length) await clearAbsorbed(others)
@@ -377,11 +390,11 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
 
   const remove = (id) => {
     const queue = queueOf(id)
-    const others = takeAbsorbed(queue) // marks a waiting merge took in go with their keeper
     clearTimeout(queue.timer)
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
+      const others = takeAbsorbed(queue) // marks a waiting merge took in go with their keeper
       try {
         await Promise.all(others.map((other) => other.chain))
         const extra = others.map((other) => other.id).filter((other) => !String(other).startsWith(LOCAL))

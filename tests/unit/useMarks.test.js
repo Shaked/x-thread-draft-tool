@@ -698,6 +698,67 @@ describe('useMarks: merge (the brush, docs/plans/draft-marks-brush.md 3.5)', () 
     expect(marksApi.update).toHaveBeenCalledWith('d1', 'm2', { start: 8, end: 18, quote: 'three four' })
   })
 
+  // A keeper made by this stroke session: its POST is still out. Answers the hook, the keeper's local id and the POST's two ends.
+  const keeperWithPostOut = async (marks) => {
+    const hook = start({ marks })
+    await settle()
+    const post = {}
+    marksApi.create.mockImplementation(() => new Promise((resolve, reject) => Object.assign(post, { resolve, reject })))
+    act(() => hook.result.current.create({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'hebrew' }))
+    const keeper = hook.result.current.marks.find((mark) => !marks.some((known) => known.id === mark.id)).id
+    await settle() // the POST is on its way
+    return { hook, keeper, post }
+  }
+  const keeperSaved = () => serverMark({ id: 'srv', start: 0, end: 3, quote: 'one' })
+
+  it('a keeper whose POST is still out after 400 ms and then fails: the absorbed mark works again', async () => {
+    const { hook, keeper, post } = await keeperWithPostOut([m2()])
+    act(() => hook.result.current.merge(keeper, { start: 0, end: 13, quote: 'one two three' }, ['m2']))
+    expect(ids(hook)).toEqual([keeper])
+    await wait(400)
+    marksApi.list.mockResolvedValue(answer([m2()], '"2.a"'))
+    await act(async () => post.reject(Object.assign(new Error('offline'), { status: 0 })))
+    await settle()
+    expect(marksApi.update).not.toHaveBeenCalled()
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    expect(ids(hook)).toEqual(['m2'])
+    answerPatch()
+    act(() => hook.result.current.grow('m2', { start: 8, end: 18, quote: 'three four' }))
+    await wait(400)
+    await settle()
+    expect(marksApi.update.mock.calls).toEqual([['d1', 'm2', { start: 8, end: 18, quote: 'three four' }]])
+  })
+
+  it('a waiting keeper absorbed into another mark hands on the marks it had absorbed', async () => {
+    const { hook, keeper, post } = await keeperWithPostOut([m2(), m3()])
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: [], not_found: [], open: 0 })
+    act(() => hook.result.current.merge(keeper, { start: 0, end: 13, quote: 'one two three' }, ['m2']))
+    await wait(400)
+    act(() => hook.result.current.merge('m3', { start: 0, end: 18, quote: TEXT }, [keeper]))
+    await wait(400)
+    await act(async () => post.resolve(keeperSaved()))
+    await wait(1000)
+    await settle()
+    expect(marksApi.update.mock.calls).toEqual([['d1', 'm3', { start: 0, end: 18, quote: TEXT }]])
+    expect(marksApi.resolve.mock.calls.flatMap(([, list]) => list).sort()).toEqual(['m2', 'srv'])
+  })
+
+  it('two merges while the keeper POST is out past its 400 ms: one PATCH with the newest range, one resolve of both', async () => {
+    const { hook, keeper, post } = await keeperWithPostOut([m2(), m3()])
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: [], not_found: [], open: 0 })
+    act(() => hook.result.current.merge(keeper, { start: 0, end: 13, quote: 'one two three' }, ['m2']))
+    await wait(400)
+    act(() => hook.result.current.merge(keeper, { start: 0, end: 18, quote: TEXT }, ['m3']))
+    await wait(100)
+    await act(async () => post.resolve(keeperSaved()))
+    await wait(1000)
+    await settle()
+    expect(marksApi.update.mock.calls).toEqual([['d1', 'srv', { start: 0, end: 18, quote: TEXT }]])
+    expect(marksApi.resolve.mock.calls.map(([, list]) => [...list].sort())).toEqual([['m2', 'm3']])
+  })
+
   it('remove of a keeper with a waiting merge clears the absorbed marks with it', async () => {
     const hook = start({ marks: [m1(), m2()] })
     await settle()
