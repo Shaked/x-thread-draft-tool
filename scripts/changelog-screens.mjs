@@ -38,7 +38,7 @@ export function screenPlan(nameStatus, readText) {
 
 /** Pure: the problem with a picture of `size` bytes whose first four bytes are `head`, or '' when it is a PNG of at most PICTURE_MAX bytes. */
 export function pictureProblem(size, head) {
-  if (size > PICTURE_MAX) return `the picture is ${size} bytes, over 200 KB`
+  if (size > PICTURE_MAX) return `the picture is ${size} bytes, over 200,000 bytes`
   if (!PNG_MAGIC.every((b, i) => head[i] === b)) return 'the picture is not a PNG'
   return ''
 }

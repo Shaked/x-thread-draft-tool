@@ -71,9 +71,9 @@ describe('parseScreens (#805, #814 review): a route, and an optional signed-out 
 
 describe('pictureProblem (#805 task 2): the picture limit is the same as the notice', () => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47])
-  it('passes a PNG of exactly 200 KB and refuses one byte more', () => {
+  it('passes a PNG of exactly 200,000 bytes and refuses one byte more', () => {
     expect(pictureProblem(PICTURE_MAX, png)).toBe('')
-    expect(pictureProblem(PICTURE_MAX + 1, png)).toBe(`the picture is ${PICTURE_MAX + 1} bytes, over 200 KB`)
+    expect(pictureProblem(PICTURE_MAX + 1, png)).toBe(`the picture is ${PICTURE_MAX + 1} bytes, over 200,000 bytes`)
   })
 
   it('is the owner-updates notice limit, pictureBytes 200000, so a picture the check passes is one the notice sends', () => {

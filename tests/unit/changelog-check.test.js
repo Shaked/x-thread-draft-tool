@@ -114,7 +114,7 @@ describe('checkScreenshots (#603)', () => {
   it('fails a linked PNG that is missing; passes exactly 200,000 bytes and fails one byte more (the notice limit)', () => {
     expect(checkScreenshots(visible, readFor(link), () => null)).toEqual([`${png}: the screenshot is missing`])
     expect(checkScreenshots(visible, readFor(link), () => 200000)).toEqual([])
-    expect(checkScreenshots(visible, readFor(link), () => 200001)).toEqual([`${png}: the screenshot is 200001 bytes, over 200 KB`])
+    expect(checkScreenshots(visible, readFor(link), () => 200001)).toEqual([`${png}: the screenshot is 200001 bytes, over 200,000 bytes`])
   })
 
   it('asks for the line when only MCP tool text changes (#622)', () => {

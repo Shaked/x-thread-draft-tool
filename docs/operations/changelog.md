@@ -29,7 +29,8 @@ Rules:
   the entries by it.
 - `Link:` is the address of the pull request. It starts with `https://`. The page links to it.
 - `Use:` (optional) is one plain line on how a person tries the change. The owner's production message shows the first
-  `Use:` line as "Try it:". Put it after the 1 to 5 lines, not before them: it is a field, like `Area:` and `Link:`.
+  `Use:` line as "Try it:" and a second `Use:` line after it (two are shown). Put it after the 1 to 5 lines, not before
+  them: it is a field, like `Area:` and `Link:`.
 - Plain words only in the lines above `## Technical details`. No issue numbers, task ids, file names, code spans,
   model names or emoji. The Technical details part may hold file names and code.
 - Say what a person can now do or see, not how it was built.
@@ -80,7 +81,7 @@ file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screen
   `<entry name>.png` as an artifact. The live notice of the deploy downloads it (`docs/operations/telegram.md`). A page
   entry with no artifact (the job failed, or the commit has no pull request) sends text only.
 - The job's picture is 390 px wide, full page, light theme, English, at device scale 1 (scale 2 made the test page 355 KB,
-  over the limit; 136 KB at scale 1). At most 200 KB, checked by the job. `ui-shot` allows one answer, `404 /api/keys/me`
+  over the limit; 136 KB at scale 1). At most 200,000 bytes, checked by the job. `ui-shot` allows one answer, `404 /api/keys/me`
   for a dev user with no key record (server/routes/keys.js); every other failure still fails the picture.
 - Any other visible change says `Screenshot: not needed, <reason>` when it needs no picture. A bare `not needed` fails.
 - Put the picture line under `## Technical details`, as `Screenshot: img/<same name>.png` or `Screenshot: ![<text>](img/<same name>.png)`.

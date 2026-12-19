@@ -80,7 +80,7 @@ describe('changelog lint: copies of the plugin tests', () => {
   it('a Use: line is a field, not one of the 1 to 5 lines: it feeds the owner message "Try it" line', () => {
     const five = '- One.\n- Two.\n- Three.\n- Four.\n- Five.\n'
     expect(lint(`# Faster saves\n${five}Use: Open a draft and press Share.\n\nArea: Speed\nLink: https://x.test/pull/2\n`, CONFIG)).toEqual([])
-    expect(lint(`# Faster saves\nUse: Open a draft and press Share.\n- A draft opens sooner.\n\nArea: Speed\nLink: https://x.test/pull/2\n`, CONFIG)).toEqual([])
+    expect(lint(`# Faster saves\nUse: Open a draft; the error is gone.\n- A draft opens sooner.\n\nArea: Speed\nLink: https://x.test/pull/2\n`, CONFIG)).toEqual([])
   })
 
   it('checks the changelog Area and Link lines, and skips the Technical details part', () => {

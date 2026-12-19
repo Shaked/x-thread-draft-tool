@@ -85,7 +85,7 @@ export const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
 /**
  * Pure: screenshot findings (#603, #805). A pull request that changes a visible file (src/, server/mcp/*.js, server/mcp/ui/,
  * server/share/, the files in SERVER_TEXT) must give each added entry one of: a `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown
- * image) with a PNG of at most 200 KB; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
+ * image) with a PNG of at most 200,000 bytes; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
  * <reason>`, which is refused when the pull request changes a page. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
  */
 export function checkScreenshots(nameStatus, readText, sizeOf) {
@@ -117,7 +117,7 @@ function entryScreenshotFindings(path, text, pageChange, sizeOf) {
   const png = `${SHOT_DIR}${name}.png`
   const size = sizeOf(png)
   if (size === null) return [`${png}: the screenshot is missing`]
-  return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200 KB`] : []
+  return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200,000 bytes`] : []
 }
 
 /** The findings of each batch a pull request changes, and the entries those batches rewrite. */
