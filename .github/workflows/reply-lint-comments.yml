@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Shaked/ai
-          ref: templated-responses-v0.1.4
+          ref: templated-responses-v0.1.5
           path: .templated-responses
           sparse-checkout: plugins/templated-responses/skills/templated-responses
           persist-credentials: false

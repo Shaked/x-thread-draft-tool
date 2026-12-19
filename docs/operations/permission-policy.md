@@ -149,8 +149,10 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
 
 The plugin `permissions@shaked-plugins` adds a PreToolUse hook that lets a call run without a prompt only when it is
 read-only: one plain git read, a `gh api` GET, a file read inside the repository (`ls`, `cat`, `head`, `tail`, `wc`, `stat`,
-`du`, `find`, `grep`), or one `SELECT`, `EXPLAIN` or `SHOW` sent to a database tool named in `.claude/permissions.json`
-(`sql.tools`). Section 1 already allows the reads; the owner allowed the database reads on 2026-12-18. That file lists no
-shell command (`commands` is empty). The database tools can write, so the hook reads the query text; only a read-only
-database role, which the owner creates by hand, makes database reads safe. The hook never denies and never allows a never-list case. On Bash calls the hook in section 5 still runs and its deny wins; database calls are read by the query text only. `.claude/permissions.json` changes only by the
+`du`, `find`, `grep`). It never allows a database call: Claude never connects to or queries a project database (no SQL or
+database connector tool, no database client, no connection string). A database read or write is a checked-in script that runs
+in CI/CD or a job, and Claude reads that run's output. `.claude/settings.json` denies the Neon tools and the database clients
+(`permissions.deny`), and `.claude/permissions.json` has no `sql` key (removed 2026-12-19; it replaced the database reads
+allowed on 2026-12-18). The hook never denies and never allows a never-list case. On Bash calls the hook in section 5 still
+runs and its deny wins. `.claude/permissions.json` changes only by the
 owner's pull request. Turn it off: set `permissions@shaked-plugins` to `false` in `.claude/settings.json`.
