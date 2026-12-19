@@ -1,0 +1,607 @@
+# Plan: mark what the AI should fix (mark mode and notes)
+
+Owner: Shaked. Planner: Opus, 2026-12-18. Status: plan, no task started. Design check: done on 2026-12-18, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`). Its changes are the "Design review (fable)" lines under "Deviations" (section 11).
+Implementers: Sonnet, one task per PR. Each PR body says `Implements docs/plans/draft-marks.md Task <n>`, which is needed for the net-lines rule.
+
+## 1. Goal
+
+Shaked writes Hebrew drafts, mostly on a phone. He wants to point at words and say what is wrong with them, without editing. Claude then reads the marks through the connector, fixes the text and clears the marks.
+
+His words (2026-12-18, lightly cleaned):
+- "I get into a draft, and instead of being in a mode where I can edit the text, I'll just see it as is, but I'll be able to mark it easily without doing anything sophisticated with the finger or the touch. Just touch, but very simple."
+- "Everything I mark will be what you need to fix, and then I can have multiple colors. One color is gonna be fix the Hebrew. One is replace the phrasing, think like me, and put like 5 options that I constantly mention."
+- "Second feature is where I am in edit mode, and I can mark something so that you know that I mean something else. I can mark it and then say what I want, explicitly."
+- "The second feature should also be possible in the first one: I mark it like a marker, I color the thing, and then I have a pop-up where I just put the text. The most simple thing."
+
+Done means:
+1. Mark mode shows the draft read-only. Tapping a word colours it with the chosen colour, and tapping the word next to a mark of that colour grows the mark. The Note colour opens a pop-up for the note at once: he types and presses Enter. Tapping a marked word opens the same pop-up, where the colour or note can be changed or the mark removed.
+2. In edit mode, he selects text natively, taps "Mark text" under that post, and gets the same pop-up, with Note chosen.
+3. Claude and every other AI app that uses the connector (Grok, ChatGPT, Codex and the rest) reads every open mark, with what its colour means and its note, in English and Hebrew, as plain text in the tool result. It fixes the text and clears the marks in the same call.
+4. UI, REST and MCP stay aligned (AGENTS.md). MCP calls the REST routes in-process, and so does the UI.
+
+## 2. Mark kinds: 5 fixed colours
+
+The labels are fixed and live in one place, `src/utils/markKinds.js`, which the server and the browser share. "My note" covers anything the presets do not, so the labels are not editable (not worth building). Adding a kind later is a code change only: the database has no check on `kind`.
+
+| id | UI label | Short | Underline | Claude reads (EN) | Claude reads (HE) | HE label |
+|---|---|---|---|---|---|---|
+| `hebrew` | Fix the Hebrew | Hebrew | solid | Fix the Hebrew: grammar, spelling, gender and number agreement and natural word order. Keep the meaning and every word that is already right. | לתקן את העברית: דקדוק, כתיב, התאמה במין ובמספר וסדר מילים טבעי. לשמור על המשמעות ועל כל מילה שכבר נכונה. | לתקן עברית |
+| `voice` | Rephrase like me | My voice | wavy | Rephrase in the author's voice: think like the author and match the tone and words of the rest of the draft. Same idea, new wording. | לנסח מחדש בקול של הכותב: לחשוב כמוהו ולהתאים לטון ולמילים של שאר הטיוטה. אותו רעיון, ניסוח חדש. | לנסח כמוני |
+| `shorter` | Make it shorter | Shorter | dashed | Make it shorter: fewer words, the same meaning. | לקצר: פחות מילים, אותה משמעות. | לקצר |
+| `clearer` | Make it clearer | Clearer | dotted | Make it clearer: a reader should get it on the first read. | להבהיר: שקורא יבין את זה בקריאה הראשונה. | להבהיר |
+| `note` | My note | Note | double | Do what the user's note says for this text. | לעשות מה שכתוב בהערה של המשתמש לגבי הטקסט הזה. | הערה שלי |
+
+- Any kind may carry a note (optional). A `note` mark always has one: the pop-up opens at once, and the dialog and the routes refuse a `note` mark with an empty note.
+- "UI label" is the text in the toolbar hint, the dialog and every accessible name. "Short" is the text in the marks list rows (3.5).
+- Order of the swatches: as in the table. The first time, the selected kind is `hebrew`. After that, the last kind used is remembered on the device (`localStorage['xt-mark-kind']`).
+- Interface text is English (ui-design: no Hebrew strings in the web app). The Hebrew is only in what Claude reads.
+
+### Colour tokens (`src/styles/tokens.css`, the only place for colour)
+Each kind has `--color-mark-<id>` (the soft background behind marked text) and `--color-mark-<id>-line` (the underline and the swatch fill). Starting values, light then dark:
+
+| Token | Value |
+|---|---|
+| `--color-mark-hebrew` / `-line` | `light-dark(#fef08a, #4a3c00)` / `light-dark(#a16207, #facc15)` |
+| `--color-mark-voice` / `-line` | `light-dark(#bfdbfe, #13315c)` / `light-dark(#1d4ed8, #7cb3ff)` |
+| `--color-mark-shorter` / `-line` | `light-dark(#bbf7d0, #0d3b24)` / `light-dark(#15803d, #4ade80)` |
+| `--color-mark-clearer` / `-line` | `light-dark(#fed7aa, #4a2508)` / `light-dark(#c2410c, #fb923c)` |
+| `--color-mark-note` / `-line` | `light-dark(#fbcfe8, #4a1035)` / `light-dark(#be185d, #f472b6)` |
+| `--line-height-loose` | `2` (the text in mark mode, so each word is a bigger tap target) |
+
+- The values must pass `tests/unit/contrast.test.js`. Add these 30 pairs to `PAIRS`, and change its count check from 51 to 81:
+  - `text` on each of the 5 mark backgrounds: at least 4.5:1.
+  - Each `-line` colour on its own mark background (the underline is drawn on it): at least 3:1.
+  - Each `-line` colour on each of the 4 `SURFACES`: at least 3:1 (non-text contrast, WCAG 1.4.11).
+- The design review ran the test's own formula on the values above, both themes and both skins: all 30 pairs pass (the lowest is 3.83:1, the `clearer` line on its light background).
+- Never put `--color-text-soft` on a mark background: it is 4.30:1 on the dark `hebrew` background in the Rare skin.
+- Adjust a value, never the hue, if a pair fails. The Rare look inherits these tokens; no override is needed.
+- Colour is never the only signal (WCAG 1.4.1): each kind has its own underline style, a swatch shows that underline (3.2), and the toolbar, the dialog and the marks list name the kind in text.
+
+## 3. UX spec
+
+### 3.1 Where it shows
+- Mark features are available only when all of these hold:
+  - `user.flags.marks === 'on'` (from `/api/auth/me`);
+  - the draft is not locked and not published;
+  - the screen is not a cached copy opened with no session (`fromCache && !user`).
+  Otherwise nothing of marks shows and no marks request is made (a control that can never apply on a screen is hidden, per ui-design).
+- Entering: a text `Button size="sm"` "Mark words", in one `Inline gap={2}` row with the Lock button, at the top of the main panel in edit mode.
+  - It is not a header action. Measured at 390 px: the phone bottom bar already holds History, Share, Export, Publish, Sign out and the hide tab, with 35 px free, so a 44 px icon does not fit; and the bar can be hidden. `LockDraftButton` sits in the body for the same reason. Beside the Lock button the two fit on one row down to 320 px (measured).
+  - `disabledReason` "Resolve the conflict first" while the conflict banner is open. Plain `disabled` while a lock or unlock runs (`swapping`).
+- Leaving: "Done" in the mark toolbar (3.2).
+- The mode is remembered per device (`localStorage['xt-draft-mode']`, `edit` or `mark`, default `edit`), so a draft opens in the mode he used last. A stored `mark` is ignored while mark features are not available. The screen goes back to edit mode when they stop being available or a conflict opens.
+- Entering mark mode first waits for any pending save (the editor's flush, as `flushForSwap` does), with the button `loading`, so mark mode shows saved text. If the save fails, the screen stays in edit mode with the danger toast "Your edits could not be saved. Try again."
+- The mode state, its storage and these rules live in `src/utils/useMarkMode.js`. `DraftEditor` only calls it (lint complexity limit).
+
+### 3.2 Mark mode screen (390 x 664)
+- `MarkView` takes the place of the Lock row and `ThreadComposer`. The thread shows as read-only post cards. Each card has the post number (`bdi`, as in PostBox), the text and the post's marks list (3.5). There is no textarea, drag handle, post toolbar, image or embed: mark mode is about the words.
+- The text sits in a `<p>` with `white-space: pre-wrap`, `--font-size-lg` and `--line-height-loose`.
+  - Its `dir` follows the same rule as the edit textarea (`detectRTL` in PostBox, moved to `src/utils/textDir.js` and used by both). `dir="auto"` would turn a Hebrew post that starts with an English word left to right, and mark mode must show the text as edit mode does.
+  - It sets `user-select: none`, `-webkit-user-select: none` and `-webkit-touch-callout: none`, so a long press starts no native selection. `touch-action: manipulation` removes the tap delay.
+- Marked ranges are `<mark class="mark mark--<id>">`: the kind's background, a `--border-width-strong` underline in the kind's style and `-line` colour, `text-decoration-skip-ink: none`, `--radius-sm` and `box-decoration-break: clone` (a mark that wraps keeps its shape on each line). Never use `bdi` there: it would isolate the text and change the visual order of mixed Hebrew and English.
+- `MarkedText` takes the text and ranges that are already anchored (`[{ id, kind, start, end }]`); it does not call `anchorMark` itself. Only `ok` and `moved` marks are drawn; `stale` ones show in the list only.
+- Marks can overlap (edit mode can make them). `MarkedText` splits the text at every mark edge. A piece under two marks shows the mark that starts later, and a tap on it opens that mark.
+- Each word (3.3) is a `<span data-start data-end>`. Each run of spaces is a span too, with the offsets of the word before it (of the word after it when no word comes before), so a tap between two words still hits a word. Both get `padding-block: var(--space-1)`, so nearly the whole 36 px row is a target. One click handler on `MarkView` reads the target (event delegation). A scroll does not fire a click.
+- Tap targets: words are inline text, which WCAG 2.5.8 exempts. Every other control in this mode is at least 44 px.
+- `MarkToolbar` is passed to `PageHeader` through a new prop `below`: a node rendered last inside the header, under the status, so it sticks with the sticky header. Add the prop's row to `docs/architecture/ui-components.md`.
+  - Why not a second sticky bar: the sticky header is 182 px high on a phone (measured), and `--header-h` (64 px) is only its top row. A bar stuck at `--header-h` would sit on the title.
+  - Line 1: `SwatchPicker` (5 swatches), then a text `Button size="sm"` "Done" at the inline end. Done leaves mark mode.
+  - Line 2: one `--font-size-sm` line, "Tap words: <UI label of the selected kind>".
+  - `SwatchPicker` (`src/ui`, props `{ legend, value, options: [{ value, label }], onChange }`): a radio group of native radios, as `SegmentedControl` does, with the legend visually hidden and each radio named by its UI label. A swatch is a 44 x 44 cell with no gap to the next one. Inside it is a small sample of marked text: the letters "Aa" (`aria-hidden`) on the kind's background with the kind's underline. The checked swatch has a `--border-width-strong` `--color-accent` ring around the sample. Focus-visible shows the base focus ring on the cell.
+  - The header with the toolbar is about 255 px high, which leaves about 350 px of text (10 rows) on a 664 px phone with the 56 px bottom bar (section 12, R20).
+  - Measure at 390, 375 and 320 px: no sideways scroll. At 320 px line 1 is 220 px of swatches plus about 61 px for Done, in 288 px (measured in a mock).
+
+### 3.3 Tap rules (pure reducer `src/utils/markTap.js`, unit-tested)
+Words come from `wordsOf(text)` in `src/utils/markWords.js`. A word is a run of non-space characters (`/\S+/gu`), with brackets, quote marks and sentence punctuation trimmed from both ends (`[\p{Ps}\p{Pe}\p{Pi}\p{Pf}.,;:!?…"]`). A run made only of those characters stays whole. So `צה"ל,` gives `צה"ל`, `(שלום)` gives `שלום`, and `בית־ספר`, `ה-AI`, a link and an emoji are one word each. `Intl.Segmenter` is not used: it splits `ה-AI` and a link into several tiny targets, and its answers change between browser versions. Offsets are UTF-16 code units of the post text.
+
+1. Tap a word inside a mark: the mark dialog opens for that mark.
+2. Tap an unmarked word right before or right after a mark of the selected kind (the previous or next word of the post; a line break between them is fine): that mark grows to cover the word and what is between. If marks of the selected kind touch it on both sides, the earlier one grows. This holds for `note` too, with no dialog.
+3. Tap any other unmarked word: a new mark of the selected kind on that word. For `note` nothing is saved yet: the mark dialog opens at once on that word with the note field focused (the owner's "pop-up where I just put the text"). Save creates the mark; Cancel leaves no mark.
+4. A tap on a space counts as a tap on the word before it (3.2). A tap on an empty line or on the gap between posts does nothing.
+
+There is no "active" mark and no hidden state: what a tap does depends only on what is on the screen and the selected colour, like a highlighter. There is no long press, no drag and no double tap. Why words and not characters: the owner asked for "just touch, nothing sophisticated", and a fingertip cannot pick characters in 18 px text. A phrase is 1 tap per word. For a note on a phrase: write the note on the first word, then tap the next words (rule 2), or use "Add word after" in the dialog. Character-precise marks come from edit mode's native selection (3.4).
+
+Writes are optimistic:
+- A new mark (any kind but `note`) shows at once and is sent with `POST`.
+- Grow taps update the screen at once. The `PATCH` for one mark is sent 400 ms after the last tap, and only after its `POST` has answered (one queue per mark, the latest range wins).
+- On failure the screen goes back to the server's state and shows a danger toast: "Mark not saved. Check your connection." There is no offline queue.
+
+### 3.4 Edit mode
+- Each post's toolbar (`ToolbarActions` in PostBox) gets a text `Button size="sm"` "Mark text" with `ariaLabel` "Mark text in post N". It is text, not an icon: a highlighter is not one of the known icons in ui-design, so no icon is added.
+- `.post-toolbar` gets `flex-wrap: wrap` and `gap: var(--space-2)`: at 320 px, with a post over the limit, the button and the counter do not fit on one row (measured: 23 px over). No sideways scroll at 320 px.
+- The button is always enabled while mark features are available. The selection is not tracked into state: selection events differ between iOS Safari and Android Chrome, and a wrong disabled state would block the feature on that phone.
+- The selection is read on `pointerdown`, before the tap can blur the textarea or collapse the selection. The button sits in a `<span onPointerDownCapture={remember} onMouseDown={(event) => event.preventDefault()}>`:
+  - `remember` stores `{ start: selectionStart, end: selectionEnd }` of that post's textarea in a ref;
+  - preventing `mousedown` keeps the focus and the visible selection in the textarea where the browser allows it. Nothing depends on that.
+- On click (it uses the stored range, never a fresh read):
+  1. Trim spaces at both ends and take the quote from the local text. If nothing is left, show the toast "Select text in the post first." and stop.
+  2. Open the mark dialog at once on the unsaved mark, with kind `note` and the note field focused. It must open in the same tap: a phone shows the keyboard only for a focus made during the tap, not after a network wait.
+  3. Save: wait for the pending save (flush), then `POST`. Cancel: nothing is saved.
+- A 409 `stale_text` answer (the text changed during the save) shows the toast "The post changed. Select the text again."
+- There is no highlight inside the textarea (a mirror layer is fragile with RTL and auto-resize). Marks show in the list under the post (3.5), which re-anchors live from the text being typed.
+
+### 3.5 Marks list under each post (both modes)
+`PostMarks` has its own markup and CSS (`src/components/PostMarks.css`, tokens only). It does not use `List`, whose rows cannot be buttons. It is a `<ul>` of the post's open marks, in text order, hidden when there are none. Each row is one `<button>`, at least 44 px high, that opens the mark dialog:
+- Line 1: the swatch sample (as in `SwatchPicker`, decorative), the Short label, then the quote on the rest of the line with ellipsis, `dir="auto"`. A `Badge tone="warning"` "Text changed" follows when `anchorMark` says `stale`.
+- Line 2, only when there is a note: the note, one `--color-text-soft` line with ellipsis, `dir="auto"`.
+
+The row's accessible name is "<UI label>: <quote>". The list is also the keyboard and screen-reader path to every mark, because the word spans in mark mode are not tab stops.
+
+Marks whose post was removed (`gone`) show in one more `PostMarks` list after the last post, under the `--font-size-sm` heading "Marks on removed posts".
+
+### 3.6 Mark dialog (`MarkDialog`, the existing `src/ui/Dialog`, default placement)
+- Under 600 px the Dialog is a bottom sheet, and the phone keyboard covers its lower half. So the body order below is fixed: the quote and the note stay above the keyboard.
+- Title: "Mark".
+- Body, top to bottom:
+  1. The quote in a `blockquote dir="auto"`, at most 2 lines.
+  2. A `<form onSubmit={save}>` with `Field label="Note" help="What should change here?"` and an `Input` (`maxLength={1000}`; `dir="auto"` is its default). One line on purpose: Enter on the phone keyboard submits the form, which is Save. No new component.
+  3. `SwatchPicker`, and under it one `--font-size-sm` line with the UI label of the chosen kind.
+  4. "Add word before" and "Add word after" in one row (Task 6): secondary, `size="sm"`. Disabled at the start or end of the post with the reason "Start of the post" or "End of the post". They grow the mark by one word (3.3) and work in both modes. The change is sent with Save.
+- Focus (Dialog focuses the action that has `autoFocus`, else the first control):
+  - a new note mark (3.3 rule 3, and 3.4): no action has `autoFocus`, so the Note input gets the focus and the keyboard opens;
+  - an existing mark: Save has `autoFocus: true`, so the keyboard does not cover the sheet.
+- `actions`, in this array order: "Remove mark" (`danger-quiet`, only for a saved mark), "Cancel", "Save" (`primary`). Dialog shows the last one on top on phones (Save, Cancel, Remove mark) and at the inline end from 600 px.
+- Save has `disabledReason` "Write a note first" while the kind is `note` and the note is empty.
+- Save sends `POST` for an unsaved mark and `PATCH` with what changed for a saved one. A `404` shows the toast "This mark was already cleared." and closes the dialog.
+- Cancel, Escape and the scrim close without changes. An unsaved mark then does not exist; a mark made by a tap stays, and Remove removes it.
+- Remove sends `POST /drafts/:id/marks/resolve` with this id, closes the dialog and shows the toast "Mark removed". There is no second confirm: the dialog is the deliberate step, and re-marking is one tap. If the validator asks for `useConfirm`, use it only when the mark has a note (deviation log).
+- The dialog is modal: `#root` is inert, so the text behind it cannot be tapped. That is why the grow buttons are inside it.
+- Copy limits: the dialog body is under 30 words (the quote is user text), and every button is text.
+
+### 3.7 Live updates and Claude's fixes
+- `useMarks(draftId, { enabled })` loads `GET /drafts/:id/marks` when the editor opens.
+- It polls the same route with `If-None-Match` every 4 s, only while the page is visible and the draft has at least one open mark. After 2 min with no change and no input it polls every 15 s, and after 10 min it pauses until input. These are the same constants as `useDraftLive`; import them from there.
+- With no open marks it never polls. Only the owner adds marks, so a new mark from another device shows on reload or on a visibility change, which triggers one check.
+- Marks Claude clears disappear on the next poll. The text Claude changed arrives through the existing live update. The browser re-anchors every mark against the text it holds (`anchorMark`).
+- Marks are never written to IndexedDB (`draftCache`).
+
+### 3.8 How AI apps see marks
+See section 6: every MCP client gets the marks as text and as JSON, and other agents use the REST routes. The share page, exports, the MCP thread view and duplicates never include marks.
+
+## 4. Data model
+
+### 4.1 Migration `db/migrations/026_draft_marks.sql`
+```sql
+-- Draft marks (docs/plans/draft-marks.md Task 1): words the owner marked for the AI to fix, with a kind and a note.
+-- quote and note hold draft text: the server seals them with the user's key on write, like post text (server/routes/marks.js).
+-- They are draft columns for the leak scan and go with the draft (on delete cascade). No revision, no version: a mark write
+-- never touches the drafts row. Additive and idempotent. Rollback: older code never reads this table.
+set local lock_timeout = '5s';
+
+create table if not exists draft_marks (
+  id uuid primary key default gen_random_uuid(),
+  draft_id uuid not null references drafts(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  post_id text not null,
+  kind text not null,                      -- one of src/utils/markKinds.js; checked in the route, not here, so a new kind needs no migration
+  start_at integer not null check (start_at >= 0),
+  end_at integer not null check (end_at > start_at and end_at - start_at <= 1000),
+  quote text not null,                     -- sealed (xenc1:...) when sealing is on; the text of the post at [start_at, end_at)
+  note text not null default '',           -- sealed when not empty and sealing is on
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists draft_marks_draft_idx on draft_marks (draft_id);
+```
+- Limits (in the route): at most 100 marks per draft, a quote of 1 to 1000 characters, a note of at most 1000 characters, and a `post_id` of 1 to 200 characters that exists in the draft.
+- Clearing a mark deletes its row. There is no "resolved" state: the edit that fixed the text is in the draft's history.
+
+### 4.2 Anchoring (`src/utils/markAnchor.js`, the one function for server and browser)
+`anchorMark(text, { start, end, quote })` returns `{ status, start, end }`:
+- `ok`: `text.slice(start, end) === quote`.
+- `moved`: the quote is found elsewhere in `text`. It takes the occurrence whose start is nearest the stored `start` (on a tie, the earlier one), with the new offsets.
+- `stale`: the quote is not in the text. The stored offsets are returned unchanged.
+- `marksOf(posts, marks)` adds `gone` when the mark's post no longer exists, plus `post_index` (1-based, in draft order).
+
+Rules:
+- The server stores the offsets that were sent and re-anchors on every read. It never rewrites offsets on its own.
+- Offsets are UTF-16 code units of the stored post text, as JavaScript string indexes give them. `wordsOf` (3.3) gives the same units.
+- A restore (History), a live update or an edit by Claude only changes what `anchorMark` answers. `moved` and `stale` marks stay until someone clears them.
+
+## 5. REST API (new file `server/routes/marks.js`)
+- All routes are owner only: another user's draft or an unknown id is 404. A view-as caller gets 403 before any query (`redactForViewAs(session, 'open')`).
+- `ci: true` on every route, as for the draft edit routes.
+- None of them changes `drafts.version`, makes a revision or reads `If-Match`.
+- The flag is read inside the one draft statement (`flagJoin('marks')` and `flagValueSql('off')` from `server/admin/flag-sql.js`, joining `users u` on the owner). When the flag is off, every route except resolve answers `403 { error: 'Marks are not turned on for this account.', code: 'marks_off' }`.
+
+| Route | Body | Answer | Errors |
+|---|---|---|---|
+| `GET /drafts/:id/marks` | none | `200 { draft_id, version, marks: [Mark], kinds }`, sorted by post order then `start`. `kinds` has one entry for each kind present: `{ <id>: { label, label_he, en, he } }` from `markKinds.js`, so an agent that reads only this route knows what each mark asks for. `ETag: "<version>.<first 16 hex of md5 of id:updated_at of every mark, by id>"`; `If-None-Match` with that tag gives `304` with no body. | 403 marks_off; 404; 409 locked (`code: 'locked'`, "This draft is locked. Marks work only on drafts that are not locked.") |
+| `POST /drafts/:id/marks` | `{ post_id, start, end, quote, kind, note? }` | `201 { mark: Mark }` | 400 (shape, kind, lengths, kind `note` with an empty note: "A note mark needs a note.", a value that looks sealed: "This text cannot be saved", from `notSealedLooking`); 403; 404 draft or post (`POST_NOT_FOUND`); 409 locked; 409 published (`PUBLISHED_ERROR`); 409 "This draft has 100 marks. Clear some first." (`code: 'too_many'`); 409 "The post text changed. Save, then mark again." (`code: 'stale_text'`, when `anchorMark` against the stored text is `stale`) |
+| `PATCH /drafts/:id/marks/:markId` | any of `{ kind, note }`, and `{ start, end, quote }` together | `200 { mark: Mark }`; sets `updated_at` | as POST (the note rule is checked on the row as it will be after the change); 404 "This mark was already cleared." |
+| `POST /drafts/:id/marks/resolve` | `{ ids: [uuid] }`, 1 to 100 | `200 { cleared: [id], not_found: [id], open: <marks left> }`; idempotent; works with the flag off and on locked or published drafts | 400; 404 draft |
+
+`Mark` is `{ id, post_id, post_index, kind, quote, note, start, end, status, created_at, updated_at }`, with `status` one of `ok`, `moved`, `stale` or `gone`. `start` and `end` are the anchored offsets.
+
+How POST works:
+1. Validate the body.
+2. Run one statement: the draft (posts, locked, is_published), the flag value and the mark count.
+3. `openDraft` and find the post.
+4. Run `anchorMark` with the offsets and quote that were sent: `ok` or `moved` stores the anchored offsets, `stale` answers 409. This is how an unsaved edit in another tab is caught.
+5. Pick the id with `randomUUID()`.
+6. `sealerFor(session)`: with a key, seal the quote and the note. An empty note is stored as `''`. Plain text never reaches SQL when sealing is on.
+7. Insert.
+
+Reads `readValues` the quote and the note. A value that does not open answers as the draft routes do (500 or 503).
+
+Other places that change:
+- `server/data-crypto.js`: `FIELDS` gets `markQuote` and `markNote`. The place is `{ userId, draftId: canonicalId(draftId), postId: <mark id>, field }`. The mark id is server-made and unique, so a sealed note moved to another mark does not open.
+- `server/routes/lock.js`: inside the lock transaction, `delete from draft_marks where draft_id = $1` (a locked draft must hold no text the server can read). Unlock does nothing.
+- `server/admin/delete-user.js`: add a `marks` count to the dry run. The rows go with the cascade.
+- `server/encrypt-job.js`:
+  - `draft_marks.quote` and `draft_marks.note` go to `SEALED_COLUMNS`, with the comment "sealed on write by server/routes/marks.js; the job does not seal old plain marks, which are short-lived".
+  - `draft_marks.post_id` and `draft_marks.kind` go to `NOT_USER_TEXT`.
+- `server/openapi.js` and `docs/agents/api.md`: the four routes, with the table of kinds and what each means. Agents that do not use MCP read and clear marks this way.
+- `public/llms.txt`: two quickstart lines (read the marks of a draft, clear marks after an edit) and one Hebrew sentence beside the English one. Keep `tests/api/llms-txt.test.js` passing.
+
+## 6. MCP: what every AI app sees and does (no new tool)
+The owner, 2026-12-18: "It's important that the agents in all options like Grok bot and Claude and everyone will be able to see it while using an MCP, of course, not only from the UI." So the marks, with what each kind means and the note, reach every client in `tests/eval/discovery/clients.json` (Claude web, Claude Desktop, ChatGPT, Grok, Claude Code, Codex CLI, any other MCP client), in English and Hebrew, without a view:
+- **As plain text:** the marks text (6.1) is its own text part of the `get_draft` result. This is the path for an app that shows no view or drops `structuredContent` and `_meta` (Grok showed a text block and an empty view, #352).
+- **As JSON:** the same marks are in `structuredContent` and in the first text part (the JSON), for an app that reads only those.
+- **By tool choice:** `get_draft`'s description names the marks, and the discovery corpus has the phrases in both languages (below).
+- **Without MCP:** `GET /drafts/:id/marks` and the resolve route, in `docs/agents/api.md`, `/api/openapi.json` and `public/llms.txt` (section 5).
+
+- **`get_draft`:**
+  - After `fetchOwnedDraft`, the tool calls `rest('GET', '/drafts/:id/marks')`. When the answer is 200 with at least one mark:
+    - the JSON body (so `structuredContent` and the first text part) gets two top-level keys beside `draft`: `marks` (the route's array) and `mark_kinds` (the route's `kinds`: label and meaning, English and Hebrew, of each kind present);
+    - the marks text goes on the Response with `withText` (`RESULT_TEXT`). `callTool` then adds it as one text part after the thread markdown and before the state line.
+  - The marks text is never joined to the thread markdown part: the thread view reads the part that starts with "Thread" (`textThread` in `server/mcp/ui/client.js`), and a separate part leaves it alone.
+  - On 403 (`marks_off`) or 409 (locked) it adds nothing.
+  - Its description becomes exactly: `Read one of your drafts by id: the text of every post and its marks. Use get_draft_outline to count posts and characters.` (then `CONTENT_NOTE`, as today). Its triggers become exactly `['open or show a thread, read marked words', 'לפתוח טיוטה, להציג שרשור, סימונים שסימנתי']`.
+  - `TOOL_TABLE.get_draft.routes` gets `GET /drafts/:id/marks`.
+- **`update_post` and `update_draft`:**
+  - A new optional `resolve_marks` argument: `{ type: 'array', items: UUID, maxItems: 100, description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.' }`.
+  - After a successful write (status < 400), the tool calls `rest('POST', '/drafts/:id/marks/resolve', { ids })` and appends the resolve line. A failed write (412, 400 and so on) clears nothing.
+  - `update_post` with `resolve_marks` and no `text` or `embeddedTweet` only clears the marks, for stale marks and marks the AI app decides need no change. Its missing-argument error becomes "Give text, embeddedTweet, resolve_marks or a mix."
+  - `TOOL_TABLE` routes for both tools get `POST /drafts/:id/marks/resolve`. Their descriptions and triggers do not change.
+- **Discovery** (`tests/eval/discovery/intents.json`, intent `edit_post`, each with `expect: ["get_draft"]`):
+  - English: "Fix the words I marked in my thread", "Read my marks and notes on the launch thread and apply them", "Fix the marked words in my last thread", "Read the marks on my coffee thread".
+  - Hebrew: "תתקן את מה שסימנתי בשרשור", "סימנתי כמה דברים בשרשור, תתקן את מה שסימנתי", "תעבור על הסימונים בשרשור ותתקן אותם", "תתקן את המילים שסימנתי בשרשור האחרון".
+  - The design review ran the description, the triggers and these 8 phrases through the gate (`checkAgainst` of `tests/eval/discovery/score.mjs`, in memory, 2026-12-19): 0 failures, and `get_draft` ranks first for all 8 in both modes.
+  - Use the texts exactly. The gate is tight: with the old description 6 of the 8 miss the top 3, and seven other wordings fell below a margin floor of `open_draft`, `list_drafts`, `delete_draft` or `edit_post` (a longer description lowers every `get_draft` score). The scorer reads a tool's name, title and description only, so the `resolve_marks` text does not move it. If the gate still fails, change a phrase, never a floor. The rest of the suite was not run with the new text.
+- The server instructions are unchanged (1021 of 1024 bytes) and so is the state line.
+- The skill (`server/mcp/skills.js`) gets a short "Marks" paragraph in English and Hebrew that says what the marks block below says.
+- `docs/agents/mcp.md` and `docs/agents/mcp.he.md` get the marks flow and one example request. For Grok the example names the connector, because Grok calls a tool only then (#279).
+- **The thread view does not show marks** (Claude web and ChatGPT draw it). The marks are for the AI app, which reads the text part in every client, view or not; the owner sees his marks in the web app, where he made them; and the view shows the thread as it will be posted. Marks in the view would need labels in two languages, new golden files and their own matrix rows: a later task if Shaked asks (section 12, R21). The view must still draw every post when the result carries the marks: one more case in `tests/e2e/mcp-grok-view.spec.ts` (the marks text part and the two JSON keys are in the result).
+- `tests/api/mcp-coverage.test.js` excludes `POST /drafts/:id/marks` and `PATCH /drafts/:id/marks/:markId` with the reason "the user adds marks in the browser; an AI app fixes and clears them".
+
+### 6.1 The marks text after `get_draft` (exact wording; `server/mcp/marks-text.js`)
+```
+Marks to fix: <n>. The user marked these words for you; a mark's note is the user's own request for that text. Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.
+סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.
+
+What each mark means (מה כל סימון אומר):
+- <UI label>: <EN meaning> <HE meaning>        (one line for each kind that is present)
+
+1. Post <post_index>, <UI label> (<HE label>), mark <id>[, the text changed (הטקסט השתנה)][, its post was removed (הפוסט נמחק)]
+   > <quote, each line prefixed with "> ">
+   Note (הערה):                                 (these two lines only when there is a note)
+   > <note, each line prefixed with "> ">
+```
+- The quote and the note are byte-identical, and both go in as quoted lines (`> `), never as raw markdown: the rule of `server/mcp/render/markdown.js` for user text, and how `thread-text.js` writes post text.
+- The text is at most `MARKDOWN_LIMIT` characters, like every markdown part (#293). It shows the most marks that fit, in order, and then ends with "... <k> more marks: fix and clear these, then call get_draft again." / "... עוד <k> סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה." The JSON keys always hold every mark.
+- `CONTENT_NOTE` still applies to draft text; the note is the owner's own request for that span. Only the owner can write marks, so a share viewer cannot inject a note.
+- Resolve line after an edit:
+  - "Cleared <k> marks; <r> left on this draft." / "נסגרו <k> סימונים; נשארו <r> בטיוטה."
+  - Already cleared: "<m> were already cleared." / "<m> כבר נסגרו."
+  - The write worked but resolve failed: "Saved, but the marks are still open: call update_post with only resolve_marks." / "נשמר, אבל הסימונים עדיין פתוחים."
+- The Hebrew sentences name no tool, so there are no Latin words in the Hebrew part. Check them with `isCleanServerText` (`server/mcp/language.js`).
+
+### 6.2 Client matrix (`docs/architecture/client-matrix.md`)
+New feature rows, in Features and in both language tables, all with Needs `none`:
+- "Marks in get_draft results (draft-marks)", covering results (Task 3).
+- "Clear marks with an edit (draft-marks)", covering tools and results (Task 3).
+- "Mark counts in list_drafts (draft-marks)", covering results (Task 8; until then the cells say `no: comes in docs/plans/draft-marks.md Task 8`).
+
+The cells of each row, the same in the `en` and `he` tables:
+
+| Column | Cell | Why |
+|---|---|---|
+| Server | `built: tests/api/mcp-marks.test.js` | The test checks both languages. |
+| claude_ai, claude_desktop, chatgpt, claude_code, codex, generic | `built: tests/api/mcp-marks.test.js` | Needs is `none`: a tool result reaches every MCP client. The test reads the result as a text-only client and as a JSON-only client (Task 3). It is not a claim that anyone watched these apps. |
+| grok | `not checked` | Nobody has seen Grok read marks. It showed a text block and an empty view (#352) and calls a tool only when the connector is named (#279). |
+
+- Add one bullet under "What the cells rest on" that says the same.
+- Task 9's Handoff names one hand check for Shaked, as #430 does for the other Grok facts: in Grok, name the connector, say "fix what I marked in my draft", and see that the reply lists the marks with their notes and that the marks clear. When he reports it, a follow-up adds it to `observed` in `clients.json` and sets the Grok cells.
+- Task issues carry: `Clients and languages: all / EN, HE; matrix rows: Marks in get_draft results, Clear marks with an edit, Mark counts in list_drafts`.
+
+### 6.3 Capabilities (`docs/architecture/capabilities.md`)
+| Capability | API | MCP | UI |
+|---|---|---|---|
+| Read marks | `GET /drafts/:id/marks` | `get_draft` | `/draft/:id` |
+| Add or change a mark | `POST /drafts/:id/marks`, `PATCH /drafts/:id/marks/:markId` | `no: the user adds marks in the browser; an AI app fixes and clears them` | `/draft/:id` |
+| Clear marks | `POST /drafts/:id/marks/resolve` | `update_post`, `update_draft` | `/draft/:id` |
+| Mark counts in the draft list | `GET /drafts` | `list_drafts` | `/` |
+
+Until the task that builds a surface has merged, its cell says `no: comes in docs/plans/draft-marks.md Task <n>`.
+
+## 7. Encryption, privacy and other draft paths
+- **Server-key sealing:** the quote and note are sealed exactly when post text is sealed (`sealerFor`). Old plain marks from before the cutover stay plain: the job does not touch them (section 12, R4).
+- **Locked drafts:** no marks. POST and GET answer 409 and the UI hides mark mode. Locking deletes the draft's marks, because they would be the only text of a locked draft the server can read, and AI apps cannot read a locked draft anyway.
+- **View-as:** 403 (it cannot open drafts). **Tenant:** 404.
+- **Share links, export, duplicate, MCP thread view:** marks are never included or copied.
+- **Publish:** existing marks stay readable and clearable; new marks are 409. **Delete draft or user:** cascade.
+- **Revisions:** marks are not part of history. A restore only changes how they anchor.
+- **Leak scan** (`tests/api/plaintext-leak-scan.test.js`): add a mark with a canary quote and note while sealing is on, and expect no plain copy in any table, answer, log line or query parameter.
+
+## 8. Feature flag
+`server/admin/flags.js` `FLAGS` gets:
+`{ name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' }`
+
+- No seed row, so it reads as audience `admin` with `off`: nobody gets it until the admin sets the value to `on`.
+- The admin flags page (`src/pages/admin/AdminFlagsPage.jsx`) gets a "Marks" section with Off and On, like Share views. The MCP tools `admin_list_flags` and `admin_set_flag` pick it up from `FLAGS`.
+- Rollout, which is Shaked's step and is written in the Handoff of Task 9:
+  1. On preview, as the admin: value `on`, audience `admin`.
+  2. Shaked tries it (`try-preview`).
+  3. Then audience `all` in production.
+- Shaked can start early: the Handoff of Task 5 gives steps 1 and 2, because from Task 5 (with Task 3 merged) he can mark and an AI app can fix.
+
+## 9. Invariants (checked at every checkpoint)
+- **I1** A mark write never changes `drafts.version`, `drafts.posts` or `drafts.title`, and never makes a revision.
+- **I2** `GET /drafts/:id` and its 304 poll run the same statements as before (`tests/api/draft-poll.test.js` unchanged).
+- **I3** With sealing on, no plain quote or note is stored or sent to SQL.
+- **I4** A locked draft has no marks.
+- **I5** Flag off: no mark UI, and the marks routes other than resolve answer 403.
+- **I6** Owner only: 404 for others, 403 for view-as.
+- **I7** No new MCP tool. The server instructions are unchanged. The only tool description and triggers that change are `get_draft`'s, to the exact text in section 6.
+- **I8** `anchorMark` is the only anchoring code. Offsets are UTF-16 units of the stored text.
+- **I9** Every server-written text for AI apps is in English and Hebrew.
+- **I10** UI follows `.claude/skills/ui-design.md`: tokens only, `src/ui` components, English copy within the limits, 44 px controls, `dir="auto"` on user text (the post text in mark mode follows the editor's own direction rule, 3.2).
+- **I11** Every MCP client gets the marks without a view: a text part and the JSON keys of the `get_draft` result (section 6).
+
+## 10. Tasks (one PR each)
+Each PR adds `docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`, with a picture line when it is visible. It also updates the feature doc `docs/features/draft-marks.md` (made in Task 1), runs `npm run docs:refresh` and `npm run precommit:checks`, and ticks its box in section 13.
+
+Order: a task starts when the tasks it needs have merged. Shaked wants to use this soon, so the order gets a usable mark mode out first:
+
+| Task | Needs | After it |
+|---|---|---|
+| 1 flag, table, kinds | none | nothing visible |
+| 2 REST routes | 1 | agents can read and clear marks over REST |
+| 4 mark mode screen | 1 | the read-only screen and the colours show (flag on) |
+| 3 MCP | 2 | every AI app reads and clears marks |
+| 5 tap to mark, dialog | 2, 4 | **Shaked can mark, and an AI app fixes** (with 3) |
+| 6 marks list, word buttons | 5 | marks show in edit mode too |
+| 7 mark selected text | 6 | character-precise marks from edit mode |
+| 8 counts in the draft list | 2, 3 | the list shows which drafts have marks |
+| 9 finish | all | rollout handoff |
+
+Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source file. Two tasks side by side both edit section 13, the Deviations list and the feature doc: update the branch by merging `main` and keep both sides' lines.
+
+### Task 1: flag, table and kinds (nothing visible)
+- Files:
+  - `db/migrations/026_draft_marks.sql`
+  - `server/admin/flags.js` (the `marks` flag)
+  - `server/data-crypto.js` (`FIELDS` gets `markQuote` and `markNote`)
+  - `server/encrypt-job.js` (column classes)
+  - `src/pages/admin/AdminFlagsPage.jsx` (the Marks section)
+  - `src/utils/markKinds.js` (the table of section 2; Tasks 2 and 4 both import it)
+  - `docs/features/draft-marks.md` (new)
+- Acceptance:
+  - The migration applies twice cleanly.
+  - `/api/auth/me` gives `flags.marks` `off` to everyone, and the admin too until set.
+  - `otherColumns` lists no unclassified column.
+  - `seal` and `open` round-trip for the new fields, and a value sealed for one mark id does not open for another.
+- Tests:
+  - `tests/api/flag-audience.test.js` and `tests/api/admin-flags.test.js` (the new flag, its default, audiences);
+  - `tests/api/flag-conformance.test.js` passes;
+  - `tests/api/data-crypto.test.js` (the new fields, and the place binding);
+  - the encrypt-job column test;
+  - `tests/unit/AdminFlagsPage.test.jsx` (the section sets the value and the audience);
+  - `tests/unit/markKinds.test.js` (new): 5 kinds, each with every text of section 2, and Hebrew texts with no Latin words.
+
+### Task 2: REST routes, anchoring, lock cleanup (needs Task 1)
+- Files:
+  - `src/utils/markAnchor.js`
+  - `server/routes/marks.js` and `server/router.js`
+  - `server/routes/lock.js` (delete marks on lock) and `server/admin/delete-user.js` (count)
+  - `server/openapi.js`, `docs/agents/api.md` and `public/llms.txt`
+  - `docs/architecture/capabilities.md` (rows; the MCP cells say `no: comes in ... Task 3`, the UI cells `Task 5`, the counts row `Task 8`)
+- Acceptance: everything in section 5, plus invariants I1 to I6 and I8.
+- Tests:
+  - `tests/unit/markAnchor.test.js`: ok, moved (nearest occurrence, tie), stale, gone, Hebrew with niqqud and emoji offsets.
+  - `tests/api/marks.test.js`:
+    - CRUD and validation, every 400, 403, 404 and 409 in the table;
+    - `kinds` in the GET answer, only for the kinds present;
+    - 100 marks then 409;
+    - the ETag, 304, and a new tag after a draft edit;
+    - flag off is 403 but resolve works;
+    - locked is 409, published is 409;
+    - a stale quote is 409 `stale_text`;
+    - a write leaves `version` and the revision count unchanged.
+  - Sealing on: the stored quote and note match `SEALED_RE` and read back plain.
+  - Update these tests:
+    - `tests/api/plaintext-leak-scan.test.js` (canary);
+    - `tests/api/tenant-isolation.test.js` and `tests/api/view-as-private.test.js` (the new routes);
+    - `tests/api/lock-draft.test.js` (marks are gone after a lock);
+    - `tests/api/admin-delete.test.js` (the count);
+    - `tests/api/openapi.test.js` and `tests/api/llms-txt.test.js`;
+    - `tests/api/surface-alignment.test.js`;
+    - `tests/api/mcp-coverage.test.js` (POST and PATCH excluded with the section 6 reason; GET and resolve excluded "until docs/plans/draft-marks.md Task 3");
+    - `tests/api/query-budget.test.js` (GET marks: the session check plus 1 statement when nothing is sealed).
+
+### Task 3: MCP reads and clears marks, for every client (needs Task 2)
+- Files:
+  - `server/mcp/tools.js` (`get_draft` with its new description and triggers, `update_post`, `update_draft`, `TOOL_TABLE` routes)
+  - `server/mcp/marks-text.js` (new)
+  - `server/mcp/skills.js`
+  - `tests/eval/discovery/intents.json` (the 8 phrases of section 6)
+  - `docs/architecture/client-matrix.md` (the rows and cells of 6.2) and `docs/architecture/capabilities.md` (MCP cells)
+  - `docs/agents/mcp.md` and `docs/agents/mcp.he.md`
+  - `tests/api/mcp-coverage.test.js` (drop the "until Task 3" exclusions)
+- Acceptance:
+  - `get_draft` shows the marks text in English and Hebrew, exactly as in 6.1, as its own text part, and the two JSON keys.
+  - `update_post` with `resolve_marks` saves, then clears, and the result has the resolve line. Alone, it only clears. After a 412 nothing is cleared.
+  - Flag off or a locked draft: no marks block and no JSON keys.
+  - `tests/api/mcp-discovery.test.js` passes with the texts of section 6. Never refresh the baseline down.
+- Tests:
+  - `tests/api/mcp-marks.test.js` (new):
+    - the cases above, Hebrew byte-identity of quote and note, `isCleanServerText` on server sentences, a stale and a gone mark;
+    - a text-only client: from the text parts alone (no `structuredContent`, no `_meta`) it finds every mark's id, post number, label, English and Hebrew meaning, quote and note;
+    - a JSON-only client: the same from `structuredContent` alone (`marks` and `mark_kinds`);
+    - a quote or note with a markdown link, a fence and a line that starts with "Thread" stays inside its quoted lines;
+    - more marks than fit `MARKDOWN_LIMIT`: the text ends with the "more marks" line and the JSON has them all.
+  - `tests/e2e/mcp-grok-view.spec.ts`: one more case, a result with the marks text part and the JSON keys still shows every post.
+  - `tests/api/client-matrix.test.js`, `tests/api/mcp-schema.test.js`, `tests/api/mcp-skills.test.js`, `tests/api/mcp-contract.test.js`, `tests/api/mcp-default-use.test.js`, `tests/api/mcp-language.test.js` and `tests/api/draft-contract.test.js` pass.
+
+### Task 4: mark mode screen (needs Task 1; no marks request yet, taps do nothing yet)
+- Files:
+  - `src/styles/tokens.css` (mark tokens, `--line-height-loose`)
+  - `src/ui/SwatchPicker.jsx` and `.css` (new) and `src/ui/PageHeader.jsx` (the `below` prop), each with its row in `docs/architecture/ui-components.md`
+  - `src/utils/markWords.js` and `src/utils/textDir.js` (`detectRTL` moved out of `src/components/PostBox.jsx`, which imports it)
+  - `src/components/MarkView.jsx`, `MarkedText.jsx`, `MarkToolbar.jsx` and their CSS
+  - `src/utils/useMarkMode.js`
+  - `src/pages/DraftEditor.jsx`: the "Mark words" button beside the Lock button, `below={<MarkToolbar />}` in mark mode, and `MarkView` in place of the Lock row and `ThreadComposer`. Keep the change to a few lines (lint complexity limit).
+- `MarkView` gets `marks` as a prop, an empty list in this task. Task 5 fills it.
+- Acceptance:
+  - "Mark words" and Done switch modes, the mode is remembered, and each mode shows its own screen (3.1, 3.2).
+  - `MarkedText` draws given ranges with their colours and underline styles, and overlaps as in 3.2.
+  - The toolbar sticks with the header at 390, 375 and 320 px with no sideways scroll. A swatch changes the hint line.
+  - The button is hidden or disabled as in 3.1.
+  - No textarea is in mark mode.
+- Tests:
+  - `tests/unit/contrast.test.js` (the pairs in section 2) and `tests/unit/design-tokens.test.js`.
+  - `tests/unit/markWords.test.js`: the examples of 3.3, Hebrew with prefixes, mixed Hebrew and English, emoji, a link, a run of punctuation only, and offsets after an emoji.
+  - `tests/unit/MarkedText.test.jsx` and `tests/unit/useMarkMode.test.js` (new).
+  - Playwright `tests/e2e/draft-marks.spec.ts` (new):
+    - in `beforeAll`, turn the flag on with `POST /api/admin/flags` as the admin session (`tests/e2e/header-left.spec.ts` shows how to get one); no other spec reads `marks`;
+    - enter and leave mark mode; the header with the toolbar and the bottom bar are measured with `boundingBox` at 390 x 664;
+    - a Hebrew post that starts with an English word has the same direction in both modes;
+    - at 390 x 664, light and dark, plus one RTL screenshot.
+  - Scenes in `tests/e2e/screens.spec.ts`; add the editor's mark mode to the UI audit if `ui-audit-cases.ts` asks.
+
+### Task 5: tap to mark and the mark dialog (needs Tasks 2 and 4; the first task Shaked can use)
+- Files:
+  - `src/utils/api.js` (`marksApi`: `list(id, etag)`, `create`, `update`, `resolve`)
+  - `src/utils/useMarks.js` (load, anchor with `anchorMark`, poll per 3.7, optimistic writes, the per-mark queue)
+  - `src/utils/marksContext.js` (`MarksProvider` around the main panel in `DraftEditor`; it also carries the editor's flush)
+  - `src/utils/markTap.js` (the reducer for the rules in 3.3)
+  - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once)
+  - `src/components/MarkDialog.jsx` and its CSS (3.6, without the "Add word" buttons)
+  - `docs/architecture/capabilities.md` (UI cells)
+- Acceptance:
+  - Every rule in 3.3, the optimistic writes with one queue per mark, and the failure toast.
+  - The dialog as in 3.6: a note mark is created only by Save, Enter in the note saves, and Remove clears a saved mark.
+  - A mark cleared elsewhere disappears within 4 s (3.7).
+  - Flag off or a locked draft: nothing renders and no request is made.
+- Tests:
+  - `tests/unit/markTap.test.js`: each rule, growth before and after a mark and across a line break, no growth into another post or from a mark of another kind, a tap on a space.
+  - `tests/unit/MarkDialog.test.jsx`: the focus rule for a new and an existing mark, the action order, "Write a note first", Enter saves, the 404 toast.
+  - `tests/unit/useMarks.test.js`: the poll only with marks, the 304, a rollback on failure.
+  - Playwright at 390 x 664 on a Hebrew draft:
+    - tap a word, and the API shows 1 mark;
+    - tap the next word, and the API shows the grown range and quote;
+    - pick Note, tap a word: the dialog opens with focus in the note and the API still has no new mark; type, press Enter, and the API has the mark with the note; the same with Cancel leaves no mark;
+    - tap the mark, Remove, and it is gone;
+    - a server 500 (route stub) restores the screen and shows the toast;
+    - one RTL screenshot of a Hebrew draft with 3 marks.
+- Handoff: steps 1 and 2 of the rollout (section 8) and the `try-preview` label, so Shaked can try it on his phone. It also asks him for the phone checks of R16 and R19 that this task covers (long press, the keyboard with the note pop-up, Enter saves).
+
+### Task 6: marks list under each post, and the word buttons (needs Task 5)
+- Files:
+  - `src/components/PostMarks.jsx` and its CSS
+  - `src/components/PostBox.jsx` (renders `PostMarks` from the context) and `src/components/MarkView.jsx` (the same, plus the "Marks on removed posts" list)
+  - `src/components/MarkDialog.jsx` ("Add word before" and "Add word after")
+- Acceptance:
+  - With the flag on, marks show under their posts in both modes, with the note line and "Text changed" for a stale mark.
+  - A row opens the dialog: change the kind, write a note and Save; Remove clears the mark.
+  - The word buttons grow the mark by one word and are disabled at the ends of the post.
+- Tests:
+  - `tests/unit/PostMarks.test.jsx` (new): the states, the accessible name, the removed-posts list.
+  - `tests/unit/MarkDialog.test.jsx`: the word buttons.
+  - Playwright: create a mark through the API, see the row in edit mode, edit the note, remove it; a row is at least 44 px high at 390 px.
+
+### Task 7: mark selected text in edit mode (needs Task 6)
+- Files: `src/components/PostBox.jsx` (the "Mark text" button, the `pointerdown` capture), `src/components/PostBox.css` (the toolbar wraps) and `src/utils/useMarks.js` (create after flush).
+- Acceptance: per 3.4. With no selection the toast shows, and spaces are trimmed. A 409 `stale_text` gives the toast. No sideways scroll at 320 px with a post over the limit.
+- Handoff: the `try-preview` label, and the last phone check of R19 (select text, tap "Mark text", on his phone).
+- Tests:
+  - `tests/unit/PostBox.mark.test.jsx` (new): the range comes from `pointerdown`, also when the selection is gone at click time.
+  - Playwright: type text, select a range with `setSelectionRange`, tap "Mark text", and the dialog shows the quote with focus in the note; type a note, press Enter, and the API mark has exact character offsets. Run it on the WebKit project too if the repo has one, else write "not checked" in the PR.
+
+### Task 8: mark counts in the draft list (REST, MCP and UI together; needs Tasks 2 and 3)
+- Files:
+  - the `GET /drafts` summary in `server/routes/drafts.js`: `mark_count`, a count subquery in the same statement, only when the flag is on;
+  - `server/view-as-redact.js` (`mark_count` in `DRAFT_FIELDS`, as a count);
+  - `server/mcp/render/markdown.js` (" · <n> marks to fix" in the row's state, so the count is in the text table that every client gets);
+  - `src/components/DraftList.jsx` (a `Badge` "<n> marks" on the row);
+  - the capabilities row and the client-matrix row "Mark counts in list_drafts".
+- Acceptance:
+  - The statement count of `GET /drafts` is unchanged (query budget).
+  - Rows with 0 marks show nothing.
+  - View-as sees the count only.
+- Tests:
+  - `tests/api/drafts.test.js` (`mark_count`), `tests/api/query-budget.test.js`, `tests/api/view-as.test.js`.
+  - The MCP list text in `tests/api/mcp-marks.test.js`.
+  - `tests/e2e/draft-list.spec.ts` (the badge).
+
+### Task 9: finish
+- Files: `docs/features/draft-marks.md` (final), `README.md` (features), `docs/architecture/capabilities.md` and `docs/architecture/client-matrix.md` (no `no: comes in` cells left), and `docs/plans/index.md` (mark the plan done).
+- Acceptance: grep shows no "comes in docs/plans/draft-marks.md" text. The Handoff gives Shaked the rollout steps from section 8 and the Grok hand check from 6.2, and the `try-preview` label is set on the PR.
+- Tests: the full unit and API suite, plus `npm run smoke` against `npm run dev:api`.
+
+## 11. Plan checkpoints (the executor does this after every task, before it opens the PR)
+1. Re-read this whole file, not from memory.
+2. Tick the task in section 13 and write the PR number.
+3. Compare the PR's file list with the task's Files. Any file added or missing, and any change to an endpoint, a text, a token value or a limit, goes as one line in "Deviations" below, with the reason. A deviation that changes section 3, 5, 6 or 9 waits for the validator (opus) before the PR is pushed.
+4. Check invariants I1 to I11 one by one. For each, say in the PR body how it was checked: the test name, or "not affected".
+5. Check that the next task's assumptions still hold (routes, names, files). If not, fix that task's text in this file in the same PR.
+6. Confirm the capabilities and client-matrix cells match what is merged, with no `built` before it is built.
+7. Write in the PR body: "Checkpoint: plan re-read, Task <n> ticked, <k> deviations, invariants checked."
+
+Deviations:
+- Design review (fable): the mode button is a text button "Mark words" beside the Lock button, not a header icon: the phone bottom bar has 35 px free at 390 px (measured) and can be hidden. No `mark` icon is added.
+- Design review (fable): mark features are hidden on a published draft and on a cached copy with no session; the only disabled reason left is the conflict one ("Not available here" said nothing).
+- Design review (fable): `MarkToolbar` sits inside the sticky header through a new `PageHeader` prop `below`: the header is 182 px high on a phone (measured), not `--header-h`, so a bar stuck at `--header-h` would cover the title. The text room is about 350 px, not 450.
+- Design review (fable): the mark-mode text takes the editor's direction rule (`detectRTL`), not `dir="auto"`, so a Hebrew post that starts with an English word looks the same in both modes. Mark mode shows no images or embeds.
+- Design review (fable): tap rules have no "active mark": a tap next to a mark of the selected colour grows it, and a tap on a space counts as the word before it. What a tap does can be read off the screen.
+- Design review (fable): words are runs of non-space characters with edge punctuation trimmed, not `Intl.Segmenter` segments: `ה-AI` and a link stay one tap target, and the tests do not depend on the browser's ICU version.
+- Design review (fable): a note mark and an edit-mode mark are created by Save, not before the dialog opens: no note mark is left without a note, and the dialog opens in the same tap, which a phone needs to show the keyboard. The routes refuse a `note` mark with an empty note.
+- Design review (fable): the dialog is a bottom sheet on phones, so its order is quote, note, colours, word buttons. The note is a one-line `Input` in a form (Enter on the phone keyboard saves; `src/ui` has no textarea). Focus goes to the note only for a new note mark. `actions` order is Remove mark, Cancel, Save, and the button always says "Remove mark" (the 4-word label broke the copy limit).
+- Design review (fable): edit mode gets a text button "Mark text" that is always enabled and reads the selection on `pointerdown`; with no selection a toast says so. Selection tracking was dropped: a wrong disabled state on one phone browser would block the feature. The post toolbar wraps (measured 23 px over at 320 px).
+- Design review (fable): a swatch is a sample of marked text ("Aa" with the kind's underline), so colour is not the only signal in the picker. `PostMarks` has its own rows (a `List` row cannot be a button), uses the Short label, and lists marks of removed posts. Overlapping marks have a drawing rule.
+- Design review (fable): the light mark backgrounds are one step stronger, to look like a marker on a phone. 30 contrast pairs are named (the count check goes from 51 to 81), and all pass with the test's formula in both themes and skins.
+- Design review (fable): tasks reordered so a usable mark mode ships sooner. The kinds file and the feature doc move to Task 1, the mark mode screen (Task 4) can run beside the REST task, tap-to-mark with the dialog (Task 5) is the first usable PR and has the try-preview handoff, and the marks list (Task 6) follows. Old 4, 5a, 5b, 6, 7, 8 are now 4 to 9.
+- Design review (fable): owner's requirement of 2026-12-18, every AI app sees the marks through MCP. Section 6 now says so: the marks text is its own text part (`withText`), the marks and the meaning of their kinds are also JSON keys, the quote and the note are quoted lines, and the text is capped at `MARKDOWN_LIMIT`. Invariant I11 is new.
+- Design review (fable): `get_draft`'s description and triggers change (I7 allowed no change). Without it 6 of the 8 new request phrases miss the top 3 of the discovery gate. The exact texts and the 8 phrases (intent `edit_post`) passed the gate in memory with 0 failures.
+- Design review (fable): the MCP thread view still shows no marks, on purpose (the AI app reads them as text; the owner sees them in the web app). One view test proves that a result with marks still draws every post.
+- Design review (fable): the client matrix has three rows with every cell written out. The Grok cells are `not checked` until Shaked's hand check, which the Task 9 Handoff names.
+- Design review (fable): agents without MCP: `GET /drafts/:id/marks` answers `kinds` (label and meaning of each kind present), and `docs/agents/api.md` and `public/llms.txt` always get the marks routes.
+
+## 12. Risks and open questions (each with the default taken)
+| # | Question or risk | Default |
+|---|---|---|
+| R1 | Words or characters in mark mode? | Words (taps), as the owner asked for no finger work. A word is what stands between spaces, without edge punctuation (3.3). Characters come from edit mode's native selection. |
+| R2 | Editable colour labels? | No: 5 fixed kinds, with "My note" for anything else. Changing a preset is one edit in `markKinds.js`. Whether these five are the requests Shaked makes most is not checked (only "shorten" has a trace in this repo); he sees them in the Task 5 try. |
+| R3 | Marks on locked drafts? | No. 409, mode hidden, and locking deletes marks. A browser-sealed mark is possible later, but Claude could not read it anyway. |
+| R4 | Old plain marks after the sealing cutover? | The encrypt job does not seal them. Marks are short-lived and new writes are sealed. Encryption stats do not count marks. |
+| R5 | A short quote ("של") appears twice after edits, so it may re-anchor to the wrong word. | Take the nearest occurrence to the stored start. The list shows the quote, so the owner sees it. No context strings are stored. |
+| R6 | Offline marking? | Not supported: a failed write rolls back with a toast. There is no queue. |
+| R7 | Highlights inside the edit-mode textarea? | Not built: the list under the post instead. Revisit only if Shaked asks. |
+| R8 | A new MCP tool would move the discovery baseline. | No new tool (I7). Only `get_draft`'s description and triggers change, to the text of section 6 that passed the gate. Never lower the baseline. |
+| R9 | Edit and clear are two in-process calls, not one transaction. | The result says when marks stay open, and resolve is idempotent. |
+| R10 | History of cleared marks? | None: the row is deleted and the revision of the edit is the record. |
+| R11 | Mark removal without `useConfirm`. | The dialog is the confirm step, and the button always says "Remove mark". If the validator objects, confirm only when there is a note. |
+| R12 | Poll cost. | Only while the open draft has marks, at the live-update rates, pausing after 10 min. No marks, no extra requests. |
+| R13 | Marks from another device appear late. | On reload or a visibility change (one check). |
+| R14 | A Hebrew prefix letter (ו, ה, ב) is part of the word. | Accepted: a word is everything between spaces, so the prefix, and forms like `ה-AI`, stay one word. Edit mode gives finer control. |
+| R15 | A slash command "Fix my marks" (MCP prompt)? | Not built. `get_draft` already carries the instructions. A later task if Shaked asks. |
+| R16 | iOS long press shows the callout in mark mode. | `user-select: none` and `-webkit-touch-callout: none` on the mark-mode text. Checked in the Task 4 Playwright run on WebKit if the project has it, else "not checked". A real iPhone: Shaked's try after Task 5. |
+| R17 | Too many marks or abuse. | 100 open marks per draft. There is no hourly rate limit, and only the owner writes. |
+| R18 | The mode button and the phone bottom bar. | Not in the bar: it has 35 px free at 390 px (History, Share, Export, Publish, Sign out and the hide tab fill it; measured), and the bar can be hidden. A text button beside the Lock button instead (3.1). |
+| R19 | Real phones: does the selection survive the tap on "Mark text" (iOS Safari, Android Chrome), does the keyboard open with the note pop-up, does Enter save? | Not checked on a real phone: the design review had desktop Chromium only. The design does not rely on the selection surviving (it is read on `pointerdown`, before any blur), and the dialog opens in the same tap. Shaked checks it in the tries after Tasks 5 and 7. If a phone still loses the selection, the toast says so and mark mode covers the need. |
+| R20 | Reading room in mark mode. | About 350 px of 664: the header is 182 px, the toolbar about 73 px, the bottom bar 56 px. If Shaked finds it tight, a later task lets the header scroll away in mark mode. |
+| R21 | Marks in the MCP thread view (Claude web, ChatGPT)? | Not shown: the AI app reads them as text in every client. A later task with its own matrix rows if Shaked asks. |
+| R22 | `get_draft_outline` and the edit results do not say that a draft has marks. | Accepted: `get_draft` does, and from Task 8 `list_drafts` does. The request phrases of section 6 point to `get_draft`. |
+
+## 13. Status
+- [ ] Task 0: this plan (docs only), PR —
+- [ ] Task 1: flag, table and kinds, PR —
+- [ ] Task 2: REST routes, anchoring, lock cleanup, PR —
+- [ ] Task 3: MCP reads and clears marks, for every client, PR —
+- [ ] Task 4: mark mode screen, PR —
+- [ ] Task 5: tap to mark and the mark dialog, PR —
+- [ ] Task 6: marks list under each post, and the word buttons, PR —
+- [ ] Task 7: mark selected text in edit mode, PR —
+- [ ] Task 8: mark counts in the draft list, PR —
+- [ ] Task 9: finish and rollout handoff, PR —
