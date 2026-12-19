@@ -679,7 +679,7 @@ function DraftEditorBody({ user }) {
 
   const published = Boolean(draft) && publishedOf(draft, refusedMessage)
   const screen = screenStateOf({ loading, error, sealedDraft, draft, conflict, published, signedOut })
-  const marks = useMarkMode({ user, draft, published, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
+  const marks = useMarkMode({ user, draft, published, fromCache, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
 
   if (screen === 'loading') {
     return (
@@ -808,7 +808,7 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
-            {!draft.is_published && (
+            {[!draft.is_published, !marks.markMode].every(Boolean) && (
               <Banner tone="info" role="none">
                 Images upload automatically. Changes save as you type.
               </Banner>

@@ -24,6 +24,11 @@ describe('marksAvailable (docs/plans/draft-marks.md 3.1)', () => {
     expect(marksAvailable({ user: on, draft, published: true })).toBe(false)
   })
 
+  it('is off for any copy kept in this browser (it may hold unsaved edits), with a session or without', () => {
+    expect(marksAvailable({ user: on, draft, published: false, fromCache: true })).toBe(false)
+    expect(marksAvailable({ user: on, draft, published: false, fromCache: false })).toBe(true)
+  })
+
   it('is off for a locked draft and for no session (a cached copy opened signed out)', () => {
     expect(marksAvailable({ user: on, draft: { ...draft, locked: true }, published: false })).toBe(false)
     expect(marksAvailable({ user: null, draft, published: false })).toBe(false)
@@ -79,6 +84,15 @@ describe('useMarkMode', () => {
     expect(start({ published: true }).result.current.markMode).toBe(false)
     cleanup()
     expect(start({ draft: null }).result.current.markMode).toBe(false)
+  })
+
+  it('opens a cached copy in edit mode even when mark was the last mode, and does not enter from it', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    const { result, flush } = start({ fromCache: true })
+    expect(result.current.available).toBe(false)
+    expect(result.current.markMode).toBe(false)
+    await act(() => result.current.enter())
+    expect(flush).not.toHaveBeenCalled()
   })
 
   it('goes back to edit mode when features stop being available, and when a conflict opens', () => {

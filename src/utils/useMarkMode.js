@@ -25,19 +25,20 @@ function writeStored(key, value) {
 }
 
 /**
- * Whether mark features show at all: the flag is on for this account, the draft is open, not locked and not published. Without a session
- * (`user` is null, as on a cached copy opened with no sign-in) there is no flag, so this is false too. Otherwise nothing of marks shows.
+ * Whether mark features show at all: the flag is on for this account, the draft is open, not locked and not published, and the screen
+ * is not a copy kept in this browser (`fromCache`: it may hold edits that were never saved). Without a session (`user` is null) there is
+ * no flag, so this is false too. Otherwise nothing of marks shows.
  */
-export const marksAvailable = ({ user, draft, published }) =>
-  user?.flags?.marks === 'on' && Boolean(draft) && !isLockedDraft(draft) && !published
+export const marksAvailable = ({ user, draft, published, fromCache = false }) =>
+  user?.flags?.marks === 'on' && Boolean(draft) && !isLockedDraft(draft) && !published && !fromCache
 
 /**
  * The mode of the draft screen. `flush()` saves pending edits first (true, or anything else: not saved); `onFail()` tells the person.
  * `conflict` is truthy while the conflict banner is open. Entering waits for the save, so mark mode shows saved text. A stored `mark` is
  * ignored while mark features are not available, and a conflict that opens puts the screen back in edit mode.
  */
-export function useMarkMode({ user, draft, published, conflict, flush, onFail }) {
-  const available = marksAvailable({ user, draft, published })
+export function useMarkMode({ user, draft, published, fromCache, conflict, flush, onFail }) {
+  const available = marksAvailable({ user, draft, published, fromCache })
   const [mode, setMode] = useState(() => (readStored(MODE_KEY) === 'mark' ? 'mark' : 'edit'))
   const [entering, setEntering] = useState(false)
   const [kind, setKindState] = useState(() => (MARK_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))

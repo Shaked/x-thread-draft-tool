@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
 import { draftsApi } from '../../src/utils/api'
+import { get as idbGet } from 'idb-keyval'
 import { MODE_KEY } from '../../src/utils/useMarkMode'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
@@ -53,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.clearAllMocks()
+  idbGet.mockImplementation(async () => undefined)
 })
 
 describe('DraftEditor mark mode', () => {
@@ -127,6 +129,30 @@ describe('DraftEditor mark mode', () => {
     renderEditor()
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+  })
+
+  it('saves a pending edit before the screen switches, and the edit is still there after Done', async () => {
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    fireEvent.change(title, { target: { value: 'My draft, edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(draftsApi.update).toHaveBeenCalledWith('d1', expect.objectContaining({ title: 'My draft, edited' }), 3, expect.anything())
+    expect(screen.queryByText('Images upload automatically. Changes save as you type.')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByLabelText('Draft title')).toHaveValue('My draft, edited')
+    expect(screen.getByText('Images upload automatically. Changes save as you type.')).toBeInTheDocument()
+  })
+
+  it('shows nothing of marks on a copy kept in this browser, which may hold edits that were never saved', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    draftsApi.get.mockRejectedValue(Object.assign(new Error('offline'), { status: 503 }))
+    idbGet.mockImplementation(async key => (key === 'draft-d1' ? draft() : undefined))
+    renderEditor()
+    await screen.findByLabelText('Post 1 text')
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
   })
 
   it('stays in edit mode with a toast when the pending save fails', async () => {

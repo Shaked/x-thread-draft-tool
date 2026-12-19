@@ -30,7 +30,7 @@ export default function MarkToolbar({ mode }) {
           Done
         </Button>
       </Inline>
-      <p className="mark-toolbar__hint" aria-live="polite">
+      <p className="mark-toolbar__hint">
         Tap words: {markKindOf(mode.kind)?.label}
       </p>
     </Stack>

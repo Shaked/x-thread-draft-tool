@@ -45,8 +45,8 @@
   --color-warning: light-dark(#955207, #f5b94a);
   --color-warning-soft: light-dark(#fdf3e2, #33250c);
 
-  /* Colour: marks (draft marks, docs/plans/draft-marks.md section 2). -<id> is the soft background behind marked text, -<id>-line
-     the underline and the swatch fill. Each kind has its own underline style too: colour is never the only signal. */
+  /* Colour: marks (draft marks, docs/plans/draft-marks.md section 2). -<id> is the soft background behind marked text and the
+     swatch fill, -<id>-line the underline. Each kind has its own underline style too: colour is never the only signal. */
   --color-mark-hebrew: light-dark(#fef08a, #4a3c00);
   --color-mark-hebrew-line: light-dark(#a16207, #facc15);
   --color-mark-voice: light-dark(#bfdbfe, #13315c);

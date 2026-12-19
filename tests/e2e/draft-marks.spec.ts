@@ -14,6 +14,9 @@ const ORIGIN = new URL(BASE).origin
 const APP_ORIGIN = ORIGIN === 'http://127.0.0.1:4173' ? 'http://127.0.0.1:8787' : ORIGIN
 const OUT = path.join('test-results', 'draft-marks')
 
+// The flag is global to the local API: afterAll of one worker would turn it off under another worker's tests, so this file runs in one worker, in order.
+test.describe.configure({ mode: 'serial' })
+
 let api: APIRequestContext
 let adminCookie = ''
 let plainToken = ''
