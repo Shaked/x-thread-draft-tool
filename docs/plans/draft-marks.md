@@ -422,6 +422,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - `tests/api/plaintext-leak-scan.test.js` (canary);
     - `tests/api/tenant-isolation.test.js` and `tests/api/view-as-private.test.js` (the new routes);
     - `tests/api/lock-draft.test.js` (marks are gone after a lock);
+    - `tests/api/marks.test.js`, mark `POST`: record the statements with `setQueryImpl`, as `recordStatements()` in `tests/api/draft-poll.test.js` does, and expect the `… for update of d` statement before `select count(*)::int as mark_count from draft_marks …`, both between `BEGIN` and `COMMIT`;
     - `tests/api/marks.test.js` also runs a mark `POST` and a lock request at the same time, many rounds, and expects that the locked draft never holds a mark afterwards;
     - `tests/api/admin-delete.test.js` (the count);
     - `tests/api/openapi.test.js` and `tests/api/llms-txt.test.js`;
