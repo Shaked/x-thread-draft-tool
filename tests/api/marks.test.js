@@ -429,6 +429,11 @@ describe('the ETag and the 304 answer', () => {
   it('a locked draft or a flag that is off is never a 304', async () => {
     await made(body('p1', 'brave'))
     const tag = await tagOf()
+    await db.pg.query('update drafts set locked = true where id = $1', [draft.id])
+    const locked = await list({ headers: { 'if-none-match': tag } })
+    expect(locked.status).toBe(409)
+    expect((await locked.json()).code).toBe('locked')
+    await db.pg.query('update drafts set locked = false where id = $1', [draft.id])
     await setFlag('all', 'off')
     expect((await list({ headers: { 'if-none-match': tag } })).status).toBe(403)
   })
@@ -500,13 +505,13 @@ describe('the order of the statements of a mark write (I4)', () => {
     expect(seen[counted].rows).toEqual([{ mark_count: 0 }])
   })
 
-  it('PATCH takes the same lock statement in its own transaction before it reads or writes the mark', async () => {
+  it('PATCH takes the same lock statement, then locks the mark row (so a resolve cannot clear it before the update), in one transaction', async () => {
     const one = await made(body('p1', 'brave'))
     const seen = recordStatements()
     expect((await patch(one.id, { kind: 'voice' })).status).toBe(200)
     const texts = seen.map(({ text }) => text)
     const at = (pattern) => texts.findIndex((text) => pattern.test(text))
-    const order = [texts.indexOf('BEGIN'), at(/for update of d\b/), at(/from draft_marks where id = \$1 and draft_id = \$2/), at(/update draft_marks set/), texts.lastIndexOf('COMMIT')]
+    const order = [texts.indexOf('BEGIN'), at(/for update of d\b/), at(/from draft_marks where id = \$1 and draft_id = \$2 for update$/), at(/update draft_marks set/), texts.lastIndexOf('COMMIT')]
     expect(order.every((position, i) => position >= 0 && (i === 0 || position > order[i - 1]))).toBe(true)
   })
 })

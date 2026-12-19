@@ -238,8 +238,10 @@ async function updateMark({ request, params }) {
   const sealer = await sealerFor(session)
   return json({ mark: await transaction(async (q) => {
     const stored = await lockedDraft(q, params, session)
+    // The mark row is locked too: resolve deletes marks without the draft lock, so without it a resolve between this read and the update
+    // would leave the update with no row.
     // The limit of 100 is for new marks: it is not checked here, or a draft at 100 could not edit a mark.
-    const found = isUuid(params.markId) ? (await q(`select ${MARK_COLUMNS} from draft_marks where id = $1 and draft_id = $2`, [params.markId, params.id])).rows[0] : undefined
+    const found = isUuid(params.markId) ? (await q(`select ${MARK_COLUMNS} from draft_marks where id = $1 and draft_id = $2 for update`, [params.markId, params.id])).rows[0] : undefined
     if (!found) throw new HttpError(404, MARK_GONE)
     const draft = await openDraft(session, stored, q)
     const [current] = await openMarks(session, params.id, [rowMark(found)], q)
@@ -254,6 +256,7 @@ async function updateMark({ request, params }) {
       `update draft_marks set ${names.map((name, i) => `${name} = $${i + 3}`).join(', ')}, updated_at = now() where id = $1 and draft_id = $2 returning ${MARK_COLUMNS}`,
       [found.id, params.id, ...names.map((name) => sets[name])]
     )
+    if (!rows[0]) throw new HttpError(404, MARK_GONE)
     const [updated] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: next.quote, note: next.note }])
     return shown(updated)
   }) })

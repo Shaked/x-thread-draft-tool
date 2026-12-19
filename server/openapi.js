@@ -35,7 +35,7 @@ const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after t
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
 const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); or the draft already has 100 marks (code too_many).', content: errorContent() }
-const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en}`).join(' ')}`
+const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')}`
 
 function errorContent() {
   return { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } }
