@@ -252,6 +252,37 @@ describe('useMarks: optimistic writes', () => {
     expect(result.current.marks).toEqual([])
   })
 
+  it('a tap before the first load answers keeps its mark', async () => {
+    let answerLoad
+    marksApi.list.mockImplementationOnce(() => new Promise((resolve) => (answerLoad = resolve)))
+    const { result } = start()
+    marksApi.create.mockResolvedValue(serverMark({ id: 'srv', kind: 'voice', start: 4, end: 7, quote: 'two' }))
+    act(() => result.current.create({ post_id: 'p1', start: 4, end: 7, quote: 'two', kind: 'voice' }))
+    await settle()
+    await act(async () => answerLoad(answer([])))
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['srv'])
+  })
+
+  it('createNow shows a mark once when a poll answered with it first', async () => {
+    const { result } = start({ marks: [serverMark()] })
+    await settle()
+    const saved = serverMark({ id: 'n1', kind: 'note', note: 'x', start: 4, end: 7, quote: 'two' })
+    let release
+    marksApi.create.mockImplementation(() => new Promise((resolve) => (release = resolve)))
+    let pending
+    act(() => {
+      pending = result.current.createNow({ post_id: 'p1', start: 4, end: 7, quote: 'two', kind: 'note', note: 'x' })
+    })
+    // The poll's answer already has the new mark.
+    marksApi.list.mockResolvedValue(answer([serverMark(), saved], '"1.c"'))
+    await act(async () => result.current.reload())
+    await act(async () => {
+      release(saved)
+      await pending
+    })
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['m1', 'n1'])
+  })
+
   it('createNow adds the mark only when the server has it; remove clears it with resolve', async () => {
     const { result, notify } = start()
     await settle()

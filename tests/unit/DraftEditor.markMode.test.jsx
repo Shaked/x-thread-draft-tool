@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
-import { draftsApi, marksApi } from '../../src/utils/api'
+import { draftsApi, keysApi, marksApi } from '../../src/utils/api'
 import { get as idbGet } from 'idb-keyval'
 import { MODE_KEY } from '../../src/utils/useMarkMode'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -148,6 +148,18 @@ describe('DraftEditor mark mode', () => {
     renderEditor()
     await screen.findByLabelText('Post 1 text')
     expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(marksApi.list).not.toHaveBeenCalled()
+  })
+
+  it('shows nothing of marks on a locked draft, even if mark was the last mode', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    draftsApi.get.mockResolvedValue(draft({ locked: true }))
+    keysApi.get.mockResolvedValue({ id: 'k1' })
+    renderEditor()
+    // With no key open in this tab, the screen asks for one and shows no text.
+    await screen.findByRole('button', { name: 'Unlock' })
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
     expect(marksApi.list).not.toHaveBeenCalled()
   })
 

@@ -13,7 +13,7 @@
 /* A word, and each run of spaces, is a tap target: the padding adds to the hit area, not to the line. */
 .marked-text [data-start] {
   padding-block: var(--space-1);
-  cursor: pointer; /* iOS Safari fires a click on text only when it looks tappable */
+  cursor: pointer; /* kept for iOS Safari, which may not fire a click on plain text; not checked on WebKit */
 }
 
 /* A marked range: the kind's background and an underline in its own style. The browser's own mark colours do not apply. */

@@ -72,9 +72,11 @@ export function useMarks(draftId, { enabled, posts, notify }) {
   useEffect(() => {
     if (!enabled) return undefined
     let stopped = false
+    // A tap made before this answers keeps its mark: the answer is dropped and the poll (the list is not empty) catches up.
+    const seen = writes.current
     marksApi
       .list(draftId)
-      .then((answer) => !stopped && answer.changed && take(answer.marks, answer.etag))
+      .then((answer) => !stopped && answer.changed && !busy() && writes.current === seen && take(answer.marks, answer.etag))
       .catch(() => {})
       .finally(() => !stopped && setLoaded(true))
     const open = queues.current
@@ -276,7 +278,8 @@ export function useMarks(draftId, { enabled, posts, notify }) {
     try {
       const saved = await marksApi.create(latest.current.draftId, spec)
       confirmed.current.set(saved.id, saved)
-      setList((marks) => [...marks, saved])
+      // A poll that answered first may already show it.
+      setList((marks) => [...marks.filter((mark) => mark.id !== saved.id), saved])
       writes.current += 1
       return { ok: true, mark: saved }
     } catch (error) {
