@@ -1,0 +1,80 @@
+import { useState } from 'react'
+import { isLockedDraft } from './lockedDrafts'
+import { MARK_KIND_IDS } from './markKinds'
+
+// The editor's mode (docs/plans/draft-marks.md 3.1): `edit` or `mark`, and the colour chosen in mark mode. Both are remembered on this device.
+export const MODE_KEY = 'xt-draft-mode'
+export const KIND_KEY = 'xt-mark-kind'
+const FIRST_KIND = MARK_KIND_IDS[0]
+
+// Storage can be blocked (private mode): the choice then holds for this page only.
+function readStored(key) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // See above.
+  }
+}
+
+/**
+ * Whether mark features show at all: the flag is on for this account, the draft is open, not locked and not published. Without a session
+ * (`user` is null, as on a cached copy opened with no sign-in) there is no flag, so this is false too. Otherwise nothing of marks shows.
+ */
+export const marksAvailable = ({ user, draft, published }) =>
+  user?.flags?.marks === 'on' && Boolean(draft) && !isLockedDraft(draft) && !published
+
+/**
+ * The mode of the draft screen. `flush()` saves pending edits first (true, or anything else: not saved); `onFail()` tells the person.
+ * `conflict` is truthy while the conflict banner is open. Entering waits for the save, so mark mode shows saved text. A stored `mark` is
+ * ignored while mark features are not available, and a conflict that opens puts the screen back in edit mode.
+ */
+export function useMarkMode({ user, draft, published, conflict, flush, onFail }) {
+  const available = marksAvailable({ user, draft, published })
+  const [mode, setMode] = useState(() => (readStored(MODE_KEY) === 'mark' ? 'mark' : 'edit'))
+  const [entering, setEntering] = useState(false)
+  const [kind, setKindState] = useState(() => (MARK_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))
+  const inConflict = Boolean(conflict)
+
+  // A conflict that opens puts the screen back in edit mode (state adjusted while rendering, not in an effect).
+  const [wasConflict, setWasConflict] = useState(inConflict)
+  if (wasConflict !== inConflict) {
+    setWasConflict(inConflict)
+    if (inConflict) setMode('edit')
+  }
+
+  async function enter() {
+    if (!available || entering || inConflict) return
+    setEntering(true)
+    try {
+      if ((await flush()) !== true) return onFail()
+      writeStored(MODE_KEY, 'mark')
+      setMode('mark')
+    } catch {
+      onFail()
+    } finally {
+      setEntering(false)
+    }
+    return undefined
+  }
+
+  function leave() {
+    writeStored(MODE_KEY, 'edit')
+    setMode('edit')
+  }
+
+  function setKind(next) {
+    if (!MARK_KIND_IDS.includes(next)) return
+    writeStored(KIND_KEY, next)
+    setKindState(next)
+  }
+
+  return { available, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
+}

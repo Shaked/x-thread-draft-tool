@@ -1,0 +1,89 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import MarkToolbar, { MarkWordsButton } from '../../src/components/MarkToolbar.jsx'
+import { MARK_KINDS } from '../../src/utils/markKinds.js'
+import SwatchPicker from '../../src/ui/SwatchPicker.jsx'
+
+afterEach(cleanup)
+
+const mode = (over = {}) => ({ markMode: true, kind: 'hebrew', setKind: vi.fn(), leave: vi.fn(), ...over })
+
+describe('MarkToolbar', () => {
+  it('draws nothing outside mark mode', () => {
+    const { container } = render(<MarkToolbar mode={mode({ markMode: false })} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('has five colour radios named by their UI labels, in the order of the kinds, and the chosen one is checked', () => {
+    render(<MarkToolbar mode={mode({ kind: 'shorter' })} />)
+    const group = screen.getByRole('group', { name: 'Mark colour' })
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((radio) => radio.getAttribute('value'))).toEqual(MARK_KINDS.map((kind) => kind.id))
+    expect(radios.map((radio) => radio.closest('label').textContent.replace('Aa', ''))).toEqual(MARK_KINDS.map((kind) => kind.label))
+    expect(screen.getByRole('radio', { name: 'Make it shorter' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Fix the Hebrew' })).not.toBeChecked()
+    expect(group).toContainElement(radios[0])
+  })
+
+  it('shows the underline sample of each kind, so colour is not the only signal', () => {
+    const { container } = render(<MarkToolbar mode={mode()} />)
+    const samples = [...container.querySelectorAll('.ui-swatch__sample')]
+    expect(samples.map((sample) => sample.className.replace('ui-swatch__sample ui-swatch__sample--', ''))).toEqual(MARK_KINDS.map((kind) => kind.id))
+    expect(samples.every((sample) => sample.getAttribute('aria-hidden') === 'true' && sample.textContent === 'Aa')).toBe(true)
+  })
+
+  it('says what a tap does with the chosen colour, and a swatch asks to change it', () => {
+    const setKind = vi.fn()
+    const { rerender } = render(<MarkToolbar mode={mode({ setKind })} />)
+    expect(screen.getByText('Tap words: Fix the Hebrew')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'My note' }))
+    expect(setKind).toHaveBeenCalledWith('note')
+    rerender(<MarkToolbar mode={mode({ kind: 'note', setKind })} />)
+    expect(screen.getByText('Tap words: My note')).toBeInTheDocument()
+  })
+
+  it('has Done, which leaves mark mode', () => {
+    const leave = vi.fn()
+    render(<MarkToolbar mode={mode({ leave })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(leave).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SwatchPicker', () => {
+  it('moves between swatches with native radios that share one name', () => {
+    render(<SwatchPicker legend="Colour" value="a" onChange={() => {}} options={[{ value: 'hebrew', label: 'One' }, { value: 'voice', label: 'Two' }]} />)
+    const [a, b] = screen.getAllByRole('radio')
+    expect(a.name).toBe(b.name)
+    expect(a.name).not.toBe('')
+  })
+})
+
+describe('MarkWordsButton (docs/plans/draft-marks.md 3.1)', () => {
+  it('is a text button that asks to enter mark mode', () => {
+    const onClick = vi.fn()
+    render(<MarkWordsButton onClick={onClick} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('says "Resolve the conflict first" and does nothing while the conflict banner is open', () => {
+    const onClick = vi.fn()
+    render(<MarkWordsButton onClick={onClick} conflict />)
+    const button = screen.getByRole('button', { name: /Mark words/ })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('Resolve the conflict first')).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(onClick).not.toHaveBeenCalled()
+  })
+
+  it('is disabled while a lock or unlock runs, and ignores clicks while the save runs', () => {
+    const onClick = vi.fn()
+    const { rerender } = render(<MarkWordsButton onClick={onClick} disabled />)
+    expect(screen.getByRole('button', { name: 'Mark words' })).toBeDisabled()
+    rerender(<MarkWordsButton onClick={onClick} loading />)
+    expect(screen.getByRole('button')).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(screen.getByRole('button'))
+    expect(onClick).not.toHaveBeenCalled()
+  })
+})

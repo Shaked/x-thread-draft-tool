@@ -1,0 +1,38 @@
+import Button from '../ui/Button'
+import Inline from '../ui/Inline'
+import Stack from '../ui/Stack'
+import SwatchPicker from '../ui/SwatchPicker'
+import { MARK_KINDS, markKindOf } from '../utils/markKinds'
+import './MarkToolbar.css'
+
+const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))
+
+/** The button that enters mark mode (docs/plans/draft-marks.md 3.1), beside the Lock button. `loading` while the pending save runs. */
+export function MarkWordsButton({ onClick, loading = false, disabled = false, conflict = false }) {
+  return (
+    <Button size="sm" loading={loading} disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={onClick}>
+      Mark words
+    </Button>
+  )
+}
+
+/**
+ * The mark mode toolbar, passed to PageHeader as `below` so it sticks with the header (3.2). `mode` is what `useMarkMode` answers; nothing is
+ * drawn outside mark mode. Line 1: the five colours and Done at the inline end. Line 2: what a tap does with the chosen colour.
+ */
+export default function MarkToolbar({ mode }) {
+  if (!mode.markMode) return null
+  return (
+    <Stack gap={2}>
+      <Inline gap={2} align="between" wrap={false}>
+        <SwatchPicker legend="Mark colour" value={mode.kind} options={OPTIONS} onChange={mode.setKind} />
+        <Button size="sm" onClick={mode.leave}>
+          Done
+        </Button>
+      </Inline>
+      <p className="mark-toolbar__hint" aria-live="polite">
+        Tap words: {markKindOf(mode.kind)?.label}
+      </p>
+    </Stack>
+  )
+}

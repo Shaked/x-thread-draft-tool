@@ -60,8 +60,10 @@ export function contrast(a, b) {
 
 const SURFACES = ['bg', 'surface', 'surface-2', 'surface-raised']
 const SOFT = ['accent-soft', 'danger-soft', 'success-soft', 'warning-soft']
+const MARKS = ['hebrew', 'voice', 'shorter', 'clearer', 'note'] // the five mark kinds (docs/plans/draft-marks.md section 2)
 
-// The 51 pairs per theme (plan section 6, item 2). Text pairs need 4.5:1; borders and the focus ring 3:1.
+// The 81 pairs per theme (51 of plan section 6, item 2, and the 30 of the draft marks plan, section 2). Text pairs need 4.5:1; borders,
+// the focus ring and the mark underlines (WCAG 1.4.11, non-text) 3:1.
 const PAIRS = [
   ...['text', 'text-soft', 'accent', 'danger', 'success', 'warning'].flatMap((fg) => SURFACES.map((bg) => [fg, bg, 4.5])),
   ...['accent', 'accent-hover', 'accent-pressed'].map((bg) => ['text-on-accent', bg, 4.5]),
@@ -73,12 +75,16 @@ const PAIRS = [
   ['warning', 'warning-soft', 4.5],
   ...['text', 'text-soft'].flatMap((fg) => SOFT.map((bg) => [fg, bg, 4.5])),
   ['bg', 'text', 4.5],
-  ...['border', 'focus'].flatMap((fg) => SURFACES.map((bg) => [fg, bg, 3]))
+  ...['border', 'focus'].flatMap((fg) => SURFACES.map((bg) => [fg, bg, 3])),
+  // Marks: the text on each mark background, the underline on its own background and the underline on each surface (the swatch fill).
+  ...MARKS.map((id) => ['text', `mark-${id}`, 4.5]),
+  ...MARKS.map((id) => [`mark-${id}-line`, `mark-${id}`, 3]),
+  ...MARKS.flatMap((id) => SURFACES.map((bg) => [`mark-${id}-line`, bg, 3]))
 ]
 
 describe('colour tokens', () => {
-  it('has 51 pairs to check per theme', () => {
-    expect(PAIRS).toHaveLength(51)
+  it('has 81 pairs to check per theme', () => {
+    expect(PAIRS).toHaveLength(81)
   })
 
   it('writes every --color-* token as light-dark() except the three overlay colours', () => {

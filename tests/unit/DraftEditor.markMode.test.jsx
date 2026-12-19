@@ -1,0 +1,143 @@
+// Mark mode in the editor (docs/plans/draft-marks.md Task 4): the button, the switch, the read-only screen and what hides them.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import DraftEditor from '../../src/pages/DraftEditor.jsx'
+import { draftsApi } from '../../src/utils/api'
+import { MODE_KEY } from '../../src/utils/useMarkMode'
+import { ToastProvider } from '../../src/ui/Toast.jsx'
+import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
+
+vi.mock('../../src/utils/api', () => ({
+  draftsApi: { get: vi.fn(), update: vi.fn(), check: vi.fn() },
+  authApi: { login: vi.fn() },
+  keysApi: { get: vi.fn() }
+}))
+vi.mock('idb-keyval', () => ({ set: vi.fn(async () => {}), get: vi.fn(async () => undefined), del: vi.fn(async () => {}) }))
+// A plain text box per post stands for the editor, so the test can see that mark mode has none.
+vi.mock('../../src/components/ThreadComposer', () => ({
+  default: ({ posts }) => posts.map((post, i) => <textarea key={post.id} aria-label={`Post ${i + 1} text`} defaultValue={post.text} />)
+}))
+vi.mock('../../src/components/ShareLinkButton', () => ({ default: () => null }))
+vi.mock('../../src/components/ShareViewersPanel', () => ({ default: () => null }))
+vi.mock('../../src/components/ExportOptions', () => ({ default: () => null }))
+vi.mock('../../src/components/AppBar', () => ({ default: ({ children }) => <div>{children}</div> }))
+vi.mock('../../src/components/AppMenu', () => ({ default: () => null }))
+
+const draft = (over = {}) => ({
+  id: 'd1', version: 3, title: 'My draft', is_published: false,
+  posts: [{ id: 'p1', text: 'GitHub הוא כלי טוב', images: [] }, { id: 'p2', text: 'second post', images: [] }],
+  ...over
+})
+const owner = (marks = 'on') => ({ id: 'u1', login: 'owner', flags: { marks } })
+
+function renderEditor(user = owner()) {
+  return render(
+    <ToastProvider>
+      <MemoryRouter initialEntries={['/draft/d1']}>
+        <ConfirmProvider>
+          <Routes>
+            <Route path="/draft/:id" element={<DraftEditor user={user} />} />
+          </Routes>
+        </ConfirmProvider>
+      </MemoryRouter>
+    </ToastProvider>
+  )
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  draftsApi.get.mockResolvedValue(draft())
+  draftsApi.update.mockResolvedValue({ ...draft(), version: 4 })
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+describe('DraftEditor mark mode', () => {
+  it('shows "Mark words" beside the Lock button when the flag is on, and enters and leaves mark mode', async () => {
+    renderEditor()
+    const mark = await screen.findByRole('button', { name: 'Mark words' })
+    expect(mark.parentElement).toBe(screen.getByRole('button', { name: 'Lock this draft' }).parentElement.parentElement)
+    expect(screen.getByLabelText('Post 1 text')).toBeInTheDocument()
+
+    fireEvent.click(mark)
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(localStorage.getItem(MODE_KEY)).toBe('mark')
+    expect(screen.getByText('Tap words: Fix the Hebrew')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByLabelText('Post 1 text')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+    expect(localStorage.getItem(MODE_KEY)).toBe('edit')
+  })
+
+  it('shows the posts read only in mark mode: the text, the numbers, no textarea and no Lock button', async () => {
+    renderEditor()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Lock this draft' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Mark words' })).toBeNull()
+    const posts = [...document.querySelectorAll('.marked-text')]
+    expect(posts.map((p) => p.textContent)).toEqual(['GitHub הוא כלי טוב', 'second post'])
+    expect([...document.querySelectorAll('.mark-view__number')].map((n) => n.textContent)).toEqual(['1/2', '2/2'])
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+  })
+
+  it('gives each post the editor direction: a Hebrew post that starts with English is right to left in both modes', async () => {
+    renderEditor()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect([...document.querySelectorAll('.marked-text')].map((p) => p.getAttribute('dir'))).toEqual(['rtl', 'ltr'])
+  })
+
+  it('changes the hint line with the chosen colour and saves nothing', async () => {
+    renderEditor()
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark words' }))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Rephrase like me' }))
+    expect(screen.getByText('Tap words: Rephrase like me')).toBeInTheDocument()
+    expect(draftsApi.update).not.toHaveBeenCalled()
+  })
+
+  it('opens in mark mode when it was the last mode on this device', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    renderEditor()
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(document.querySelector('textarea')).toBeNull()
+  })
+
+  it('shows nothing of marks when the flag is off, even if mark was the last mode', async () => {
+    localStorage.setItem(MODE_KEY, 'mark')
+    renderEditor(owner('off'))
+    await screen.findByLabelText('Post 1 text')
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+  })
+
+  it('shows nothing of marks when the answer has no marks flag', async () => {
+    renderEditor({ id: 'u1', login: 'owner' })
+    await screen.findByLabelText('Post 1 text')
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+  })
+
+  it('shows nothing of marks on a published draft', async () => {
+    draftsApi.get.mockResolvedValue(draft({ is_published: true }))
+    renderEditor()
+    await screen.findByLabelText('Post 1 text')
+    expect(screen.queryByRole('button', { name: /Mark words/ })).toBeNull()
+  })
+
+  it('stays in edit mode with a toast when the pending save fails', async () => {
+    draftsApi.update.mockRejectedValue(new Error('offline'))
+    renderEditor()
+    const title = await screen.findByLabelText('Draft title')
+    fireEvent.change(title, { target: { value: 'My draft, edited' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    expect(await screen.findByText('Your edits could not be saved. Try again.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Mark words' })).not.toHaveAttribute('aria-busy'))
+    expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
+    expect(localStorage.getItem(MODE_KEY)).toBeNull()
+  })
+})
