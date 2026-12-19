@@ -1,0 +1,1 @@
+- The preview site (x-thread-draft-tool-preview.vercel.app) now follows `main`: the new `Stable preview` workflow moves its branch `claude/lucid-sagan-bbciuo` after each push to `main`, and Vercel's GitHub app deploys it. Run the workflow by hand to show a pull request's head there.

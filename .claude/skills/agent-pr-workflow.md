@@ -19,5 +19,6 @@ skill's folder; `scripts/agent-pr.sh smoke` is this repo's.
 - `scripts/agent-pr.sh smoke [sha]` prints the deployed smoke steps.
 - Production runs everything with `XT_SMOKE_TOKEN_PRODUCTION`. Preview deployments run public steps only (`SKIP` on
   account steps is expected): each preview gets its own Neon branch with no smoke-test user, and
-  `x-thread-draft-tool-preview.vercel.app` is a manually pinned alias. A `401` on account steps of a preview means
-  the workflow lost that rule.
+  a `401` on account steps of a preview means the smoke workflow lost that rule.
+- `x-thread-draft-tool-preview.vercel.app` follows the branch `claude/lucid-sagan-bbciuo`, which the `Stable preview`
+  workflow moves to each new `main` (or by hand to a pull request's sha). Deploys come only from GitHub.
