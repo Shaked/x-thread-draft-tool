@@ -13,6 +13,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 - **Tweet embeds** - Embed existing tweets in your thread
 - **Character counter** - Real-time 280-character limit tracking. A post over 280 is yours to keep (X shows it with Show more; posting it needs Premium): the editor asks once and never blocks Save
 - **Thread numbering** - Automatic post numbering (1/n format)
+- **Marks for the AI** - Point at words and say what should change, without editing: in mark mode a tap marks a word in one of five colours (fix the Hebrew, rephrase like me, shorter, clearer, my note), and in edit mode "Mark text" marks the selected characters; any mark can carry a note. Each post lists its marks, and the draft list shows how many are open. AI apps read the marks with `get_draft` (English and Hebrew, as text and JSON) and clear them with the edit that fixes the text. Behind the `marks` flag, off until the admin turns it on (`docs/features/draft-marks.md`)
 
 ### Storage & Sync
 - **Cloud sync** - Auto-save drafts to Neon Postgres via the app's API

@@ -118,6 +118,15 @@ const box = async (locator: Locator) => {
   expect(found, 'element has a box').not.toBeNull()
   return found!
 }
+// The dialog's box once it stands still: the bottom sheet rises in (an animation), and a box read meanwhile can be a fraction of a pixel off.
+const standStill = async (locator: Locator) => {
+  await expect.poll(async () => {
+    const before = await box(locator)
+    await locator.page().waitForTimeout(100)
+    const now = await box(locator)
+    return now.y === before.y && now.height === before.height
+  }).toBe(true)
+}
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 const enter = async (page: Page) => {
   await page.getByRole('button', { name: 'Mark words' }).click()
@@ -599,6 +608,7 @@ test('the dialog’s word buttons grow a mark by one word and stop at the ends o
     const after = page.getByRole('button', { name: 'Add word after' })
     await expect(before).toHaveAttribute('aria-disabled', 'true')
     await expect(dialog.getByText('Start of the post')).toBeVisible()
+    await standStill(dialog)
     expect((await box(after)).height, 'a 44 px button').toBeGreaterThanOrEqual(44)
     await after.tap()
     await after.tap()
