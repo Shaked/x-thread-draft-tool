@@ -177,6 +177,7 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/revisions/7/restore -H "Authorization:
 
 # Read by id (owner only: another user gets 404, no token or session gets 401). Each post has embeddedTweet: the tweet url or null, never "" or a missing key (#657)
 # MCP get_draft: the JSON part has every post; its markdown part is cut at about 8,000 characters, so a late post's embed can be missing there.
+# The answer is { draft, has_marks }: has_marks is true when the owner has marks on and the draft is not locked and has an open mark (see Marks below); a locked draft's answer has no has_marks.
 curl -s $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 
 # Did it change? Send the ETag you hold as If-None-Match: 304 with no body when the version is unchanged (#360). A weak tag, * or a malformed value gets the draft.
@@ -257,6 +258,44 @@ curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" -H 
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com/a.png","post_id":"p1"}'
 ```
+
+### Marks: words the owner marked for you to fix (docs/features/draft-marks.md)
+
+The owner marks words of a draft (mostly in the browser) to say what an AI app should fix, with a kind and an optional note. Read the marks, fix the text, clear the marks. Marks are owner only, are not part of the draft (no version change, no revision, never in a share link, export or duplicate), and work only while the `marks` feature flag is on for the account and the draft is not locked. `GET /api/drafts/:id` answers `has_marks: true` beside `draft` when the draft has open marks.
+
+```bash
+# Read the marks (owner only). Sorted by post order, then start. 403 {"code":"marks_off"} with marks off; 409 {"code":"locked"} on a locked draft.
+# The ETag is the version and a hash of the marks: send it as If-None-Match to get 304 with no body when nothing changed.
+curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
+# → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
+# Mark: { id, post_id, post_index, kind, quote, note, start, end, status, created_at, updated_at }
+
+# Add a mark (the browser does this for the owner; a client may too). 201 { mark }. The quote must be in the post.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"post_id":"p1","start":6,"end":11,"quote":"brave","kind":"hebrew","note":"optional"}'
+
+# Change a mark: kind and/or note, or start, end and quote together. 200 { mark }; 404 "This mark was already cleared."
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/marks/MARK_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"kind":"note","note":"say it twice"}'
+
+# Clear marks after you fixed the text: 1 to 100 ids. Idempotent. Works with marks off and on a locked or published draft.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ids":["MARK_ID"]}'
+# → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
+```
+
+`kind` is one of five. A mark's note is the owner's own request for that text; a `note` mark always has one.
+
+| Kind | Underline | What it asks for (English) | מה זה מבקש (עברית) |
+|---|---|---|---|
+| `hebrew` | solid | Fix the Hebrew: grammar, spelling, gender and number agreement and natural word order. Keep the meaning and every word that is already right. | לתקן את העברית: דקדוק, כתיב, התאמה במין ובמספר וסדר מילים טבעי. לשמור על המשמעות ועל כל מילה שכבר נכונה. |
+| `voice` | wavy | Rephrase in the author's voice: think like the author and match the tone and words of the rest of the draft. Same idea, new wording. | לנסח מחדש בקול של הכותב: לחשוב כמוהו ולהתאים לטון ולמילים של שאר הטיוטה. אותו רעיון, ניסוח חדש. |
+| `shorter` | dashed | Make it shorter: fewer words, the same meaning. | לקצר: פחות מילים, אותה משמעות. |
+| `clearer` | dotted | Make it clearer: a reader should get it on the first read. | להבהיר: שקורא יבין את זה בקריאה הראשונה. |
+| `note` | double | Do what the user's note says for this text. | לעשות מה שכתוב בהערה של המשתמש לגבי הטקסט הזה. |
+
+- `start` and `end` are UTF-16 code units of the post text as it is now (a JavaScript string index; an emoji counts as 2). `quote` is the marked text. The server stores the offsets it was sent and re-anchors on every read, so `status` says what the text looks like now: `ok` (the quote is at `start`..`end`), `moved` (the text changed and the quote is now at `start`..`end`, the occurrence nearest the old place), `stale` (the quote is not in the post any more: decide from the note, then clear the mark) or `gone` (the post was removed; `post_index` is `null`).
+- On a write, `start`, `end` and `quote` that do not match the post text are moved to where the quote is found, and a quote that is not in the post is `409` with `{"code":"stale_text"}`. Other errors: `400` (shape, kind, lengths, a `note` mark with no note, a text that looks sealed), `404` (draft, post, mark), `409` for a locked draft (`locked`), a published draft, or a draft with 100 marks (`too_many`).
+- The quote and the note are draft text: sealed with the user's key when sealing is on, and plain in every answer. Locking a draft deletes its marks.
+- After a fix, send the ids of the marks you fixed to `resolve`. A mark whose text changed under it stays open until someone clears it.
 
 ### Split text into posts (no auth)
 

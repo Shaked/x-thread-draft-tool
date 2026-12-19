@@ -45,4 +45,13 @@ describe('llms.txt says what agents can and cannot do (#857)', () => {
     expect(items[2]).toMatch(/export or duplicate/i)
     expect(items[2]).toMatch(/409/)
   })
+
+  it('has two marks quickstart lines and the marks rule in English and Hebrew (docs/plans/draft-marks.md section 5)', () => {
+    expect(llms).toMatch(/curl -s \$BASE\/api\/drafts\/DRAFT_ID\/marks -H/)
+    expect(llms).toMatch(/curl -s -X POST \$BASE\/api\/drafts\/DRAFT_ID\/marks\/resolve -H/)
+    const rules = llms.slice(llms.indexOf('## Rules'))
+    expect(rules).toMatch(/^- Marks: `GET \/api\/drafts\/\{id\}\/marks`/m)
+    expect(rules).toMatch(/^- סימונים: `GET \/api\/drafts\/\{id\}\/marks`/m)
+    for (const route of ['/marks', '/marks/resolve', '/marks/{markId}']) expect(openapi).toContain(`'/drafts/{id}${route}'`)
+  })
 })

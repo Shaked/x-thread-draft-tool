@@ -51,6 +51,13 @@ async function clearHistoryBackups(q, draftId) {
   await q('update draft_post_versions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])
 }
 
+/**
+ * A lock deletes the draft's marks: their quote and note are text the server can read, and a locked draft must hold none
+ * (docs/plans/draft-marks.md I4). The draft row lock taken at the start is the one a mark write takes, so a mark is inserted
+ * before this delete or sees `locked` and answers 409. An unlock does nothing.
+ */
+const dropMarks = (q, draftId, lock) => (lock ? q('delete from draft_marks where draft_id = $1', [draftId]) : undefined)
+
 async function requireBackupsGone(q, draftId) {
   const { rows } = await q(
     `select (select count(*) from drafts where id = $1 and plain_backup is not null)
@@ -196,6 +203,7 @@ function swap(lock) {
           where id = $1 and user_id = $2 returning ${COLUMNS}`,
         [params.id, session.uid, upload.title, JSON.stringify(upload.posts), lock, clearBackup]
       )
+      await dropMarks(q, params.id, lock)
       await q(`update draft_revisions r set title = u.title from jsonb_to_recordset($2::jsonb) as u(seq int, title text)
                 where r.draft_id = $1 and r.seq = u.seq`, [params.id, JSON.stringify(upload.titles)])
       await q(`update draft_post_versions v set body = u.body from jsonb_to_recordset($2::jsonb) as u(key text, seq int, body jsonb)
