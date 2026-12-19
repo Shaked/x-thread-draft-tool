@@ -595,7 +595,7 @@ Deviations:
 | R22 | `get_draft_outline` and the edit results do not say that a draft has marks. | Accepted: `get_draft` does, and from Task 8 `list_drafts` does. The request phrases of section 6 point to `get_draft`. |
 
 ## 13. Status
-- [ ] Task 0: this plan (docs only), PR —
+- [x] Task 0: this plan (docs only), PR #993
 - [ ] Task 1: flag, table and kinds, PR —
 - [ ] Task 2: REST routes, anchoring, lock cleanup, PR —
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
