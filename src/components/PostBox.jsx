@@ -419,10 +419,14 @@ function trimmedSelection(text, range) {
   return end > start ? { start, end, quote: text.slice(start, end) } : null
 }
 
+// A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
+const MAX_MARK = 1000
+
 // "Mark text" (docs/plans/draft-marks.md 3.4): marks the text selected in this post with a note. Shown only while mark features are available,
 // and always enabled then: the selection is not tracked into state (selection events differ between iOS Safari and Android Chrome). The
 // selection is read when the press starts (`pointerdown`, or the key that presses it), before the tap can blur the textarea or collapse the
-// selection, and the click uses that stored range, never a fresh read. Preventing `mousedown` keeps the focus and the visible selection in the
+// selection, and the click uses that stored range once. Only a click with no press before it (assistive technology that clicks directly, such
+// as a screen reader's browse mode) reads the selection at click time. Preventing `mousedown` keeps the focus and the visible selection in the
 // textarea where the browser allows it; nothing depends on that. The dialog opens in the same tap (a phone shows the keyboard only for a focus
 // made during the tap) with the note focused; Save waits for the editor's pending save, then creates the mark (`createNow`).
 function MarkTextButton({ post, index, textareaRef }) {
@@ -430,14 +434,18 @@ function MarkTextButton({ post, index, textareaRef }) {
   const toast = useToast()
   const range = useRef(null)
   if (!store.enabled) return null
-  const remember = () => {
+  const read = () => {
     const textarea = textareaRef.current
-    range.current = textarea ? { start: textarea.selectionStart, end: textarea.selectionEnd } : null
+    return textarea ? { start: textarea.selectionStart, end: textarea.selectionEnd } : null
+  }
+  const remember = () => {
+    range.current = read()
   }
   const mark = () => {
-    const picked = trimmedSelection(post.text ?? '', range.current)
+    const picked = trimmedSelection(post.text ?? '', range.current ?? read())
     range.current = null
     if (!picked) return toast({ message: 'Select text in the post first.' })
+    if (picked.end - picked.start > MAX_MARK) return toast({ message: 'Select at most 1000 characters.' })
     store.openNew({ post_id: post.id, ...picked, kind: 'note', note: '' })
   }
   return (

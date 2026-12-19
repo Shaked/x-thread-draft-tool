@@ -338,6 +338,9 @@ describe('useMarks: optimistic writes', () => {
     expect(result.current.marks[0]).toMatchObject({ id: 'm1', start: 0, end: 7, quote: 'one two', status: 'ok' })
   })
 
+  // Cancel came while the POST was on the way: the dialog reads as closed once the POST has gone out (before it, the save waits; Task 7).
+  const afterPost = () => marksApi.create.mock.calls.length > 0
+
   it('createNow cancelled while its POST was on the way clears the new mark at once and does not show it', async () => {
     const { result, notify } = start()
     await settle()
@@ -345,7 +348,7 @@ describe('useMarks: optimistic writes', () => {
     marksApi.resolve.mockResolvedValue({ cleared: ['n9'], not_found: [], open: 0 })
     let outcome
     await act(async () => {
-      outcome = await result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => true })
+      outcome = await result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: afterPost })
     })
     expect(outcome).toEqual({ ok: false, cancelled: true })
     expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['n9'])
@@ -362,7 +365,7 @@ describe('useMarks: optimistic writes', () => {
     marksApi.resolve.mockImplementation(() => new Promise((resolve) => (cleared = resolve)))
     let pending
     act(() => {
-      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => true })
+      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: afterPost })
     })
     await settle()
     // A poll between the POST and the resolve has the new mark.
@@ -396,6 +399,32 @@ describe('useMarks: optimistic writes', () => {
     })
     expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' })
     expect(result.current.marks.map((mark) => mark.id)).toEqual(['n2'])
+  })
+
+  it('createNow cancelled while the editor’s flush is pending sends no POST and clears nothing (3.4: Cancel saves nothing)', async () => {
+    let release
+    const flush = vi.fn(() => new Promise((resolve) => (release = resolve)))
+    let closed = false
+    const { result, rerender, notify } = start()
+    await settle()
+    rerender({ flush })
+    let pending
+    act(() => {
+      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => closed })
+    })
+    await settle()
+    expect(flush).toHaveBeenCalledTimes(1)
+    closed = true
+    let outcome
+    await act(async () => {
+      release(true)
+      outcome = await pending
+    })
+    expect(outcome).toEqual({ ok: false, cancelled: true })
+    expect(marksApi.create).not.toHaveBeenCalled()
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    expect(result.current.marks).toEqual([])
+    expect(notify).not.toHaveBeenCalled()
   })
 
   it('a 409 stale_text on createNow says "The post changed. Select the text again." (3.4), not the server’s words', async () => {

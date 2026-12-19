@@ -1,5 +1,6 @@
 // "Mark text" in edit mode (docs/plans/draft-marks.md 3.4, Task 7): the range comes from the press (`pointerdown`, or the key that presses
-// the button), also when the selection is gone at click time; spaces at the ends are trimmed; with nothing selected a toast says so; the
+// the button), also when the selection is gone at click time, and at click time only when no press came first; spaces at the ends are
+// trimmed; with nothing selected, or more than 1000 characters, a toast says so; the
 // shared mark dialog opens at once on a note mark with the note focused, and Save waits for the editor's save, then creates the mark.
 // A 409 `stale_text` says "The post changed. Select the text again."
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -22,12 +23,12 @@ afterEach(() => {
 const TEXT = 'שלום לכולם, היום אני כותב.'
 const post = { id: 'p1', text: TEXT, images: [], embeddedTweet: null }
 
-function withStore(store, { readOnly = false, index = 0 } = {}) {
+function withStore(store, { readOnly = false, index = 0, shown = post } = {}) {
   render(
     <MemoryRouter>
       <ToastProvider>
         <MarksContext.Provider value={{ marks: [], ...store }}>
-          <PostBox post={post} index={index} totalPosts={3} onChange={() => {}} onRemove={() => {}} readOnly={readOnly} />
+          <PostBox post={shown} index={index} totalPosts={3} onChange={() => {}} onRemove={() => {}} readOnly={readOnly} />
         </MarksContext.Provider>
       </ToastProvider>
     </MemoryRouter>
@@ -106,18 +107,44 @@ describe('Mark text button', () => {
     expect(openNew).not.toHaveBeenCalled()
   })
 
-  it('never reads the selection afresh at click time: a click with no press before it finds nothing', async () => {
+  it('a press’s range wins over the selection at click time, and is used once', () => {
+    const openNew = vi.fn()
+    withStore({ enabled: true, openNew })
+    select(0, 4)
+    fireEvent.pointerDown(button())
+    // The selection changed between the press and the click (a phone moved it): the press's range is the one marked.
+    select(5, 10)
+    fireEvent.click(button())
+    expect(openNew).toHaveBeenLastCalledWith(expect.objectContaining({ start: 0, end: 4, quote: 'שלום' }))
+    // The next click has no press of its own: it does not reuse the stored range.
+    select(0, 0)
+    fireEvent.click(button())
+    expect(openNew).toHaveBeenCalledTimes(1)
+  })
+
+  it('a click with no press before it (a screen reader’s browse mode) reads the selection at click time', async () => {
     const openNew = vi.fn()
     withStore({ enabled: true, openNew })
     select(0, 4)
     fireEvent.click(button())
-    expect(openNew).not.toHaveBeenCalled()
-    expect(await screen.findByText('Select text in the post first.')).toBeInTheDocument()
-    // A stored range is used once: the next click without a press finds nothing either.
-    fireEvent.pointerDown(button())
-    fireEvent.click(button())
+    expect(openNew).toHaveBeenCalledWith({ post_id: 'p1', start: 0, end: 4, quote: 'שלום', kind: 'note', note: '' })
+    select(2, 2)
     fireEvent.click(button())
     expect(openNew).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText('Select text in the post first.')).toBeInTheDocument()
+  })
+
+  it('a selection over 1000 characters says "Select at most 1000 characters." and opens nothing; 1000 opens the dialog', async () => {
+    const openNew = vi.fn()
+    const long = { ...post, text: 'א'.repeat(1001) }
+    withStore({ enabled: true, openNew }, { shown: long })
+    select(0, 1001)
+    tap()
+    expect(await screen.findByText('Select at most 1000 characters.')).toBeInTheDocument()
+    expect(openNew).not.toHaveBeenCalled()
+    select(1, 1001)
+    tap()
+    expect(openNew).toHaveBeenCalledWith(expect.objectContaining({ start: 1, end: 1001 }))
   })
 
   it('works from the keyboard: the key that presses the button reads the selection', () => {

@@ -31,7 +31,8 @@ const failureOf = (error, { creating = false } = {}) => {
  * - `createNow(spec, { cancelled })`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer
  *   `{ ok, status }`. `createNow` first waits for `flush` (a selection made in edit mode may not be saved yet: the server checks the quote
  *   against the saved text), and answers a 409 `stale_text` with "The post changed. Select the text again." (3.4).
- *   `cancelled()` says the dialog was closed while the POST was on the way: the new mark is then cleared, not shown.
+ *   `cancelled()` says the dialog was closed: during that save, no POST is sent; while the POST was on the way, the new mark is then
+ *   cleared, not shown.
  *   A `patch` with `start`, `end` and `quote` (the dialog's word buttons) shows the new range once the server has it;
  * - `resolveId(id)`: the current id of a mark made in this session (an optimistic id becomes the server's id when the POST answers).
  * A write that fails puts the mark back to what the server last said, reloads the list and shows a danger toast.
@@ -289,6 +290,11 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     try {
       // The pending edits first (3.4): the quote of a selection is checked against the saved text, so the POST goes after the editor's save.
       await latest.current.flush?.()
+      // Cancel came during that save: nothing is saved (3.4), so no POST and nothing to clear.
+      if (cancelled()) {
+        writes.current += 1
+        return { ok: false, cancelled: true }
+      }
       const saved = await marksApi.create(latest.current.draftId, spec)
       if (cancelled()) {
         // Cancel came while the POST was on the way: Cancel leaves no mark, so the new one is cleared at once.
