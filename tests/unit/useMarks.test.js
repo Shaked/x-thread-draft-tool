@@ -1,5 +1,6 @@
 // The marks store of the open draft (docs/plans/draft-marks.md 3.3 and 3.7): the load, the poll only while there are marks, the 304,
-// optimistic writes with one queue per mark, and the rollback on failure.
+// optimistic writes with one queue per mark, the rollback on failure, and (Task 6) the server's words for a 403 or 409, a change of range
+// from the dialog and a new mark cancelled while it was being saved.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useMarks } from '../../src/utils/useMarks.js'
@@ -298,6 +299,81 @@ describe('useMarks: optimistic writes', () => {
     expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['n1'])
     expect(result.current.marks).toEqual([])
     expect(notify).toHaveBeenCalledWith('Mark removed', 'neutral')
+  })
+
+  it('a 403 or 409 with a code shows the server’s words, not "Check your connection."', async () => {
+    const { result, notify } = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.list.mockResolvedValue(answer([serverMark()]))
+    marksApi.create.mockRejectedValue(Object.assign(new Error('This draft is locked. Marks work only on drafts that are not locked.'), { status: 409, code: 'locked' }))
+    act(() => result.current.create({ post_id: 'p1', start: 4, end: 7, quote: 'two', kind: 'voice' }))
+    await settle()
+    expect(notify).toHaveBeenLastCalledWith('This draft is locked. Marks work only on drafts that are not locked.', 'danger')
+    marksApi.update.mockRejectedValue(Object.assign(new Error('Marks are not turned on for this account.'), { status: 403, code: 'marks_off' }))
+    await act(async () => {
+      await result.current.update('m1', { note: 'n' })
+    })
+    expect(notify).toHaveBeenLastCalledWith('Marks are not turned on for this account.', 'danger')
+    marksApi.update.mockRejectedValue(Object.assign(new Error('The post text changed. Save, then mark again.'), { status: 409, code: 'stale_text' }))
+    await act(async () => {
+      await result.current.update('m1', { start: 0, end: 7, quote: 'one two' })
+    })
+    expect(notify).toHaveBeenLastCalledWith('The post text changed. Save, then mark again.', 'danger')
+    // A 409 with no code (no words from the marks routes) and a 5xx still say "Check your connection."
+    marksApi.update.mockRejectedValue(Object.assign(new Error('HTTP 409'), { status: 409 }))
+    await act(async () => {
+      await result.current.update('m1', { note: 'n' })
+    })
+    expect(notify).toHaveBeenLastCalledWith('Mark not saved. Check your connection.', 'danger')
+  })
+
+  it('a change of range from the dialog shows the range the server answered', async () => {
+    const { result } = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.update.mockImplementation(async (_draft, id, patch) => serverMark({ id, ...patch, updated_at: 't3' }))
+    await act(async () => {
+      await result.current.update('m1', { start: 0, end: 7, quote: 'one two' })
+    })
+    expect(marksApi.update).toHaveBeenCalledWith('d1', 'm1', { start: 0, end: 7, quote: 'one two' })
+    expect(result.current.marks[0]).toMatchObject({ id: 'm1', start: 0, end: 7, quote: 'one two', status: 'ok' })
+  })
+
+  it('createNow cancelled while its POST was on the way clears the new mark at once and does not show it', async () => {
+    const { result, notify } = start()
+    await settle()
+    marksApi.create.mockResolvedValue(serverMark({ id: 'n9', kind: 'note', note: 'x' }))
+    marksApi.resolve.mockResolvedValue({ cleared: ['n9'], not_found: [], open: 0 })
+    let outcome
+    await act(async () => {
+      outcome = await result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => true })
+    })
+    expect(outcome).toEqual({ ok: false, cancelled: true })
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['n9'])
+    expect(result.current.marks).toEqual([])
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('a cancelled new mark that a poll showed before its resolve answered leaves the screen too', async () => {
+    const { result } = start()
+    await settle()
+    const made = serverMark({ id: 'n8', kind: 'note', note: 'x' })
+    marksApi.create.mockResolvedValue(made)
+    let cleared
+    marksApi.resolve.mockImplementation(() => new Promise((resolve) => (cleared = resolve)))
+    let pending
+    act(() => {
+      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => true })
+    })
+    await settle()
+    // A poll between the POST and the resolve has the new mark.
+    marksApi.list.mockResolvedValue(answer([made], '"1.p"'))
+    await act(async () => result.current.reload())
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['n8'])
+    await act(async () => {
+      cleared({ cleared: ['n8'], not_found: [], open: 0 })
+      await pending
+    })
+    expect(result.current.marks).toEqual([])
   })
 
   it('the limit of 100 marks shows the server’s words', async () => {

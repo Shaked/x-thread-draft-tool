@@ -1,7 +1,7 @@
-// Mark mode in the editor (docs/plans/draft-marks.md Tasks 4 and 5): the button, the switch, the read-only screen and what hides them.
+// Mark mode in the editor (docs/plans/draft-marks.md Tasks 4, 5 and 6): the button, the switch, the read-only screen and what hides them.
 // Where mark features are not available, no marks request is made either (Task 5).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftEditor from '../../src/pages/DraftEditor.jsx'
 import { draftsApi, keysApi, marksApi } from '../../src/utils/api'
@@ -125,6 +125,26 @@ describe('DraftEditor mark mode', () => {
     expect(document.querySelector('mark[data-mark="m1"]').textContent).toBe('second')
     expect(marksApi.list).toHaveBeenCalledTimes(1)
     expect(marksApi.list).toHaveBeenCalledWith('d1')
+  })
+
+  it('lists the marks of removed posts in both modes, and a row opens the mark dialog in edit mode', async () => {
+    marksApi.list.mockResolvedValue({
+      changed: true,
+      etag: '"3.b"',
+      marks: [{ id: 'g1', post_id: 'removed', kind: 'voice', start: 0, end: 3, quote: 'old', note: '', status: 'ok' }]
+    })
+    renderEditor()
+    const section = await screen.findByRole('region', { name: 'Marks on removed posts' })
+    expect(screen.getByLabelText('Post 1 text')).toBeInTheDocument()
+    fireEvent.click(within(section).getByRole('button', { name: 'My voice, Rephrase like me: old' }))
+    expect(await screen.findByRole('dialog', { name: 'Mark' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove mark' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(screen.getByRole('region', { name: 'Marks on removed posts' })).toBeInTheDocument()
   })
 
   it('shows nothing of marks when the flag is off, even if mark was the last mode', async () => {

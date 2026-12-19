@@ -108,6 +108,11 @@
   margin-block-start: var(--space-3);
 }
 
+/* The post's marks list (PostMarks.jsx), under the toolbar. */
+.post-content > .post-marks {
+  margin-block-start: var(--space-2);
+}
+
 .embed-input {
   margin-block-start: var(--space-3);
 }
