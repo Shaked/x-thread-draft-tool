@@ -1,6 +1,6 @@
 # Plan: mark what the AI should fix (mark mode and notes)
 
-Owner: Shaked. Planner: Opus, 2026-12-18. Status: plan, no task started. Design check: done on 2026-12-18, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`). Its changes are the "Design review (fable)" lines under "Deviations" (section 11).
+Owner: Shaked. Planner: Opus, 2026-12-18. Status: done (Tasks 0 to 9 built, 2026-12-19; Task 9's PR #1005); the rollout (section 8) and the Grok hand check (6.2) are Shaked's steps. Design check: done on 2026-12-18, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`). Its changes are the "Design review (fable)" lines under "Deviations" (section 11).
 Implementers: Sonnet, one task per PR. Each PR body says `Implements docs/plans/draft-marks.md Task <n>`, which is needed for the net-lines rule.
 
 ## 1. Goal
@@ -113,7 +113,7 @@ Writes are optimistic:
 - The selection is read on `pointerdown`, before the tap can blur the textarea or collapse the selection. The button sits in a `<span onPointerDownCapture={remember} onMouseDown={(event) => event.preventDefault()}>`:
   - `remember` stores `{ start: selectionStart, end: selectionEnd }` of that post's textarea in a ref;
   - preventing `mousedown` keeps the focus and the visible selection in the textarea where the browser allows it. Nothing depends on that.
-- On click (it uses the stored range once, never a fresh read; Task 7: `remember` also runs on the `keydown` that presses the button, and a click with no press recorded before it, as from a screen reader's browse mode, reads the selection at click time):
+- On click (it uses the range stored at the press, once; Task 7: `remember` also runs on the `keydown` that presses the button. Only a click with no press recorded before it, as from a screen reader's browse mode, reads the selection at click time):
   1. Trim spaces at both ends and take the quote from the local text. If nothing is left, show the toast "Select text in the post first." and stop. If more than 1000 characters are left, show the toast "Select at most 1000 characters." and stop (Task 7).
   2. Open the mark dialog at once on the unsaved mark, with kind `note` and the note field focused. It must open in the same tap: a phone shows the keyboard only for a focus made during the tap, not after a network wait.
   3. Save: wait for the pending save (flush), then `POST`. Cancel: nothing is saved.
@@ -654,6 +654,11 @@ Deviations:
 - Task 8, for the validator: no text of sections 3, 5, 6 or 9 changes. The nearest is section 5 (REST), which names no field of the list: `mark_count` in the full list as well as the summary is a reading of the Task 8 Files line, not a change to section 5.
 - Task 8: Task 9's Acceptance grep now reads "outside this plan": sections 6.2 and 6.3 and Task 9 itself name the phrase "comes in docs/plans/draft-marks.md", so a grep of the whole repository can never come back empty (checkpoint 5).
 - Task 8: the changelog entry carries `Screenshot: img/<name>.png` (390 x 664 at scale 2, from this branch's build, taken by `tests/e2e/draft-marks.spec.ts` with `marks` on for the dev admin) instead of `Screens: /`: the CI picture job opens `/` as a fresh dev user with the flag off and no marks, so its picture would not show the badge. The e2e spec ran locally, 31 of 31, on Chromium (`PLAYWRIGHT_BROWSERS_PATH` as in Tasks 5 to 7; nothing installed).
+- Task 9: files outside the Task 9 list, each one of the validators' leftovers: this plan's 3.4 (wording only: the click "uses the range stored at the press, once"; the old "never a fresh read" read as if no click ever reads the selection, while Task 7 lets a click with no press recorded read it; no behaviour change), `public/llms.txt` (the Hebrew marks sentence now says "while marks are on" and names `list_drafts`, as the English one does), `server/routes/drafts.js` with `tests/api/drafts.test.js` (`mark_count` counts `and not drafts.locked`, as `has_marks` does: a guard, since locking deletes the marks (I4); the new case puts a mark row on a locked draft by hand and expects 0; the query-budget tests are unchanged and pass), and `tests/e2e/draft-marks.spec.ts` (the Task 6 case "the dialog's word buttons grow a mark" waits until the dialog's box stands still, the stable-box poll of the Task 7 picture test, before its 44 px check; the check itself is unchanged).
+- Task 9: also changed to keep the docs true now that the plan is done: `docs/agents/mcp.md` and `docs/agents/mcp.he.md` (the Marks section no longer says marks come "from Task 5"; the Hebrew one said "will be possible") and `docs/features/draft-marks.md` (a "Rollout and what is not checked" section). `docs/architecture/capabilities.md` and `docs/architecture/client-matrix.md` already had no `no: comes in` cell (Task 8 set the last ones), so neither changes; a grep for "comes in docs/plans/draft-marks.md" outside this plan finds nothing.
+- Task 9, for the validator: the only text of sections 3, 5, 6 or 9 that changes is the 3.4 wording above (no behaviour, endpoint, user-facing text or limit changes). Section 5 does not name the `GET /drafts` count; the `not drafts.locked` guard mirrors the `has_marks` statement of section 5 and changes no answer while I4 holds.
+- Task 9: open at the end, for Shaked's Handoff: the phone checks of R16 (long press in iOS Safari) and R19 (the selection survives "Mark text", the keyboard opens with the note pop-up, Enter saves); WebKit is not checked (the Playwright config has no WebKit project); a post whose stored text holds a `\r` (an API write) may make "Mark text" quote other characters (Task 7); "Mark text" stays enabled while the conflict banner is open (3.4 says it is always enabled while mark features are available; only "Mark words" has the conflict reason); the Grok cells of the three matrix rows stay `not checked` until Shaked's hand check (6.2).
+- Task 9: the e2e spec ran locally on Chromium, 31 of 31 in six full runs in a row (`PLAYWRIGHT_BROWSERS_PATH` as in Tasks 5 to 8; nothing installed). The fixed case alone, `--repeat-each=10 --workers=1`: 80 of 80; the same without the wait failed 6 of 30 at 43.99994 px, so the wait is what holds it. With two workers `--repeat-each` runs copies of this serial file side by side, and one copy's `afterAll` turns the flag off under another (`marks_off`): that is a property of the repeat, not of the spec in a normal run.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -691,4 +696,4 @@ Deviations:
 - [x] Task 6: marks list under each post, and the word buttons, PR #1001
 - [x] Task 7: mark selected text in edit mode, PR #1002
 - [x] Task 8: mark counts in the draft list, PR #1004
-- [ ] Task 9: finish and rollout handoff, PR —
+- [x] Task 9: finish and rollout handoff, PR #1005

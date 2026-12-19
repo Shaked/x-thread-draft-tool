@@ -372,6 +372,21 @@ describe('GET /api/drafts mark_count', () => {
     expect(res.status).toBe(200)
     expect((await list('published=false'))[0].mark_count).toBe(1)
   })
+
+  // docs/plans/draft-marks.md Task 9: the count checks `not drafts.locked`, as `has_marks` does. Locking deletes the marks (I4), so this
+  // row is made by hand, past the routes: a mark row left on a locked draft is never counted.
+  it('a locked draft counts 0 marks, even with a mark row left on it', async () => {
+    await setMarksFlag('all', 'on')
+    const open = await db.insertDraft(alice.id, { title: 'open' })
+    const locked = await db.insertDraft(alice.id, { title: 'locked' })
+    await addMarks(open, alice, 2)
+    await addMarks(locked, alice, 3)
+    await db.pg.query('update drafts set locked = true where id = $1', [locked.id])
+    for (const query of ['published=false', 'published=false&view=summary']) {
+      const counts = Object.fromEntries((await list(query)).map((d) => [d.id, d.mark_count]))
+      expect({ query, open: counts[open.id], locked: counts[locked.id] }).toEqual({ query, open: 2, locked: 0 })
+    }
+  })
 })
 
 describe('GET /api/drafts/:id/outline', () => {

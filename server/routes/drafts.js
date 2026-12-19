@@ -246,10 +246,11 @@ async function deletableImageUrls(run, uid, id, posts) {
 /**
  * `mark_count` (docs/plans/draft-marks.md Task 8): the open marks of each draft, only while the marks flag is on for the caller (null
  * otherwise, and the key is left out). The flag is read once for the whole list (its subquery names only $1); the count is one aggregate
- * per listed draft on the draft_marks index, in the same statement, so the list still runs one statement. A locked draft holds no mark (I4).
+ * per listed draft on the draft_marks index, in the same statement, so the list still runs one statement. A locked draft holds no mark (I4),
+ * and counts 0 even so (`not drafts.locked`, as `has_marks` checks).
  */
 const MARK_COUNT = `case when (select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = $1) = 'on'
-    then (select count(*)::int from draft_marks m where m.draft_id = drafts.id) end as mark_count`
+    then (select count(*)::int from draft_marks m where m.draft_id = drafts.id and not drafts.locked) end as mark_count`
 
 /** A list row without a null `mark_count` (the flag is off): the answer then stays as it was before marks. */
 const withoutNullCount = ({ mark_count: count, ...row }) => (count === null ? row : { ...row, mark_count: count })
