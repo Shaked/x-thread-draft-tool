@@ -16,6 +16,7 @@ import { bodyIsSealed, checkedImages, checkUniqueIds, isBrowser, lockedPosts, lo
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
 import { PUBLISHED_ERROR } from './draft-edits.js'
+import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
@@ -356,6 +357,14 @@ const UNLESS_UNCHANGED = ['id', 'user_id', 'title', 'posts', 'is_published', 'pu
   .join(', ')
 
 /**
+ * `has_marks` (docs/plans/draft-marks.md section 5): true when the marks flag is on for the owner, the draft is not locked and it has an
+ * open mark. A scalar subquery in the same statement, not a join: the statement names `id`, `title` and the dates without a table and
+ * `users` has columns of the same names. null when unchanged, like the columns above.
+ */
+const HAS_MARKS = `case when version = $3::int then null else (select (${flagValueSql('off')} = 'on') and not drafts.locked
+    and exists (select 1 from draft_marks m where m.draft_id = drafts.id) from users u ${flagJoin('marks')} where u.id = drafts.user_id) end as has_marks`
+
+/**
  * GET /api/drafts/:id: owner only. Another user, or nobody (401), never reads a draft by id.
  * With If-None-Match of the current version it answers 304 with no body (#360, the editor's cheap check).
  */
@@ -365,16 +374,16 @@ async function getDraft({ request, params }) {
   if (!isUuid(params.id)) throw notFound()
   const known = ifNoneMatchVersion(request)
   const { rows } = await query(
-    `select version, (version = $3::int) as unchanged, ${UNLESS_UNCHANGED} from drafts where id = $1 and user_id = $2`,
+    `select version, (version = $3::int) as unchanged, ${UNLESS_UNCHANGED}, ${HAS_MARKS} from drafts where id = $1 and user_id = $2`,
     [params.id, session.uid, known]
   )
   if (!rows[0]) throw notFound()
-  const { unchanged, ...found } = rows[0]
+  const { unchanged, has_marks: hasMarks, ...found } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
   const draft = await openDraft(session, found)
   if (draft.locked) return json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
   const posts = readablePosts(draft.posts)
-  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
+  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 }, has_marks: hasMarks === true }, 200, etagHeaders(draft.version))
 }
 
 /** GET /api/drafts/:id/outline: owner only. Counts and a preview per post, not the full text; counts only while viewing as. */

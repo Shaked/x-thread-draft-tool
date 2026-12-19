@@ -10,6 +10,7 @@ import { ROUTES, route } from '../../server/router.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 const POST_ID = 'p1'
+const MARK_ID = '00000000-0000-4000-8000-0000000000aa'
 
 // Requests for each draft route, keyed as "METHOD /path" (as in ROUTES). A route not listed here
 // fails the test below, so a new draft route cannot ship without an isolation case.
@@ -38,7 +39,11 @@ const CASES = {
   'DELETE /drafts/:id/share-views': {},
   'GET /drafts/:id/rows': {},
   'POST /drafts/:id/lock': { body: { title: null, posts: [], titles: [], versions: [] } },
-  'POST /drafts/:id/unlock': { body: { title: 'hacked', posts: [], titles: [], versions: [] } }
+  'POST /drafts/:id/unlock': { body: { title: 'hacked', posts: [], titles: [], versions: [] } },
+  'GET /drafts/:id/marks': {},
+  'POST /drafts/:id/marks': { body: { post_id: POST_ID, start: 0, end: 5, quote: 'hello', kind: 'hebrew' } },
+  'POST /drafts/:id/marks/resolve': { body: { ids: ['00000000-0000-4000-8000-0000000000aa'] } },
+  'PATCH /drafts/:id/marks/:markId': { body: { kind: 'voice' } }
 }
 
 const draftRoutes = ROUTES.filter((entry) => entry.path.startsWith('/drafts/:id'))
@@ -86,6 +91,7 @@ describe('tenant isolation on /drafts/:id routes', () => {
         .replace('/:postId', `/${POST_ID}`)
         .replace('/:token', `/${link[0].token}`)
         .replace('/:seq', '/1')
+        .replace('/:markId', `/${MARK_ID}`)
         .replace('/:id', `/${draft.id}`) + (spec.search ?? '')
     const send = (cookie) => route(apiRequest(`/api${path}`, { method: entry.method, body: spec.body, cookie }))
 
@@ -94,6 +100,10 @@ describe('tenant isolation on /drafts/:id routes', () => {
       "insert into share_link_views (draft_id, owner_id, link_ref, format, dedupe_key) values ($1, $2, 'a1b2c3d4e5f60718', 'html', 'anon:-|-')",
       [draft.id, alice.id]
     )
+    // A mark of alice's with a known id, so a clear or a change by bob has a row to (wrongly) delete or update; the flag is on, so the 404 is not the flag.
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (id, draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, $3, $4, 'hebrew', 0, 5, 'hello')", [MARK_ID, draft.id, alice.id, POST_ID])
+    const marks = await db.pg.query('select * from draft_marks where draft_id = $1', [draft.id])
     const before = await db.pg.query('select * from drafts where id = $1', [draft.id])
     const shares = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
 
@@ -102,6 +112,7 @@ describe('tenant isolation on /drafts/:id routes', () => {
 
     const after = await db.pg.query('select * from drafts where id = $1', [draft.id])
     expect(after.rows).toEqual(before.rows)
+    expect((await db.pg.query('select * from draft_marks where draft_id = $1', [draft.id])).rows).toEqual(marks.rows)
     const sharesAfter = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
     expect(sharesAfter.rows[0].n).toBe(shares.rows[0].n)
     const views = await db.pg.query('select count(*)::int as n from share_link_views where draft_id = $1', [draft.id])
