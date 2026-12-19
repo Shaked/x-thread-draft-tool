@@ -73,17 +73,30 @@ describe('#984: tools/list and the view of each write tool', () => {
     expect((await toolNamed('get_draft'))._meta['openai/outputTemplate']).toBe(uiResourceUri('thread'))
   })
 
-  it('#984: by default the eight write tools with a result note say to call get_draft once; add_image_from_url has no note, as on main', async () => {
+  it('#984: by default all nine write tools say to call get_draft once', async () => {
     for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) {
       const description = (await toolNamed(name)).description
       expect(description, name).toContain('use the text, finally call get_draft once.')
       expect(description, name).not.toContain('use the text, not get_draft.')
     }
-    expect((await toolNamed('add_image_from_url')).description).not.toContain('call get_draft once')
+    expect((await toolNamed('add_image_from_url')).description).toContain('Finally call get_draft once.')
   })
 
-  it('#984: with every_write the eight keep the note before #984', async () => {
+  it('keeps authentication and rate counting when the optional flag table is unavailable', async () => {
+    await db.pg.query('alter table feature_flags rename to unavailable_flags')
+    try {
+      expect((await toolNamed('update_post'))._meta).toBeUndefined()
+      expect((await call('split_text', { text: 'a short post' })).isError).toBe(false)
+      const result = await db.pg.query('select sum(calls)::int as total from mcp_rate_limits')
+      expect(result.rows[0].total).toBe(1)
+    } finally {
+      await db.pg.query('alter table unavailable_flags rename to feature_flags')
+    }
+  })
+
+  it('#984: with every_write the original descriptions remain', async () => {
     await setWriteCard('all', 'every_write')
+    expect((await toolNamed('add_image_from_url')).description).not.toContain('call get_draft once')
     for (const name of NO_CARD.filter((item) => item !== 'add_image_from_url')) {
       expect((await toolNamed(name)).description, name).toContain('use the text, not get_draft.')
     }
@@ -167,6 +180,7 @@ describe('#984: the instructions, the skill and the prompts say to call get_draf
     const text = (name, args) => {
       const got = getPrompt(name, args, { origin: APP_URL })
       expect(got.problem, name).toBeUndefined()
+      expect(JSON.stringify(got.result), name).toContain('אחרי השמירה האחרונה יש לקרוא ל-get_draft פעם אחת')
       return JSON.stringify(got.result)
     }
     expect(text('thread_from_notes', { notes: 'A note' })).toContain('call `get_draft` once')

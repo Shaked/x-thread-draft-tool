@@ -14,6 +14,7 @@ const COUNTING_LINE =
 const IF_LOCKED =
   'If it says the draft is locked, do not call `get_draft` or `export_draft`: tell the user the draft is locked, so you cannot read it, and they can open it in the browser to read it; ' +
   "you can still add a post or replace a post's text if they give you the text. Then stop. In Hebrew: הטיוטה הזאת נעולה, אי אפשר לקרוא אותה כאן. אפשר לפתוח אותה בדפדפן."
+const FINAL_READ_HE = ' אחרי השמירה האחרונה יש לקרוא ל-get_draft פעם אחת להצגת השרשור.'
 const NO_DRAFT = 'If no draft is given, call `list_drafts` and ask the user which draft to use.'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -40,7 +41,7 @@ const PROMPTS = [
     build: (v) => ({
       intro:
         'Rewrite the notes below as an X/Twitter thread. Put a hook first, one idea per post, keep every fact and invent nothing. ' +
-        'Call `create_draft` with a title and the posts, then call `get_draft` once, so the card shows the thread. Give the user the editor link, and do not repeat the posts: a card shows them.',
+        'Call `create_draft` with a title and the posts, then call `get_draft` once, so the card shows the thread. Give the user the editor link, and do not repeat the posts: a card shows them.' + FINAL_READ_HE,
       values: [['Notes', v.notes], ['Goal', v.goal]],
       fallback: null
     })
@@ -56,7 +57,7 @@ const PROMPTS = [
       intro:
         `${v.draftLine} Call \`get_draft_outline\` to see which posts are over the limit. ${IF_LOCKED} Otherwise call \`get_draft\` for their text, then propose shorter text for the posts that need it as before and after` +
         `${v.max_chars ? `, each at most ${v.max_chars} characters` : ''}. ` +
-        'Show the before and after of each post as block quotes, not a block of code. After the user agrees, call `update_post` once for each changed post, then call `get_draft` once, then say in one line what changed. Never call `update_draft` with posts.',
+        'Show the before and after of each post as block quotes, not a block of code. After the user agrees, call `update_post` once for each changed post, then call `get_draft` once, then say in one line what changed. Never call `update_draft` with posts.' + FINAL_READ_HE,
       values: [],
       fallback: NO_DRAFT
     })
@@ -87,7 +88,7 @@ const PROMPTS = [
     build: (v) => ({
       intro:
         `${v.draftLine} Call \`get_draft_outline\` first. ${IF_LOCKED} Otherwise call \`get_draft\`, then offer three alternative first posts as a numbered list, each post as a block quote, not a block of code. ` +
-        'End with one question: which one to use. After the user picks one, call `update_post` on the first post with the version from `get_draft`, then call `get_draft` once, so the card shows the thread.',
+        'End with one question: which one to use. After the user picks one, call `update_post` on the first post with the version from `get_draft`, then call `get_draft` once, so the card shows the thread.' + FINAL_READ_HE,
       values: [['Goal', v.goal]],
       fallback: NO_DRAFT
     })
@@ -105,7 +106,7 @@ const PROMPTS = [
     build: (v) => ({
       intro:
         'Write an X/Twitter thread about the topic below. Put a hook first and add no facts the topic does not give. ' +
-        'Call `create_thread_from_text` with the whole thread as the text argument, then call `get_draft` once, so the card shows the thread. Give the user the editor link, and do not repeat the posts: a card shows them.',
+        'Call `create_thread_from_text` with the whole thread as the text argument, then call `get_draft` once, so the card shows the thread. Give the user the editor link, and do not repeat the posts: a card shows them.' + FINAL_READ_HE,
       values: [['Topic', v.topic], ['Goal', v.goal]],
       fallback: null
     })

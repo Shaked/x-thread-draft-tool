@@ -807,7 +807,12 @@ function describe(name, base, writeCard) {
   const hasNote = base.endsWith(CONTENT_NOTE)
   const text = hasNote ? base.slice(0, -CONTENT_NOTE.length) : base
   // #984: by default a write's result note says to call get_draft once; with every_write it is the note before #984.
-  const head = !writeCard && NO_CARD_WRITES.includes(name) ? text.replace(RESULT_NOTE, RESULT_NOTE_NO_CARD) : text
+  let head = text
+  if (!writeCard && NO_CARD_WRITES.includes(name)) {
+    head = name === 'add_image_from_url'
+      ? 'Fetch a public image URL and upload it for one of your drafts. Returns the image URL. Set postId to add it to a post (4 images per post), or replace by URL. Private addresses are refused. Finally call get_draft once.'
+      : text.replace(RESULT_NOTE, RESULT_NOTE_NO_CARD)
+  }
   return `${head} Also: ${en}, on X/Twitter. Hebrew: ${he} (X/טוויטר).${hasNote ? CONTENT_NOTE : ''}`
 }
 
