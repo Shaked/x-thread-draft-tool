@@ -241,8 +241,34 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie }))).toBe(2)
   })
 
+  // docs/plans/draft-marks.md Task 8: the mark counts of the list are one more column of the same statement, so the numbers do not move.
+  it('REST GET /api/drafts and MCP list_drafts with the marks flag on and marked drafts: 2 each, as without marks', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const other = await db.insertDraft(alice.id, { title: 'Second', posts: [{ id: 'q1', text: 'Post one', images: [], embeddedTweet: null }] })
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post'), ($1, $2, 'p2', 'hebrew', 0, 4, 'Post'), ($3, $2, 'q1', 'shorter', 0, 4, 'Post')", [draft.id, alice.id, other.id])
+    const seen = []
+    useDbQueries(seen)
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie }))).toBe(2)
+    expect(seen.at(-1).map((row) => row.mark_count).sort()).toEqual([1, 2])
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false&view=summary', { cookie }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('list_drafts', { published: false }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('list_drafts', { published: false, detail: 'full' }))).toBe(2)
+  })
+
   // Admin plan A6: suspension is read by the statement each path already runs, so a refused request costs the same.
   it('view as (#289), REST GET /api/drafts with the admin cookie and a claim: 2 (the session check loads the target; normal numbers unchanged)', async () => {
+    const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
+    const adminCookie = await db.cookieFor(admin)
+    const claim = await sealViewAs({ adminUid: admin.id, adminJti: decodeJwt(adminCookie.split('=')[1]).jti, targetUid: alice.id, targetGh: '1', targetLogin: 'alice', reason: 't', vid: 'v' })
+    const spy = spyPerf()
+    useDbQueries()
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie: `${adminCookie}; xt_view_as=${claim}` }))).toBe(2)
+  })
+
+  it('view as, REST GET /api/drafts with the marks flag on and a marked draft: still 2 (docs/plans/draft-marks.md Task 8)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post')", [draft.id, alice.id])
     const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
     const adminCookie = await db.cookieFor(admin)
     const claim = await sealViewAs({ adminUid: admin.id, adminJti: decodeJwt(adminCookie.split('=')[1]).jti, targetUid: alice.id, targetGh: '1', targetLogin: 'alice', reason: 't', vid: 'v' })

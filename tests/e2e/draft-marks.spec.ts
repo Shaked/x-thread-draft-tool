@@ -1,10 +1,11 @@
-// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4 to 7). Runs in the required `chromium` project against the local API and the built app.
+// Mark mode on the draft screen and the mark counts of the draft list (docs/plans/draft-marks.md Tasks 4 to 8). Runs in the required `chromium` project against the local API and the built app.
 // The flag `marks` is turned on for the admin audience in beforeAll with the admin's browser session (as the dev admin), and put back in afterAll;
 // no other spec reads it. The page signs in with that admin session (a cookie: every dev admin is one account, and a token per run would fill its
 // 20-token limit), so the account gets `marks: on`. A second, ordinary user has the flag off and gets no marks request.
 // Task 5 (tap to mark, the mark dialog) runs on its own Hebrew draft at 390 x 664 with touch taps, and reads what the API holds after each tap.
 // Task 6 (the marks list under each post, in both modes, and the word buttons of the dialog) runs on the same draft.
 // Task 7 (mark selected text in edit mode) runs on drafts of its own, so the Hebrew draft keeps its text.
+// Task 8 (mark counts in the draft list) opens the list `/` as the admin, with drafts of its own.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -820,5 +821,73 @@ test('pictures: Mark text in edit mode opens the note pop-up on the selected wor
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), 'no serious axe issue').toEqual([])
   } finally {
     await context.close()
+  }
+})
+
+// Task 8: the draft list shows how many open marks each draft has, as a badge beside the title.
+async function markWord(id: string, post: { id: string; text: string }, quote: string, kind: string, note = '') {
+  const start = post.text.indexOf(quote)
+  expect(start, `"${quote}" is in the post`).toBeGreaterThanOrEqual(0)
+  const made = await api.post(`/api/drafts/${id}/marks`, { headers: adminHeaders(), data: { post_id: post.id, start, end: start + quote.length, quote, kind, note } })
+  expect(made.status(), await made.text()).toBe(201)
+}
+async function openList(browser: Browser, width: number) {
+  const context = await browser.newContext({ viewport: { width, height: 664 }, deviceScaleFactor: 2, serviceWorkers: 'block', colorScheme: 'light' })
+  await context.addCookies([{ name: 'xt_session', value: adminCookie, url: BASE }])
+  const page = await context.newPage()
+  await page.goto(`${BASE}/`)
+  await page.getByRole('tab', { name: /^Drafts/ }).waitFor()
+  return { context, page }
+}
+// The newest row of a title (the dev admin is one account, so a title from an earlier run can be further down the list).
+const listRow = (page: Page, title: string) => page.locator('li.ui-list-item').filter({ has: page.getByRole('link', { name: title, exact: true }) }).first()
+
+test('the draft list shows "<n> marks" on a draft with marks, "1 mark" for one, nothing for none, and nothing with the flag off', async ({ browser }) => {
+  const [first, second, third] = HEBREW_POSTS
+  await makeDraft('Coffee notes', HEBREW_POSTS)
+  const one = await makeDraft('One small fix', HEBREW_POSTS)
+  await markWord(one, second, 'שרשורים', 'shorter')
+  const three = await makeDraft('Launch week thread', HEBREW_POSTS)
+  await markWord(three, first, 'שלום', 'hebrew')
+  await markWord(three, first, 'הכלי', 'voice')
+  await markWord(three, third, 'מקווה', 'note', 'להגיד את זה בפשטות')
+  for (const width of [390, 320]) {
+    const { context, page } = await openList(browser, width)
+    try {
+      const launch = listRow(page, 'Launch week thread')
+      const badge = launch.locator('.ui-badge')
+      await expect(badge).toHaveText('3 marks')
+      await expect(listRow(page, 'One small fix').locator('.ui-badge')).toHaveText('1 mark')
+      await expect(listRow(page, 'Coffee notes').locator('.ui-badge')).toHaveCount(0)
+      // The badge sits beside the title, outside the row link: the link is still named by the title alone.
+      await expect(launch.getByRole('link', { name: 'Launch week thread', exact: true })).not.toContainText('marks')
+      const title = await box(launch.locator('.ui-list-item__title'))
+      const shown = await box(badge)
+      expect(Math.abs(shown.y + shown.height / 2 - (title.y + title.height / 2)), 'the badge is on the title line').toBeLessThanOrEqual(12)
+      expect(await noSidewaysScroll(page), `no sideways scroll at ${width} px`).toBe(true)
+      if (width === 390) {
+        const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+        expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), 'no serious axe issue').toEqual([])
+        await page.screenshot({ path: path.join(OUT, 'draft-list-marks-390.png') })
+      }
+    } finally {
+      await context.close()
+    }
+  }
+  // A cleared mark is no longer counted.
+  const marks = await marksOn(three)
+  const cleared = await api.post(`/api/drafts/${three}/marks/resolve`, { headers: adminHeaders(), data: { ids: [marks[0].id] } })
+  expect(cleared.ok(), await cleared.text()).toBeTruthy()
+  const again = await openList(browser, 390)
+  try {
+    await expect(listRow(again.page, 'Launch week thread').locator('.ui-badge')).toHaveText('2 marks')
+    // With the flag off the list has no count, so no row shows a badge for marks.
+    await setFlag('off')
+    await again.page.reload()
+    await listRow(again.page, 'Launch week thread').waitFor()
+    await expect(again.page.locator('li.ui-list-item .ui-badge').filter({ hasText: /^\d+ marks?$/ })).toHaveCount(0)
+  } finally {
+    await setFlag('on')
+    await again.context.close()
   }
 })

@@ -30,7 +30,7 @@ export function readablePosts(posts) {
   return posts.map((post) => (post && typeof post === 'object' && !Array.isArray(post) ? { ...post, embeddedTweet: readableEmbed(post.embeddedTweet) } : post))
 }
 
-/** The draft without its posts: id, title, state and counts. */
+/** The draft without its posts: id, title, state and counts; `mark_count` only when the draft row has it (GET /drafts with the marks flag on). */
 export function summarize(draft) {
   const posts = postsOf(draft)
   return {
@@ -44,7 +44,8 @@ export function summarize(draft) {
     post_count: posts.length,
     total_chars: posts.reduce((sum, post) => sum + charsOf(post), 0),
     over_limit_count: posts.filter((post) => charsOf(post) > LIMIT).length,
-    image_count: posts.reduce((sum, post) => sum + imagesOf(post), 0)
+    image_count: posts.reduce((sum, post) => sum + imagesOf(post), 0),
+    ...(Number.isInteger(draft.mark_count) ? { mark_count: draft.mark_count } : {})
   }
 }
 

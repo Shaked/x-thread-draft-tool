@@ -131,6 +131,27 @@ describe('read-only while viewing', () => {
     expect(drafts[0].posts).toBeUndefined()
   })
 
+  // docs/plans/draft-marks.md Task 8: the mark count is a count, so view-as sees it; the marks themselves stay closed (403).
+  it('GET /drafts while viewing shows the target\'s mark count only: a number, never a quote or a note', async () => {
+    const MARK_TEXT = 'a marked word the admin must never read'
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote, note) values ($1, $2, 'p1', 'note', 0, 9, $3, $3)", [draft.id, alice.id, MARK_TEXT])
+    try {
+      const cookie = await withClaim(alice)
+      for (const path of ['/drafts?published=false', '/drafts?published=false&view=summary']) {
+        const text = await (await call('GET', path, { cookie })).text()
+        for (const secret of [MARK_TEXT, SECRET_TEXT, 'Secret title']) expect({ path, leak: text.includes(secret) }).toEqual({ path, leak: false })
+        const [row] = JSON.parse(text).drafts
+        expect(row).toMatchObject({ id: draft.id, title: 'Private draft', post_count: 1, mark_count: 1 })
+        expect(Object.keys(row).sort()).toEqual(['id', 'image_count', 'is_published', 'mark_count', 'over_limit_count', 'post_count', 'published_at', 'title', 'total_chars', 'updated_at', 'version'])
+      }
+      expect((await call('GET', `/drafts/${draft.id}/marks`, { cookie })).status).toBe(403)
+    } finally {
+      await db.pg.query('delete from draft_marks where draft_id = $1', [draft.id])
+      await db.pg.query("delete from feature_flags where name = 'marks'")
+    }
+  })
+
   it('opening a draft and its export answers 403', async () => {
     const cookie = await withClaim(alice)
     for (const path of [`/drafts/${draft.id}`, `/drafts/${draft.id}/export`]) {

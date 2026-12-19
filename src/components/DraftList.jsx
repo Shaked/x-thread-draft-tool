@@ -4,6 +4,7 @@ import { draftsApi } from '../utils/api'
 import { useToast } from '../ui/Toast'
 import { useViewAs, useViewAsReason } from '../utils/viewAs'
 import ViewAsLock from './ViewAsLock'
+import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
@@ -18,6 +19,9 @@ import Stack from '../ui/Stack'
 import Tabs from '../ui/Tabs'
 
 const DELETE_CONFIRM = { title: 'Delete this draft?', body: 'Are you sure you want to delete this draft?', confirmLabel: 'Delete draft' }
+
+// The open marks of a draft (docs/plans/draft-marks.md Task 8): `mark_count` is in the list only while the marks flag is on; 0 shows nothing.
+const marksBadge = (count) => (Number.isInteger(count) && count > 0 ? <Badge>{count === 1 ? '1 mark' : `${count} marks`}</Badge> : null)
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -158,6 +162,7 @@ export default function DraftList({ user }) {
                   key={draft.id}
                   title={draft.locked ? 'Locked draft' : draft.title}
                   to={`/draft/${draft.id}`}
+                  badge={marksBadge(draft.mark_count)}
                   meta={[
                     `${getPostCount(draft)} ${getPostCount(draft) === 1 ? 'post' : 'posts'}`,
                     activeTab === 'published'
