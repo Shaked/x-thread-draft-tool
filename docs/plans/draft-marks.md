@@ -494,7 +494,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
   - `src/utils/useDraftLive.js` (export `FAST_MS`, `SLOW_MS`, `SLOW_AFTER_MS` and `STOP_AFTER_MS`, which `useMarks` imports; no other change)
   - `src/utils/marksContext.js` (`MarksProvider` around the main panel in `DraftEditor`; it also carries the editor's flush)
   - `src/utils/markTap.js` (the reducer for the rules in 3.3)
-  - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once)
+  - `src/components/MarkView.jsx` (one click handler; the Note dialog opens at once; `ModeBody` of Task 4 is in this file and draws `MarkView`)
   - `src/components/MarkDialog.jsx` and its CSS (3.6, without the "Add word" buttons)
   - `docs/architecture/capabilities.md` (UI cells)
 - Acceptance:
@@ -609,6 +609,14 @@ Deviations:
 - Task 2: files outside the Task 2 list, to keep tests and docs true: `docs/features/draft-marks.md` (section 10 asks every task for it), `tests/api/view-as-private.test.js` (the marks paths), `tests/api/query-budget.test.js`, `tests/api/llms-txt.test.js` and `tests/api/lock-draft.test.js`. The concurrent mark-and-lock test needs the lock-draft helper (`tests/api/helpers/lock-draft.js`, unchanged), so `tests/api/marks.test.js` uses its setup. The two orders of the race come from waits before one request (PGlite runs transactions one at a time, so the race is about which transaction starts first); the test asserts both a 201 and a 409 were seen.
 - Task 2: the client matrix has no new row in this task. Task 2 changes no MCP result: `get_draft` still returns only `owned.draft`, so `has_marks` does not reach a tool result before Task 3. The REST texts for agents (`kinds`, `docs/agents/api.md`, `public/llms.txt`) are in English and Hebrew; the three rows of 6.2 stay with Tasks 3 and 8, as the plan says. The capabilities rows are added (MCP and UI cells say `no: comes in ... Task <n>`).
 - Task 2: the changelog entry has no picture: it says `Screenshot: not needed, <reason>`, because `scripts/changelog-check.mjs` counts `server/routes/` and `src/` as visible files and refuses an entry with no such line.
+- Task 4: files outside the Task 4 list, to keep tests and docs true: `tests/unit/MarkToolbar.test.jsx` (the toolbar, `SwatchPicker` and `MarkWordsButton`), `tests/unit/DraftEditor.markMode.test.jsx` (the button, the switch, read only, what hides it) and `docs/features/draft-marks.md`. `tests/e2e/screens.spec.ts` gets its scenes before the "Over the limit" draft, because that step already fails on main (a 300-character post is refused with 400), so the scenes after it never run; that failure is not fixed here.
+- Task 4: the button, the switch and `MarkToolbar` are shaped to keep `DraftEditorBody` at the lint limit (complexity 20, it was at 20): `MarkToolbar` takes what `useMarkMode` answers and draws nothing outside mark mode, and `ModeBody` (in `MarkView.jsx`) draws `MarkView` in mark mode, or the Lock row with `MarkWordsButton` beside the Lock button, then the composer. `MarkWordsButton` is exported from `MarkToolbar.jsx`. `DraftEditor` itself gains one hook call, `below`, `ModeBody` and `titleOff`.
+- Task 4: `useMarkMode` also owns the chosen colour (`kind`, `xt-mark-kind`) and `marksAvailable`. A conflict that opens puts the screen back in edit mode and rewrites no stored value; when it closes, mark mode does not come back by itself. A draft that opens in the stored mark mode skips the entering save: nothing is pending right after the load. A cached copy with a session counts as available; with no session there is no flag, so mark features are off.
+- Task 4: `markWords.js` also exports `tokensOf(text)` (words and runs of white space, each with its extent and the offsets of its word), which `MarkedText` needs to draw the punctuation at a word's edge and the spaces as tap targets; `wordsOf` is built on it.
+- Task 4: `MarkView` takes `marks` as already anchored ranges `[{ id, post_id, kind, start, end }]` (Task 5 maps `marksOf` answers with status `ok` or `moved` to them). `MarkedText` draws a range cut to the text and ignores an empty one, an unknown kind or non-whole offsets; two marks that start at the same place show the later one in the list.
+- Task 4: the title field is disabled in mark mode ("read-only"), and the cards keep the page gutter on phones (the editor panel is full width there). The banner "Images upload automatically. Changes save as you type." still shows under the posts in mark mode: hiding it needs one more branch in `DraftEditorBody`, so it stays until Task 5 reworks that body.
+- Task 4: the changelog entry carries `Screenshot: img/<name>.png` (390 x 664 at scale 2, taken with Playwright against this branch's build, `marks` on for the dev admin) instead of `Screens: /draft/...`: the CI picture job takes a route with no session state, and mark mode needs a draft, the flag on (off by default) and the stored mode.
+- Task 4: `tests/e2e/draft-marks.spec.ts` signs in with the admin cookie session (every dev admin is one account, and a token per run reaches its 20-token limit) and puts the flag back to `off` in `afterAll`. WebKit: the Playwright config has no WebKit project, so R16 (no native selection or callout on a long press in iOS Safari) is not checked here; it is left to Shaked's try after Task 5.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -641,7 +649,7 @@ Deviations:
 - [x] Task 1: flag, table and kinds, PR #994
 - [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
-- [ ] Task 4: mark mode screen, PR —
+- [x] Task 4: mark mode screen, PR #TBD
 - [ ] Task 5: tap to mark and the mark dialog, PR —
 - [ ] Task 6: marks list under each post, and the word buttons, PR —
 - [ ] Task 7: mark selected text in edit mode, PR —
