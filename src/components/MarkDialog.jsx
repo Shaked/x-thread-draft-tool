@@ -53,17 +53,22 @@ function WordButtons({ text, range, onGrow }) {
  * keyboard opens in the same tap. For a saved mark Save has the focus (the keyboard would cover the sheet) and "Remove mark" shows.
  * `text` is the text of the mark's post: with it, "Add word before" and "Add word after" grow the mark by one word, and the new range goes
  * with Save. Without it (the mark's post was removed, or its text changed) the word buttons do not show.
- * `onSave({ kind, note })`, with `start`, `end` and `quote` when the range changed, and `onRemove()` answer when the server has.
+ * `onSave({ kind, note })`, with `start`, `end` and `quote` only after a word button grew the mark, and `onRemove()` answer when the server has.
  */
 export default function MarkDialog({ mark, saved, text, onSave, onRemove, onClose }) {
   const [kind, setKind] = useState(mark.kind)
   const [note, setNote] = useState(mark.note ?? '')
-  const [range, setRange] = useState({ start: mark.start, end: mark.end })
+  // What the word buttons made, with the mark's range it grew from. A live update that moves the mark (text added before it) makes it
+  // count for nothing: the dialog then shows and sends the mark as it is now, and the buttons start again from there.
+  const [growth, setGrowth] = useState(null)
   const [busy, setBusy] = useState(null)
   const needsNote = kind === 'note' && note.trim() === ''
+  const grown = growth !== null && growth.from.start === mark.start && growth.from.end === mark.end
+  const range = grown ? { start: growth.start, end: growth.end } : { start: mark.start, end: mark.end }
   const growable = typeof text === 'string' && Number.isInteger(range.start) && Number.isInteger(range.end)
-  const moved = growable && (range.start !== mark.start || range.end !== mark.end)
+  const moved = grown && growable
   const quote = moved ? text.slice(range.start, range.end) : mark.quote
+  const grow = (next) => setGrowth({ from: { start: mark.start, end: mark.end }, ...next })
 
   async function run(name, job) {
     if (busy) return
@@ -100,7 +105,7 @@ export default function MarkDialog({ mark, saved, text, onSave, onRemove, onClos
         <SwatchPicker legend="Mark colour" value={kind} options={OPTIONS} onChange={setKind} />
         <p className="mark-dialog__kind">{markKindOf(kind)?.label}</p>
       </Stack>
-      {growable && <WordButtons text={text} range={range} onGrow={setRange} />}
+      {growable && <WordButtons text={text} range={range} onGrow={grow} />}
     </Dialog>
   )
 }
@@ -122,6 +127,8 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
       open.current = false
     }
   }, [])
+  // The server answered: close, but only this dialog. One closed meanwhile (Cancel, Escape) is gone, and the next one stays open.
+  const done = (result) => open.current && (result.ok || result.status === 404) && onClose()
   const saved = Boolean(dialog.id)
   const current = dialog.fresh ?? store.marks.find((mark) => mark.id === store.resolveId(dialog.id)) ?? dialog.snapshot
   if (!current) return null
@@ -129,20 +136,18 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
   async function save({ kind, note, ...range }) {
     if (!saved) {
       const result = await store.createNow({ ...dialog.fresh, ...range, kind, note }, { cancelled: () => !open.current })
-      if (result.ok || result.status === 404) onClose()
+      done(result)
       return
     }
     const patch = { ...(kind !== current.kind && { kind }), ...(note !== (current.note ?? '') && { note }), ...range }
     if (Object.keys(patch).length === 0) return onClose()
     // A new range is checked against the saved text: in edit mode the pending edits are saved first.
     if ('start' in range) await store.flush()
-    const result = await store.update(dialog.id, patch)
-    if (result.ok || result.status === 404) onClose()
+    done(await store.update(dialog.id, patch))
   }
 
   async function remove() {
-    const result = await store.remove(dialog.id)
-    if (result.ok || result.status === 404) onClose()
+    done(await store.remove(dialog.id))
   }
 
   return <MarkDialog key={dialog.id ?? 'fresh'} mark={current} saved={saved} text={textFor(current, posts)} onSave={save} onRemove={remove} onClose={onClose} />

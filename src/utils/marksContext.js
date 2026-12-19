@@ -28,14 +28,17 @@ export function MarksProvider({ draftId, enabled, posts, flush, toast, children 
   const notify = (message, tone) => toast({ message, tone })
   const marks = useMarks(draftId, { enabled, posts, notify })
   // `{ id, snapshot }` for a mark that exists (the snapshot keeps the dialog open when a poll drops the mark), `{ fresh }` for a new one.
+  // `seq` keys the host, so a dialog opened over another one is a new dialog with its own state (a closed one is unmounted anyway).
   const [dialog, setDialog] = useState(null)
-  const openMark = (id) => setDialog({ id, snapshot: marks.marks.find((mark) => mark.id === marks.resolveId(id)) })
-  const openNew = (fresh) => setDialog({ fresh })
+  const openMark = (id) => setDialog((open) => ({ id, snapshot: marks.marks.find((mark) => mark.id === marks.resolveId(id)), seq: (open?.seq ?? 0) + 1 }))
+  const openNew = (fresh) => setDialog((open) => ({ fresh, seq: (open?.seq ?? 0) + 1 }))
+  // Marks stopped being available (the flag, a lock, a conflict): the dialog closes and does not come back with them.
+  if (!enabled && dialog) setDialog(null)
   const store = { ...marks, flush, openMark, openNew }
   return createElement(
     MarksContext.Provider,
     { value: store },
-    createElement(Fragment, null, children, dialog && enabled && createElement(MarkDialogHost, { store, dialog, posts, onClose: () => setDialog(null) }))
+    createElement(Fragment, null, children, dialog && enabled && createElement(MarkDialogHost, { key: dialog.seq, store, dialog, posts, onClose: () => setDialog(null) }))
   )
 }
 

@@ -5,8 +5,8 @@ import { useMarksContext } from '../utils/marksContext'
 import './PostMarks.css'
 
 // One mark as a row button (docs/plans/draft-marks.md 3.5). Line 1: the colour sample, the short label, the quote, and "Text changed" when
-// the quote is no longer in the post. Line 2, only with a note: the note. The name is "<UI label>: <quote>"; the badge and the note are its
-// description, so a screen reader hears them too.
+// the quote is no longer in the post. Line 2, only with a note: the note. The name is "<Short>, <UI label>: <quote>": it starts with the
+// words the row shows (WCAG 2.5.3, label in name). The badge and the note are its description, so a screen reader hears them too.
 function MarkRow({ mark, onOpen }) {
   const id = useId()
   const kind = markKindOf(mark.kind)
@@ -14,7 +14,7 @@ function MarkRow({ mark, onOpen }) {
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
   return (
     <li>
-      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${kind?.label ?? mark.kind}: ${mark.quote}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
+      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${kind?.short ?? mark.kind}, ${kind?.label ?? mark.kind}: ${mark.quote}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
           <span className={`post-marks__sample post-marks__sample--${mark.kind}`} aria-hidden="true">
             Aa

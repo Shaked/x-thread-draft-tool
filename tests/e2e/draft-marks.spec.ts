@@ -551,7 +551,7 @@ test('edit mode lists a mark under its post; the row opens the dialog to change 
   await writesFromAppOrigin(context)
   try {
     await expect(page.locator('textarea.post-textarea')).toHaveCount(3)
-    const row = page.getByRole('button', { name: 'Rephrase like me: הכלי החדש' })
+    const row = page.getByRole('button', { name: 'My voice, Rephrase like me: הכלי החדש' })
     await expect(row).toBeVisible()
     await expect(markRows(page, 1)).toHaveCount(1)
     await expect(markRows(page, 2)).toHaveCount(0)

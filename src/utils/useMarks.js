@@ -13,7 +13,7 @@ const LOCAL = 'local-' // the id of a mark shown before its POST has answered
 
 // Why a write failed, in words for the toast. A 404 on a change is a mark that an AI app (or another tab) cleared meanwhile; a 404 on a new
 // mark is a post or draft that is gone, which is "not saved" too. A 403 or 409 with a code is the server's reason in its own words (the flag
-// was turned off, the draft was locked or published, the post text changed, the limit of 100 marks): the connection is fine then.
+// was turned off, the draft was locked, the post text changed, the limit of 100 marks): the connection is fine then.
 const failureOf = (error, { creating = false } = {}) => {
   if (error?.status === 404 && !creating) return CLEARED
   return [403, 409].includes(error?.status) && error?.code && error?.message ? error.message : NOT_SAVED
@@ -287,6 +287,9 @@ export function useMarks(draftId, { enabled, posts, notify }) {
       if (cancelled()) {
         // Cancel came while the POST was on the way: Cancel leaves no mark, so the new one is cleared at once.
         await marksApi.resolve(latest.current.draftId, [saved.id]).catch(() => reload())
+        // A poll that answered between the POST and the resolve may show it: it goes from the screen too.
+        confirmed.current.delete(saved.id)
+        setList((marks) => marks.filter((mark) => mark.id !== saved.id))
         writes.current += 1
         return { ok: false, cancelled: true }
       }

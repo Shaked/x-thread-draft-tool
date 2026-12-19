@@ -136,7 +136,7 @@ describe('DraftEditor mark mode', () => {
     renderEditor()
     const section = await screen.findByRole('region', { name: 'Marks on removed posts' })
     expect(screen.getByLabelText('Post 1 text')).toBeInTheDocument()
-    fireEvent.click(within(section).getByRole('button', { name: 'Rephrase like me: old' }))
+    fireEvent.click(within(section).getByRole('button', { name: 'My voice, Rephrase like me: old' }))
     expect(await screen.findByRole('dialog', { name: 'Mark' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Remove mark' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))

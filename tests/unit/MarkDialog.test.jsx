@@ -163,6 +163,32 @@ describe('MarkDialog word buttons', () => {
     expect(after()).toHaveAccessibleDescription('At the length limit')
   })
 
+  it('a live update that moves the mark (text added before it) sends no range: only a word button does', async () => {
+    const onSave = vi.fn(async () => {})
+    const props = { saved: true, onSave, onRemove: vi.fn(), onClose: vi.fn() }
+    const before = { quote: 'bbb', kind: 'hebrew', note: '', start: 4, end: 7 }
+    const { rerender } = render(<MarkDialog {...props} mark={before} text="aaa bbb ccc" />)
+    rerender(<MarkDialog {...props} mark={{ ...before, start: 7, end: 10 }} text="XX aaa bbb ccc" />)
+    expect(document.querySelector('blockquote')).toHaveTextContent('bbb')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    expect(onSave).toHaveBeenLastCalledWith({ kind: 'hebrew', note: '' })
+    // A word button grows from where the mark is now; a later move starts the buttons again from the new place.
+    fireEvent.click(screen.getByRole('button', { name: 'Add word after' }))
+    expect(document.querySelector('blockquote')).toHaveTextContent('bbb ccc')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    expect(onSave).toHaveBeenLastCalledWith({ kind: 'hebrew', note: '', start: 7, end: 14, quote: 'bbb ccc' })
+    rerender(<MarkDialog {...props} mark={{ ...before, start: 8, end: 11 }} text="XXX aaa bbb ccc" />)
+    expect(document.querySelector('blockquote')).toHaveTextContent('bbb')
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+    expect(onSave).toHaveBeenLastCalledWith({ kind: 'hebrew', note: '' })
+  })
+
   it('Save without a change of range sends no range; without the post text there are no word buttons', async () => {
     const { onSave } = open({ text: POST, saved: true, mark: { kind: 'hebrew', ...at('שתיים') } })
     await act(async () => {

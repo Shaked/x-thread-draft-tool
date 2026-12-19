@@ -353,6 +353,29 @@ describe('useMarks: optimistic writes', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('a cancelled new mark that a poll showed before its resolve answered leaves the screen too', async () => {
+    const { result } = start()
+    await settle()
+    const made = serverMark({ id: 'n8', kind: 'note', note: 'x' })
+    marksApi.create.mockResolvedValue(made)
+    let cleared
+    marksApi.resolve.mockImplementation(() => new Promise((resolve) => (cleared = resolve)))
+    let pending
+    act(() => {
+      pending = result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { cancelled: () => true })
+    })
+    await settle()
+    // A poll between the POST and the resolve has the new mark.
+    marksApi.list.mockResolvedValue(answer([made], '"1.p"'))
+    await act(async () => result.current.reload())
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['n8'])
+    await act(async () => {
+      cleared({ cleared: ['n8'], not_found: [], open: 0 })
+      await pending
+    })
+    expect(result.current.marks).toEqual([])
+  })
+
   it('the limit of 100 marks shows the server’s words', async () => {
     const { result, notify } = start()
     await settle()
