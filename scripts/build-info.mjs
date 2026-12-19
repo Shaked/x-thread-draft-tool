@@ -46,7 +46,7 @@ function summaryOf(body) {
       fence = !fence
       continue
     }
-    if (fence || line === '' || line.startsWith('#') || /^(Area|Link):/.test(line)) continue
+    if (fence || line === '' || line.startsWith('#') || /^(Area|Link|Use):/.test(line)) continue
     lines.push(line.replace(/^[-*+]\s+/, ''))
     if (lines.length === 3) break
   }

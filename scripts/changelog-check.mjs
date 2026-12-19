@@ -55,7 +55,7 @@ const MCP_TEXT = /^server\/mcp\/(?:render\/)?[^/]+\.js$/ // tool and prompt text
 // Entries that predate the MCP rule and lack the line. Existing entries may not be edited, so these are skipped (#622).
 const SHOT_EXEMPT = new Set(['docs/changelogs/20261127-200000-image-tool-wording.md'])
 const SHOT_DIR = 'docs/changelogs/img/'
-const SHOT_MAX = 200 * 1024 // at most 200 KB
+const SHOT_MAX = 200000 // at most 200,000 bytes: the owner-updates notice's pictureBytes, so a larger picture is never sent
 
 // Pages a person opens (#805). A change here cannot say "not needed": the entry names its page with `Screens: /<route>`.
 // server/share/ is the public share page (full HTML); server/oauth/ builds the consent page a person opens (#805);
@@ -85,7 +85,7 @@ export const isPage = (path) => PAGE_DIRS.some((dir) => path.startsWith(dir))
 /**
  * Pure: screenshot findings (#603, #805). A pull request that changes a visible file (src/, server/mcp/*.js, server/mcp/ui/,
  * server/share/, the files in SERVER_TEXT) must give each added entry one of: a `Screenshot:` line that is `img/<same name>.png` (plain, or as a markdown
- * image) with a PNG of at most 200 KB; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
+ * image) with a PNG of at most 200,000 bytes; `Screens: /<route>` (the picture is taken by CI, #805 task 2); or `Screenshot: not needed,
  * <reason>`, which is refused when the pull request changes a page. `sizeOf(path)` gives the bytes of a file, or null when it is missing.
  */
 export function checkScreenshots(nameStatus, readText, sizeOf) {
@@ -117,7 +117,7 @@ function entryScreenshotFindings(path, text, pageChange, sizeOf) {
   const png = `${SHOT_DIR}${name}.png`
   const size = sizeOf(png)
   if (size === null) return [`${png}: the screenshot is missing`]
-  return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200 KB`] : []
+  return size > SHOT_MAX ? [`${png}: the screenshot is ${size} bytes, over 200,000 bytes`] : []
 }
 
 /** The findings of each batch a pull request changes, and the entries those batches rewrite. */
