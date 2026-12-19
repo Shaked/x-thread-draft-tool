@@ -74,8 +74,8 @@ describe('/api/auth/me tells each account what it gets', () => {
     expect([normalFlags.look, normalFlags.components]).toEqual([forNormal, forNormal])
   })
 
-  it('answers the six flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
+  it('answers the seven flags and nothing about the audience', async () => {
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 
@@ -131,6 +131,36 @@ describe('the marks flag (docs/plans/draft-marks.md section 8)', () => {
     expect((await post({ name: 'marks', audience: 'all' })).status).toBe(200)
     expect((await me(normalCookie)).marks).toBe('on')
     expect((await post({ name: 'marks', value: 'blue' })).status).toBe(400)
+  })
+})
+
+describe('the mark_brush flag (docs/plans/draft-marks-brush.md Task 1)', () => {
+  beforeEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'mark_brush'")
+  })
+
+  it('is off for everyone, the admin too, until the admin sets it (no seed row)', async () => {
+    expect((await me(adminCookie)).mark_brush).toBe('off')
+    expect((await me(normalCookie)).mark_brush).toBe('off')
+    expect((await loadFlagConfig()).mark_brush).toEqual({ audience: 'admin', value: 'off' })
+  })
+
+  it.each([
+    ['none', 'off', 'off'],
+    ['admin', 'on', 'off'],
+    ['all', 'on', 'on']
+  ])('audience %s with value on: the admin gets %s and a normal account %s', async (audience, forAdmin, forNormal) => {
+    expect((await post({ name: 'mark_brush', value: 'on', audience })).status).toBe(200)
+    expect((await me(adminCookie)).mark_brush).toBe(forAdmin)
+    expect((await me(normalCookie)).mark_brush).toBe(forNormal)
+  })
+
+  it('the admin sets the value and the audience over REST, a bad value is refused, and it does not touch the marks flag', async () => {
+    expect((await post({ name: 'mark_brush', value: 'on' })).status).toBe(200)
+    expect((await post({ name: 'mark_brush', audience: 'all' })).status).toBe(200)
+    expect((await me(normalCookie)).mark_brush).toBe('on')
+    expect((await me(normalCookie)).marks).toBe('off')
+    expect((await post({ name: 'mark_brush', value: 'brush' })).status).toBe(400)
   })
 })
 

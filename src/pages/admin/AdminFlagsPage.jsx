@@ -28,6 +28,9 @@ const SHARE_VIEWS = [
 // Off and On, like the share view log (draft-marks plan section 8).
 const MARKS = SHARE_VIEWS
 
+// Also Off and On (draft-marks-brush plan section 5).
+const MARK_BRUSH = SHARE_VIEWS
+
 const HEADERS = [
   { value: 'right', label: 'Menu on the right' },
   { value: 'left', label: 'Menu on the left' }
@@ -147,6 +150,11 @@ export default function AdminFlagsPage() {
           <FlagControls flags={state.flags} name="marks" legend="Marks" options={MARKS} choose={choose('marks')} />
         </Section>
       )}
+      {flagOf(state.flags, 'mark_brush') && (
+        <Section title="Mark brush" headingLevel={2} description="Mark mode: swipe across words to mark them, and remove one word from a mark.">
+          <FlagControls flags={state.flags} name="mark_brush" legend="Mark brush" options={MARK_BRUSH} choose={choose('mark_brush')} />
+        </Section>
+      )}
     </Stack>
   )
 }
@@ -160,7 +168,7 @@ function FlagControls({ flags, name, legend, options, choose }) {
   const flag = flagOf(flags, name)
   return (
     <Stack gap={4}>
-      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views' && name !== 'marks') || name === 'encryption' ? 'column' : 'row'} />
+      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views' && name !== 'marks' && name !== 'mark_brush') || name === 'encryption' ? 'column' : 'row'} />
       <SegmentedControl legend="Who gets it" value={flag?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} help={flag?.removable ? removableText(options, flag.value) : undefined} />
     </Stack>
   )
