@@ -417,7 +417,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - a stale quote is 409 `stale_text`;
     - a write leaves `version` and the revision count unchanged;
     - `GET /drafts/:id` gives `has_marks` true with an open mark, and false with no marks, with the flag off and on a locked draft; the 304 answer is unchanged.
-  - Sealing on: the stored quote and note match `SEALED_RE` and read back plain.
+  - Sealing on: on a draft whose stored title and posts match `SEALED_RE`, mark `POST`, and `PATCH` with a new range, answer 201 and 200 with the anchored offsets (not 409 `stale_text`, not 500); the stored quote and note match `SEALED_RE` and read back plain.
   - Update these tests:
     - `tests/api/plaintext-leak-scan.test.js` (canary);
     - `tests/api/tenant-isolation.test.js` and `tests/api/view-as-private.test.js` (the new routes);
