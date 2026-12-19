@@ -228,7 +228,7 @@ Other places that change:
 - `server/routes/drafts.js` `GET /drafts/:id`: the 200 answer for a draft that is not locked gets `has_marks` (a boolean) beside `draft`. It is one more column of the existing single statement, so the route still runs one statement: `case when version = $3::int then null else (select (<flagValueSql('off')> = 'on') and not drafts.locked and exists (select 1 from draft_marks m where m.draft_id = drafts.id) from users u <flagJoin('marks')> where u.id = drafts.user_id) end as has_marks`. A scalar subquery, not a join, because the statement names `id`, `title` and the dates without a table and `users` has columns of the same names. It is `null` when unchanged, like the other columns of `UNLESS_UNCHANGED`, so the 304 poll returns nothing new and still answers before it is read. Flag off, a locked draft or no marks gives `false`. The locked answer and the 304 do not change.
 - `server/data-crypto.js`: `FIELDS` gets `markQuote` and `markNote`. The place is `{ userId, draftId: canonicalId(draftId), postId: <mark id>, field }`. The mark id is server-made and unique, so a sealed note moved to another mark does not open.
 - `server/routes/lock.js`: inside the lock transaction, `delete from draft_marks where draft_id = $1` (a locked draft must hold no text the server can read). Unlock does nothing.
-- `server/admin/delete-user.js`: add a `marks` count to the dry run. The rows go with the cascade.
+- `server/admin/delete-user.js`: add a `marks` count to the dry run. The rows go with the cascade. (done in Task 1)
 - `server/encrypt-job.js`:
   - `draft_marks.quote` and `draft_marks.note` go to `SEALED_COLUMNS`, with the comment "sealed on write by server/routes/marks.js; the job does not seal old plain marks, which are short-lived".
   - `draft_marks.post_id` and `draft_marks.kind` go to `NOT_USER_TEXT`.
@@ -401,7 +401,7 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
   - `src/utils/markAnchor.js`
   - `server/routes/marks.js` and `server/router.js`
   - `server/routes/drafts.js` (`has_marks` in `GET /drafts/:id`, section 5)
-  - `server/routes/lock.js` (delete marks on lock) and `server/admin/delete-user.js` (count)
+  - `server/routes/lock.js` (delete marks on lock; the `marks` count of `server/admin/delete-user.js` was done in Task 1)
   - `server/openapi.js`, `docs/agents/api.md` and `public/llms.txt`
   - `docs/architecture/capabilities.md` (rows; the MCP cells say `no: comes in ... Task 3`, the UI cells `Task 5`, the counts row `Task 8`)
 - Acceptance: everything in section 5, plus invariants I1 to I6 and I8.
@@ -424,7 +424,6 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
     - `tests/api/lock-draft.test.js` (marks are gone after a lock);
     - `tests/api/marks.test.js`, mark `POST`: record the statements with `setQueryImpl`, as `recordStatements()` in `tests/api/draft-poll.test.js` does, and expect the `… for update of d` statement before `select count(*)::int as mark_count from draft_marks …`, both between `BEGIN` and `COMMIT`;
     - `tests/api/marks.test.js` also runs a mark `POST` and a lock request at the same time, many rounds, and expects that the locked draft never holds a mark afterwards;
-    - `tests/api/admin-delete.test.js` (the count);
     - `tests/api/openapi.test.js` and `tests/api/llms-txt.test.js`;
     - `tests/api/surface-alignment.test.js`;
     - `tests/api/mcp-coverage.test.js` (POST and PATCH excluded with the section 6 reason; GET and resolve excluded "until docs/plans/draft-marks.md Task 3");
@@ -599,6 +598,10 @@ Deviations:
 - Validator review: the locking statement of mark `POST` and `PATCH` is written out: the flag is a scalar subquery and the lock is `for update of d`, because `for update` fails with the outer join of `flagJoin`; the count moved to its own statement later (Codex, fourth).
 - Codex finding on PR #993 (third): the locking statement selects `d.id` and `d.title`, which `openDraft` needs to open a sealed draft; the sealing-on test runs this exact sequence.
 - Codex finding on PR #993 (fourth): the mark count is its own statement after the row lock, not a subquery of the locking statement, so concurrent `POST`s cannot both pass the 100-mark limit. The PGlite test wrapper runs transactions one at a time, so the race itself is not checkable in the unit suite; Task 2 tests the order of statements (the `for update of d` statement, then the count) with a spy on the SQL, as `tests/api/draft-poll.test.js` does.
+- Task 1: `server/admin/delete-user.js` (the `marks` count in the dry run) moved from Task 2 to Task 1, with `tests/api/admin-schema.test.js` (`draft_marks` in the list of tables with a path to users) and `tests/api/admin-delete.test.js`: `admin-schema.test.js` fails for any new table that reaches users until the A9 delete counts cover it. Task 2's file list and tests are updated.
+- Task 1: also changed, outside its Files list, to keep tests and docs true: `tests/api/auth.test.js` and `tests/api/flag-audience.test.js` (the flags answer has the sixth key `marks`), `tests/api/oauth-migration.test.js` (the migration list), `server/openapi.js` (one word: the `flags` description names `marks`), and the flag lists in `docs/agents/api.md`, `docs/operations/admin.md` and `docs/features/platform-and-auth.md`. New test files: `tests/api/draft-marks-schema.test.js` (migration twice, range checks, cascade) and `tests/unit/markKinds.test.js`.
+- Task 1: the Marks section has its own one-sentence description (ui-design copy limit), not the flag's meaning.
+- Task 1: the changelog entry carries `Screenshot: img/20261219-001432-marks-flag-table-kinds.png`, an element shot of the Marks section at 390 px and scale 2, instead of `Screens: /admin/flags`: the CI picture of the whole page was 219,747 bytes, over the 200,000-byte limit, and the limit stays. The shot came from this branch's own build.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -628,7 +631,7 @@ Deviations:
 
 ## 13. Status
 - [x] Task 0: this plan (docs only), PR #993
-- [ ] Task 1: flag, table and kinds, PR —
+- [x] Task 1: flag, table and kinds, PR #994
 - [ ] Task 2: REST routes, anchoring, lock cleanup, PR —
 - [ ] Task 3: MCP reads and clears marks, for every client, PR —
 - [ ] Task 4: mark mode screen, PR —

@@ -74,8 +74,8 @@ describe('/api/auth/me tells each account what it gets', () => {
     expect([normalFlags.look, normalFlags.components]).toEqual([forNormal, forNormal])
   })
 
-  it('answers the five flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right' })
+  it('answers the six flags and nothing about the audience', async () => {
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 
@@ -102,6 +102,35 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('look', 'all', 'rare')
     await setConfig('components', 'all', 'rare')
     expect((await viewing()).flags).toMatchObject({ look: 'rare', components: 'rare' })
+  })
+})
+
+describe('the marks flag (docs/plans/draft-marks.md section 8)', () => {
+  beforeEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'marks'")
+  })
+
+  it('is off for everyone, the admin too, until the admin sets it (no seed row)', async () => {
+    expect((await me(adminCookie)).marks).toBe('off')
+    expect((await me(normalCookie)).marks).toBe('off')
+    expect((await loadFlagConfig()).marks).toEqual({ audience: 'admin', value: 'off' })
+  })
+
+  it.each([
+    ['none', 'off', 'off'],
+    ['admin', 'on', 'off'],
+    ['all', 'on', 'on']
+  ])('audience %s with value on: the admin gets %s and a normal account %s', async (audience, forAdmin, forNormal) => {
+    expect((await post({ name: 'marks', value: 'on', audience })).status).toBe(200)
+    expect((await me(adminCookie)).marks).toBe(forAdmin)
+    expect((await me(normalCookie)).marks).toBe(forNormal)
+  })
+
+  it('the admin sets the value and the audience over REST, and a bad value is refused', async () => {
+    expect((await post({ name: 'marks', value: 'on' })).status).toBe(200)
+    expect((await post({ name: 'marks', audience: 'all' })).status).toBe(200)
+    expect((await me(normalCookie)).marks).toBe('on')
+    expect((await post({ name: 'marks', value: 'blue' })).status).toBe(400)
   })
 })
 
