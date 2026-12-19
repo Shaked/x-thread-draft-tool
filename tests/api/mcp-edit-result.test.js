@@ -163,10 +163,12 @@ describe('#405 and #984: the result note on each draft tool', () => {
       const description = await descriptionOf(name)
       expect(description, name).toContain(NO_CARD_NOTE)
       expect(description, name).not.toContain(RESULT_NOTE)
+      expect(description, name).not.toContain(OLD_NOTE)
     }
     const duplicate = await descriptionOf('duplicate_draft')
     expect(duplicate).toContain(OLD_NOTE)
     expect(duplicate).not.toContain(NO_CARD_NOTE)
+    expect(duplicate).not.toContain(RESULT_NOTE)
   })
 
   it('#984: with mcp_write_card at every_write, the eight keep the result note before #984, and add_image_from_url has none', async () => {

@@ -158,6 +158,9 @@ describe('#984: the instructions, the skill and the prompts say to call get_draf
     const skill = readSkillResource('skill://x-thread-drafts/SKILL.md')[0].text
     expect(skill).toContain('call `get_draft` once')
     expect(skill).toContain('קרא ל-get_draft פעם אחת')
+    // The next step in workflow step 1 and in the English After-the-edit rule: a loss of either fails here.
+    expect(skill).toContain('Show the posts only when no card shows them. Then call `get_draft` once.')
+    expect(skill).toContain('Finally, call `get_draft` once.')
   })
 
   it('the thread prompts and the edit prompts say to call get_draft once after the last write', () => {
