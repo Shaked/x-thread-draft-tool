@@ -1,4 +1,5 @@
 import { markKindOf } from '../utils/markKinds'
+import { onTop } from '../utils/markStroke'
 import { tokensOf } from '../utils/markWords'
 import { detectRTL } from '../utils/textDir'
 import './MarkedText.css'
@@ -10,11 +11,12 @@ function usable(marks, length) {
     .filter((mark) => Number.isInteger(mark.start) && Number.isInteger(mark.end) && mark.end > mark.start && markKindOf(mark.kind))
 }
 
-// The mark a piece shows. Marks can overlap: the one that starts later wins (the later in the list on a tie), so a tap there opens that mark.
+// The mark a piece shows. Marks can overlap: `onTop` picks one (the one that starts later; the later in the list when nothing tells them apart),
+// so a tap there opens that mark.
 function markAt(marks, from, to) {
   let shown = null
   for (const mark of marks) {
-    if (mark.start <= from && mark.end >= to && (!shown || mark.start >= shown.start)) shown = mark
+    if (mark.start <= from && mark.end >= to && (!shown || onTop(mark, shown) >= 0)) shown = mark
   }
   return shown
 }

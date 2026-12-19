@@ -1,5 +1,6 @@
 // What a tap on a word does in mark mode (docs/plans/draft-marks.md 3.3). A pure function: the answer depends only on the post's text, the
 // marks drawn on it and the selected colour, like a highlighter. There is no "active" mark and no hidden state.
+import { onTop } from './markStroke'
 import { wordsOf } from './markWords'
 
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit).
@@ -7,8 +8,8 @@ const MAX_LENGTH = 1000
 
 const covers = (mark, word) => mark.start < word.end && mark.end > word.start
 
-// The mark a tap on a covered word opens: the one that starts later wins (the later in the list on a tie), as `MarkedText` draws it.
-const shownAt = (marks, word) => marks.filter((mark) => covers(mark, word)).reduce((top, mark) => (!top || mark.start >= top.start ? mark : top), null)
+// The mark a tap on a covered word opens: the one `onTop` puts on top (the later in the list when nothing tells them apart), as `MarkedText` draws it.
+const shownAt = (marks, word) => marks.filter((mark) => covers(mark, word)).reduce((top, mark) => (!top || onTop(mark, top) >= 0 ? mark : top), null)
 
 // The nearest mark of the chosen kind that covers the neighbour word (the earlier one when several do).
 const touching = (marks, neighbour, kind) =>

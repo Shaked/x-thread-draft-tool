@@ -16,6 +16,7 @@ const NONE = {
   flush: async () => true,
   create: () => {},
   grow: () => {},
+  merge: () => {},
   createNow: NOTHING,
   update: NOTHING,
   remove: NOTHING,

@@ -450,3 +450,247 @@ describe('useMarks: optimistic writes', () => {
     expect(result.current.marks).toEqual([])
   })
 })
+
+describe('useMarks: merge (the brush, docs/plans/draft-marks-brush.md 3.5)', () => {
+  const m1 = () => serverMark()
+  const m2 = () => serverMark({ id: 'm2', start: 8, end: 13, quote: 'three' })
+  const m3 = () => serverMark({ id: 'm3', start: 14, end: 18, quote: 'four' })
+  const JOINED = { start: 0, end: 13, quote: 'one two three' }
+  const ids = (hook) => hook.result.current.marks.map((mark) => mark.id)
+  const answerPatch = () => marksApi.update.mockImplementation(async (_draft, id, patch) => serverMark({ id, ...patch, updated_at: 't9' }))
+
+  it('shows the joined range and hides the absorbed marks at once, and writes nothing yet', async () => {
+    const hook = start({ marks: [m1(), m2(), m3()] })
+    await settle()
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    expect(ids(hook)).toEqual(['m1', 'm3'])
+    expect(hook.result.current.marks[0]).toMatchObject(JOINED)
+    expect(marksApi.update).not.toHaveBeenCalled()
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+  })
+
+  it('sends one PATCH 400 ms after the merge, then one resolve with every absorbed id', async () => {
+    const hook = start({ marks: [m1(), m2(), m3()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2', 'm3'], not_found: [], open: 0 })
+    act(() => hook.result.current.merge('m1', { start: 0, end: 18, quote: TEXT }, ['m2', 'm3']))
+    await wait(399)
+    expect(marksApi.update).not.toHaveBeenCalled()
+    await wait(1)
+    await settle()
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.update).toHaveBeenCalledWith('d1', 'm1', { start: 0, end: 18, quote: TEXT })
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m2', 'm3'])
+    expect(ids(hook)).toEqual(['m1'])
+  })
+
+  it('shows no toast when it works', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(400)
+    await settle()
+    expect(hook.notify).not.toHaveBeenCalled()
+  })
+
+  it('two merges inside the 400 ms send one PATCH and one resolve with the ids of both', async () => {
+    const hook = start({ marks: [m1(), m2(), m3()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: [], not_found: [], open: 0 })
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(200)
+    act(() => hook.result.current.merge('m1', { start: 0, end: 18, quote: TEXT }, ['m3']))
+    await wait(400)
+    await settle()
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.update).toHaveBeenCalledWith('d1', 'm1', { start: 0, end: 18, quote: TEXT })
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve.mock.calls[0][1].sort()).toEqual(['m2', 'm3'])
+  })
+
+  it('a dialog update of the keeper sends the waiting range and the waiting set, and clears it', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await act(async () => {
+      await hook.result.current.update('m1', { note: 'n' })
+    })
+    expect(marksApi.update).toHaveBeenCalledWith('d1', 'm1', { ...JOINED, note: 'n' })
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m2'])
+    await wait(1000)
+    // The timer was cancelled and the set cleared: nothing more goes out.
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+  })
+
+  it('an absorbed mark whose POST is in flight is resolved by its server id once it has answered', async () => {
+    const hook = start({ marks: [m1()] })
+    await settle()
+    let answerPost
+    marksApi.create.mockImplementation(() => new Promise((resolve) => (answerPost = resolve)))
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['srv'], not_found: [], open: 0 })
+    act(() => hook.result.current.create({ post_id: 'p1', start: 8, end: 13, quote: 'three', kind: 'hebrew' }))
+    const local = hook.result.current.marks.find((mark) => mark.id !== 'm1').id
+    await settle() // the POST is on its way
+    act(() => hook.result.current.merge('m1', JOINED, [local]))
+    expect(ids(hook)).toEqual(['m1'])
+    await wait(400)
+    // The PATCH is out, but the resolve waits for the POST to answer.
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    await act(async () => answerPost(serverMark({ id: 'srv', start: 8, end: 13, quote: 'three' })))
+    await settle()
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['srv'])
+    expect(ids(hook)).toEqual(['m1'])
+  })
+
+  it('an absorbed mark whose POST failed has no server row: it is left out of the resolve', async () => {
+    const hook = start({ marks: [m1(), m3()] })
+    await settle()
+    marksApi.create.mockRejectedValue(Object.assign(new Error('HTTP 500'), { status: 500 }))
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m3'], not_found: [], open: 0 })
+    act(() => hook.result.current.create({ post_id: 'p1', start: 8, end: 13, quote: 'three', kind: 'hebrew' }))
+    const local = hook.result.current.marks.find((mark) => !['m1', 'm3'].includes(mark.id)).id
+    await settle() // the POST failed and its mark left the screen
+    act(() => hook.result.current.merge('m1', { start: 0, end: 18, quote: TEXT }, [local, 'm3']))
+    await wait(400)
+    await settle()
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m3'])
+  })
+
+  it('an absorbed mark’s waiting grow sends no PATCH', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    act(() => hook.result.current.grow('m2', { start: 8, end: 18, quote: 'three four' }))
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(1000)
+    await settle()
+    expect(marksApi.update.mock.calls.map(([, id]) => id)).toEqual(['m1'])
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m2'])
+  })
+
+  it('a poll that answers between the PATCH and the resolve does not bring the absorbed marks back', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    // A poll is on its way when the stroke is lifted.
+    let answerPoll
+    marksApi.list.mockImplementation(() => new Promise((resolve) => (answerPoll = resolve)))
+    await wait(FAST_MS)
+    let answerResolve
+    answerPatch()
+    marksApi.resolve.mockImplementation(() => new Promise((resolve) => (answerResolve = resolve)))
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(400)
+    await settle()
+    // The PATCH has answered and the resolve is on its way: the poll answers now, with the server's old list.
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    await act(async () => answerPoll(answer([m1(), m2()], '"2.z"')))
+    expect(ids(hook)).toEqual(['m1'])
+    await act(async () => answerResolve({ cleared: ['m2'], not_found: [], open: 0 }))
+    await settle()
+    expect(ids(hook)).toEqual(['m1'])
+  })
+
+  it('does not poll while the merge waits for its 400 ms, nor between the PATCH and the resolve', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    expect(marksApi.list).toHaveBeenCalledTimes(1)
+    await wait(FAST_MS - 100)
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    let answerPatchNow
+    marksApi.update.mockImplementation(() => new Promise((resolve) => (answerPatchNow = resolve)))
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    await wait(100)
+    // The poll's tick came while the merge waits: skipped.
+    expect(marksApi.list).toHaveBeenCalledTimes(1)
+    await wait(300)
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    await act(async () => answerPatchNow(serverMark({ ...JOINED, updated_at: 't9' })))
+    await settle()
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed PATCH reads the list again, so the absorbed marks come back, and shows the toast', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    marksApi.update.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(400)
+    await settle()
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    expect(marksApi.list).toHaveBeenCalledTimes(2)
+    expect(ids(hook)).toEqual(['m1', 'm2'])
+    expect(hook.result.current.marks[0]).toMatchObject({ start: 0, end: 3 })
+    expect(hook.notify).toHaveBeenCalledWith('Mark not saved. Check your connection.', 'danger')
+  })
+
+  it('a failed resolve reads the list again and shows the toast; the absorbed marks work again afterwards', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    answerPatch()
+    marksApi.resolve.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await wait(400)
+    await settle()
+    expect(marksApi.list).toHaveBeenCalledTimes(2)
+    expect(ids(hook)).toEqual(['m1', 'm2'])
+    expect(hook.notify).toHaveBeenCalledWith('Mark not saved. Check your connection.', 'danger')
+    // The absorbed mark is an ordinary mark again: a grow of it is sent.
+    act(() => hook.result.current.grow('m2', { start: 8, end: 18, quote: 'three four' }))
+    await wait(400)
+    expect(marksApi.update).toHaveBeenLastCalledWith('d1', 'm2', { start: 8, end: 18, quote: 'three four' })
+  })
+
+  it('remove of a keeper with a waiting merge clears the absorbed marks with it', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m1', 'm2'], not_found: [], open: 0 })
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await act(async () => {
+      await hook.result.current.remove('m1')
+    })
+    expect(marksApi.update).not.toHaveBeenCalled()
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve.mock.calls[0][1].sort()).toEqual(['m1', 'm2'])
+    await wait(1000)
+    expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useMarks: clearQuietly', () => {
+  it('clears a mark with the resolve route, drops it from the list, and shows no toast', async () => {
+    const hook = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.resolve.mockResolvedValue({ cleared: ['m1'], not_found: [], open: 0 })
+    await act(async () => {
+      await hook.result.current.clearQuietly('m1')
+    })
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m1'])
+    expect(hook.result.current.marks).toEqual([])
+    expect(hook.notify).not.toHaveBeenCalled()
+  })
+
+  it('reads the list again when the resolve fails, still with no toast of its own', async () => {
+    const hook = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.resolve.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    await act(async () => {
+      await hook.result.current.clearQuietly('m1')
+    })
+    expect(marksApi.list).toHaveBeenCalledTimes(2)
+    expect(hook.notify).not.toHaveBeenCalled()
+  })
+})
