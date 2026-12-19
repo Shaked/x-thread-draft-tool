@@ -6,7 +6,7 @@
 
 Use: Open a draft, select a few words in a post, tap Mark text and write a note.
 Area: Editor
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1002
 
 ## Technical details
 

@@ -683,6 +683,6 @@ Deviations:
 - [x] Task 4: mark mode screen, PR #999
 - [x] Task 5: tap to mark and the mark dialog, PR #1000
 - [x] Task 6: marks list under each post, and the word buttons, PR #1001
-- [x] Task 7: mark selected text in edit mode, PR TBD
+- [x] Task 7: mark selected text in edit mode, PR #1002
 - [ ] Task 8: mark counts in the draft list, PR —
 - [ ] Task 9: finish and rollout handoff, PR —
