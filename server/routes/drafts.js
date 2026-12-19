@@ -244,8 +244,20 @@ async function deletableImageUrls(run, uid, id, posts) {
 }
 
 /**
+ * `mark_count` (docs/plans/draft-marks.md Task 8): the open marks of each draft, only while the marks flag is on for the caller (null
+ * otherwise, and the key is left out). The flag is read once for the whole list (its subquery names only $1); the count is one aggregate
+ * per listed draft on the draft_marks index, in the same statement, so the list still runs one statement. A locked draft holds no mark (I4).
+ */
+const MARK_COUNT = `case when (select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = $1) = 'on'
+    then (select count(*)::int from draft_marks m where m.draft_id = drafts.id) end as mark_count`
+
+/** A list row without a null `mark_count` (the flag is off): the answer then stays as it was before marks. */
+const withoutNullCount = ({ mark_count: count, ...row }) => (count === null ? row : { ...row, mark_count: count })
+
+/**
  * GET /api/drafts?published=true|false&limit=1..200 (default 100). view=summary returns counts per
  * draft instead of the posts (server/draft-stats.js); without view the answer is the full drafts.
+ * With the marks flag on, each draft also has `mark_count` (view-as sees it too: it is a count).
  */
 async function listDrafts({ request, url }) {
   const session = await requireUser(request)
@@ -258,10 +270,11 @@ async function listDrafts({ request, url }) {
   const view = url.searchParams.get('view')
   if (view !== null && view !== 'summary') throw new HttpError(400, 'view must be summary')
   const order = published ? 'published_at desc' : 'updated_at desc'
-  const { rows } = await query(
-    `select ${COLUMNS} from drafts where user_id = $1 and is_published = $2 order by ${order} limit $3`,
+  const { rows: found } = await query(
+    `select ${COLUMNS}, ${MARK_COUNT} from drafts where user_id = $1 and is_published = $2 order by ${order} limit $3`,
     [session.uid, published, limit]
   )
+  const rows = found.map(withoutNullCount)
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
   const drafts = (await Promise.all(rows.map((row) => openDraft(session, row)))).map((row) => shownDraft(session, row))

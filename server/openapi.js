@@ -457,7 +457,7 @@ export const OPENAPI = {
         parameters: [
           { name: 'published', in: 'query', required: true, schema: { type: 'string', enum: ['true', 'false'] } },
           { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 200, default: 100 } },
-          { name: 'view', in: 'query', required: false, description: 'summary: counts per draft (id, title, state, post_count, total_chars, over_limit_count, image_count, version) without the posts. Omit for full drafts.', schema: { type: 'string', enum: ['summary'] } }
+          { name: 'view', in: 'query', required: false, description: 'summary: counts per draft (id, title, state, post_count, total_chars, over_limit_count, image_count, version) without the posts. Omit for full drafts. In both, while the marks flag is on for the account, each draft also has mark_count: its open marks (0 for none; then read them with GET /drafts/{id}/marks). The key is absent with the flag off.', schema: { type: 'string', enum: ['summary'] } }
         ],
         responses: { ...json({ type: 'object', properties: { drafts: { type: 'array', items: draftRef } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED }
       },
