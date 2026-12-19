@@ -520,7 +520,8 @@ Tasks 2 and 4 can run side by side, and so can 3 and 5: they share no source fil
 - Files:
   - `src/components/PostMarks.jsx` and its CSS
   - `src/components/PostBox.jsx` (renders `PostMarks` from the context) and `src/components/MarkView.jsx` (the same, plus the "Marks on removed posts" list)
-  - `src/components/MarkDialog.jsx` ("Add word before" and "Add word after")
+  - `src/components/MarkDialog.jsx` ("Add word before" and "Add word after"; the dialog needs the post text for them, a new prop)
+  - `src/utils/marksContext.js` or `src/components/MarkView.jsx`: since Task 5 the dialog's open state lives in `MarkView` (mark mode only); a `PostMarks` row in edit mode needs to open the same dialog, so the state moves up (for example into the marks context, with the dialog drawn once inside `MarksProvider`).
 - Acceptance:
   - With the flag on, marks show under their posts in both modes, with the note line and "Text changed" for a stale mark.
   - A row opens the dialog: change the kind, write a note and Save; Remove clears the mark.
@@ -625,6 +626,12 @@ Deviations:
 - Task 4: the title field is disabled in mark mode ("read-only"), and the cards keep the page gutter on phones (the editor panel is full width there). The banner "Images upload automatically. Changes save as you type." is hidden in mark mode (a condition written as `[a, b].every(Boolean)`, so `DraftEditorBody` gains no branch).
 - Task 4: the changelog entry carries `Screenshot: img/<name>.png` (390 x 664 at scale 2, taken with Playwright against this branch's build, `marks` on for the dev admin) instead of `Screens: /draft/...`: the CI picture job takes a route with no session state, and mark mode needs a draft, the flag on (off by default) and the stored mode.
 - Task 4: `tests/e2e/draft-marks.spec.ts` signs in with the admin cookie session (every dev admin is one account, and a token per run reaches its 20-token limit) and puts the flag back to `off` in `afterAll`. WebKit: the Playwright config has no WebKit project, so R16 (no native selection or callout on a long press in iOS Safari) is not checked here; it is left to Shaked's try after Task 5.
+- Task 5: files outside the Task 5 list, to keep tests and docs true: `src/components/MarkedText.css` (`cursor: pointer` on the word spans: iOS Safari fires a click on plain text for a delegated handler only then), `tests/unit/MarkedText.test.jsx` (`MarkView` reads the marks from the context), `tests/unit/DraftEditor.markMode.test.jsx` (its api mock gets `marksApi`; new checks that no marks request is made where mark features are not available and that the marks load and draw where they are), `tests/e2e/draft-marks.spec.ts` and `docs/features/draft-marks.md`.
+- Task 5: `tests/e2e/draft-marks.spec.ts` described Task 4's state ("no marks request", "a tap does nothing yet"). Task 5 loads the marks and makes taps mark words, so the first test now checks that entering and leaving mark mode only reads marks (no write), the tap test keeps its style checks under a new name, and the flag-off test still checks that no marks request is made. The Task 5 cases run on their own Hebrew draft with touch taps (`hasTouch`); their writes go out with the app origin, as `tests/e2e/app-bar.spec.ts` does, because the local preview's origin (:4173) is refused by the server's Origin check (one origin in production).
+- Task 5: `MarkView` takes the marks from the marks context (`useMarksContext`) instead of a `marks` prop, and draws and taps only `ok` and `moved` marks. The dialog's open state lives in `MarkView`; Task 6 moves it where `PostMarks` can open it too (Task 6 text updated).
+- Task 5: details the plan left open, chosen small. A grow that would pass 1000 characters (the route limit) makes a new mark instead. A tap beside a mark of the chosen kind grows it even when a mark of another kind is drawn over the neighbour word. A failed write also reads the marks again. A 404 on a change says "This mark was already cleared." and drops the mark; a 404 on a new mark (its post or draft is gone) says "Mark not saved. Check your connection."; the 409 `too_many` shows the server's words. The note is saved trimmed, so a note of spaces counts as empty ("Write a note first"). `MarksProvider` is also off for a view-as session (the routes answer 403 there). The poll counts a change it reads as activity, as `useDraftLive` does, and drops an answer that crossed a write.
+- Task 5: the changelog entry has two pictures, both 390 x 664 at scale 2 from this branch's build: the `Screenshot:` line shows marks in three colours, and a second image under Technical details shows the note pop-up. The bottom sheet covers the posts (also at 390 x 844, tried), so one picture cannot show both, and `scripts/changelog-check.mjs` reads one `Screenshot:` line.
+- Task 5: the e2e spec ran locally on Chromium 1243 (`PLAYWRIGHT_BROWSERS_PATH` pointed at symlinks named for build 1255; nothing installed). WebKit is still not checked; the phone checks of R16 and R19 (long press, the keyboard with the note pop-up, Enter saves) are for Shaked's try, which this task's Handoff asks for. Task 3 has merged, so this task's Handoff gives rollout steps 1 and 2 and the `try-preview` label.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
@@ -658,7 +665,7 @@ Deviations:
 - [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
 - [x] Task 3: MCP reads and clears marks for every client, PR #998
 - [x] Task 4: mark mode screen, PR #999
-- [ ] Task 5: tap to mark and the mark dialog, PR —
+- [x] Task 5: tap to mark and the mark dialog, PR #TBD
 - [ ] Task 6: marks list under each post, and the word buttons, PR —
 - [ ] Task 7: mark selected text in edit mode, PR —
 - [ ] Task 8: mark counts in the draft list, PR —

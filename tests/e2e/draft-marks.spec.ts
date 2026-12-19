@@ -1,8 +1,8 @@
-// Mark mode on the draft screen (docs/plans/draft-marks.md Task 4). Runs in the required `chromium` project against the local API and the built app.
+// Mark mode on the draft screen (docs/plans/draft-marks.md Tasks 4 and 5). Runs in the required `chromium` project against the local API and the built app.
 // The flag `marks` is turned on for the admin audience in beforeAll with the admin's browser session (as the dev admin), and put back in afterAll;
 // no other spec reads it. The page signs in with that admin session (a cookie: every dev admin is one account, and a token per run would fill its
-// 20-token limit), so the account gets `marks: on`. A second, ordinary user has the flag off.
-// Mark mode has no marks request yet: every test also checks that none is sent.
+// 20-token limit), so the account gets `marks: on`. A second, ordinary user has the flag off and gets no marks request.
+// Task 5 (tap to mark, the mark dialog) runs on its own Hebrew draft at 390 x 664 with touch taps, and reads what the API holds after each tap.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -22,6 +22,7 @@ let adminCookie = ''
 let plainToken = ''
 let draftId = ''
 let plainDraftId = ''
+let hebrewDraftId = ''
 
 const HEBREW_FIRST = 'GitHub הוא מקום טוב לשמור קוד, ואני כותב שם כל יום.'
 const posts = [
@@ -29,6 +30,13 @@ const posts = [
   { id: 'p2', text: 'This is an English post with (brackets), "quotes" and a link https://example.com/a?b=1.', images: [], embeddedTweet: null },
   { id: 'p3', text: 'פוסט שלישי בעברית.\nעם שורה חדשה בתוכו, כדי לבדוק גם שורות.', images: [], embeddedTweet: null },
   { id: 'p4', text: 'A fourth post so the page is longer than the screen. '.repeat(4), images: [], embeddedTweet: null }
+]
+
+// The Hebrew draft of Task 5: words to tap, with punctuation at their edges and a line break.
+const HEBREW_POSTS = [
+  { id: 'h1', text: 'שלום לכולם, היום אני רוצה לספר לכם על הכלי החדש שבניתי.', images: [], embeddedTweet: null },
+  { id: 'h2', text: 'הוא עוזר לי לכתוב שרשורים בעברית\nולסמן מילים שצריך לתקן.', images: [], embeddedTweet: null },
+  { id: 'h3', text: 'אני מקווה שתאהבו אותו כמו שאני אוהב אותו.', images: [], embeddedTweet: null }
 ]
 
 async function adminSession() {
@@ -56,6 +64,9 @@ test.beforeAll(async () => {
   }
   draftId = await make({ origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}` }, 'Marks check')
   plainDraftId = await make({ authorization: `Bearer ${plainToken}` }, 'Marks off')
+  const hebrew = await api.post('/api/drafts', { headers: { origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}` }, data: { title: 'סימונים', posts: HEBREW_POSTS } })
+  expect(hebrew.ok(), await hebrew.text()).toBeTruthy()
+  hebrewDraftId = (await hebrew.json()).draft.id as string
   mkdirSync(OUT, { recursive: true })
 })
 
@@ -65,9 +76,16 @@ test.afterAll(async () => {
 })
 
 type Opened = { context: BrowserContext; page: Page; marksRequests: string[] }
+type OpenOptions = { plain?: boolean; id?: string; theme?: 'light' | 'dark'; mode?: 'mark' | 'edit'; height?: number; touch?: boolean; kind?: string }
 
-async function open(browser: Browser, width: number, options: { plain?: boolean; id?: string; theme?: 'light' | 'dark'; mode?: 'mark' | 'edit'; height?: number } = {}): Promise<Opened> {
-  const context = await browser.newContext({ viewport: { width, height: options.height ?? (width < 768 ? 664 : 800) }, deviceScaleFactor: 2, serviceWorkers: 'block', colorScheme: options.theme ?? 'light' })
+async function open(browser: Browser, width: number, options: OpenOptions = {}): Promise<Opened> {
+  const context = await browser.newContext({
+    viewport: { width, height: options.height ?? (width < 768 ? 664 : 800) },
+    deviceScaleFactor: 2,
+    serviceWorkers: 'block',
+    colorScheme: options.theme ?? 'light',
+    hasTouch: options.touch ?? false
+  })
   if (options.plain) {
     const bearer = `Bearer ${plainToken}`
     await context.route(`${ORIGIN}/**`, (route) => {
@@ -82,10 +100,11 @@ async function open(browser: Browser, width: number, options: { plain?: boolean;
   page.on('request', (request) => {
     if (/\/marks(\/|\?|$)/.test(new URL(request.url()).pathname)) marksRequests.push(`${request.method()} ${request.url()}`)
   })
-  await page.addInitScript(([theme, mode]) => {
+  await page.addInitScript(([theme, mode, kind]) => {
     if (theme) localStorage.setItem('xt-theme', theme)
     if (mode) localStorage.setItem('xt-draft-mode', mode)
-  }, [options.theme ?? null, options.mode ?? null] as const)
+    if (kind) localStorage.setItem('xt-mark-kind', kind)
+  }, [options.theme ?? null, options.mode ?? null, options.kind ?? null] as const)
   await page.goto(`${BASE}/draft/${options.id ?? draftId}`)
   await page.getByLabel('Draft title').waitFor()
   return { context, page, marksRequests }
@@ -126,7 +145,9 @@ test('enters mark mode with the button beside Lock, and Done leaves it; the mode
     await page.getByRole('button', { name: 'Done' }).click()
     await expect(page.locator('textarea.post-textarea')).toHaveCount(4)
     expect(await page.evaluate(() => localStorage.getItem('xt-draft-mode'))).toBe('edit')
-    expect(marksRequests, 'no marks request in this task').toEqual([])
+    // Entering and leaving mark mode writes no mark: the only marks requests are reads.
+    expect(marksRequests.length, 'the marks are read').toBeGreaterThan(0)
+    expect(marksRequests.filter((line) => !line.startsWith('GET ')), 'no mark is written').toEqual([])
   } finally {
     await context.close()
   }
@@ -206,20 +227,15 @@ test('a swatch changes the hint line and is remembered on the device', async ({ 
   }
 })
 
-test('a tap on a word does nothing yet: no mark, no request, the text is not selectable', async ({ browser }) => {
-  const { context, page, marksRequests } = await open(browser, 390)
+test('the text in mark mode is not selectable, keeps its lines and has no tap delay', async ({ browser }) => {
+  const { context, page } = await open(browser, 390)
   try {
     await enter(page)
-    const word = page.locator('.marked-text').nth(1).locator('[data-start]').first()
-    await word.click()
-    await expect(page.locator('mark')).toHaveCount(0)
-    await expect(page.getByRole('dialog')).toHaveCount(0)
     const style = await page.locator('.marked-text').first().evaluate((el) => {
       const css = getComputedStyle(el)
       return { select: css.userSelect, wrap: css.whiteSpace, touch: css.touchAction, lineHeight: parseFloat(css.lineHeight) / parseFloat(css.fontSize) }
     })
     expect(style).toEqual({ select: 'none', wrap: 'pre-wrap', touch: 'manipulation', lineHeight: 2 })
-    expect(marksRequests).toEqual([])
   } finally {
     await context.close()
   }
@@ -300,6 +316,228 @@ for (const theme of ['light', 'dark'] as const) {
     }
   })
 }
+
+// Task 5: tap to mark and the mark dialog, on the Hebrew draft at 390 x 664 with touch taps. Each test starts with no marks.
+type ApiMark = { id: string; post_id: string; kind: string; start: number; end: number; quote: string; note: string }
+const adminHeaders = () => ({ origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}` })
+async function marksOn(id = hebrewDraftId): Promise<ApiMark[]> {
+  const answer = await api.get(`/api/drafts/${id}/marks`, { headers: adminHeaders() })
+  expect(answer.ok(), await answer.text()).toBeTruthy()
+  return (await answer.json()).marks as ApiMark[]
+}
+async function clearMarks(id = hebrewDraftId) {
+  const ids = (await marksOn(id)).map((mark) => mark.id)
+  if (ids.length === 0) return
+  const cleared = await api.post(`/api/drafts/${id}/marks/resolve`, { headers: adminHeaders(), data: { ids } })
+  expect(cleared.ok(), await cleared.text()).toBeTruthy()
+}
+const offsetsOf = (post: number, quote: string) => {
+  const start = HEBREW_POSTS[post - 1].text.indexOf(quote)
+  expect(start, `"${quote}" is in post ${post}`).toBeGreaterThanOrEqual(0)
+  return { start, end: start + quote.length }
+}
+async function addMark(post: number, quote: string, kind: string, note = '') {
+  const made = await api.post(`/api/drafts/${hebrewDraftId}/marks`, { headers: adminHeaders(), data: { post_id: HEBREW_POSTS[post - 1].id, ...offsetsOf(post, quote), quote, kind, note } })
+  expect(made.status(), await made.text()).toBe(201)
+}
+// The span of a word in post `post` (1-based): the one whose offsets cut that word out of the post text (a space span has the same offsets).
+const wordSpan = (page: Page, post: number, word: string) => {
+  const { start, end } = offsetsOf(post, word)
+  return page.locator('.marked-text').nth(post - 1).locator(`span[data-start="${start}"][data-end="${end}"]`).filter({ hasText: word }).first()
+}
+const summary = async () => (await marksOn()).map((mark) => [mark.kind, mark.quote, mark.start, mark.end, mark.note])
+// In the local setup the page is served on :4173 and proxied to the dev API on :8787, whose origin is the app origin, so the server's Origin
+// check refuses a cookie write that carries :4173 (in production both are one origin). As in app-bar.spec.ts, writes are sent with the app
+// origin from here; the server is untouched. Chromium ignores an Origin override on continue(), so the request is fetched and fulfilled.
+async function writesFromAppOrigin(context: BrowserContext) {
+  if (APP_ORIGIN === ORIGIN) return
+  await context.route(`${ORIGIN}/api/**`, async (route) => {
+    if (['GET', 'HEAD'].includes(route.request().method())) return route.continue()
+    const response = await route.fetch({ headers: { ...route.request().headers(), origin: APP_ORIGIN }, maxRedirects: 0 })
+    return route.fulfill({ response })
+  })
+}
+const openHebrew = async (browser: Browser, kind: string, options: OpenOptions = {}) => {
+  const opened = await open(browser, 390, { id: hebrewDraftId, mode: 'mark', touch: true, kind, ...options })
+  await writesFromAppOrigin(opened.context)
+  await opened.page.getByRole('group', { name: 'Mark colour' }).waitFor()
+  return opened
+}
+
+test('a tap marks a word, and a tap on the next word grows the mark; the API holds what the screen shows', async ({ browser }) => {
+  await clearMarks()
+  const { context, page } = await openHebrew(browser, 'hebrew')
+  try {
+    const today = offsetsOf(1, 'היום')
+    await wordSpan(page, 1, 'היום').tap()
+    await expect(page.locator('mark.mark--hebrew')).toHaveText('היום')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect.poll(summary).toEqual([['hebrew', 'היום', today.start, today.end, '']])
+    const { id } = (await marksOn())[0]
+
+    await wordSpan(page, 1, 'אני').tap()
+    await expect(page.locator('mark.mark--hebrew')).toHaveText('היום אני')
+    await expect.poll(summary).toEqual([['hebrew', 'היום אני', today.start, offsetsOf(1, 'אני').end, '']])
+    expect((await marksOn())[0].id, 'the same mark grew').toBe(id)
+
+    // A word before the mark grows it too, and the comma between them goes with it.
+    await wordSpan(page, 1, 'לכולם').tap()
+    await expect(page.locator('mark.mark--hebrew')).toHaveText('לכולם, היום אני')
+    await expect.poll(summary).toEqual([['hebrew', 'לכולם, היום אני', offsetsOf(1, 'לכולם').start, offsetsOf(1, 'אני').end, '']])
+
+    // Another colour beside it makes a new mark, it does not grow this one.
+    await page.locator('.ui-swatch__option').nth(2).tap()
+    await wordSpan(page, 1, 'רוצה').tap()
+    await expect(page.locator('mark.mark--shorter')).toHaveText('רוצה')
+    await expect.poll(async () => (await marksOn()).length).toBe(2)
+  } finally {
+    await context.close()
+  }
+})
+
+test('with My note a tap opens the note pop-up at once and saves nothing; Enter saves the mark with its note, Cancel leaves none', async ({ browser }) => {
+  await clearMarks()
+  const { context, page } = await openHebrew(browser, 'note')
+  try {
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await wordSpan(page, 2, 'שרשורים').tap()
+    await expect(dialog).toBeVisible()
+    await expect(page.getByLabel('Note', { exact: true })).toBeFocused()
+    await expect(dialog.locator('blockquote')).toHaveText('שרשורים')
+    expect(await marksOn(), 'nothing is saved before Save').toEqual([])
+    await page.getByRole('button', { name: 'Cancel' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn(), 'Cancel leaves no mark').toEqual([])
+
+    await wordSpan(page, 2, 'שרשורים').tap()
+    await expect(page.getByLabel('Note', { exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
+    await page.getByLabel('Note', { exact: true }).fill('לכתוב את זה בלשון יחיד')
+    await page.keyboard.press('Enter')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('mark.mark--note')).toHaveText('שרשורים')
+    const words = offsetsOf(2, 'שרשורים')
+    expect(await summary()).toEqual([['note', 'שרשורים', words.start, words.end, 'לכתוב את זה בלשון יחיד']])
+
+    // The next word grows the note mark, with no pop-up, across the line break too.
+    await wordSpan(page, 2, 'בעברית').tap()
+    await wordSpan(page, 2, 'ולסמן').tap()
+    await expect(page.locator('mark.mark--note')).toHaveText('שרשורים בעברית\nולסמן')
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(summary).toEqual([['note', 'שרשורים בעברית\nולסמן', words.start, offsetsOf(2, 'ולסמן').end, 'לכתוב את זה בלשון יחיד']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a tap on a mark opens it with Save focused; Remove mark clears it', async ({ browser }) => {
+  await clearMarks()
+  await addMark(3, 'מקווה', 'clearer', 'לא ברור')
+  const { context, page } = await openHebrew(browser, 'hebrew')
+  try {
+    await expect(page.locator('mark.mark--clearer')).toHaveText('מקווה')
+    await wordSpan(page, 3, 'מקווה').tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save' })).toBeFocused()
+    await expect(page.getByLabel('Note', { exact: true })).toHaveValue('לא ברור')
+    await expect(page.getByRole('radio', { name: 'Make it clearer' }).last()).toBeChecked()
+    await page.getByRole('button', { name: 'Remove mark' }).tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('Mark removed')).toBeVisible()
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn()).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('a mark cleared elsewhere (by an AI app) disappears within 4 s', async ({ browser }) => {
+  await clearMarks()
+  await addMark(1, 'שלום', 'voice')
+  const { context, page } = await openHebrew(browser, 'hebrew')
+  try {
+    await expect(page.locator('mark.mark--voice')).toHaveText('שלום')
+    await clearMarks()
+    // 4 s is the poll; the rest is for the request.
+    await expect(page.locator('mark')).toHaveCount(0, { timeout: 5_000 })
+  } finally {
+    await context.close()
+  }
+})
+
+test('a server failure puts the screen back and shows the toast', async ({ browser }) => {
+  await clearMarks()
+  const { context, page } = await openHebrew(browser, 'hebrew')
+  try {
+    const fail = (method: string) => page.route(/\/api\/drafts\/[^/]+\/marks(\/[^/]+)?$/, (route) =>
+      route.request().method() === method ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Server error' }) }) : route.fallback())
+    await fail('POST')
+    await wordSpan(page, 1, 'הכלי').tap()
+    await expect(page.getByText('Mark not saved. Check your connection.')).toBeVisible()
+    await expect(page.locator('mark')).toHaveCount(0)
+    expect(await marksOn()).toEqual([])
+    await page.unrouteAll({ behavior: 'wait' })
+
+    // A grow that fails goes back to the mark the server has.
+    await wordSpan(page, 1, 'הכלי').tap()
+    await expect.poll(async () => (await marksOn()).length).toBe(1)
+    await fail('PATCH')
+    await wordSpan(page, 1, 'החדש').tap()
+    await expect(page.locator('mark.mark--hebrew')).toHaveText('הכלי החדש')
+    await expect(page.locator('mark.mark--hebrew')).toHaveText('הכלי')
+    expect(await summary()).toEqual([['hebrew', 'הכלי', offsetsOf(1, 'הכלי').start, offsetsOf(1, 'הכלי').end, '']])
+  } finally {
+    await context.close()
+  }
+})
+
+test('pictures: a Hebrew draft with 3 marks, right to left, and the note pop-up', async ({ browser }) => {
+  await clearMarks()
+  await addMark(1, 'שלום לכולם', 'hebrew')
+  await addMark(1, 'הכלי החדש', 'note', 'לכתוב את שם הכלי')
+  await addMark(2, 'שרשורים', 'shorter')
+  const marked = await openHebrew(browser, 'hebrew')
+  try {
+    const { page } = marked
+    await expect(page.locator('mark')).toHaveCount(3)
+    await page.screenshot({ path: path.join(OUT, 'marks-390.png') })
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('dir', 'rtl')
+      document.documentElement.setAttribute('lang', 'he')
+    })
+    expect(await noSidewaysScroll(page)).toBe(true)
+    await page.screenshot({ path: path.join(OUT, 'marks-390-rtl.png') })
+  } finally {
+    await marked.context.close()
+  }
+  // The note pop-up of a saved mark, a bottom sheet with Save focused.
+  const dialogShot = await openHebrew(browser, 'hebrew')
+  try {
+    const { page } = dialogShot
+    await expect(page.locator('mark')).toHaveCount(3)
+    await wordSpan(page, 1, 'הכלי').tap()
+    const dialog = page.getByRole('dialog', { name: 'Mark' })
+    await expect(dialog).toBeVisible()
+    await expect(page.getByLabel('Note', { exact: true })).toHaveValue('לכתוב את שם הכלי')
+    // The sheet slides up: wait until it stands still.
+    await expect.poll(async () => {
+      const before = (await box(dialog)).y
+      await page.waitForTimeout(100)
+      return (await box(dialog)).y === before
+    }).toBe(true)
+    const sheet = await box(dialog)
+    expect(sheet.y, 'the whole sheet is on the screen').toBeGreaterThanOrEqual(0)
+    expect(sheet.y + sheet.height, 'the sheet ends at the screen bottom').toBeLessThanOrEqual(664 + 1)
+    await page.screenshot({ path: path.join(OUT, 'mark-dialog-390.png'), animations: 'disabled' })
+    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze()
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id), 'the dialog has no serious axe issue').toEqual([])
+  } finally {
+    await dialogShot.context.close()
+    await clearMarks()
+  }
+})
 
 // The pictures of the screen: 390 x 664, light and dark, and right to left (the page root in Hebrew, as ui-shot does with --langs he).
 for (const theme of ['light', 'dark'] as const) {

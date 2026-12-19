@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import MarkedText from '../../src/components/MarkedText.jsx'
 import MarkView from '../../src/components/MarkView.jsx'
+import { MarksContext } from '../../src/utils/marksContext.js'
 
 afterEach(cleanup)
 
@@ -120,13 +121,18 @@ describe('MarkView', () => {
     expect(container.querySelector('textarea, input, [contenteditable], [draggable], img')).toBeNull()
   })
 
-  it('draws each mark on its own post only', () => {
+  it('draws each mark on its own post only, and only the marks found in the text', () => {
     const marks = [
-      { id: 'a', post_id: 'p1', kind: 'hebrew', start: 0, end: 5 },
-      { id: 'b', post_id: 'p2', kind: 'note', start: 0, end: 3 },
-      { id: 'gone', post_id: 'removed', kind: 'voice', start: 0, end: 3 }
+      { id: 'a', post_id: 'p1', kind: 'hebrew', start: 0, end: 5, status: 'ok' },
+      { id: 'stale', post_id: 'p1', kind: 'shorter', start: 6, end: 10, status: 'stale' },
+      { id: 'b', post_id: 'p2', kind: 'note', start: 0, end: 3, status: 'moved' },
+      { id: 'gone', post_id: 'removed', kind: 'voice', start: 0, end: 3, status: 'gone' }
     ]
-    const { container } = render(<MarkView posts={posts} marks={marks} />)
+    const { container } = render(
+      <MarksContext.Provider value={{ marks }}>
+        <MarkView posts={posts} kind="hebrew" />
+      </MarksContext.Provider>
+    )
     const drawn = [...container.querySelectorAll('.marked-text')].map((p) => [...p.querySelectorAll('mark')].map((mark) => mark.dataset.mark))
     expect(drawn).toEqual([['a'], ['b'], []])
   })
