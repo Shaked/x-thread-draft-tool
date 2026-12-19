@@ -646,7 +646,7 @@ Deviations:
 - [x] Task 0: this plan (docs only), PR #993
 - [x] Task 1: flag, table and kinds, PR #994
 - [x] Task 2: REST routes, anchoring and lock cleanup, PR #996
-- [x] Task 3: MCP reads and clears marks for every client, PR #TBD
+- [x] Task 3: MCP reads and clears marks for every client, PR #998
 - [ ] Task 4: mark mode screen, PR —
 - [ ] Task 5: tap to mark and the mark dialog, PR —
 - [ ] Task 6: marks list under each post, and the word buttons, PR —
