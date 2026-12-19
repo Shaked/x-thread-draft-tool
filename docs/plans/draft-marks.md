@@ -215,12 +215,12 @@ Rules:
 
 How POST works:
 1. Validate the body, then `const sealer = await sealerFor(session)` before any transaction, as `server/routes/lock.js` does: on a cold instance the sealer runs its own queries, and inside the transaction the pool's only connection is taken.
-2. Open a transaction and run one statement: the draft row with `for update` (posts, locked, is_published), the flag value and the mark count. This is the same row lock that `server/routes/lock.js` takes, so a lock and a mark write never interleave: either the mark is inserted before the lock deletes the marks, or the mark write sees `locked` and answers 409 (I4).
+2. Open a transaction and run one statement that locks only the draft row: `select d.posts, d.locked, d.is_published, (select <flagValueSql('off')> from users u <flagJoin('marks')> where u.id = d.user_id) as marks_flag, (select count(*) from draft_marks m where m.draft_id = d.id) as mark_count from drafts d where d.id = $1 and d.user_id = $2 for update of d`. The flag and the count are scalar subqueries, because Postgres refuses `for update` with an outer join or an aggregate at the same level, and `for update of d` does not lock the `users` or `feature_flags` row (`server/admin/flags.js` locks that row when a flag changes). This is the same row lock that `server/routes/lock.js` takes, so a lock and a mark write never interleave: either the mark is inserted before the lock deletes the marks, or the mark write sees `locked` and answers 409 (I4).
 3. `openDraft(session, stored, q)` with the transaction's query runner `q`, and find the post. Every read inside the transaction uses `q`.
 4. Run `anchorMark` with the offsets and quote that were sent: `ok` or `moved` stores the anchored offsets, `stale` answers 409. This is how an unsaved edit in another tab is caught.
 5. Pick the id with `randomUUID()`.
 6. With the sealer from step 1 (a key is present), seal the quote and the note. An empty note is stored as `''`. Plain text never reaches SQL when sealing is on.
-7. Insert, then commit. Steps 2 to 7 are one transaction. `PATCH` gets its sealer first in the same way, then takes the same `for update` lock in its own transaction, with `q` for every read, before it changes a mark.
+7. Insert, then commit. Steps 2 to 7 are one transaction. `PATCH` gets its sealer first in the same way, then takes the same `for update of d` lock, with the same statement shape, in its own transaction, with `q` for every read, before it changes a mark.
 
 Reads `readValues` the quote and the note. A value that does not open answers as the draft routes do (500 or 503).
 
@@ -595,6 +595,7 @@ Deviations:
 - Validator review: Task 9 no longer edits `docs/plans/index.md` (a stub, as is `docs/plans/current.md`); the plan is marked done in its own header and section 13.
 - Validator review: the `useDraftLive` poll constants are not exported today; Task 5 exports them and lists `src/utils/useDraftLive.js` in its Files.
 - Codex finding on PR #993 (second): mark `POST` and `PATCH` get the sealer with `sealerFor(session)` before the transaction and pass the transaction's `q` to `openDraft` and every read inside it, as `server/routes/lock.js` does; otherwise a cold instance waits for the pool's only connection and the write times out.
+- Validator review: the locking statement of mark `POST` and `PATCH` is written out: the flag and the mark count are scalar subqueries and the lock is `for update of d`, because `for update` fails with the outer join of `flagJoin` and with `count(*)` at the same level, and a plain `for update` would also lock the `feature_flags` row.
 
 ## 12. Risks and open questions (each with the default taken)
 | # | Question or risk | Default |
