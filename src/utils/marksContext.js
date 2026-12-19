@@ -17,6 +17,7 @@ const NONE = {
   create: () => {},
   grow: () => {},
   merge: () => {},
+  clearQuietly: async () => {},
   createNow: NOTHING,
   update: NOTHING,
   remove: NOTHING,

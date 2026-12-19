@@ -255,6 +255,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
   // An absorbed mark's queue is done: its server row is cleared (success) or must work again (failure, the list is read again).
   const release = (other) => {
+    other.dead = false
     if (queues.current.get(other.id) === other) queues.current.delete(other.id)
   }
   const clearAbsorbed = async (others) => {
@@ -390,6 +391,9 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
         say('Mark removed', 'neutral')
         return { ok: true }
       } catch (error) {
+        // The marks a waiting merge took in were hidden: they work again, and the list is read again so they show.
+        others.forEach(release)
+        if (others.length) reload()
         say(failureOf(error))
         return { ok: false, status: error?.status }
       }

@@ -18,6 +18,7 @@ const hasNote = (mark) => typeof mark.note === 'string' && mark.note.length > 0
 export function onTop(a, b) {
   if (a.start !== b.start) return a.start - b.start
   if (a.end !== b.end) return b.end - a.end
+  if (!a.created_at && !b.created_at) return 0
   if (a.created_at === b.created_at) return 0
   if (!a.created_at) return 1
   if (!b.created_at) return -1

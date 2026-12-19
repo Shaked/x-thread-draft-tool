@@ -654,6 +654,50 @@ describe('useMarks: merge (the brush, docs/plans/draft-marks-brush.md 3.5)', () 
     expect(marksApi.update).toHaveBeenLastCalledWith('d1', 'm2', { start: 8, end: 18, quote: 'three four' })
   })
 
+  it('a failed PATCH while an absorbed mark’s POST is pending: the POST answers and a grow of that mark is sent', async () => {
+    const hook = start({ marks: [m1()] })
+    await settle()
+    let answerPost
+    marksApi.create.mockImplementation(() => new Promise((resolve) => (answerPost = resolve)))
+    marksApi.update.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 0 }))
+    act(() => hook.result.current.create({ post_id: 'p1', start: 8, end: 13, quote: 'three', kind: 'hebrew' }))
+    const local = hook.result.current.marks.find((mark) => mark.id !== 'm1').id
+    await settle() // the POST is on its way
+    act(() => hook.result.current.merge('m1', JOINED, [local]))
+    await wait(400)
+    await settle()
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    await act(async () => answerPost(serverMark({ id: 'srv', start: 8, end: 13, quote: 'three' })))
+    answerPatch()
+    act(() => hook.result.current.grow('srv', { start: 8, end: 18, quote: 'three four' }))
+    await wait(400)
+    await settle()
+    expect(marksApi.update).toHaveBeenCalledTimes(2)
+    expect(marksApi.update).toHaveBeenLastCalledWith('d1', 'srv', { start: 8, end: 18, quote: 'three four' })
+  })
+
+  it('a failed remove of a keeper with a waiting merge brings the absorbed marks back, and a grow of one is sent', async () => {
+    const hook = start({ marks: [m1(), m2()] })
+    await settle()
+    marksApi.resolve.mockRejectedValueOnce(Object.assign(new Error('offline'), { status: 0 }))
+    act(() => hook.result.current.merge('m1', JOINED, ['m2']))
+    await act(async () => {
+      await hook.result.current.remove('m1')
+    })
+    expect(hook.notify).toHaveBeenCalledWith('Mark not saved. Check your connection.', 'danger')
+    // The list is read again (the server still has both marks).
+    expect(marksApi.list).toHaveBeenCalledTimes(2)
+    expect(ids(hook)).toEqual(['m1', 'm2'])
+    await wait(FAST_MS)
+    answerPatch()
+    act(() => hook.result.current.grow('m2', { start: 8, end: 18, quote: 'three four' }))
+    await wait(400)
+    await settle()
+    expect(marksApi.update).toHaveBeenCalledTimes(1)
+    expect(marksApi.update).toHaveBeenCalledWith('d1', 'm2', { start: 8, end: 18, quote: 'three four' })
+  })
+
   it('remove of a keeper with a waiting merge clears the absorbed marks with it', async () => {
     const hook = start({ marks: [m1(), m2()] })
     await settle()
