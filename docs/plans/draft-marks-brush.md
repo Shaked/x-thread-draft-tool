@@ -367,7 +367,7 @@ What else changed:
 - Design review (fable): risks R16 to R20 are new (the tie rule with the flag off, a tap that slips, the keyboard at a lift, "Remove word" beside "Cancel", 330 px of text on a phone), and the defaults of R1, R2, R3, R4, R10 and R13 changed with the rulings above. Invariants I-B9 and I-B10 are new, and I-B4 and I-B6 say more.
 
 ## 12. Status
-- [ ] Task 0: this plan (docs only)
+- [x] Task 0: this plan (docs only), PR #1008
 - [ ] Task 1: the `mark_brush` flag
 - [ ] Task 2: stroke rules and writes
 - [ ] Task 3: the brush in mark mode
