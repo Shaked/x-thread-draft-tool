@@ -129,6 +129,15 @@ describe('MarkedText', () => {
     expect(p.querySelector('[data-start]')).toBeNull()
   })
 
+  it('has the brush class only with `brush`, and takes no `preview` prop: the preview comes in `marks`', () => {
+    expect(draw('one two', []).className).toBe('marked-text')
+    cleanup()
+    expect(render(<MarkedText text="one two" marks={[]} brush />).container.querySelector('p').className).toBe('marked-text marked-text--brush')
+    cleanup()
+    const p = render(<MarkedText text="one two" marks={[]} preview={{ start: 0, end: 3, kind: 'hebrew' }} />).container.querySelector('p')
+    expect(p.querySelector('mark')).toBeNull()
+  })
+
   it('has no textarea and no input: the text is read only', () => {
     const { container } = render(<MarkedText text="one" marks={[]} />)
     expect(container.querySelector('textarea, input, [contenteditable]')).toBeNull()

@@ -32,7 +32,7 @@ const draft = (over = {}) => ({
   posts: [{ id: 'p1', text: 'GitHub הוא כלי טוב', images: [] }, { id: 'p2', text: 'second post', images: [] }],
   ...over
 })
-const owner = (marks = 'on') => ({ id: 'u1', login: 'owner', flags: { marks } })
+const owner = (marks = 'on', mark_brush) => ({ id: 'u1', login: 'owner', flags: { marks, ...(mark_brush ? { mark_brush } : {}) } })
 
 function renderEditor(user = owner()) {
   return render(
@@ -104,6 +104,34 @@ describe('DraftEditor mark mode', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Rephrase like me' }))
     expect(screen.getByText('Tap words: Rephrase like me')).toBeInTheDocument()
     expect(draftsApi.update).not.toHaveBeenCalled()
+  })
+
+  it('with the flag mark_brush off, mark mode is what main has: the old hint, no brush class, no listener on the view (brush plan I-B6)', async () => {
+    const add = vi.spyOn(Element.prototype, 'addEventListener')
+    renderEditor(owner('on', 'off'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(screen.getByText('Tap words: Fix the Hebrew')).toBeInTheDocument()
+    expect(screen.queryByText(/Swipe/)).toBeNull()
+    expect(document.querySelector('.marked-text--brush')).toBeNull()
+    expect([...document.querySelectorAll('.marked-text')].map((p) => p.className)).toEqual(['marked-text', 'marked-text'])
+    const own = add.mock.calls.filter((_call, index) => add.mock.contexts[index]?.classList?.contains('mark-view')).map(([name]) => name)
+    expect(own).toEqual([])
+    add.mockRestore()
+  })
+
+  it('with the flag mark_brush on, the hint says swipe and the text has the brush class', async () => {
+    renderEditor(owner('on', 'on'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Mark words' }))
+    await screen.findByRole('group', { name: 'Mark colour' })
+    expect(screen.getByText('Swipe or tap words: Fix the Hebrew')).toBeInTheDocument()
+    expect([...document.querySelectorAll('.marked-text')].map((p) => p.className)).toEqual(['marked-text marked-text--brush', 'marked-text marked-text--brush'])
+  })
+
+  it('with marks off, mark_brush on shows nothing of marks either', async () => {
+    renderEditor(owner('off', 'on'))
+    await screen.findByLabelText('Post 1 text')
+    expect(screen.queryByRole('button', { name: 'Mark words' })).toBeNull()
   })
 
   it('opens in mark mode when it was the last mode on this device', async () => {
