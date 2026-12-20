@@ -395,5 +395,5 @@ What else changed:
 - [x] Task 1: the `mark_brush` flag (PR #1009)
 - [x] Task 2: stroke rules and writes (PR #1010)
 - [x] Task 3: the brush in mark mode (PR #1012)
-- [x] Task 4: Remove word (PR TBD)
+- [x] Task 4: Remove word (PR #1016)
 - [ ] Task 5: finish

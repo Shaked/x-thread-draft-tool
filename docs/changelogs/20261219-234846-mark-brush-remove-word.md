@@ -4,7 +4,7 @@
 - From the middle of a mark it becomes two marks with the same colour and note; from an end it gets shorter.
 
 Area: Editor
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1016
 
 ## Technical details
 
