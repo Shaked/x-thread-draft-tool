@@ -1,6 +1,6 @@
 # Plan: a finger brush for mark mode, and removing one word from a mark
 
-Owner: Shaked. Planner: Opus, 2026-12-19. Status: planned (Task 0). Design check: done on 2026-12-19, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`); its changes are the "Design review (fable)" lines in section 11. Builds on `docs/plans/draft-marks.md` (Tasks 0 to 9 merged, `main` at bb5bc79); "the marks plan" below means that file, and "M3.3" means its section 3.3.
+Owner: Shaked. Planner: Opus, 2026-12-19. Status: done (Tasks 0 to 4 merged, Task 5 is its docs PR; the phone checks of Task 3 and Task 4 are not yet reported by Shaked, see `docs/features/draft-marks.md`). Design check: done on 2026-12-19, before Task 1, by the design role (fable, `.claude/rules/stack-models.md`); its changes are the "Design review (fable)" lines in section 11. Builds on `docs/plans/draft-marks.md` (Tasks 0 to 9 merged, `main` at bb5bc79); "the marks plan" below means that file, and "M3.3" means its section 3.3.
 Roles (`.claude/rules/stack-models.md`): planner Opus; design check fable (done 2026-12-19; its changes are under "Design review (fable)" in section 11); executor Sonnet, effort high, one task per PR; validator Opus.
 Each PR body says `Implements docs/plans/draft-marks-brush.md Task <n>`, which the net-lines rule needs.
 
@@ -348,6 +348,7 @@ Deviations:
 - Task 4: "Remove word" shows only while the mark's range is the one it had at the tap (`openMark` keeps it); Acceptance says "no Remove word ... for a moved mark", read as 3.7's "a live update that moved it hides the button", not as `status: 'moved'` (a mark found at another offset after an edit is anchored to its new range and keeps the button).
 - Task 4 (validator review): a mark that starts or ends inside the tapped word (edit mode) holds only part of it, so `quoteAround` clips the word to the mark's range first: the bold piece and the button's name ("Remove word: wo") are the part the mark holds, never empty.
 - Task 4: `MarksProvider` also gives the store `notify(message, tone)` (the toast) for "Word removed", and `useMarks.createNow` takes `keepServerWords` for the split's `stale_text` answer (3.7). The Task 3 case "a tap on a mark opens it" in `tests/unit/MarkView.brush.test.jsx` now expects `openMark('a', { word })` with the brush on (and `openMark('a')` with it off), because 3.6 makes the tap say which word it was.
+- Task 5: the `docs/features/draft-marks.md` rollout text lists the six phone checks of Task 3 and Task 4's check as not yet reported by Shaked (R1, R2 and the phone checks stay "not checked"; R11 is answered for Chromium only). The feature doc also gets a line for the stale marks poll fix (#1013, PR #1014), which is not a task of this plan, and the long-quote layout fix (PR #1012) is described there beside its cause. Files: no file beyond Task 5's list, plus the changelog entry. `tests/api/mcp-marks.test.js` and `tests/api/mcp-discovery.test.js` have no commit since the plan's base (`bb5bc79`), and the only change under `server/` since then is `server/admin/flags.js` and the `flags` wording of `server/openapi.js` (I-B1).
 
 ### Design review (fable)
 Done on 2026-12-19, before Task 1, by the design role. Nothing was run in a browser for it: the widths and heights it gives are read off the pictures in `docs/changelogs/img/` and the tokens, and each says which task measures it. The planner asked for a ruling on:
@@ -396,4 +397,4 @@ What else changed:
 - [x] Task 2: stroke rules and writes (PR #1010)
 - [x] Task 3: the brush in mark mode (PR #1012)
 - [x] Task 4: Remove word (PR #1016)
-- [ ] Task 5: finish
+- [x] Task 5: finish (PR #1017)
