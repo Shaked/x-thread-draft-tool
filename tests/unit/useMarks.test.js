@@ -100,6 +100,21 @@ describe('useMarks: load and poll', () => {
     expect(marksApi.list).toHaveBeenCalledTimes(3)
   })
 
+  it('sends the tag only if no local write happened since it was taken: a mark made here and cleared elsewhere goes at the next poll', async () => {
+    const T0 = '"1.a"'
+    const { result } = start()
+    await settle()
+    // The server's state is back at T0 (no marks): it answers 304 to the stale tag and a full answer to anything else.
+    marksApi.list.mockImplementation(async (_draft, tag) => (tag === T0 ? { changed: false } : answer([], T0)))
+    marksApi.create.mockResolvedValue(serverMark({ id: 'srv', kind: 'voice', start: 4, end: 7, quote: 'two' }))
+    act(() => result.current.create({ post_id: 'p1', start: 4, end: 7, quote: 'two', kind: 'voice' }))
+    await settle()
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['srv'])
+    await wait(FAST_MS)
+    expect(marksApi.list).toHaveBeenLastCalledWith('d1', null)
+    expect(result.current.marks).toEqual([])
+  })
+
   it('does not poll a hidden page', async () => {
     start({ marks: [serverMark()] })
     await settle()
