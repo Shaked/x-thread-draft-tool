@@ -141,6 +141,12 @@ Status per task. "Needs D1" means it only makes sense if Shaked chooses a hard P
 | 13 | GitHub-tool guard (deny by default) | **OPEN** | Same caveat; allow what the dispatcher tasks need |
 | 14 | Wire hooks, `Stop` check, `pre-push` | **OPEN** | Keep the reply-style `Stop` hook; add, never replace |
 | 15 | Workflow skill update, ruleset | **OPEN** (changed) | `agent-pr.sh` is now a plugin wrapper; do not edit it. Skill text only; ruleset is Shaked's |
+| 16 | No blank page when the app fails to draw | **DONE** (PR #1018) | Top-level `RootBoundary`, and a static Reload notice in `index.html` |
+
+### Task 16. No blank page when the app fails to draw
+- Goal: a render or effect error, or a main script that fails to load or draws nothing, shows the Reload notice, never an empty page.
+- Done when: `src/ui/RootBoundary.jsx` wraps the app in `src/main.jsx`; `index.html` writes the same notice into `#root`; a unit test keeps the two copies equal.
+- Growth of `src/` (+31 lines) is allowed by the `Implements` line of PR #1018.
 
 Executor rules for any task from this plan (kept from v3, shortened):
 1. Do only the task Shaked or the dispatcher names; follow `.claude/skills/agent-pr-workflow.md`.

@@ -10,7 +10,7 @@ const LOAD_FAILED = /dynamically imported module|Importing a module script faile
 // It happens after a deploy: the open tab asks for a file of the build before, the host answers index.html and the
 // import fails. React keeps a failed import, so only a reload fetches the new version. No `fallback`: a Reload notice;
 // Reload waits for the new service worker first, or the old precached app would load again (reloadToNewest).
-// Any other error is thrown on, as without this boundary: a reload cannot fix a bug, so it must not ask for one.
+// Any other error is thrown on to RootBoundary (src/ui/RootBoundary.jsx), which shows the Reload notice for it.
 export default class LoadBoundary extends Component {
   state = { error: null }
 

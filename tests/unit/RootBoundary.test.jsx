@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import RootBoundary from '../../src/ui/RootBoundary.jsx'
-import LoadBoundary from '../../src/ui/LoadBoundary.jsx'
+import LoadBoundary, { ReloadNotice } from '../../src/ui/LoadBoundary.jsx'
+import Page from '../../src/ui/Page'
 
 const NOTICE = 'This part of the app could not load. A new version may be out: reload to get it.'
 
@@ -33,7 +37,10 @@ describe('RootBoundary', () => {
     const reload = vi.fn()
     vi.spyOn(window, 'location', 'get').mockReturnValue({ ...window.location, reload })
     const Effect = () => {
-      throw new Error('effect failed')
+      useEffect(() => {
+        throw new Error('effect failed')
+      }, [])
+      return null
     }
     render(
       <RootBoundary>
@@ -69,5 +76,32 @@ describe('RootBoundary', () => {
     )
     expect(await screen.findByText('Working app')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  // index.html holds a static copy of the notice for a main script that never starts; the two must not drift apart.
+  it('keeps the notice in index.html the same as the one RootBoundary renders', () => {
+    const html = readFileSync(path.resolve('index.html'), 'utf8')
+    const literal = html.match(/var notice = ([\s\S]*?);\n\s*function reloadToNewest/)?.[1]
+    expect(literal).toBeTruthy()
+    // The literal is only quoted strings joined with +.
+    const staticNotice = new Function(`return ${literal}`)()
+    const normalize = (markup) => {
+      const box = document.createElement('div')
+      box.innerHTML = markup
+      // Only in the static copy: the id its script uses to find the button, and the svg attributes that keep the icon an
+      // outline when the stylesheet is missing (the .ui-icon rule gives the same values, so the app looks the same).
+      box.querySelector('#reload-notice')?.removeAttribute('id')
+      const icon = box.querySelector('svg')
+      for (const name of ['width', 'height', 'fill', 'stroke', 'stroke-width']) icon?.removeAttribute(name)
+      return box.innerHTML
+    }
+    const rendered = renderToStaticMarkup(
+      <div className="app">
+        <Page>
+          <ReloadNotice />
+        </Page>
+      </div>
+    )
+    expect(normalize(staticNotice)).toBe(normalize(rendered))
   })
 })
