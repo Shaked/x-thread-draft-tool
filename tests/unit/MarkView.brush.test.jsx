@@ -197,10 +197,16 @@ describe('taps (I-B5)', () => {
     expect(HTMLElement.prototype.setPointerCapture).not.toHaveBeenCalled()
   })
 
-  it('a tap on a mark opens it', () => {
+  it('a tap on a mark opens it; with the brush on it also says which word was tapped (Remove word, Task 4), with it off it sends the id alone', () => {
     show({ initial: [mark('a', 'hebrew', 0, 7)], kind: 'voice' })
     act(() => { wordSpan(wordAt('p1', 'two')).click() })
-    expect(calls.openMark).toHaveBeenCalledWith('a')
+    expect(calls.openMark).toHaveBeenCalledTimes(1)
+    expect(calls.openMark.mock.calls[0]).toEqual(['a', { word: { start: 4, end: 7 } }])
+    cleanup()
+    calls.openMark.mockClear()
+    show({ initial: [mark('a', 'hebrew', 0, 7)], kind: 'voice', brush: false })
+    act(() => { wordSpan(wordAt('p1', 'two')).click() })
+    expect(calls.openMark.mock.calls).toEqual([['a']])
   })
 
   it('the click after a stroke is ignored, once; the next tap works', () => {

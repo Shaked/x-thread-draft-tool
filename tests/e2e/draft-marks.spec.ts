@@ -8,6 +8,7 @@
 // Task 8 (mark counts in the draft list) opens the list `/` as the admin, with drafts of its own.
 // The brush plan's Task 3 (docs/plans/draft-marks-brush.md) runs at the end of the file on a draft of its own with the flag `mark_brush` on (it is on for
 // the whole file, so the Task 5 taps above also prove that taps still work with it), with real touch input through CDP, and one long-quote layout check.
+// The brush plan's Task 4 ("Remove word" in the mark dialog) closes the file, on the same draft.
 
 import AxeBuilder from '@axe-core/playwright'
 import { expect, request as playwrightRequest, test, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
@@ -1250,4 +1251,137 @@ for (const width of [390, 320]) {
       }
     })
   }
+}
+
+// The brush plan's Task 4: "Remove word" in the mark dialog, opened by a tap on a word, on the brush draft at 390 x 664.
+const tapDialog = (page: Page) => page.getByRole('dialog', { name: 'Mark' })
+const byStart = (rows: (string | number)[][]) => [...rows].sort((a, b) => Number(a[2]) - Number(b[2]))
+
+test('Remove word: a stroke over four words, a tap on the third, "Remove word" makes two marks with the same colour and note; then the last word of the left one goes', async ({ browser }) => {
+  const { context, page } = await openBrush(browser, 'voice')
+  try {
+    const run = runOf(1, 'שלום', 'אני')
+    await strokeWords(page, 1, 'שלום', 'אני')
+    await expect.poll(brushSummary).toEqual([['voice', run.quote, run.start, run.end, '']])
+    await brushSpan(page, 1, 'היום').tap()
+    const dialog = tapDialog(page)
+    await expect(dialog).toBeVisible()
+    await expect(dialog.locator('blockquote strong')).toHaveText('היום')
+    await dialog.getByLabel('Note', { exact: true }).fill('לפשט')
+    await page.getByRole('button', { name: 'Remove word: היום' }).tap()
+    await expect(page.getByText('Word removed')).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    const left = runOf(1, 'שלום', 'לכולם')
+    const right = brushOffsets(1, 'אני')
+    await expect.poll(async () => byStart(await brushSummary())).toEqual([
+      ['voice', left.quote, left.start, left.end, 'לפשט'],
+      ['voice', 'אני', right.start, right.end, 'לפשט']
+    ])
+    await expect(page.locator('mark.mark--voice')).toHaveCount(2)
+
+    // The last word of the left part: the mark is one word shorter (a trim, one PATCH).
+    await brushSpan(page, 1, 'לכולם').tap()
+    await expect(dialog.locator('blockquote strong')).toHaveText('לכולם')
+    await page.getByRole('button', { name: 'Remove word: לכולם' }).tap()
+    await expect(dialog).toHaveCount(0)
+    const first = brushOffsets(1, 'שלום')
+    await expect.poll(async () => byStart(await brushSummary())).toEqual([
+      ['voice', 'שלום', first.start, first.end, 'לפשט'],
+      ['voice', 'אני', right.start, right.end, 'לפשט']
+    ])
+  } finally {
+    await context.close()
+  }
+})
+
+test('Remove word is not offered from a row of the marks list, or for a mark of one word', async ({ browser }) => {
+  await clearMarks(brushDraftId)
+  const run = runOf(1, 'שלום', 'היום')
+  const made = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h1', start: run.start, end: run.end, quote: run.quote, kind: 'hebrew', note: '' } })
+  expect(made.status(), await made.text()).toBe(201)
+  const { context, page } = await open(browser, 390, { id: brushDraftId, mode: 'mark', touch: true, kind: 'hebrew' })
+  await writesFromAppOrigin(context)
+  try {
+    await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    await page.locator('.post-marks__row').first().tap()
+    await expect(tapDialog(page)).toBeVisible()
+    await expect(tapDialog(page).getByRole('button', { name: /^Remove word/ })).toHaveCount(0)
+    await expect(tapDialog(page).locator('blockquote strong')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Cancel' }).tap()
+    await brushSpan(page, 1, 'היום').tap()
+    await expect(tapDialog(page).getByRole('button', { name: 'Remove word: היום' })).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel' }).tap()
+  } finally {
+    await context.close()
+  }
+  await clearMarks(brushDraftId)
+  const one = brushOffsets(1, 'לכולם')
+  const single = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h1', ...one, quote: 'לכולם', kind: 'hebrew', note: '' } })
+  expect(single.status(), await single.text()).toBe(201)
+  const again = await open(browser, 390, { id: brushDraftId, mode: 'mark', touch: true, kind: 'hebrew' })
+  try {
+    await again.page.getByRole('group', { name: 'Mark colour' }).waitFor()
+    await brushSpan(again.page, 1, 'לכולם').tap()
+    await expect(tapDialog(again.page)).toBeVisible()
+    await expect(tapDialog(again.page).getByRole('button', { name: /^Remove word/ })).toHaveCount(0)
+  } finally {
+    await again.context.close()
+  }
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the sheet with four actions and a two-line quote keeps every action on the screen at 390 x 664 and the quote whole, ${theme}`, async ({ browser }) => {
+    await clearMarks(brushDraftId)
+    const run = runOf(1, 'שלום', 'שבניתי')
+    expect(run.quote.length, 'a long Hebrew mark').toBeGreaterThan(50)
+    const made = await api.post(`/api/drafts/${brushDraftId}/marks`, { headers: adminHeaders(), data: { post_id: 'h1', start: run.start, end: run.end, quote: run.quote, kind: 'voice', note: '' } })
+    expect(made.status(), await made.text()).toBe(201)
+    const { context, page } = await open(browser, 390, { id: brushDraftId, mode: 'mark', touch: true, kind: 'voice', theme })
+    await writesFromAppOrigin(context)
+    try {
+      await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+      await brushSpan(page, 1, 'לספר').tap()
+      const dialog = tapDialog(page)
+      await expect(dialog).toBeVisible()
+      await standStill(dialog)
+      const names = ['Remove mark', 'Remove word: לספר', 'Cancel', 'Save']
+      const actions = dialog.locator('.ui-dialog__actions button')
+      await expect(actions).toHaveCount(4)
+      for (const name of names) {
+        const found = await box(dialog.getByRole('button', { name }))
+        expect(found.y, `${name} is on the screen`).toBeGreaterThanOrEqual(0)
+        expect(found.y + found.height, `${name} ends inside the screen`).toBeLessThanOrEqual(664)
+        expect(found.height, `${name} is a 44 px target`).toBeGreaterThanOrEqual(44)
+      }
+      const quote = dialog.locator('blockquote')
+      // Exactly two lines: the quote is not squeezed by the capped sheet (its second line would lose its descenders).
+      const quoteSize = await quote.evaluate((el) => ({ height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight) }))
+      expect(quoteSize.height, 'the quote is exactly two lines high').toBe(2 * quoteSize.line)
+      const bold = await box(dialog.locator('blockquote strong'))
+      const quoteBox = await box(quote)
+      expect(bold.y + bold.height, 'the bold word is inside the clipped quote').toBeLessThanOrEqual(quoteBox.y + quoteBox.height + 1)
+      // The panel is capped at the screen's height (`max-block-size: 100dvh`), and its height without the cap is measured too: the sheet is full height and
+      // may scroll by a few pixels (the plan's fallback, 3.7), which is only recorded.
+      const panel = await dialog.evaluate((el) => {
+        el.style.maxBlockSize = 'none'
+        const natural = el.getBoundingClientRect().height
+        el.style.maxBlockSize = ''
+        el.scrollTop = 50
+        const scrolled = el.scrollTop
+        el.scrollTop = 0
+        return { natural, scrolled }
+      })
+      const sheet = await box(dialog)
+      const last = await box(dialog.getByRole('button', { name: 'Remove mark' }))
+      test.info().annotations.push({ type: 'sheet', description: `${theme}: the sheet is ${sheet.height} px of 664; without the screen cap it would be ${panel.natural} px; it scrolls ${panel.scrolled} px; the last action ends at ${last.y + last.height} px` })
+      console.log(`sheet ${theme}: ${sheet.height} px of 664 (uncapped ${panel.natural}), scrolls ${panel.scrolled} px, last action ends at ${last.y + last.height}`)
+      expect(sheet.y).toBeGreaterThanOrEqual(0)
+      await page.screenshot({ path: path.join(OUT, `mark-dialog-remove-word-390-${theme}.png`), animations: 'disabled' })
+      // Remove word is a secondary button: a border, not the red text of Remove mark.
+      await expect(dialog.getByRole('button', { name: 'Remove word: לספר' })).toHaveClass(/ui-button--secondary/)
+    } finally {
+      await context.close()
+      await clearMarks(brushDraftId)
+    }
+  })
 }

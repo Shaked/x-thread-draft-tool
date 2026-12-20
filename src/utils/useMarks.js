@@ -28,16 +28,17 @@ const failureOf = (error, { creating = false } = {}) => {
  * - `marks`: every mark with its `status` (`ok`, `moved`, `stale` or `gone`) and `post_index`, from `marksOf`;
  * - `create(spec)`: a new mark that shows at once (`spec`: `{ post_id, start, end, quote, kind }`);
  * - `grow(id, { start, end, quote })`: a longer mark that shows at once; its PATCH goes out 400 ms after the last call;
- * - `createNow(spec, { cancelled })`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer
+ * - `createNow(spec, { cancelled, keepServerWords })`, `update(id, patch)` and `remove(id)`: the dialog's writes. They wait for the server and answer
  *   `{ ok, status }`. `createNow` first waits for `flush` (a selection made in edit mode may not be saved yet: the server checks the quote
  *   against the saved text), and answers a 409 `stale_text` with "The post changed. Select the text again." (3.4).
  *   `cancelled()` says the dialog was closed: during that save, no POST is sent; while the POST was on the way, the new mark is then
- *   cleared, not shown.
+ *   cleared, not shown. `keepServerWords` keeps the server's words for a `stale_text` answer (the split of "Remove word" has no selection to make again).
  *   A `patch` with `start`, `end` and `quote` (the dialog's word buttons) shows the new range once the server has it;
  * - `merge(id, { start, end, quote }, absorb)`: a stroke's join (docs/plans/draft-marks-brush.md 3.5). The keeper `id` shows the joined range
  *   and the marks of `absorb` leave the screen at once; one job of the keeper's queue sends its PATCH (400 ms after the last change, as `grow`)
  *   and then one resolve for every absorbed mark. Two merges close together send every absorbed id;
- * - `clearQuietly(id)`: clears a mark at once with the resolve route, with no toast, and drops it from the list (a half-done split, a cancelled note);
+ * - `clearQuietly(id)`: clears a mark at once with the resolve route, with no toast, and drops it from the list (a half-done split, a cancelled note).
+ *   When the resolve fails the mark stays on the screen, the list is read again, and the answer is `false`;
  * - `resolveId(id)`: the current id of a mark made in this session (an optimistic id becomes the server's id when the POST answers).
  * A write that fails puts the mark back to what the server last said, reloads the list and shows a danger toast.
  */
@@ -46,6 +47,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const [loaded, setLoaded] = useState(false)
   const [epoch, setEpoch] = useState(0)
   const confirmed = useRef(new Map()) // id -> the mark as the server last answered
+  const cleared = useRef(new Set()) // ids a quiet clear has resolved: an answer read before the resolve may still list them, and `take` drops them
   const queues = useRef(new Map()) // id -> { id, chain, timer, range, absorb, running, dead }
   const aliases = useRef(new Map()) // optimistic id -> server id
   const etag = useRef(null)
@@ -63,7 +65,8 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const say = (message, tone = 'danger') => latest.current.notify?.(message, tone)
   const busy = () => [...queues.current.values()].some((queue) => queue.timer !== null || queue.running > 0)
 
-  const take = useCallback((marks, tag) => {
+  const take = useCallback((answer, tag) => {
+    const marks = cleared.current.size ? answer.filter((mark) => !cleared.current.has(mark.id)) : answer
     confirmed.current = new Map(marks.map((mark) => [mark.id, mark]))
     etag.current = tag
     etagWrites.current = writes.current
@@ -96,12 +99,14 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       .finally(() => !stopped && setLoaded(true))
     const open = queues.current
     const renamed = aliases.current
+    const done = cleared.current
     return () => {
       stopped = true
       open.forEach((queue) => clearTimeout(queue.timer))
       open.clear()
       renamed.clear()
       confirmed.current = new Map()
+      done.clear()
       etag.current = null
       setList([])
       setLoaded(false)
@@ -354,15 +359,25 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
 
   // Clears a mark at once, with no toast of its own: the resolve route, then the mark leaves the list and `confirmed` (a poll that answered
-  // between the POST and the resolve may show it). A resolve that fails reads the list again.
+  // between the POST and the resolve may show it). A resolve that fails leaves the mark on the screen and reads the list again, so the screen is
+  // what the server holds (a half-done split then shows both parts, R7 of docs/plans/draft-marks-brush.md). Answers whether the mark was cleared.
+  // A cleared id is remembered, so a list read before the resolve that answers after it (the reload of a failed write) does not bring the mark back.
   const clearQuietly = async (id) => {
-    await marksApi.resolve(latest.current.draftId, [id]).catch(() => reload())
+    try {
+      await marksApi.resolve(latest.current.draftId, [id])
+    } catch {
+      writes.current += 1
+      await reload()
+      return false
+    }
+    cleared.current.add(id)
     confirmed.current.delete(id)
     setList((marks) => marks.filter((mark) => mark.id !== id))
     writes.current += 1
+    return true
   }
 
-  const createNow = async (spec, { cancelled = () => false } = {}) => {
+  const createNow = async (spec, { cancelled = () => false, keepServerWords = false } = {}) => {
     writes.current += 1
     try {
       // The pending edits first (3.4): the quote of a selection is checked against the saved text, so the POST goes after the editor's save.
@@ -384,8 +399,9 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       writes.current += 1
       return { ok: true, mark: saved }
     } catch (error) {
-      // The text changed between the selection and the save: 3.4's own words, before the server's (failureOf).
-      say(error?.code === 'stale_text' ? SELECT_AGAIN : failureOf(error, { creating: true }))
+      // The text changed between the selection and the save: 3.4's own words, before the server's (failureOf). `keepServerWords` (the split of
+      // "Remove word" has no selection to make again) shows the server's.
+      say(error?.code === 'stale_text' && !keepServerWords ? SELECT_AGAIN : failureOf(error, { creating: true }))
       return { ok: false, status: error?.status }
     }
   }

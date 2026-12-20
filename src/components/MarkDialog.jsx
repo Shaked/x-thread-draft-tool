@@ -7,6 +7,7 @@ import Input from '../ui/Input'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
 import { MARK_KINDS, markKindOf } from '../utils/markKinds'
+import { quoteAround, withoutWord } from '../utils/markStroke'
 import { wordsOf } from '../utils/markWords'
 import './MarkDialog.css'
 
@@ -14,6 +15,8 @@ const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label })
 const MAX_NOTE = 1000
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
 const MAX_LENGTH = 1000
+// The route's limit of marks on a draft; it counts every row, whatever its status (server/routes/marks.js).
+const MAX_MARKS = 100
 
 // The range one word longer on one side (3.6): the word before the mark's start, or after its end. A mark that starts or ends inside a word
 // (edit mode marks characters) takes the rest of that word first. `null` at the start or end of the post; `{ tooLong }` past the limit.
@@ -46,6 +49,42 @@ function WordButtons({ text, range, onGrow }) {
   )
 }
 
+// "Remove word" (docs/plans/draft-marks-brush.md 3.7), for a mark opened by a tap on a word with the brush on: what removing the word does to the
+// mark's range (`withoutWord`), the quote with the word in bold (`quoteAround`), and the action. `null` when the dialog has no tapped word, the mark
+// is new, its text is not known, or the word is all the mark holds.
+function wordRemoval({ saved, text, range, word }) {
+  if (!saved || typeof text !== 'string' || !word) return null
+  const removal = withoutWord(text, range, word)
+  return removal.type === 'trim' || removal.type === 'split' ? { removal, pieces: quoteAround(text, range, word) } : null
+}
+
+// The dialog action, as a list of one or none. It is disabled where Save is (a "My note" mark with no note), and a split also needs room for
+// one more mark (100 on the draft); a trim never does.
+function removeWordAction(shown, { loading, needsNote, atLimit, onClick }) {
+  if (!shown) return []
+  const full = atLimit && shown.removal.type === 'split'
+  const disabledReason = needsNote ? 'Write a note first' : full ? 'At the limit of 100 marks' : undefined
+  return [{ label: 'Remove word', ariaLabel: `Remove word: ${shown.pieces.word}`, loading, disabledReason, onClick }]
+}
+
+// The quote, with the tapped word in bold and "… " before it when the quote was cut to bring the word forward.
+function Quote({ pieces, quote }) {
+  return (
+    <blockquote className="mark-dialog__quote" dir="auto">
+      {pieces ? (
+        <>
+          {pieces.cut && '… '}
+          {pieces.before}
+          <strong>{pieces.word}</strong>
+          {pieces.after}
+        </>
+      ) : (
+        quote
+      )}
+    </blockquote>
+  )
+}
+
 /**
  * The mark dialog (docs/plans/draft-marks.md 3.6): the quote, a one-line note, the colour and the word buttons. Rendered only while it is
  * open (the parent mounts it), so its fields start from `mark` each time. `mark`: `{ quote, kind, note, start, end }`. `saved` is false for a
@@ -54,8 +93,11 @@ function WordButtons({ text, range, onGrow }) {
  * `text` is the text of the mark's post: with it, "Add word before" and "Add word after" grow the mark by one word, and the new range goes
  * with Save. Without it (the mark's post was removed, or its text changed) the word buttons do not show.
  * `onSave({ kind, note })`, with `start`, `end` and `quote` only after a word button grew the mark, and `onRemove()` answer when the server has.
+ * `word` (`{ start, end }`, with `text`) is the word a tap opened the mark on, with the brush on (3.6): the quote shows it in bold, and a saved mark
+ * that holds more than that word gets "Remove word", which sends `onRemoveWord({ kind, note, removal })` (`removal` is what `withoutWord` answered:
+ * a trim or a split, with what else the dialog holds, as Save does). `atLimit` says the draft has 100 marks, so a split cannot be saved.
  */
-export default function MarkDialog({ mark, saved, text, onSave, onRemove, onClose }) {
+export default function MarkDialog({ mark, saved, text, word, atLimit = false, onSave, onRemove, onRemoveWord, onClose }) {
   const [kind, setKind] = useState(mark.kind)
   const [note, setNote] = useState(mark.note ?? '')
   // What the word buttons made, with the mark's range it grew from. A live update that moves the mark (text added before it) makes it
@@ -68,6 +110,7 @@ export default function MarkDialog({ mark, saved, text, onSave, onRemove, onClos
   const growable = typeof text === 'string' && Number.isInteger(range.start) && Number.isInteger(range.end)
   const moved = grown && growable
   const quote = moved ? text.slice(range.start, range.end) : mark.quote
+  const shown = wordRemoval({ saved, text, range: growable ? range : null, word })
   const grow = (next) => setGrowth({ from: { start: mark.start, end: mark.end }, ...next })
 
   async function run(name, job) {
@@ -85,17 +128,22 @@ export default function MarkDialog({ mark, saved, text, onSave, onRemove, onClos
     save()
   }
 
+  const removeWord = removeWordAction(shown, {
+    loading: busy === 'removeWord',
+    needsNote,
+    atLimit,
+    onClick: () => run('removeWord', () => onRemoveWord({ kind, note: note.trim(), removal: shown.removal }))
+  })
   const actions = [
     ...(saved ? [{ label: 'Remove mark', variant: 'danger-quiet', loading: busy === 'remove', onClick: () => run('remove', onRemove) }] : []),
+    ...removeWord,
     { label: 'Cancel', onClick: onClose },
     { label: 'Save', variant: 'primary', autoFocus: saved, loading: busy === 'save', disabledReason: needsNote ? 'Write a note first' : undefined, onClick: save }
   ]
 
   return (
     <Dialog open onClose={onClose} title="Mark" actions={actions}>
-      <blockquote className="mark-dialog__quote" dir="auto">
-        {quote}
-      </blockquote>
+      <Quote pieces={shown?.pieces} quote={quote} />
       <form onSubmit={submit}>
         <Field label="Note" help="What should change here?">
           <Input value={note} onChange={setNote} maxLength={MAX_NOTE} />
@@ -150,5 +198,37 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
     done(await store.remove(dialog.id))
   }
 
-  return <MarkDialog key={dialog.id ?? 'fresh'} mark={current} saved={saved} text={textFor(current, posts)} onSave={save} onRemove={remove} onClose={onClose} />
+  // "Remove word" (brush plan 3.7): what Save would send, with the word taken out of the range. A trim is one PATCH. A split first creates the right
+  // part (a refused POST changes nothing), then shortens this mark to the left part; if that PATCH fails the right part is cleared again, with no
+  // toast of its own (the PATCH's failure toast shows).
+  async function removeWord({ kind, note, removal }) {
+    const text = textFor(current, posts)
+    const part = ({ start, end }) => ({ start, end, quote: text.slice(start, end) })
+    const changes = { ...(kind !== current.kind && { kind }), ...(note !== (current.note ?? '') && { note }) }
+    let result
+    if (removal.type === 'trim') {
+      await store.flush()
+      result = await store.update(dialog.id, { ...changes, ...part(removal) })
+    } else {
+      const right = await store.createNow({ post_id: current.post_id, ...part(removal.right), kind, note }, { cancelled: () => !open.current, keepServerWords: true })
+      if (!right.ok) return
+      result = await store.update(dialog.id, { ...changes, ...part(removal.left) })
+      if (!result.ok) await store.clearQuietly(right.mark.id)
+    }
+    if (result.ok) store.notify('Word removed', 'neutral')
+    done(result)
+  }
+
+  // Only while the mark is where it was when the word was tapped (a live update that moved it hides the button and the bold word).
+  const moved = !dialog.at || dialog.at.start !== current.start || dialog.at.end !== current.end
+  const props = { mark: current, saved, text: textFor(current, posts), onSave: save, onRemove: remove, onClose }
+  return (
+    <MarkDialog
+      key={dialog.id ?? 'fresh'}
+      {...props}
+      word={moved ? undefined : dialog.word}
+      atLimit={store.marks.length >= MAX_MARKS}
+      onRemoveWord={removeWord}
+    />
+  )
 }

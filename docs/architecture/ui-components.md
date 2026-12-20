@@ -410,7 +410,7 @@ Some components have a second implementation behind the Components feature flag 
 | `title` | string | required | The `h2`; names the dialog. |
 | `description` | string | | Soft text under the title; linked as the description. |
 | `children` | node | | More content between the text and the buttons. |
-| `actions` | `[{ label, variant, onClick, autoFocus }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. Under 600 px they stack, the last one on top. |
+| `actions` | `[{ label, variant, onClick, autoFocus, disabledReason, loading, disabled, ariaLabel }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. `ariaLabel` is the button's accessible name when it must say more than the label ("Remove word: <the word>"); it starts with the visible label (WCAG 2.5.3). Under 600 px they stack, the last one on top. |
 | `dismissible` | boolean | `true` | `false` ignores Escape and the scrim. |
 | `returnTo` | ref | | Where focus goes on close. Default: the element that had focus when it opened. |
 | `placement` | `center` \| `sheet-start` \| `sheet-end` | `center` | `sheet-end` is the menu drawer: a full-height panel on the inline end edge, `--drawer-w` wide, mirrored under RTL. `sheet-start` is the same on the inline start edge (History). |

@@ -455,6 +455,18 @@ describe('useMarks: optimistic writes', () => {
     expect(result.current.marks).toEqual([])
   })
 
+  it('createNow with keepServerWords shows the server’s words for a stale_text answer (the split of Remove word)', async () => {
+    const { result, notify } = start()
+    await settle()
+    marksApi.create.mockRejectedValue(Object.assign(new Error('The post text changed. Save, then mark again.'), { status: 409, code: 'stale_text', message: 'The post text changed. Save, then mark again.' }))
+    let outcome
+    await act(async () => {
+      outcome = await result.current.createNow({ post_id: 'p1', start: 0, end: 3, quote: 'one', kind: 'note', note: 'x' }, { keepServerWords: true })
+    })
+    expect(outcome).toEqual({ ok: false, status: 409 })
+    expect(notify).toHaveBeenCalledWith('The post text changed. Save, then mark again.', 'danger')
+  })
+
   it('the limit of 100 marks shows the server’s words', async () => {
     const { result, notify } = start()
     await settle()
@@ -812,5 +824,59 @@ describe('useMarks: clearQuietly', () => {
     })
     expect(marksApi.list).toHaveBeenCalledTimes(2)
     expect(hook.notify).not.toHaveBeenCalled()
+  })
+
+  it('answers whether the mark was cleared, and a resolve that fails leaves the mark on the screen as the server holds it (R7: both parts show)', async () => {
+    const hook = start({ marks: [serverMark()] })
+    await settle()
+    let answer
+    await act(async () => {
+      marksApi.resolve.mockResolvedValue({ cleared: ['m1'], not_found: [], open: 0 })
+      answer = await hook.result.current.clearQuietly('m1')
+    })
+    expect(answer).toBe(true)
+    expect(hook.result.current.marks).toEqual([])
+
+    const again = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.resolve.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    await act(async () => {
+      answer = await again.result.current.clearQuietly('m1')
+    })
+    expect(answer).toBe(false)
+    expect(again.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
+    expect(again.notify).not.toHaveBeenCalled()
+  })
+
+  it('a list read before the resolve that answers after it does not bring the cleared mark back', async () => {
+    const hook = start({ marks: [serverMark(), serverMark({ id: 'm2' })] })
+    await settle()
+    let late
+    marksApi.list.mockImplementation(() => new Promise((resolve) => (late = resolve)))
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    let reading
+    act(() => {
+      reading = hook.result.current.reload()
+    })
+    await act(async () => {
+      await hook.result.current.clearQuietly('m2')
+    })
+    expect(hook.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
+    await act(async () => {
+      late({ changed: true, marks: [serverMark(), serverMark({ id: 'm2' })], etag: '"1.z"' })
+      await reading
+    })
+    expect(hook.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
+  })
+
+  it('a resolve that fails also keeps a mark that only the screen knows (the list could not be read again)', async () => {
+    const hook = start({ marks: [serverMark()] })
+    await settle()
+    marksApi.list.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    marksApi.resolve.mockRejectedValue(Object.assign(new Error('offline'), { status: 0 }))
+    await act(async () => {
+      expect(await hook.result.current.clearQuietly('m1')).toBe(false)
+    })
+    expect(hook.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
   })
 })
