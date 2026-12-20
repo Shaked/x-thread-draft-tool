@@ -17,9 +17,9 @@ permissions:
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.2.0
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.2.1
     with:
-      ref: owner-updates-v0.2.0  # the same tag as on the uses line
+      ref: owner-updates-v0.2.1  # the same tag as on the uses line
       label: owner  # equal to telegram.labels.needsYou
       owner: ""  # organization repository: your login
     secrets:
