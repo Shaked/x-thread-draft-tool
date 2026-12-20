@@ -397,4 +397,4 @@ What else changed:
 - [x] Task 2: stroke rules and writes (PR #1010)
 - [x] Task 3: the brush in mark mode (PR #1012)
 - [x] Task 4: Remove word (PR #1016)
-- [x] Task 5: finish (PR TBD)
+- [x] Task 5: finish (PR #1017)

@@ -3,7 +3,7 @@
 - The notes on marking words with a finger swipe and removing one word from a mark now say what is built and what still waits for a phone try.
 
 Area: Docs
-Link: TBD
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1017
 
 ## Technical details
 
