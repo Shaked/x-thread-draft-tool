@@ -49,6 +49,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const queues = useRef(new Map()) // id -> { id, chain, timer, range, absorb, running, dead }
   const aliases = useRef(new Map()) // optimistic id -> server id
   const etag = useRef(null)
+  const etagWrites = useRef(0) // `writes` when `etag` was taken: a write since then makes the tag stale, so the poll sends none
   const counter = useRef(0)
   const writes = useRef(0) // counts every write started or ended, so a poll answer that crossed a write can be dropped
   const activity = useRef(0)
@@ -65,6 +66,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const take = useCallback((marks, tag) => {
     confirmed.current = new Map(marks.map((mark) => [mark.id, mark]))
     etag.current = tag
+    etagWrites.current = writes.current
     setList(marks)
   }, [])
 
@@ -121,7 +123,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       inFlight = true
       const seen = writes.current
       try {
-        const answer = await marksApi.list(draftId, etag.current)
+        const answer = await marksApi.list(draftId, etagWrites.current === writes.current ? etag.current : null)
         if (!stopped && answer.changed && !busy() && writes.current === seen) {
           activity.current = Date.now()
           take(answer.marks, answer.etag)
