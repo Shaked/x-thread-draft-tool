@@ -343,6 +343,18 @@ describe('quoteAround', () => {
     expect(hebrew.endsWith(`${pieces.before}${pieces.word}${pieces.after}`)).toBe(true)
   })
 
+  it('a mark that starts or ends inside the tapped word: the bold piece is the part the mark holds', () => {
+    const text = 'one two three four five'
+    expect(quoteAround(text, { start: 5, end: 18 }, { start: 4, end: 7 })).toEqual({ cut: false, before: '', word: 'wo', after: ' three four' })
+    expect(quoteAround(text, { start: 4, end: 16 }, { start: 14, end: 18 })).toEqual({ cut: false, before: 'two three ', word: 'fo', after: '' })
+    expect(quoteAround(text, { start: 5, end: 7 }, { start: 4, end: 7 })).toEqual({ cut: false, before: '', word: 'wo', after: '' })
+  })
+
+  it('a word that is not inside the mark at all: no bold piece', () => {
+    const text = 'one two three four five'
+    expect(quoteAround(text, { start: 0, end: 7 }, { start: 14, end: 18 })).toEqual({ cut: false, before: 'one two', word: '', after: '' })
+  })
+
   it('no tapped word: the whole quote, as today', () => {
     const run = at(long, 'alpha bravo')
     expect(quoteAround(long, run, undefined)).toEqual({ cut: false, before: 'alpha bravo', word: '', after: '' })

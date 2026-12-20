@@ -416,6 +416,13 @@ describe('MarkDialog "Remove word"', () => {
     expect(button).not.toHaveAttribute('aria-disabled')
   })
 
+  it('a mark that starts inside the tapped word (edit mode) names the part it holds: "Remove word: wo"', () => {
+    open({ saved: true, text: TEXT_4, mark: { kind: 'hebrew', note: '', start: 5, end: 18, quote: 'wo three four' }, word: spot('two') })
+    expect(screen.getByRole('button', { name: 'Remove word: wo' })).toHaveTextContent('Remove word')
+    expect(document.querySelector('blockquote strong')).toHaveTextContent('wo')
+    expect(document.querySelector('blockquote').textContent).toBe('wo three four')
+  })
+
   it('the actions are Remove mark, Remove word, Cancel, Save', () => {
     open({ saved: true, text: TEXT_4, mark: marked, word: spot('three') })
     expect(actionLabels()).toEqual(['Remove mark', 'Remove word', 'Cancel', 'Save'])
@@ -670,6 +677,24 @@ describe('Remove word in mark mode', () => {
     expect(screen.getAllByText('Mark not saved. Check your connection.')).toHaveLength(1)
     expect(screen.queryByText('Word removed')).toBeNull()
     expect(marksApi.resolve).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed PATCH whose reload answers after the resolve: the right part stays off the screen', async () => {
+    await show()
+    await tap('three')
+    marksApi.create.mockResolvedValue(right)
+    marksApi.update.mockRejectedValue(offline)
+    marksApi.resolve.mockResolvedValue(cleared(['m2']))
+    // The failure's reload was read before the resolve (the server still held the right part) but answers after it.
+    let late
+    marksApi.list.mockImplementation(() => new Promise((resolve) => (late = resolve)))
+    await click('Remove word: three')
+    await waitFor(() => expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m2']))
+    await waitFor(() => expect(late).toBeDefined())
+    await waitFor(() => expect(document.querySelector('mark[data-mark="m2"]')).toBeNull())
+    await act(async () => late({ changed: true, marks: [wide, right], etag: '"1.b"' }))
+    expect(document.querySelector('mark[data-mark="m2"]')).toBeNull()
+    expect(markTexts()).toEqual(['m1:one two three four'])
   })
 
   it('a failed PATCH whose resolve also fails: both parts show, as the server holds them (R7)', async () => {

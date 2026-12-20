@@ -47,6 +47,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const [loaded, setLoaded] = useState(false)
   const [epoch, setEpoch] = useState(0)
   const confirmed = useRef(new Map()) // id -> the mark as the server last answered
+  const cleared = useRef(new Set()) // ids a quiet clear has resolved: an answer read before the resolve may still list them, and `take` drops them
   const queues = useRef(new Map()) // id -> { id, chain, timer, range, absorb, running, dead }
   const aliases = useRef(new Map()) // optimistic id -> server id
   const etag = useRef(null)
@@ -64,7 +65,8 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const say = (message, tone = 'danger') => latest.current.notify?.(message, tone)
   const busy = () => [...queues.current.values()].some((queue) => queue.timer !== null || queue.running > 0)
 
-  const take = useCallback((marks, tag) => {
+  const take = useCallback((answer, tag) => {
+    const marks = cleared.current.size ? answer.filter((mark) => !cleared.current.has(mark.id)) : answer
     confirmed.current = new Map(marks.map((mark) => [mark.id, mark]))
     etag.current = tag
     etagWrites.current = writes.current
@@ -97,12 +99,14 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       .finally(() => !stopped && setLoaded(true))
     const open = queues.current
     const renamed = aliases.current
+    const done = cleared.current
     return () => {
       stopped = true
       open.forEach((queue) => clearTimeout(queue.timer))
       open.clear()
       renamed.clear()
       confirmed.current = new Map()
+      done.clear()
       etag.current = null
       setList([])
       setLoaded(false)
@@ -357,6 +361,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   // Clears a mark at once, with no toast of its own: the resolve route, then the mark leaves the list and `confirmed` (a poll that answered
   // between the POST and the resolve may show it). A resolve that fails leaves the mark on the screen and reads the list again, so the screen is
   // what the server holds (a half-done split then shows both parts, R7 of docs/plans/draft-marks-brush.md). Answers whether the mark was cleared.
+  // A cleared id is remembered, so a list read before the resolve that answers after it (the reload of a failed write) does not bring the mark back.
   const clearQuietly = async (id) => {
     try {
       await marksApi.resolve(latest.current.draftId, [id])
@@ -365,6 +370,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       await reload()
       return false
     }
+    cleared.current.add(id)
     confirmed.current.delete(id)
     setList((marks) => marks.filter((mark) => mark.id !== id))
     writes.current += 1

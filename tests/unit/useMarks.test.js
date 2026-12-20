@@ -848,6 +848,27 @@ describe('useMarks: clearQuietly', () => {
     expect(again.notify).not.toHaveBeenCalled()
   })
 
+  it('a list read before the resolve that answers after it does not bring the cleared mark back', async () => {
+    const hook = start({ marks: [serverMark(), serverMark({ id: 'm2' })] })
+    await settle()
+    let late
+    marksApi.list.mockImplementation(() => new Promise((resolve) => (late = resolve)))
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    let reading
+    act(() => {
+      reading = hook.result.current.reload()
+    })
+    await act(async () => {
+      await hook.result.current.clearQuietly('m2')
+    })
+    expect(hook.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
+    await act(async () => {
+      late({ changed: true, marks: [serverMark(), serverMark({ id: 'm2' })], etag: '"1.z"' })
+      await reading
+    })
+    expect(hook.result.current.marks.map((mark) => mark.id)).toEqual(['m1'])
+  })
+
   it('a resolve that fails also keeps a mark that only the screen knows (the list could not be read again)', async () => {
     const hook = start({ marks: [serverMark()] })
     await settle()

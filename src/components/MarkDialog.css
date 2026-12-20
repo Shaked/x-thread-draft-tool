@@ -8,6 +8,8 @@
   padding-inline-start: var(--space-3);
   border-inline-start: var(--border-width-strong) solid var(--color-border);
   overflow-wrap: anywhere;
+  /* The sheet is capped at the screen's height: without this the quote (min height 0, clipped) gave up the pixels and lost its second line's descenders. */
+  flex-shrink: 0;
 }
 
 /* The label of the chosen colour, under the swatches (the swatches themselves carry no text). */

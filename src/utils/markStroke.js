@@ -119,8 +119,11 @@ const QUOTE_LEAD = 24
  */
 export function quoteAround(text, range, word) {
   const whole = String(text ?? '').slice(range.start, range.end)
-  if (!word || word.start < range.start || word.end > range.end) return { cut: false, before: whole, word: '', after: '' }
-  const cut = word.start - range.start > QUOTE_LEAD
-  const from = cut ? Math.min(word.start, ...wordsOf(text).filter((candidate) => candidate.start >= range.start && word.start - candidate.start <= QUOTE_LEAD && candidate.start <= word.start).map((candidate) => candidate.start)) : range.start
-  return { cut, before: text.slice(from, word.start), word: text.slice(word.start, word.end), after: text.slice(word.end, range.end) }
+  // A mark that starts or ends inside the tapped word (edit mode) holds only part of it: the bold piece is that part.
+  const piece = word && { start: Math.max(word.start, range.start), end: Math.min(word.end, range.end) }
+  if (!piece || piece.end <= piece.start) return { cut: false, before: whole, word: '', after: '' }
+  const cut = piece.start - range.start > QUOTE_LEAD
+  const near = wordsOf(text).filter((candidate) => candidate.start >= range.start && candidate.start <= piece.start && piece.start - candidate.start <= QUOTE_LEAD)
+  const from = cut ? Math.min(piece.start, ...near.map((candidate) => candidate.start)) : range.start
+  return { cut, before: text.slice(from, piece.start), word: text.slice(piece.start, piece.end), after: text.slice(piece.end, range.end) }
 }
