@@ -718,11 +718,14 @@ function DraftEditorBody({ user }) {
             <Input value={draft.title} onChange={handleTitleChange} disabled={titleOff} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
+        compact={marks.markMode}
+        barStatus={
+          <Badge tone={saveStatus.tone} live>
+            {saveStatus.text}
+          </Badge>
+        }
         status={
           <>
-            <Badge tone={saveStatus.tone} live>
-              {saveStatus.text}
-            </Badge>
             <LiveStatus
               updatedText={updatedAt === null ? null : updatedLabel(clock - updatedAt)}
               paused={live.paused}

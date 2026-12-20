@@ -72,7 +72,7 @@ describe('DraftEditor mark mode', () => {
     expect(localStorage.getItem(MODE_KEY)).toBe('mark')
     expect(screen.getByText('Tap words: Fix the Hebrew')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(await screen.findByLabelText('Post 1 text')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
     expect(localStorage.getItem(MODE_KEY)).toBe('edit')
@@ -211,7 +211,7 @@ describe('DraftEditor mark mode', () => {
     expect(marksApi.list).not.toHaveBeenCalled()
   })
 
-  it('saves a pending edit before the screen switches, and the edit is still there after Done', async () => {
+  it('saves a pending edit before the screen switches, and the edit is still there after Edit', async () => {
     renderEditor()
     const title = await screen.findByLabelText('Draft title')
     fireEvent.change(title, { target: { value: 'My draft, edited' } })
@@ -220,7 +220,7 @@ describe('DraftEditor mark mode', () => {
     expect(draftsApi.update).toHaveBeenCalledWith('d1', expect.objectContaining({ title: 'My draft, edited' }), 3, expect.anything())
     expect(screen.queryByText('Images upload automatically. Changes save as you type.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(await screen.findByLabelText('Draft title')).toHaveValue('My draft, edited')
     expect(screen.getByText('Images upload automatically. Changes save as you type.')).toBeInTheDocument()
   })

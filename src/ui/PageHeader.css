@@ -23,6 +23,27 @@
   min-inline-size: 0;
 }
 
+/* `compact`: the title sits in the bar after the Back link and takes the room that is left; Back keeps its width. A title input that is
+   switched off there reads as a title, not as a dead field: no box, full strength, cut with an ellipsis. */
+.ui-page-header__nav > .ui-button {
+  flex: none;
+}
+
+.ui-page-header__nav > h1 {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.ui-page-header__nav .ui-input:disabled {
+  padding-inline: var(--space-1);
+  border-color: transparent;
+  background: none;
+  font-weight: var(--font-weight-semibold);
+  text-overflow: ellipsis;
+  opacity: 1;
+}
+
 /* The menu button is last. Its 44 px hit area is wider than the 20 px glyph, so pull it out by the difference:
    the glyph's end edge then lines up with the content's end edge (#954). Only the bar's last child. */
 .ui-page-header__bar > .ui-icon-button:last-child {

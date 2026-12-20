@@ -51,10 +51,10 @@ describe('MarkToolbar', () => {
     expect(screen.queryByText(/Swipe/)).toBeNull()
   })
 
-  it('has Done, which leaves mark mode', () => {
+  it('has Edit, which leaves mark mode', () => {
     const leave = vi.fn()
     render(<MarkToolbar mode={mode({ leave })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(leave).toHaveBeenCalledTimes(1)
   })
 })

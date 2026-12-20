@@ -103,6 +103,8 @@ Some components have a second implementation behind the Components feature flag 
 | `sticky` | boolean | `false` | Stays at the top while the page scrolls, with a bottom border. |
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
+| `barStatus` | node | | A badge drawn in the bar, after the Back link (the editor's save status). |
+| `compact` | boolean | `false` | The title (or `titleSlot`) sits in the bar after the Back link, cut with an ellipsis; a title input that is switched off there has no box. The editor's mark mode. |
 | `below` | node | | Rendered last inside the header, under the status, so it stays with a `sticky` header (the editor's mark mode toolbar). |
 | `layout` | `right` \| `left` | the flag | Overrides the feature flag `header` (`user.flags.header` of `/api/auth/me`, #961), which chooses the bar's order; with neither, `right`. `right`: logo and name (or Back), actions, the menu button last; the drawer opens on the inline end edge. `left` (#961): the menu button first, its glyph on the content's start edge, then the logo on a soft mount with the name on two lines and a running stitch under it (or Back), then the actions; the drawer opens on the inline start edge. Any other value is `right`. A page does not pass it. |
 
