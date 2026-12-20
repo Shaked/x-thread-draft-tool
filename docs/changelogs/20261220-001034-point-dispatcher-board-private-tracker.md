@@ -3,6 +3,7 @@
 - The dispatcher board now reads its tasks from a private tracker, so the public issue list no longer drives it.
 
 Area: Admin
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1015
 
 ## Technical details
 
