@@ -32,8 +32,8 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- No blank page when the app does not start: the main script failed to load, or no screen is drawn a few seconds after
-         the page loaded. The notice is ReloadNotice (src/ui/LoadBoundary.jsx) in the same classes and text; React replaces it
+    <!-- No blank page when the app does not start: a main script that fails to load reloads the page once; if it fails again, or
+         no screen is drawn a few seconds after the page loaded, a notice shows. The notice is ReloadNotice (src/ui/LoadBoundary.jsx) in the same classes and text; React replaces it
          when it draws the app. Its Reload waits for the new service worker, as reloadToNewest does. In the built file the main
          script sits in <head>, before this listener; the listener still sees its failure, because the error event of a module
          script fires after the page has been parsed. -->
@@ -68,9 +68,16 @@
           root.innerHTML = notice;
           document.getElementById('reload-notice').addEventListener('click', reloadToNewest);
         }
-        // A script of the page that fails to load (after a deploy the file of the build before answers index.html): at once.
+        // The main script failed to load: a new service worker took over and removed the old build's files while this page was
+        // opening. Nothing is typed yet, so load the new build by itself. The notice is only for a second failure within 30 seconds.
         window.addEventListener('error', function (event) {
-          if (event.target && event.target.tagName === 'SCRIPT') show();
+          if (!event.target || event.target.tagName !== 'SCRIPT' || root.childNodes.length > 0) return;
+          try {
+            var last = Number(sessionStorage.getItem('xt-start-reload'));
+            sessionStorage.setItem('xt-start-reload', Date.now());
+            if (Date.now() - last > 30000) return reloadToNewest();
+          } catch (e) { /* no storage: nothing can stop a reload loop, so show the notice */ }
+          show();
         }, true);
         // A script that loads but draws nothing (it throws before the first screen): after the page has loaded, a few seconds.
         window.addEventListener('load', function () { setTimeout(show, 5000); });

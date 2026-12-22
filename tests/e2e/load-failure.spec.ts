@@ -170,12 +170,33 @@ test.describe('an error the app does not catch', () => {
         await page.goto(`${BASE}/`)
         await expect(page.getByRole('alert')).toHaveText(NOTICE, { timeout: 15_000 })
         await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
-        expect(answered, 'the main file was asked for and answered with index.html').toBeGreaterThan(0)
+        expect(answered, 'the page reloaded once by itself, then showed the notice').toBe(2)
 
         // The file is there again (the new build): the sign-in page draws.
         await context.unroute(MAIN_FILE)
         await page.getByRole('button', { name: 'Reload' }).click()
         await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
+      } finally {
+        await context.close()
+      }
+    })
+
+    // A new version can remove the main file while the page opens: one failure must heal without a click.
+    test(`a main script that fails to load once at ${size.name} px draws the app with no click`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+      let answered = 0
+      await context.route(MAIN_FILE, async (route) => {
+        answered += 1
+        if (answered > 1) return route.continue()
+        const html = await (await api.get('/')).text()
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
+      })
+      const page = await context.newPage()
+      try {
+        await page.goto(`${BASE}/`)
+        await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
+        await expect(page.getByText(NOTICE)).toHaveCount(0)
+        expect(answered, 'the main file failed once and was asked for again').toBe(2)
       } finally {
         await context.close()
       }
