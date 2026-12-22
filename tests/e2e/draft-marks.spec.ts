@@ -56,7 +56,7 @@ async function adminSession() {
   return cookie!
 }
 
-async function setNamedFlag(name: 'marks' | 'mark_brush', value: 'on' | 'off') {
+async function setNamedFlag(name: 'marks' | 'mark_brush' | 'slim_header', value: 'on' | 'off') {
   const cookie = await adminSession()
   const set = await api.post('/api/admin/flags', { data: { name, value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
   expect(set.ok(), `set the ${name} flag ${value}`).toBeTruthy()
@@ -1382,6 +1382,36 @@ for (const theme of ['light', 'dark'] as const) {
     } finally {
       await context.close()
       await clearMarks(brushDraftId)
+    }
+  })
+}
+
+// The flag `slim_header` (#1022 Task 1): off is the header the tests above see; on, it is shorter in both modes at every phone width.
+for (const width of [390, 320]) {
+  test(`the slim header at ${width} px is shorter in both modes, keeps Edit on the screen and nothing scrolls sideways`, async ({ browser }) => {
+    const heights = async (mode: 'mark' | 'edit') => {
+      const { context, page } = await open(browser, width, { mode })
+      try {
+        const slim = (await page.locator('.ui-page-header__bar .ui-badge').count()) === 1
+        if (mode === 'mark') {
+          const back = await box(page.getByRole('button', { name: slim ? 'Edit' : 'Done' }))
+          expect(back.x + back.width).toBeLessThanOrEqual(width)
+        }
+        expect(await noSidewaysScroll(page)).toBe(true)
+        return { slim, height: (await box(page.locator('.ui-page-header'))).height }
+      } finally {
+        await context.close()
+      }
+    }
+    const off = { mark: await heights('mark'), edit: await heights('edit') }
+    await setNamedFlag('slim_header', 'on')
+    try {
+      const on = { mark: await heights('mark'), edit: await heights('edit') }
+      expect([off.mark.slim, off.edit.slim, on.mark.slim, on.edit.slim]).toEqual([false, false, true, true])
+      expect(off.mark.height - on.mark.height).toBeGreaterThanOrEqual(80)
+      expect(off.edit.height - on.edit.height).toBeGreaterThanOrEqual(30)
+    } finally {
+      await setNamedFlag('slim_header', 'off')
     }
   })
 }

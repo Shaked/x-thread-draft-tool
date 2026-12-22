@@ -128,6 +128,25 @@ describe('DraftEditor mark mode', () => {
     expect([...document.querySelectorAll('.marked-text')].map((p) => p.className)).toEqual(['marked-text marked-text--brush', 'marked-text marked-text--brush'])
   })
 
+  it.each([
+    ['off', false, 'Done'],
+    ['on', true, 'Edit']
+  ])('with the flag slim_header %s, the title and the save badge are in the bar in mark mode: %s, and the button says %s (#1022)', async (slim_header, inBar, label) => {
+    const user = owner()
+    const { container } = renderEditor({ ...user, flags: { ...user.flags, slim_header } })
+    const bar = () => container.querySelector('.ui-page-header__bar')
+    const title = await screen.findByLabelText('Draft title')
+    expect(title).toBeEnabled()
+    expect(bar().contains(title)).toBe(false) // edit mode: the title keeps its own row
+    expect(bar().contains(screen.getByText('Saved'))).toBe(inBar)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
+    expect(screen.getAllByText('Saved')).toHaveLength(1)
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    expect(bar().contains(screen.getByLabelText('Draft title'))).toBe(inBar)
+  })
+
   it('with marks off, mark_brush on shows nothing of marks either', async () => {
     renderEditor(owner('off', 'on'))
     await screen.findByLabelText('Post 1 text')
