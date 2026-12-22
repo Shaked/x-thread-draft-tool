@@ -3,7 +3,7 @@
 - When an AI app edits one post of a long draft, the answer lists only the post that changed. In a test with 20 posts it was about 85% shorter.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/1021
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1024
 
 ## Technical details
 
