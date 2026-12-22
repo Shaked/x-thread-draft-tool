@@ -196,7 +196,7 @@ test('after update_post the card shows only the changed post, before and after, 
   const after = { ...before, version: 2, posts: before.posts.map((post) => (post.id === 'p2' ? { ...post, text: 'פוסט חדש 2 ' + XSS } : post)) }
   const edited = {
     content: [{ type: 'text', text: 'fixture' }],
-    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000001', title: after.title, posts: after.posts.map((post) => ({ id: post.id })) } },
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000001', title: after.title, posts_listed: 'changed', posts: after.posts.map((post) => (post.id === 'p2' ? { id: post.id } : {})) } },
     _meta: { 'x-thread/posts': after.posts, 'x-thread/changes': changeMeta(before, after) }
   }
   await load(page, edited as typeof FIXTURE)

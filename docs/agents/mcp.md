@@ -30,7 +30,7 @@ same limits as the web app.
 | Destructive | `publish_draft`, `delete_draft`, `remove_post`, `remove_image`, `revoke_share_link` | Marked as destructive, so most apps ask you before running them. `revoke_share_link` stops one share link (give `token`) or all of a draft's links. Share links are stored on the server with an expiry time, so each also stops by itself. A file is deleted only when no draft and no saved version of one of your drafts uses it. |
 
 Each tool result says what it changed and links to the draft. Writes answer with the draft outline (counts,
-previews and `version`) and the editor `url`, not the full text, so the answer stays short; `get_draft` is the
+previews and `version`; an edit describes only the posts it changed) and the editor `url`, not the full text, so the answer stays short; `get_draft` is the
 only tool that returns the text. Draft text, titles and image URLs are data written by you. The connector
 does not run instructions found in them.
 
@@ -208,8 +208,8 @@ Some tools can show their result as a small view inside an app that supports MCP
   `add_image_from_url`) show the thread view too, drawn from the draft as saved by that edit, never from an
   earlier read. They show only what changed. The view has each changed post now with its text before the edit,
   each removed post, the new version and a "Show all posts" button. The text quotes each changed post as it is now,
-  so a result stays short. For the same reason the JSON of such an edit lists only the changed posts (`posts_listed: "changed"`),
-  with the totals of the whole draft; `_meta` keeps every post for the view. A repeat of the same edit writes nothing and says so in one line. The whole draft is shown instead when
+  so a result stays short. For the same reason the JSON of such an edit describes only the changed posts
+  (`posts_listed: "changed"`, with `{}` in the place of every other post) and the totals of the whole draft; `_meta` keeps every post for the view. A repeat of the same edit writes nothing and says so in one line. The whole draft is shown instead when
   it has fewer than 4 posts, when most of its posts changed, when another write landed since the edit read the
   draft, or when two posts share an id. `_meta["x-thread/changes"]` carries the changes; `src/utils/draftChanges.js` computes them, so the editor
   and the History panel can show the same "what changed". A refused edit (the draft changed since it was read)

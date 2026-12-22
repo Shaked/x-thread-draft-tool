@@ -736,7 +736,8 @@ describe('T5 short results from post edit tools', () => {
     const { draft: outlined, url } = result.structuredContent
     expect(outlined).toMatchObject({ id: draft.id, post_count: 25, version: await versionOf(draft.id) })
     expect(outlined.posts_listed).toBe('changed')
-    expect(outlined.posts).toEqual([expect.objectContaining({ id: 'p3', index: 3, chars: 6, preview: 'Edited' })])
+    expect(outlined.posts).toHaveLength(25)
+    expect(outlined.posts.filter((post) => post.id)).toEqual([expect.objectContaining({ id: 'p3', index: 3, chars: 6, preview: 'Edited' })])
     expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
     expect(result._meta['x-thread/outline'].posts).toHaveLength(25) // the view still counts every post
     expect(url).toBe(`${APP_URL}/draft/${draft.id}`)
@@ -751,7 +752,7 @@ describe('T5 short results from post edit tools', () => {
     const added = await call(modernPost('tools/call', { name: 'add_post', arguments: { id: draft.id, text: 'new', post_id: 'n1' } }, { token }))
     expect(added.body.result.structuredContent.draft).toMatchObject({ post_count: 4, version: await versionOf(draft.id) })
     const moved = await call(modernPost('tools/call', { name: 'move_post', arguments: { id: draft.id, post_id: 'p1', position: 4 } }, { token }))
-    expect(moved.body.result.structuredContent.draft.posts).toEqual([expect.objectContaining({ id: 'p1', index: 4 })])
+    expect(moved.body.result.structuredContent.draft.posts).toEqual([{}, {}, {}, expect.objectContaining({ id: 'p1', index: 4 })])
     const removed = await call(modernPost('tools/call', { name: 'remove_post', arguments: { id: draft.id, post_id: 'p2' } }, { token }))
     expect(removed.body.result.structuredContent.draft).toMatchObject({ post_count: 3, version: await versionOf(draft.id) })
     expect(removed.body.result.structuredContent.draft.posts).toHaveLength(3) // fewer than 4 posts: the whole draft
