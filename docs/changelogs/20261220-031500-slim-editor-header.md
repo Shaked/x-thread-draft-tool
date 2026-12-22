@@ -5,7 +5,7 @@
 - In edit mode the save badge sits in the top bar, one row less.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/tree/claude/trusting-tesla-2nd12w
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1023
 
 ## Technical details
 
