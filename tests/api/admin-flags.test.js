@@ -66,7 +66,8 @@ describe('the admin over REST', () => {
       ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow'],
       ['header', 'right', ['right', 'left'], 'right'],
       ['marks', 'off', ['off', 'on'], 'off'],
-      ['mark_brush', 'off', ['off', 'on'], 'off']
+      ['mark_brush', 'off', ['off', 'on'], 'off'],
+      ['slim_header', 'off', ['off', 'on'], 'off']
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })

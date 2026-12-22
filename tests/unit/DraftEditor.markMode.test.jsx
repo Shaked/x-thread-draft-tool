@@ -72,7 +72,7 @@ describe('DraftEditor mark mode', () => {
     expect(localStorage.getItem(MODE_KEY)).toBe('mark')
     expect(screen.getByText('Tap words: Fix the Hebrew')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(await screen.findByLabelText('Post 1 text')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Mark colour' })).toBeNull()
     expect(localStorage.getItem(MODE_KEY)).toBe('edit')
@@ -126,6 +126,25 @@ describe('DraftEditor mark mode', () => {
     await screen.findByRole('group', { name: 'Mark colour' })
     expect(screen.getByText('Swipe or tap words: Fix the Hebrew')).toBeInTheDocument()
     expect([...document.querySelectorAll('.marked-text')].map((p) => p.className)).toEqual(['marked-text marked-text--brush', 'marked-text marked-text--brush'])
+  })
+
+  it.each([
+    ['off', false, 'Done'],
+    ['on', true, 'Edit']
+  ])('with the flag slim_header %s, the title and the save badge are in the bar in mark mode: %s, and the button says %s (#1022)', async (slim_header, inBar, label) => {
+    const user = owner()
+    const { container } = renderEditor({ ...user, flags: { ...user.flags, slim_header } })
+    const bar = () => container.querySelector('.ui-page-header__bar')
+    const title = await screen.findByLabelText('Draft title')
+    expect(title).toBeEnabled()
+    expect(bar().contains(title)).toBe(false) // edit mode: the title keeps its own row
+    expect(bar().contains(screen.getByText('Saved'))).toBe(inBar)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
+    expect(await screen.findByRole('button', { name: label })).toBeInTheDocument()
+    expect(screen.getAllByText('Saved')).toHaveLength(1)
+    expect(screen.getByLabelText('Draft title')).toBeDisabled()
+    expect(bar().contains(screen.getByLabelText('Draft title'))).toBe(inBar)
   })
 
   it('with marks off, mark_brush on shows nothing of marks either', async () => {
@@ -211,7 +230,7 @@ describe('DraftEditor mark mode', () => {
     expect(marksApi.list).not.toHaveBeenCalled()
   })
 
-  it('saves a pending edit before the screen switches, and the edit is still there after Edit', async () => {
+  it('saves a pending edit before the screen switches, and the edit is still there after Done', async () => {
     renderEditor()
     const title = await screen.findByLabelText('Draft title')
     fireEvent.change(title, { target: { value: 'My draft, edited' } })
@@ -220,7 +239,7 @@ describe('DraftEditor mark mode', () => {
     expect(draftsApi.update).toHaveBeenCalledWith('d1', expect.objectContaining({ title: 'My draft, edited' }), 3, expect.anything())
     expect(screen.queryByText('Images upload automatically. Changes save as you type.')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(await screen.findByLabelText('Draft title')).toHaveValue('My draft, edited')
     expect(screen.getByText('Images upload automatically. Changes save as you type.')).toBeInTheDocument()
   })

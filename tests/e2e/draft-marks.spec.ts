@@ -56,7 +56,7 @@ async function adminSession() {
   return cookie!
 }
 
-async function setNamedFlag(name: 'marks' | 'mark_brush', value: 'on' | 'off') {
+async function setNamedFlag(name: 'marks' | 'mark_brush' | 'slim_header', value: 'on' | 'off') {
   const cookie = await adminSession()
   const set = await api.post('/api/admin/flags', { data: { name, value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
   expect(set.ok(), `set the ${name} flag ${value}`).toBeTruthy()
@@ -146,7 +146,7 @@ const enter = async (page: Page) => {
   await page.getByRole('group', { name: 'Mark colour' }).waitFor()
 }
 
-test('enters mark mode with the button beside Lock, and Edit leaves it; the mode is remembered per device', async ({ browser }) => {
+test('enters mark mode with the button beside Lock, and Done leaves it; the mode is remembered per device', async ({ browser }) => {
   const { context, page, marksRequests } = await open(browser, 390)
   try {
     const mark = page.getByRole('button', { name: 'Mark words' })
@@ -167,7 +167,7 @@ test('enters mark mode with the button beside Lock, and Edit leaves it; the mode
     await page.getByRole('group', { name: 'Mark colour' }).waitFor()
     await expect(page.locator('textarea')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Edit' }).click()
+    await page.getByRole('button', { name: 'Done' }).click()
     await expect(page.locator('textarea.post-textarea')).toHaveCount(4)
     expect(await page.evaluate(() => localStorage.getItem('xt-draft-mode'))).toBe('edit')
     // Entering and leaving mark mode writes no mark: the only marks requests are reads.
@@ -217,14 +217,14 @@ for (const width of [390, 375, 320]) {
         if (i > 0) expect(Math.abs(cell.x - previousEnd), 'no gap between swatches').toBeLessThanOrEqual(1)
         previousEnd = cell.x + cell.width
       }
-      const done = await box(page.getByRole('button', { name: 'Edit' }))
+      const done = await box(page.getByRole('button', { name: 'Done' }))
       expect(done.height).toBeGreaterThanOrEqual(44)
-      expect(done.x + done.width, 'Edit is inside the screen').toBeLessThanOrEqual(width)
-      expect(done.x, 'Edit does not overlap the swatches').toBeGreaterThanOrEqual(previousEnd)
+      expect(done.x + done.width, 'Done is inside the screen').toBeLessThanOrEqual(width)
+      expect(done.x, 'Done does not overlap the swatches').toBeGreaterThanOrEqual(previousEnd)
       // Sticks: after a scroll the header, with the toolbar, is still at the top.
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
       expect((await box(page.locator('.ui-page-header'))).y).toBe(0)
-      await expect(page.getByRole('button', { name: 'Edit' })).toBeInViewport()
+      await expect(page.getByRole('button', { name: 'Done' })).toBeInViewport()
     } finally {
       await context.close()
     }
@@ -693,9 +693,9 @@ test('pictures: mark mode at 390 x 664, right to left', async ({ browser }) => {
       document.documentElement.setAttribute('lang', 'he')
     })
     expect(await noSidewaysScroll(page)).toBe(true)
-    // The swatches start at the right edge, Edit is at the left (the inline end).
+    // The swatches start at the right edge, Done is at the left (the inline end).
     const first = await box(page.locator('.ui-swatch__option').first())
-    const done = await box(page.getByRole('button', { name: 'Edit' }))
+    const done = await box(page.getByRole('button', { name: 'Done' }))
     expect(first.x).toBeGreaterThan(done.x)
     await page.screenshot({ path: path.join(OUT, 'mark-mode-390-rtl.png') })
   } finally {
@@ -1382,6 +1382,36 @@ for (const theme of ['light', 'dark'] as const) {
     } finally {
       await context.close()
       await clearMarks(brushDraftId)
+    }
+  })
+}
+
+// The flag `slim_header` (#1022 Task 1): off is the header the tests above see; on, it is shorter in both modes at every phone width.
+for (const width of [390, 320]) {
+  test(`the slim header at ${width} px is shorter in both modes, keeps Edit on the screen and nothing scrolls sideways`, async ({ browser }) => {
+    const heights = async (mode: 'mark' | 'edit') => {
+      const { context, page } = await open(browser, width, { mode })
+      try {
+        const slim = (await page.locator('.ui-page-header__bar .ui-badge').count()) === 1
+        if (mode === 'mark') {
+          const back = await box(page.getByRole('button', { name: slim ? 'Edit' : 'Done' }))
+          expect(back.x + back.width).toBeLessThanOrEqual(width)
+        }
+        expect(await noSidewaysScroll(page)).toBe(true)
+        return { slim, height: (await box(page.locator('.ui-page-header'))).height }
+      } finally {
+        await context.close()
+      }
+    }
+    const off = { mark: await heights('mark'), edit: await heights('edit') }
+    await setNamedFlag('slim_header', 'on')
+    try {
+      const on = { mark: await heights('mark'), edit: await heights('edit') }
+      expect([off.mark.slim, off.edit.slim, on.mark.slim, on.edit.slim]).toEqual([false, false, true, true])
+      expect(off.mark.height - on.mark.height).toBeGreaterThanOrEqual(80)
+      expect(off.edit.height - on.edit.height).toBeGreaterThanOrEqual(30)
+    } finally {
+      await setNamedFlag('slim_header', 'off')
     }
   })
 }

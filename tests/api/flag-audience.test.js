@@ -74,8 +74,8 @@ describe('/api/auth/me tells each account what it gets', () => {
     expect([normalFlags.look, normalFlags.components]).toEqual([forNormal, forNormal])
   })
 
-  it('answers the seven flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off' })
+  it('answers the eight flags and nothing about the audience', async () => {
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', slim_header: 'off' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', slim_header: 'off' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 
@@ -292,5 +292,26 @@ describe('the admin sets the audience', () => {
     const res = await route(apiRequest(`/api/admin/users/${admin.id}/encryption`, { method: 'POST', cookie: adminCookie, headers: HEADER, body: { value: 'yes', confirm_login: 'shaked' } }))
     expect(res.status).toBe(400)
     expect((await db.pg.query('select ui_flags from users where id = $1', [admin.id])).rows[0].ui_flags).toEqual({})
+  })
+})
+
+describe('the slim_header flag (#1022 Task 1)', () => {
+  beforeEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'slim_header'")
+  })
+
+  it('is off for everyone, the admin too, until the admin sets it (no seed row)', async () => {
+    expect((await me(adminCookie)).slim_header).toBe('off')
+    expect((await me(normalCookie)).slim_header).toBe('off')
+  })
+
+  it.each([
+    ['none', 'off', 'off'],
+    ['admin', 'on', 'off'],
+    ['all', 'on', 'on']
+  ])('audience %s with value on: the admin gets %s and a normal account %s', async (audience, forAdmin, forNormal) => {
+    expect((await post({ name: 'slim_header', value: 'on', audience })).status).toBe(200)
+    expect((await me(adminCookie)).slim_header).toBe(forAdmin)
+    expect((await me(normalCookie)).slim_header).toBe(forNormal)
   })
 })
