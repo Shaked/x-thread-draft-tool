@@ -6,10 +6,14 @@ import './App.css'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import RootBoundary from './ui/RootBoundary'
 
+// RootBoundary: an error the app does not catch shows the Reload notice, never an empty page (index.html covers a main script that does not start).
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <RootBoundary>
+      <App />
+    </RootBoundary>
   </React.StrictMode>,
 )
 
