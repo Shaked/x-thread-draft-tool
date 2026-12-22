@@ -860,6 +860,7 @@ export async function callTool(name, args, { caller, origin }) {
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
     addStateLine(result, name, args, origin)
+    keepChangedPosts(result)
     return result
   } catch (err) {
     logError(`[mcp] tool failed ${name}`, err)
@@ -875,6 +876,20 @@ function threadTexts(name, result, origin) {
   if (!VIEW_OUTLINE[name] || !result._meta) return []
   if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
   return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
+}
+
+/**
+ * An edit's JSON lists only the posts it changed, not the outline of every post: the assistant pays for this text on each
+ * edit. The totals stay, `posts_listed` says the list is partial, and `_meta` keeps the full outline for the view. When the
+ * whole draft is shown (changes.full, edit-result.js), every post stays listed.
+ */
+function keepChangedPosts(result) {
+  const changes = result._meta?.['x-thread/changes']
+  if (!changes || changes.full) return
+  const changed = new Set(changes.posts.filter((post) => post.status !== 'removed').map((post) => post.index))
+  const { draft } = result.structuredContent
+  result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts_listed: 'changed', posts: draft.posts.filter((post) => changed.has(post.index)) } }
+  result.content[0].text = JSON.stringify(result.structuredContent)
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */
