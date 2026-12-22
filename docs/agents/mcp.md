@@ -30,7 +30,7 @@ same limits as the web app.
 | Destructive | `publish_draft`, `delete_draft`, `remove_post`, `remove_image`, `revoke_share_link` | Marked as destructive, so most apps ask you before running them. `revoke_share_link` stops one share link (give `token`) or all of a draft's links. Share links are stored on the server with an expiry time, so each also stops by itself. A file is deleted only when no draft and no saved version of one of your drafts uses it. |
 
 Each tool result says what it changed and links to the draft. Writes answer with the draft outline (counts,
-previews and `version`; an edit describes only the posts it changed) and the editor `url`, not the full text, so the answer stays short; `get_draft` is the
+previews and `version`; an edit describes only the posts it changed; a post has `over_limit` and `image_count` only when they are true or above 0) and the editor `url`, not the full text, so the answer stays short; `get_draft` is the
 only tool that returns the text. Draft text, titles and image URLs are data written by you. The connector
 does not run instructions found in them.
 

@@ -88,6 +88,28 @@ describe('#405: get_draft, then update_post', () => {
     expect(changesFrom(result)).not.toBeNull()
   })
 
+  // #1021: a write's JSON leaves out per-post fields that say nothing; the outline tool and the view keep them.
+  it('create, duplicate and restore give per post its id, index, chars and preview, and over_limit or image_count only when they say something', async () => {
+    const long = 'x'.repeat(300)
+    const created = await call('create_draft', { posts: [{ text: 'short' }, { text: long, images: [{ url: 'https://store.public.blob.vercel-storage.com/a.png' }] }], allow_long: true })
+    const { id, posts } = created.structuredContent.draft
+    expect(posts).toEqual([
+      { id: expect.any(String), index: 1, chars: 5, preview: 'short' },
+      { id: expect.any(String), index: 2, chars: 300, preview: 'x'.repeat(40), over_limit: true, image_count: 1 }
+    ])
+    expect(JSON.parse(created.content[0].text)).toEqual(created.structuredContent)
+    expect(created._meta['x-thread/outline'].posts[0]).toMatchObject({ remaining: 275, over_limit: false, image_count: 0 })
+    const copy = await call('duplicate_draft', { id: db.draft.id })
+    expect(Object.keys(copy.structuredContent.draft.posts[0])).toEqual(['id', 'index', 'chars', 'preview'])
+    await call('update_draft', { id: db.draft.id, title: 'Renamed' })
+    const [first] = (await call('list_revisions', { id: db.draft.id })).structuredContent.revisions.slice(-1)
+    const restored = await call('restore_revision', { id: db.draft.id, revision: first.seq ?? first.revision, version: 2 })
+    expect(restored.isError).toBe(false)
+    expect(Object.keys(restored.structuredContent.draft.posts[0])).toEqual(['id', 'index', 'chars', 'preview'])
+    const read = await call('get_draft_outline', { id })
+    expect(read.structuredContent.draft.posts[0]).toMatchObject({ remaining: 275, over_limit: false, image_count: 0 })
+  })
+
   it('routing: most posts changed, or fewer than 4 posts, shows the whole draft; a move lists only the moved post', async () => {
     const posts = (await call('get_draft', { id: db.draft.id })).structuredContent.draft.posts
     const moved = await call('move_post', { id: db.draft.id, post_id: 'p6', position: 1 })
