@@ -605,7 +605,22 @@ Some components have a second implementation behind the Components feature flag 
 
 - Why (#551): after a deploy, an open tab asks for a file of the build before. Vercel answers it with `index.html`,
   the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
-- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on:
-  a reload cannot fix a bug.
+- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on to
+  `RootBoundary`: a reload cannot fix a bug, but the notice still replaces the blank page.
 - `ReloadNotice`: a warning `Banner` (role alert) with a Reload button; Reload waits for the new service worker (`reloadToNewest`).
 - Example: `<LoadBoundary fallback={current}><Suspense fallback={current}><RareThemeSelector /></Suspense></LoadBoundary>`
+
+## RootBoundary
+- File: `src/ui/RootBoundary.jsx`
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `children` | node | required | The whole app, wrapped once in `src/main.jsx`. |
+
+- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here it
+  shows `ReloadNotice` (the same notice as `LoadBoundary`, Reload waits for the new service worker) and nothing is reported.
+- The `index.html` script is the other half: when the main script does not start (its failed file, or no screen a few seconds
+  after load), the same notice is written into `#root` as static markup. React replaces it when it draws.
+- Example: `<RootBoundary><App /></RootBoundary>`
