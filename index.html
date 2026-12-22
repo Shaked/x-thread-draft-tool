@@ -32,6 +32,50 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- No blank page when the app does not start: the main script failed to load, or no screen is drawn a few seconds after
+         the page loaded. The notice is ReloadNotice (src/ui/LoadBoundary.jsx) in the same classes and text; React replaces it
+         when it draws the app. Its Reload waits for the new service worker, as reloadToNewest does. In the built file the main
+         script sits in <head>, before this listener; the listener still sees its failure, because the error event of a module
+         script fires after the page has been parsed. -->
+    <script>
+      (function () {
+        var root = document.getElementById('root');
+        var notice = '<div class="app"><main class="ui-page ui-page--default"><div class="ui-banner ui-banner--warning" role="alert">' +
+          '<div class="ui-banner__body"><div class="ui-banner__text">This part of the app could not load. A new version may be out: reload to get it.</div></div>' +
+          '<div class="ui-banner__actions"><button type="button" class="ui-button ui-button--secondary ui-button--md" id="reload-notice">' +
+          '<svg class="icon ui-icon ui-icon--md" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4"/></svg>' +
+          '<span class="ui-button__stack"><span class="ui-button__text">Reload</span></span></button></div></div></main></div>';
+        function reloadToNewest() {
+          var reload = function () { location.reload(); };
+          var sw = navigator.serviceWorker;
+          if (!sw || !sw.getRegistration) return reload();
+          sw.getRegistration().then(function (registration) {
+            if (!registration) return;
+            return registration.update().then(function () {
+              var worker = registration.installing || registration.waiting;
+              if (!worker || worker.state === 'activated') return;
+              return new Promise(function (resolve) {
+                var timer = setTimeout(resolve, 4000);
+                worker.addEventListener('statechange', function () {
+                  if (worker.state === 'activated') { clearTimeout(timer); resolve(); }
+                });
+              });
+            });
+          }).catch(function () {}).then(reload);
+        }
+        function show() {
+          if (root.childNodes.length > 0) return; // the app has drawn something: leave it alone
+          root.innerHTML = notice;
+          document.getElementById('reload-notice').addEventListener('click', reloadToNewest);
+        }
+        // A script of the page that fails to load (after a deploy the file of the build before answers index.html): at once.
+        window.addEventListener('error', function (event) {
+          if (event.target && event.target.tagName === 'SCRIPT') show();
+        }, true);
+        // A script that loads but draws nothing (it throws before the first screen): after the page has loaded, a few seconds.
+        window.addEventListener('load', function () { setTimeout(show, 5000); });
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
