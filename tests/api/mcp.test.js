@@ -696,6 +696,30 @@ describe('summaries and outline over MCP', () => {
     expect(bad.body.result.isError).toBe(true)
   })
 
+  it('list_drafts gives the latest 20 by default and says when there are more (#1021)', async () => {
+    const token = await accessToken(alice)
+    for (let i = 1; i <= 21; i += 1) await db.insertDraft(alice.id, { title: `Draft ${i}`, posts: [{ id: 'p1', text: 'hi', images: [], embeddedTweet: null }] })
+    const list = async (args) => (await call(modernPost('tools/call', { name: 'list_drafts', arguments: args }, { token }))).body.result
+    const cut = await list({})
+    expect(cut.structuredContent.drafts).toHaveLength(20)
+    expect(cut.structuredContent.more).toBe('Only the latest 20. There are more: call list_drafts with a higher limit (at most 200).')
+    expect(JSON.parse(cut.content[0].text)).toEqual(cut.structuredContent)
+    expect(cut.content[1].text).toContain(cut.structuredContent.more)
+    // A table cut at its length limit says so with its own count: no second, different sentence.
+    await db.pg.query("update drafts set title = repeat('Long title ', 45)")
+    const long = await list({})
+    expect(long.structuredContent.more).toBeTruthy()
+    expect(long.content[1].text).toMatch(/\.\.\. \d+ more drafts: /)
+    expect(long.content[1].text).not.toContain('Only the latest')
+    for (const limit of [21, 200]) {
+      const all = await list({ limit })
+      expect(all.structuredContent.drafts).toHaveLength(21)
+      expect(all.structuredContent).not.toHaveProperty('more')
+    }
+    expect((await list({ limit: 1, detail: 'full' })).structuredContent.drafts).toEqual([expect.objectContaining({ posts: [expect.objectContaining({ text: 'hi' })] })])
+    expect((await list({ published: true })).structuredContent).toEqual({ drafts: [] })
+  })
+
   it('a draft of 25 full posts answers the list summary in under 600 bytes', async () => {
     const token = await accessToken(alice)
     await db.insertDraft(alice.id, { title: 'Long thread', posts: fullPosts() })
