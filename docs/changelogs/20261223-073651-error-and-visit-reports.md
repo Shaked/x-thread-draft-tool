@@ -4,7 +4,7 @@
 - We also count page visits, without cookies. Reports never include your drafts, and the privacy page lists what is sent.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1042
 Screenshot: not needed, nothing on screen changed
 
 ## Technical details
