@@ -540,7 +540,7 @@ const TOOLS = [
 ]
 
 // The thread view (plan Task 4, D8): these tools show it. Each result gets the view's three x-thread/* keys in
-// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it), except for an edit (keepChangedPosts). The outline is what the view counts from.
+// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it), except that a write's JSON is shortened (shortenWrite). The outline is what the view counts from.
 // The create and edit tools also carry the full posts in _meta (x-thread/posts): their structuredContent has the outline only.
 // #405 (B1 a): the edit tools show the view too, drawn from the draft as saved by the edit, never from an earlier read.
 const EDIT_TOOLS = ['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
@@ -552,6 +552,7 @@ const VIEW_OUTLINE = {
   ...Object.fromEntries(EDIT_TOOLS.map((name) => [name, (body) => body.draft]))
 }
 const VIEW_POSTS = new Set(['create_draft', 'create_thread_from_text', ...EDIT_TOOLS])
+const WRITE_RESULTS = new Set([...VIEW_POSTS, 'duplicate_draft', 'restore_revision'])
 // Where outlineResult keeps the saved posts on its Response (a symbol, so it never reaches the JSON body).
 const VIEW_POSTS_OF = Symbol('view posts')
 // #405 (B1 b): the draft read before an edit's write, or a function of the saved draft that gives it. The edit's result
@@ -860,7 +861,7 @@ export async function callTool(name, args, { caller, origin }) {
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
     addStateLine(result, name, args, origin)
-    keepChangedPosts(name, result)
+    shortenWrite(name, result)
     return result
   } catch (err) {
     logError(`[mcp] tool failed ${name}`, err)
@@ -891,6 +892,18 @@ function keepChangedPosts(name, result) {
   const { draft } = result.structuredContent
   const posts = draft.posts.map((post) => (changed.has(post.index) ? post : {}))
   result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts_listed: 'changed', posts } }
+}
+
+/**
+ * The JSON of a write (#1021): the changed posts only, and per post no field that says nothing: no `remaining` (280 minus
+ * `chars`), and `over_limit` and `image_count` only when true or above 0. `_meta` and get_draft_outline keep every field.
+ */
+function shortenWrite(name, result) {
+  if (result.isError || !WRITE_RESULTS.has(name) || !Array.isArray(result.structuredContent?.draft?.posts)) return
+  keepChangedPosts(name, result)
+  const { draft } = result.structuredContent
+  const posts = draft.posts.map(({ remaining: _, over_limit: over, image_count: images, ...post }) => ({ ...post, ...(over ? { over_limit: true } : {}), ...(images > 0 ? { image_count: images } : {}) }))
+  result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts } }
   result.content[0].text = JSON.stringify(result.structuredContent)
 }
 
