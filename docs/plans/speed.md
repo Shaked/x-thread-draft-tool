@@ -375,11 +375,13 @@ No test, rule, limit or measurement changed.
 
 ### Update 2026-12-23 (#576): the alarm counts running time only
 
-After the change above the checks run for 73 to 75 s, but #1036 still measured 135 s: three other pull requests started 90 s earlier, and most of its test jobs waited about 60 s for a runner. Section 1 says that a wait for a runner is not part of the target, as Shaked asked on 2026-11-20 ("waiting time not counted"), but the script took the time from the first start to the last end. It now adds up the running time of the longest chain of jobs. Shaked left the choice to the session on 2026-12-23. The limits are the same.
+After the change above the checks run for 73 to 75 s, but #1036 still measured 135 s: three other pull requests started 90 s earlier, and most of its test jobs waited about 60 s for a runner. Section 1 contradicted itself: it said that a wait for a runner is not part of the target, as Shaked asked on 2026-11-20 ("waiting time not counted"), but it defined stage (a) from the first start to the last end, and the script did that. Stage (a) and the script now add up the running time of the longest chain of jobs. Shaked left the choice to the session on 2026-12-23. The limits are the same.
 
 | Merges, measured the new way | CI running time | Over the 90 s limit |
 |---|---|---|
-| 12 deployed code merges from #1016 to #1029, before the faster tests (#995 was not deployed) | 94 to 115 s | 12 of 12 |
+| The 12 deployed code merges before the faster tests, #1016 to #1029 in merge order | 94 to 115 s | 12 of 12 |
 | #1033, #1036, #1035, #1037, after | 73 to 75 s | 0 of 4 |
 
-So the alarm still sees slow tests. The wait is in the table as "Runner wait". The gate also reads fewer merges: it stops at the first one within its limits.
+So the alarm still sees slow tests. Merges before #1016 were nearer the limit, and several were within it (#1014 took 87 s).
+
+The rest of the stage's time is in the table as "Waiting": for a runner, between jobs, or before a re-run. An alarm no longer says that many pull requests run at once. The weekly trend and the daily metrics use the new numbers too, so they drop once on this date.

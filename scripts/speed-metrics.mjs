@@ -80,21 +80,21 @@ function sortKeys(value) {
 export const stableJson = (value) => `${JSON.stringify(sortKeys(value), null, 2)}\n`
 
 // Running seconds of some workflow runs: their longest chain of jobs, without the time a job waits for a runner (plan
-// section 1). A job follows the last job of its run that ended before it was created, so `needs` and re-runs count.
+// section 1). A job follows the last job of its run that ended before it was created, so `needs` and re-runs count. A
+// re-run lists the jobs it did not run again as copies, created after they started: those are dropped.
 // Only jobs with a runner count: GitHub also lists checks that a bot posted, and skipped jobs. A run with none counts in
 // full. Only a run that can still be the longest has its jobs read.
 async function runningSecs(runs, start, api, filter) {
   let longest = 0
   for (const run of [...runs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))) {
-    const wall = secs(start, run.updated_at)
-    if (wall <= longest) continue
-    const jobs = (await api.jobsForRun(run.id, filter)).filter((j) => j.runner_id && j.completed_at)
+    if (secs(run.created_at, run.updated_at) <= longest) continue
+    const jobs = (await api.jobsForRun(run.id, filter)).filter((j) => j.runner_id && j.completed_at && Date.parse(j.started_at) >= Date.parse(j.created_at))
     const chains = []
     for (const job of jobs.sort((a, b) => Date.parse(a.completed_at) - Date.parse(b.completed_at))) {
-      const before = chains.filter((c) => Date.parse(c.end) <= Date.parse(job.created_at)).map((c) => c.running)
-      chains.push({ end: job.completed_at, running: secs(job.started_at, job.completed_at) + Math.max(0, ...before) })
+      const before = chains.filter((c) => Date.parse(c.end) <= Date.parse(job.created_at)).at(-1)
+      chains.push({ end: job.completed_at, running: secs(job.started_at, job.completed_at) + (before?.running ?? 0) })
     }
-    longest = Math.max(longest, ...(chains.length ? chains.map((c) => c.running) : [wall]))
+    longest = Math.max(longest, ...(chains.length ? chains.map((c) => c.running) : [secs(start, run.updated_at)]))
   }
   return longest
 }
@@ -251,7 +251,7 @@ export function renderMarkdown({ mode, summary, prs }) {
       lines.push(`| ${kindLabel} | ${STAGE_LABEL[stage]} | ${st.n} | ${cell(st.median)} | ${cell(st.p90)} | ${cell(st.limit)} | ${st.over ? 'yes' : 'no'} | ${change} |`)
     }
   }
-  lines.push('', '| PR | Kind | CI | Merge wait | Vercel | Smoke | Total | Runner wait | Flags |', '|---|---|---|---|---|---|---|---|---|')
+  lines.push('', '| PR | Kind | CI | Merge wait | Vercel | Smoke | Total | Waiting | Flags |', '|---|---|---|---|---|---|---|---|---|')
   for (const pr of prs) {
     const s = pr.stages
     const flags = pr.flags.length ? pr.flags.join(', ') : '-'
@@ -569,13 +569,7 @@ async function alert(opts, prs, summary, env, { log, notifyImpl, api, now }) {
       }
     }
     const record = prs[0]
-    // Newest first, up to the merge that ends the streak: an older one cannot change it.
-    const recent = []
-    for (const pull of await api.recentMergedPulls({ count: GATE_WINDOW })) {
-      const r = await measurePull(pull, api)
-      recent.push(r)
-      if (Date.parse(r.merged_at) < Date.parse(record.merged_at) && r.kind === 'code' && r.stages.vercel && overLimit(r).length === 0) break
-    }
+    const recent = await measureAll(await api.recentMergedPulls({ count: GATE_WINDOW }), api)
     const streak = streakOf([record, ...recent.filter((r) => r.merge_sha !== record.merge_sha)], record)
     return send(await gateStep({ record, streak, recent, api, now, runUrl, docsUrl }))
   }

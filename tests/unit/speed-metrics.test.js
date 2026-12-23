@@ -193,10 +193,28 @@ describe('waiting for a runner is queue time, not running time (#576)', () => {
     expect(ci).toEqual({ running: 90, queue: 60 })
   })
 
-  it('a re-run adds its own time: every attempt is read', async () => {
-    const { ci, asked } = await ciOf([['Tests', 200]], { 1: [job(0, 5, 75, { conclusion: 'failure' }), job(120, 130, 200)] })
-    expect(ci.running).toBe(140)
+  it('a job follows the last job that ended before it was created, not a longer one that ended earlier', async () => {
+    const { ci } = await ciOf([['Tests', 160]], { 1: [job(0, 5, 65), job(0, 40, 70), job(70, 100, 160)] })
+    expect(ci).toEqual({ running: 90, queue: 70 })
+  })
+
+  // GitHub lists the jobs that did not run again a second time: a new created_at, the old started_at and completed_at.
+  it('a re-run adds its own time once: every attempt is read, and copies of jobs that did not run again are dropped', async () => {
+    const jobs = [job(0, 5, 75, { conclusion: 'failure' }), job(0, 5, 70), job(0, 6, 60), job(120, 5, 70), job(120, 6, 60), job(120, 130, 200)]
+    const { ci, asked } = await ciOf([['Tests', 200]], { 1: jobs })
+    expect(ci).toEqual({ running: 140, queue: 60 })
     expect(asked).toEqual([[1, 'all']])
+  })
+
+  it('a re-run workflow that ends first is still read when it can be the slowest', async () => {
+    const runs = { head: [
+      { id: 1, name: 'Tests', created_at: at(0), run_started_at: at(120), updated_at: at(200) },
+      { id: 2, name: 'CodeQL', created_at: at(0), run_started_at: at(150), updated_at: at(190) },
+    ] }
+    const jobs = { 1: [job(120, 120, 200)], 2: [job(0, 0, 100), job(150, 150, 190)] }
+    const api = { ...fakeApi({ runs, deployments: {}, statuses: {}, files: {} }), jobsForRun: async (id) => jobs[id] }
+    const { stages } = await measurePull({ number: 1, head: { sha: 'head' }, merge_commit_sha: 'merge', merged_at: at(900) }, api)
+    expect(stages.ci).toEqual({ running: 140, queue: 60 })
   })
 
   it('a check that a bot posted on the run, and a skipped job, are not running time', async () => {
