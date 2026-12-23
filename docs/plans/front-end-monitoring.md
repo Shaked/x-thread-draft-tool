@@ -31,4 +31,4 @@ capture stay off.
 ## Tasks
 - Task 1: Sentry and PostHog in the app, source maps, the privacy page.
 - Task 2: report a start that failed, from the recovery script in `index.html` and from `RootBoundary`.
-- Task 3: a scheduled Claude task reads new Sentry issues and fixes them (`.claude/skills/sentry-triage/SKILL.md`).
+- Task 3: after each production deployment, the session that merged reads the new Sentry issues and fixes them (`.claude/skills/sentry-triage/SKILL.md`).

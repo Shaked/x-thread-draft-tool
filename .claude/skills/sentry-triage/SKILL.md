@@ -1,9 +1,12 @@
 ---
 name: sentry-triage
-description: Read the new errors in Sentry, fix the real ones by pull request, close the noise, and report only fixes and what needs a person. Use for the scheduled Sentry run, for /sentry-triage, and when asked to look at or fix Sentry errors.
+description: Read the new errors in Sentry, fix the real ones by pull request, close the noise, and report only fixes and what needs a person. Use after a merge has deployed to production, for /sentry-triage, and when asked to look at or fix Sentry errors.
 ---
 
 # Skill: Sentry triage
+
+A run starts after a push to `main` has deployed to production and the smoke test is green (`AGENTS.md`, "Shipping"): the
+session that merged does it, once. A merge of a fix from this skill starts no second run.
 
 One run takes the open Sentry issues of this project from "new" to "fixed", "noise" or "needs Shaked". What the app sends, and
 why, is in `docs/plans/front-end-monitoring.md`. To use the skill in another repository, copy it and change this table.
@@ -36,13 +39,15 @@ Then list the pull requests, open and merged, whose branch starts with `claude/s
 
 - **Assigned to Shaked**: if its pull request was merged after our newest note and is live, resolve the issue. Otherwise
   leave it, and leave its pull request, unless `get_issue_activity` shows that it came back after our newest note.
-- **Open pull request, issue not assigned**: an earlier run stopped halfway. Finish that one first: CI, validator, merge.
+- **Newest note says "Fix started" and is less than 3 hours old**: another session works on it. Leave the issue and its pull
+  request.
+- **Open pull request, issue not assigned, no such note**: an earlier run stopped halfway. Finish that one first: CI, validator, merge.
 - **Came back**: read `release` of the newest event. It is the commit of the build. Use it only when it is 40 hex characters.
   Ask GitHub if it holds the fix (`gh api repos/<repository>/compare/<merge sha>...<release>`: `ahead` or `identical` means
   yes). If it does not, an old build sent the error, because an open tab or a cached page keeps running after a deploy:
   resolve the issue again and do not report it. If it does, the fix failed: go to section 5.
   No fix of ours, or no usable `release`: sort it in section 2.
-- **No work in the three searches and no unfinished pull request**: stop here. Say nothing and open nothing.
+- **No work in the three searches and no unfinished pull request**: stop here. Add nothing to your report and open nothing.
 - If the connector is missing or a search fails, that is a result: report it. Never read it as "no errors".
 
 ## 2. Sort each issue
@@ -64,7 +69,8 @@ Give the reason in one sentence each time you change an issue (`reason` in `upda
 
 ## 3. Fix
 
-1. Branch from the latest `main`. One cause per pull request.
+1. Add the note "Fix started" to every issue with this cause, because two sessions can merge and check at the same time.
+   Then branch from the latest `main`. One cause per pull request.
 2. Write a test that fails for the cause. Then fix the cause, not the place where it showed. If no test can show it, say
    why in the pull request.
 3. Follow the repository's rules for tests, changelog and pull requests. Link every
