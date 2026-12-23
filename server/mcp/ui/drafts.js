@@ -104,7 +104,7 @@ export function renderList(root, list, ctx) {
     return
   }
   root.appendChild(el('ul', {}, list.drafts.map((draft) => draftRow(draft, { ...ctx, editorBase: list.editorBase }))))
-  if (list.more) root.appendChild(el('p', {}, [tr('drafts', 'more', { n: list.drafts.length })]))
+  if (list.more) root.appendChild(el('p', {}, [tr('drafts', 'more')]))
 }
 
 /** The drafts in a list_drafts result, with the editor base from _meta; null for anything else. */

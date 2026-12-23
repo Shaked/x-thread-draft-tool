@@ -54,8 +54,8 @@ function markCountText(count) {
   return count === 1 ? ' · 1 mark to fix (סימון אחד לתיקון)' : ` · ${count} marks to fix (${count} סימונים לתיקון)`
 }
 
-/** The drafts as a table (summaries or full drafts), with the editor link of each. */
-export function draftsTable(drafts, origin) {
+/** The drafts as a table (summaries or full drafts), with the editor link of each, then `more` (a sentence) unless the table was cut. */
+export function draftsTable(drafts, origin, more = '') {
   if (!Array.isArray(drafts) || drafts.length === 0) return 'No drafts.'
   const rows = drafts.map((d) => {
     const posts = d.post_count ?? (Array.isArray(d.posts) ? d.posts.length : 0)
@@ -65,7 +65,9 @@ export function draftsTable(drafts, origin) {
     const title = d.locked === true ? lockedRow(posts) : escapeCell(d.title)
     return `| ${title} | ${posts} | ${state} | ${String(d.updated_at ?? '').slice(0, 10)} | ${link} |`
   })
-  return capBlock(['| Title | Posts | State | Updated | Editor |', '| --- | --- | --- | --- | --- |', ...rows], drafts.length, `${origin}/`)
+  const lines = ['| Title | Posts | State | Updated | Editor |', '| --- | --- | --- | --- | --- |', ...rows]
+  const table = capBlock(lines, drafts.length, `${origin}/`)
+  return more && table === lines.join('\n') ? `${table}\n\n${more}` : table
 }
 
 /** Table lines under the limit; a longer table ends with "... n more drafts: <editor url>". */

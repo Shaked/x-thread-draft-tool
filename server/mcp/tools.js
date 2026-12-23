@@ -61,9 +61,9 @@ const RESOLVE_MARKS = {
   description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.'
 }
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
-// #1021: list_drafts gives the newest drafts and says when there are more.
+// #1021: list_drafts gives the latest drafts and says when there are more.
 const LIST_LIMIT = 20
-const MORE_DRAFTS = (limit) => `These are the newest ${limit}. There are more: call list_drafts with a higher limit (at most 200).`
+const MORE_DRAFTS = (limit) => `Only the latest ${limit}. There are more: call list_drafts with a higher limit (at most 200).`
 const FORMATS = { type: 'string', enum: ['json', 'text', 'formatted'], default: 'json' }
 
 const UPLOAD_LINK_NOTE = 'Give this link to the user. It is a secret for 30 minutes. When they say it is done, call get_draft_outline.'
@@ -92,7 +92,8 @@ const TOOLS = [
       }
     },
     annotations: { readOnlyHint: true },
-    markdown: (body, { origin }, { args }) => draftsTable(body?.drafts, origin) + (body?.more ? `\n\n${body.more}` : '') + (args.detail === 'full' && body?.drafts?.some((d) => d.locked === true) ? `\n\n${LOCKED_READ}` : ''),
+    // A table cut at its length limit already says that drafts are missing, with its own count: then `more` is in the JSON only.
+    markdown: (body, { origin }, { args }) => draftsTable(body?.drafts, origin, body?.more) + (args.detail === 'full' && body?.drafts?.some((d) => d.locked === true) ? `\n\n${LOCKED_READ}` : ''),
     run: async (args, { rest }) => {
       const limit = args.limit ?? LIST_LIMIT
       // One more than asked says if there are more (#1021); 200 is the most the route gives.
