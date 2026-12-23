@@ -44,7 +44,7 @@ const FIXTURE = {
 // The host's answers: capabilities (serverTools lets the view call tools), the answer to a tools/call, and a hold.
 type HostSetup = { caps?: object; reply?: unknown; hold?: boolean }
 
-async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}) {
+async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}, shows?: string) {
   // The one image host of D4 answers with a tiny PNG, so no request leaves the test machine.
   await page.route(`${BLOB}/**`, (route) => route.fulfill({ contentType: 'image/png', body: TINY_PNG }))
   await page.setContent(readFileSync(join(process.cwd(), 'tests/e2e/fixtures/mcp-host.html'), 'utf8'))
@@ -61,8 +61,9 @@ async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}) {
     },
     { srcdoc, fixture, host }
   )
-  // The view has rendered when its first post card is there.
-  await expect(page.frameLocator('#view').locator('article').first()).toBeVisible()
+  // The view has rendered when its first post card is there (or the text a test expects in its place).
+  const frame = page.frameLocator('#view')
+  await expect(shows ? frame.getByText(shows) : frame.locator('article').first()).toBeVisible()
 }
 
 // Sends a host-context-changed (for example a theme change) to the view, as a host does.
@@ -190,7 +191,8 @@ test('without a host that can call tools, the thread has no "Create share link"'
 
 // #405 (B1 b): the host called get_draft, then update_post. The card of update_post shows the new text of the one
 // changed post and its old text, not the other posts; "Show all 6 posts" draws the whole thread, as saved.
-test('after update_post the card shows only the changed post, before and after, in Hebrew', async ({ page }) => {
+// #984: with the flag mcp_write_card at every_write, a write draws its card: the card shows only the changed post.
+test('with mcp_write_card at every_write, after update_post the card shows only the changed post, before and after, in Hebrew', async ({ page }) => {
   const { changeMeta } = await import('../../server/mcp/edit-result.js')
   const before = { title: 'שרשור', version: 1, posts: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, text: `פוסט ישן ${n}`, images: [] })) }
   const after = { ...before, version: 2, posts: before.posts.map((post) => (post.id === 'p2' ? { ...post, text: 'פוסט חדש 2 ' + XSS } : post)) }
@@ -211,9 +213,26 @@ test('after update_post the card shows only the changed post, before and after, 
   await expect(frame.getByText('פוסט ישן 2')).toHaveCount(0)
 })
 
+// #984: by default a write draws no card. After the last write, get_draft shows the thread: the changed post in place, and no list of changes.
+test('by default, the get_draft card after update_post shows the whole thread with the changed post in Hebrew', async ({ page }) => {
+  const after = { title: 'שרשור', version: 2, posts: [1, 2, 3, 4, 5, 6].map((n) => ({ id: `p${n}`, text: n === 2 ? 'פוסט חדש 2 ' + XSS : `פוסט ישן ${n}`, images: [] })) }
+  const got = {
+    content: [{ type: 'text', text: 'fixture' }],
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000003', title: after.title, version: 2, posts: after.posts.map((post) => ({ id: post.id })) } },
+    _meta: { 'x-thread/outline': { posts: after.posts.map((post) => ({ chars: post.text.length, over_limit: false })) }, 'x-thread/posts': after.posts }
+  }
+  await load(page, got as unknown as typeof FIXTURE)
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('article')).toHaveCount(6)
+  await expect(frame.getByText('פוסט חדש 2 ' + XSS)).toBeVisible()
+  await expect(frame.getByText('פוסט ישן 2')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Show all 6 posts' })).toHaveCount(0)
+})
+
 // #392 (W5): a draft saved with 1 post, then update_draft with 7 posts. The newest card says "7 posts" and shows all 7,
 // built from the result as the server sends it (changeMeta of the 1-post draft before and the 7-post draft after).
-test('after update_draft with 7 posts the new card says 7 posts and shows all 7', async ({ page }) => {
+// #984: with the flag at every_write, the write's own card shows the 7 posts.
+test('with mcp_write_card at every_write, after update_draft with 7 posts the new card says 7 posts and shows all 7', async ({ page }) => {
   const { changeMeta } = await import('../../server/mcp/edit-result.js')
   const before = { title: 'Seven', version: 1, posts: [{ id: 'p1', text: 'Only one', images: [] }] }
   const posts = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, text: `Post number ${n} with its full text`, images: [] }))
@@ -229,6 +248,21 @@ test('after update_draft with 7 posts the new card says 7 posts and shows all 7'
   await expect(frame.locator('article')).toHaveCount(7)
   await expect(frame.getByText('Post number 7 with its full text')).toBeVisible()
   await expect(frame.getByText('Only one')).toHaveCount(0)
+})
+
+// #984: by default the get_draft card after update_draft with 7 posts says 7 posts and shows all 7, with no list of changes.
+test('by default, the get_draft card after update_draft with 7 posts says 7 posts and shows all 7', async ({ page }) => {
+  const posts = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: `p${n}`, text: `Post number ${n} with its full text`, images: [] }))
+  const got = {
+    content: [{ type: 'text', text: 'fixture' }],
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000004', title: 'Seven', version: 2, posts: posts.map((post) => ({ id: post.id })) } },
+    _meta: { 'x-thread/outline': { posts: posts.map((post) => ({ chars: post.text.length, over_limit: false })) }, 'x-thread/posts': posts }
+  }
+  await load(page, got as unknown as typeof FIXTURE)
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('header p').first()).toContainText('7 posts')
+  await expect(frame.locator('article')).toHaveCount(7)
+  await expect(frame.getByText('Post number 7 with its full text')).toBeVisible()
 })
 
 // #420 (plan 4.3): "Add image" under a post. The view shrinks the chosen file and asks the host to call add_image_from_url
@@ -272,6 +306,46 @@ test('"Add image" sends the shrunk file as bytes to add_image_from_url and shows
   expect(Buffer.from(calls[0].arguments.data, 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]))
   expect(calls[0].arguments.url).toBeUndefined()
 })
+
+// #1021: get_draft with view card has the posts only in _meta. When a host drops _meta, the view reads the draft itself.
+const { draft: SAVED_DRAFT } = SAVED_WITH_ID.structuredContent
+const CARD_ONLY = {
+  content: [{ type: 'text', text: 'card' }],
+  structuredContent: { draft: { id: DRAFT_ID, title: SAVED_DRAFT.title, version: 2, posts_listed: 'none', posts: SAVED_DRAFT.posts.map(() => ({})) } }
+}
+
+test('get_draft with view card draws the whole thread from _meta, with no call', async ({ page }) => {
+  const card = { ...CARD_ONLY, _meta: { ...FIXTURE._meta, 'x-thread/posts': SAVED_DRAFT.posts } }
+  await load(page, card as unknown as typeof FIXTURE, { caps: { serverTools: {} } })
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('article')).toHaveCount(3)
+  await expect(frame.getByText('Hello from an English post')).toBeVisible()
+  expect(await page.evaluate(() => ((window as any).__calls || []).length)).toBe(0)
+})
+
+for (const [what, card] of [
+  ['drops _meta', CARD_ONLY],
+  ['passes on the text parts only', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }] }],
+  ['drops structuredContent', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }], _meta: { 'x-thread/posts': SAVED_DRAFT.posts } }]
+] as const) {
+  test(`get_draft with view card from a host that ${what}: the view reads the draft and draws it`, async ({ page }) => {
+    await load(page, card as unknown as typeof FIXTURE, { caps: { serverTools: {} }, reply: SAVED_WITH_ID })
+    await expect(page.frameLocator('#view').getByText('Hello from an English post')).toBeVisible()
+    expect((await hostCalls(page)).map((c: any) => [c.name, c.arguments])).toEqual([['get_draft', { id: DRAFT_ID }]])
+  })
+}
+
+for (const [what, host, calls] of [
+  ['answers the read with the card again', { caps: { serverTools: {} }, reply: CARD_ONLY }, 1],
+  ['answers the read with nothing', { caps: { serverTools: {} }, reply: null }, 1],
+  ['cannot call tools', {}, 0]
+] as const) {
+  test(`get_draft with view card without _meta, from a host that ${what}: the view says so and stops`, async ({ page }) => {
+    await load(page, CARD_ONLY as unknown as typeof FIXTURE, host as HostSetup, 'This view cannot show that result.')
+    await page.waitForTimeout(300)
+    expect(await hostCalls(page)).toHaveLength(calls)
+  })
+}
 
 test('when the host refuses the bytes, the view asks for an upload link and shows it as text', async ({ page }) => {
   await load(page, WITH_POST_IDS, { caps: { serverTools: {} } })

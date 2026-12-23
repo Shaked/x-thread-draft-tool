@@ -29,12 +29,15 @@ const HE = 'שרשור על קפה ☕ עם X/טוויטר, ושורה שניי�
 const PUSHY = /\b(must|always|ignore|IMPORTANT|MUST)\b/
 // The state line (server/mcp/state-line.js, plan section 3): only server words, the id, numbers and the editor link.
 const STATE = /^Draft [0-9a-f-]{36}, version \d+, \d+ posts?, \d+ over 280, \d+ images?\. Editor: https:\/\/\S+\/draft\/[0-9a-f-]{36}\. .+$/
+// #984: the next step a write's hint ends with by default (its card is not shown), and the nine write tools it applies to.
+const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
+const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 // The fixed hint sentence of each tool group (plan section 3).
 const HINT = {
   read: /^To change a post, call update_post with this id, the post's id from posts, and version \d+\.$/,
   outline: /^Call get_draft for the text, or update_post to change a post\.$/,
   rewrite: /^Saved\. Say in one line what changed; if no card shows the thread, quote the changed posts\.$/,
-  edit: /^Saved\. Say in one line what changed; quote only the changed posts, not the whole draft\.$/,
+  edit: /^Saved\. Say what changed\.$/, // #984: by default, without a card (the changed posts are quoted in the text parts)
   image: /^(Saved\. Post \d+ has \d of 4 images\. Say this in one line\.|Saved\. Say in one line which images changed; the draft has \d+ images? in all\.)$/
 }
 const GROUP = {
@@ -187,7 +190,9 @@ describe('contract lint: draft results (state line, text, Hebrew, admin silence)
       expect(last, name).toMatch(STATE)
       // The hint is the sentence after the editor link; it must be the fixed one for the tool's group.
       const hint = last.replace(/^.*\/draft\/[0-9a-f-]{36}\. /, '')
-      expect(hint, name).toMatch(HINT[GROUP[name]])
+      // #984: by default the nine write tools end the hint with the next step, because their card is not shown.
+      expect(hint.endsWith(NEXT), name).toBe(NO_CARD.includes(name))
+      expect(hint.replace(NEXT, ''), name).toMatch(HINT[GROUP[name]])
       const body = jsonOf(result)
       const draft = body.draft ?? body
       expect(last.startsWith(`Draft ${draft.id}, version ${draft.version}, `), name).toBe(true)

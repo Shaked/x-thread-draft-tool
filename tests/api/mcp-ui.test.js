@@ -247,17 +247,20 @@ describe('GET /api/mcp/ui-manifest (plan T2): hashes only, public, no-store', ()
 
 describe('the tools that show the thread view (plan Task 4, #177), the drafts list (Task 5, #182) and the share card (Task 6, #187)', () => {
   // Each view tool, with the view it shows: the thread view, the drafts list (list_drafts) or the share card.
+  // #984: by default the nine write tools draw no card (the flag mcp_write_card is get_draft_only), so they are not here.
   const VIEW_OF = {
     get_draft: 'thread',
-    create_draft: 'thread',
     split_text: 'thread',
-    create_thread_from_text: 'thread',
-    // #405: the edit tools show the draft as saved after the edit.
-    ...Object.fromEntries(['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url'].map((name) => [name, 'thread'])),
     list_drafts: 'drafts',
     create_share_link: 'share'
   }
+  // The nine write tools, which show the thread view again with the flag at every_write (#405, #392).
+  const WRITE_VIEW = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
   const call = async (name, args) => (await rpc(MODERN, 'tools/call', { name, arguments: args })).body.result
+
+  beforeEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'mcp_write_card'")
+  })
 
   it('tools/list gives each view tool its view uri in all three keys, and no other tool a view', async () => {
     const { body } = await rpc(MODERN, 'tools/list', {})
@@ -270,6 +273,25 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
       }
     }
     expect(body.result.tools.filter((tool) => tool._meta).map((tool) => tool.name).sort()).toEqual(Object.keys(VIEW_OF).sort())
+  })
+
+  it('#984: by default the nine write tools have no view in any key; the list says so only in their text', async () => {
+    const { body } = await rpc(MODERN, 'tools/list', {})
+    for (const name of WRITE_VIEW) {
+      const tool = body.result.tools.find((item) => item.name === name)
+      expect(tool._meta, name).toBeUndefined()
+    }
+  })
+
+  it('#984: with mcp_write_card at every_write for this account, the nine write tools carry the thread view in all three keys', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mcp_write_card', 'all', 'every_write')")
+    const { body } = await rpc(MODERN, 'tools/list', {})
+    const uri = uiResourceUri('thread')
+    for (const name of WRITE_VIEW) {
+      const tool = body.result.tools.find((item) => item.name === name)
+      expect(tool._meta, name).toEqual({ ui: { resourceUri: uri }, 'ui/resourceUri': uri, 'openai/outputTemplate': uri })
+    }
+    expect(body.result.tools.find((item) => item.name === 'get_draft')._meta['openai/outputTemplate']).toBe(uri)
   })
 
   it('list_drafts: the editor base is in _meta; content and structuredContent are the REST body when there are no more drafts', async () => {

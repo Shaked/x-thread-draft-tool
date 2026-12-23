@@ -69,7 +69,7 @@ describe('add_image_from_url', () => {
     const added = await tool('add_image_from_url', { draftId: draft.id, url: 'https://example.com/n.png', postId: 'p1', position: 1 })
     expect(added.error).toBeNull()
     expect((await urlsOf(draft.id))[0]).toEqual([added.data.url, own('a'), own('b')])
-    expect(added.parts.at(-1)).toMatch(/, 3 images\. Editor: \S+\. Saved\. Post 1 has 3 of 4 images\. Say this in one line\.$/) // #390 (Codex review)
+    expect(added.parts.at(-1)).toMatch(/, 3 images\. Editor: \S+\. Saved\. Post 1 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once with view card to show the thread\.$/) // #390 (Codex review); #984: the next step, by default
     const late = await tool('add_image_from_url', { draftId: draft.id, url: 'https://example.com/m.png', postId: 'p1', position: 5 })
     expect(late.error).toMatch(/position must be from 1 to 4/)
     expect(putBlob).toHaveBeenCalledTimes(1)
@@ -89,7 +89,7 @@ describe('add_image_from_url', () => {
     expect(res.error).toBeNull()
     expect(await urlsOf(draft.id)).toEqual([[own('a')], [res.data.image_url, own('c')]])
     expect(deleteBlobUrls).not.toHaveBeenCalledWith([own('b')])
-    expect(res.parts.join('\n')).toMatch(/Draft \S+, version 2, 2 posts, 0 over 280, 3 images\. Editor: \S+\. Saved\. Say in one line which images changed; the draft has 3 images in all\.$/) // #405: a replace writes the draft
+    expect(res.parts.join('\n')).toMatch(/Draft \S+, version 2, 2 posts, 0 over 280, 3 images\. Editor: \S+\. Saved\. Say in one line which images changed; the draft has 3 images in all\. When all writes are done, call get_draft once with view card to show the thread\.$/) // #405: a replace writes the draft (#984: the next step, by default)
   })
 
   it('replace: an unknown image is refused before any upload; a stale version writes nothing and deletes the new file', async () => {

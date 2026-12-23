@@ -202,11 +202,22 @@ Example request: "Fix what I marked in my thread 'Launch week'". In Grok, which 
 
 Some tools can show their result as a small view inside an app that supports MCP Apps:
 
-- `get_draft`, `create_draft`, `create_thread_from_text` and `split_text` show the thread view: X-style
-  post cards, a character counter, your images and an "Open in editor" link.
-- The edit tools (`update_draft`, `add_post`, `update_post`, `remove_post`, `move_post`, `remove_image`,
-  `add_image_from_url`) show the thread view too, drawn from the draft as saved by that edit, never from an
-  earlier read. They show only what changed. The view has each changed post now with its text before the edit,
+- `get_draft` and `split_text` show the thread view: X-style post cards, a character counter, your images and an
+  "Open in editor" link.
+- By default (#984) the write tools `create_draft`, `create_thread_from_text`, `update_draft`, `add_post`,
+  `update_post`, `remove_post`, `move_post`, `remove_image` and `add_image_from_url` draw no card. Their state line
+  says to call `get_draft` once with `view: "card"` after the last write, and that card shows the finished thread. The server
+  instructions say to read the draft once without naming a tool, because a tool name there moves the discovery
+  floors (#984); the skill and the prompts name `get_draft`. By default all nine write tools ask for one final
+  `get_draft`. With `every_write`, they keep their original descriptions. A missing flag table or column
+  or a permission error retries the token check without the flag. Connection errors never retry a rate count.
+  The feature flag `mcp_write_card` is set on the Flags page: `get_draft_only` (the default) or `every_write`,
+  which gives the nine write tools the thread view again, as before #984. The flag is read per account in the
+  token check. Its audience decides who gets the value: nobody, everyone (`all`), or only the accounts that manage
+  flags (the default audience). Hosts may keep an older tool list until they list the tools again.
+- With `every_write`, the edit tools (`update_draft`, `add_post`, `update_post`, `remove_post`, `move_post`,
+  `remove_image`, `add_image_from_url`) show the thread view too, drawn from the draft as saved by that edit, never
+  from an earlier read. They show only what changed. The view has each changed post now with its text before the edit,
   each removed post, the new version and a "Show all posts" button. The text quotes each changed post as it is now,
   so a result stays short. For the same reason the JSON of such an edit describes only the changed posts
   (`posts_listed: "changed"`, with `{}` in the place of every other post) and the totals of the whole draft; `_meta` keeps every post for the view. A repeat of the same edit writes nothing and says so in one line. The whole draft is shown instead when
@@ -216,6 +227,10 @@ Some tools can show their result as a small view inside an app that supports MCP
   shows its error text and no view data.
 - `get_draft` with `view: "compact"` shows the heading and a "Show all posts" button only: for a read made only
   to change the draft. Its text and data are the same as a full read.
+- `get_draft` with `view: "card"` is the card after the last write (#1021): the user sees every post, and the assistant, which wrote
+  them, reads only the totals (`posts_listed: "none"`, `{}` for each post, no markdown part, no marks). The posts are in
+  `_meta["x-thread/posts"]`. When an app drops `_meta` or the JSON, the view calls `get_draft` itself, once, if the app lets a view call tools; if
+  not, it says it cannot show the thread. In an app without views the result is the state line and the totals. A locked draft answers as in a full read.
 - `list_drafts` shows the drafts list: one row per draft, a last line when there are more drafts, with "View thread" and, when the link is ours,
   "Open in editor". "View thread" asks the app to call `get_draft` again.
 - `create_share_link` shows the share card: the preview and markdown links, Copy (when the app allows
@@ -225,7 +240,7 @@ Some tools can show their result as a small view inside an app that supports MCP
   text, else English. In Hebrew the page is right to left; post text keeps its own direction. Which apps send a
   locale: not checked.
 
-Each of these tools also returns the same text and data as before, so a client without views gets the
+Except with `view: "card"`, each of these tools also returns the same text and data as before, so a client without views gets the
 same answer it always got.
 
 The thread tools (`get_draft`, `create_draft`, `create_thread_from_text`, `split_text`) add a second text

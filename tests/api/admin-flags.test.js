@@ -67,7 +67,8 @@ describe('the admin over REST', () => {
       ['header', 'right', ['right', 'left'], 'right'],
       ['marks', 'off', ['off', 'on'], 'off'],
       ['mark_brush', 'off', ['off', 'on'], 'off'],
-      ['slim_header', 'off', ['off', 'on'], 'off']
+      ['slim_header', 'off', ['off', 'on'], 'off'],
+      ['mcp_write_card', 'get_draft_only', ['get_draft_only', 'every_write'], 'get_draft_only'] // #984
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })

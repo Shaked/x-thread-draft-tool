@@ -486,6 +486,19 @@ export function threadFrom(result) {
   }
 }
 
+/**
+ * The id of the draft the view must read itself, else null: get_draft with view card (#1021) has its posts only in _meta, and
+ * a host may drop _meta, or structuredContent (then the draft is the JSON in the first text part).
+ */
+export function unreadDraft({ structuredContent, content, _meta }) {
+  try {
+    const { draft } = structuredContent || JSON.parse(content[0].text)
+    return draft.posts_listed === 'none' && !(structuredContent && _meta?.['x-thread/posts']) ? draft.id : null
+  } catch {
+    return null
+  }
+}
+
 /** Where a result's posts are: the saved draft, a bare posts list, or (#352) the markdown part when neither is there. */
 export function threadSource(result) {
   const structured = (result && result.structuredContent) || {}

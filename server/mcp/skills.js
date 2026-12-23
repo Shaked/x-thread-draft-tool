@@ -40,13 +40,13 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
 
 1. Writing a thread: when the user asks for a thread or posts, save it with \`create_thread_from_text\` (or
    \`create_draft\`) and give the draft url; you may show the posts as a short preview. A draft publishes nothing;
-   \`delete_draft\` removes it. \`split_text\` only shows the split and saves nothing. Show the posts only when no card shows them.
+   \`delete_draft\` removes it. \`split_text\` saves nothing. Show the posts only when no card shows them. Then call \`get_draft\` once, view card.
 2. Tighten: call \`get_draft_outline\` to see which posts are over 280 characters, read their text with \`get_draft\`,
    propose shorter text as before and after, as block quotes. With the \`tighten_draft\` prompt, change a post after the
-   user agrees; for a direct request, change it at once.
+   user agrees.
 3. Review: \`get_draft\` and \`export_draft\` (numbered). List problems and a fix for each.
    \`list_drafts\` returns summaries; pass detail full only when you need the posts.
-4. Share: \`create_share_link\` makes read links. By default a link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all of a draft's links) at once.
+4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all of a draft's links) at once.
 5. Publish: \`publish_draft\` only marks the draft as published in this app. It posts nothing to
    X/Twitter, and it deletes the draft's images. Call it, or \`delete_draft\`, only after the user has
    confirmed in a later message.
@@ -60,8 +60,8 @@ Prefer the post tools to \`update_draft\` with all the posts: \`add_post\`, \`up
 Edit first, then show (the same rules in English and Hebrew):
 - Order: To change a draft, call the edit tool first, with the draft id and post ids from an earlier result. Read the draft first only when you do not have those ids or the current text of the posts you change. Do not print the draft before the change.
   כדי לשנות טיוטה, קרא קודם לכלי העריכה, עם מזהה הטיוטה ומזהי הפוסטים מתשובה קודמת. קרא את הטיוטה קודם רק אם אין לך את המזהים האלה או את הטקסט הנוכחי של הפוסטים שאתה משנה. אל תדפיס את הטיוטה לפני השינוי.
-- After the edit: Saved. Do not show the whole draft again: say in one line what changed and quote only the changed posts, if any.
-  נשמר. אל תציג שוב את כל הטיוטה: כתוב בשורה אחת מה השתנה, וצטט רק את הפוסטים ששונו, אם יש כאלה.
+- After the edit: Saved. Do not show the whole draft again: say in one line what changed and quote only the changed posts, if any. Finally, call \`get_draft\` once, view card.
+  נשמר. אל תציג שוב את כל הטיוטה: כתוב בשורה אחת מה השתנה, וצטט רק את הפוסטים ששונו, אם יש כאלה. בסוף, קרא ל-get_draft פעם אחת עם view card.
 - When to show it all: Show the whole thread only when the user asks to see it, or when most posts changed and no card shows it.
   הצג את כל השרשור רק כשהמשתמש מבקש לראות אותו, או כשרוב הפוסטים השתנו ואין כרטיס שמציג אותו.
 - Stale version: Nothing was saved: the draft changed since you read it. Call get_draft_outline once (get_draft if you need the text), then repeat the change.
@@ -123,7 +123,7 @@ Fix all marks of a post in one \`update_post\` and list their ids in resolve_mar
 
 ## Prompts
 
-The connector also offers seven prompts (slash commands): \`thread_from_notes\`, \`tighten_draft\`,
+The connector also offers seven prompts: \`thread_from_notes\`, \`tighten_draft\`,
 \`review_before_publish\`, \`rewrite_hook\`, \`new_thread\`, \`my_drafts\` and \`share_draft\`.
 
 ## Safety

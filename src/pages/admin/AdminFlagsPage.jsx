@@ -33,6 +33,11 @@ const MARK_BRUSH = SHARE_VIEWS
 
 // The flags with the short labels Off and On: their choices sit in one row.
 const OFF_ON = ['share_views', 'marks', 'mark_brush', 'slim_header']
+// The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
+const WRITE_CARD = [
+  { value: 'get_draft_only', label: 'One card, at the end' },
+  { value: 'every_write', label: 'A card after each save' }
+]
 
 const HEADERS = [
   { value: 'right', label: 'Menu on the right' },
@@ -161,6 +166,11 @@ export default function AdminFlagsPage() {
       {flagOf(state.flags, 'slim_header') && (
         <Section title="Slim editor header" headingLevel={2} description="A shorter top bar in the editor, so more of the thread fits on a phone.">
           <FlagControls flags={state.flags} name="slim_header" legend="Slim editor header" options={SHARE_VIEWS} choose={choose('slim_header')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'mcp_write_card') && (
+        <Section title="MCP write card" headingLevel={2} description="AI apps show a card after each save, or one card at the end, from get_draft.">
+          <FlagControls flags={state.flags} name="mcp_write_card" legend="MCP write card" options={WRITE_CARD} choose={choose('mcp_write_card')} />
         </Section>
       )}
     </Stack>
