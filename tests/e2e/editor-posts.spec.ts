@@ -113,13 +113,13 @@ test('insert, add and remove change the number of posts; the last post cannot be
   }
 })
 
-test('Copy text writes the post text to the clipboard and says Copied for a moment', async ({ browser }) => {
+test('a post with only text is copied at once, and its button says Copied for a moment', async ({ browser }) => {
   const { context, page } = await openEditor(browser)
   try {
     const post = page.locator('.post-box').first()
     await post.getByRole('button', { name: 'Copy post 1' }).click()
-    await post.getByRole('menuitem', { name: 'Copy text' }).click()
-    await expect(page.getByText('Copied text')).toBeVisible()
+    await expect(post.getByRole('button', { name: 'Copied' })).toBeVisible()
+    await expect(page.getByRole('menu')).toHaveCount(0)
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('First post')
   } finally {
     await context.close()
@@ -171,11 +171,11 @@ test('Copy image, Copy link and Copy all put the picture, the link, and text wit
       return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() }
     }).catch((e) => ({ plain: String(e), html: '' }))
 
-    // Click the item, then wait for its toast: the write is done by then, so the read below sees this copy.
+    // Click the item, then wait for its tick: the write is done by then, so the read below sees this copy. The menu stays open.
+    await post.getByRole('button', { name: 'Copy post 1' }).click()
     const copyFromMenu = async (item: string, done: string) => {
-      await post.getByRole('button', { name: 'Copy post 1' }).click()
       await post.getByRole('menuitem', { name: item }).click()
-      await expect(page.getByText(done, { exact: true })).toBeVisible()
+      await expect(post.getByRole('menuitem', { name: done, exact: true })).toBeVisible()
     }
 
     await expect(async () => {
@@ -235,6 +235,69 @@ test('carousel Copy image and Remove image are icon buttons, 96 px together or l
     await copy.hover()
     await expect.poll(() => copy.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(restBg)
     expect(await copy.evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)')
+  } finally {
+    await context.close()
+  }
+})
+
+// The Copy menu on a phone: next to its button (never at the bottom of the screen), on the side where it fits, open after a
+// copy so the next part can be copied, and never under a message.
+test('on a phone the Copy menu opens next to its button, stays open after a copy, and no message covers a menu', async ({ browser }) => {
+  const full = (id: string) => ({ id, text: 'Hello copy', images: [PIXEL, PIXEL], embeddedTweet: 'https://x.com/jack/status/20' })
+  const created = await api.post('/api/drafts', {
+    headers: { authorization: `Bearer ${token}` },
+    data: { title: 'Copy on a phone', posts: [full('p1'), full('p2')] }
+  })
+  expect(created.ok()).toBeTruthy()
+  const id = (await created.json()).draft.id as string
+  const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
+  await context.route(`${ORIGIN}/**`, (route) => {
+    if (new URL(route.request().url()).pathname.startsWith('/api/')) {
+      return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })
+    }
+    return route.continue()
+  })
+  const page = await context.newPage()
+  try {
+    await page.goto(`${BASE}/draft/${id}`)
+    await page.getByLabel('Draft title').waitFor()
+    const button = page.getByRole('button', { name: 'Copy post 2' })
+    const menu = page.getByRole('menu', { name: 'Copy post 2' })
+    const panel = page.locator('.ui-menu__panel')
+    // Puts the button's top edge at `top`, opens the menu and gives both boxes.
+    const openAt = async (top: number) => {
+      await button.evaluate((el, y) => window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: 'instant' }), top)
+      await button.tap()
+      await expect(menu).toBeVisible()
+      return { b: (await button.boundingBox())!, p: (await panel.boundingBox())! }
+    }
+
+    const high = await openAt(200)
+    expect(high.p.y - (high.b.y + high.b.height)).toBeGreaterThanOrEqual(0)
+    expect(high.p.y - (high.b.y + high.b.height)).toBeLessThanOrEqual(12)
+
+    await menu.getByRole('menuitem', { name: 'Copy text' }).tap()
+    await expect(menu.getByRole('menuitem', { name: 'Copied text' })).toBeVisible()
+    await menu.getByRole('menuitem', { name: 'Copy link' }).tap()
+    await expect(menu.getByRole('menuitem', { name: 'Copied link' })).toBeVisible()
+    await expect(page.locator('.ui-toast, .ui-rare-toast')).toHaveCount(0)
+    await button.tap()
+    await expect(menu).toHaveCount(0)
+
+    const low = await openAt(520)
+    expect(low.b.y - (low.p.y + low.p.height)).toBeGreaterThanOrEqual(0)
+    expect(low.b.y - (low.p.y + low.p.height)).toBeLessThanOrEqual(12)
+    expect(low.p.y).toBeGreaterThanOrEqual(0)
+    await button.tap()
+
+    // The Export menu keeps its place above the bottom bar; the message of the copy before goes when it opens again.
+    await page.getByRole('button', { name: 'Export' }).tap()
+    await page.getByRole('menuitem', { name: 'Copy all text' }).tap()
+    const message = page.locator('.ui-toast, .ui-rare-toast')
+    await expect(message).toBeVisible()
+    await page.getByRole('button', { name: 'Export' }).tap()
+    await expect(page.getByRole('menuitem', { name: 'Download JSON' })).toBeVisible()
+    await expect(message).toHaveCount(0, { timeout: 1500 })
   } finally {
     await context.close()
   }

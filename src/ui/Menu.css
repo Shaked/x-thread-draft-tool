@@ -1,4 +1,4 @@
-/* Menu: a popover under its button from 768 px; a sheet above the phone bar below that. */
+/* Menu: a popover next to its button from 768 px; a sheet above the phone bar below that, unless it is anchored. */
 .ui-menu {
   position: relative;
   display: inline-flex;
@@ -15,6 +15,11 @@
   border-radius: var(--radius-lg);
   background-color: var(--color-surface-raised);
   box-shadow: var(--shadow-md);
+  overflow-y: auto;
+}
+
+.ui-menu__panel--above {
+  inset-block: auto calc(100% + var(--space-2));
 }
 
 .ui-menu__title {
@@ -58,20 +63,31 @@
   color: var(--color-danger);
 }
 
+.ui-menu__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.ui-menu__label .ui-icon {
+  color: var(--color-success);
+}
+
 .ui-menu__description {
   color: var(--color-text-soft);
   font-size: var(--font-size-sm);
 }
 
 @media (width < 768px) {
-  .ui-menu__panel {
+  .ui-menu__panel:not(.ui-menu__panel--anchored) {
     position: fixed;
     inset-block-start: auto;
     inset-inline: var(--space-2);
     inset-block-end: calc(var(--bar-space, 0px) + var(--space-2));
     inline-size: auto;
     max-block-size: calc(100dvh - var(--bar-space, 0px) - var(--space-4));
-    overflow-y: auto;
   }
 }
 
