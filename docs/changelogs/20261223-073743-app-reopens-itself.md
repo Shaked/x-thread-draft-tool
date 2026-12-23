@@ -4,7 +4,7 @@
 - If something still stops it, it keeps trying by itself until it opens.
 
 Area: App
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1043
 Screenshot: not needed, the change is a notice that no longer appears
 
 ## Technical details
