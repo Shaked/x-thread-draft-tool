@@ -222,6 +222,7 @@ export function labels() {
     drafts: {
       title: ['Drafts', 'טיוטות'],
       empty: ['No drafts yet', 'עדיין אין טיוטות'],
+      more: ['The newest {n} drafts. There are more.', '{n} הטיוטות החדשות ביותר. יש עוד.'],
       untitled: ['Untitled', 'ללא כותרת'],
       post_one: ['1 post', 'פוסט אחד'],
       post_many: ['{n} posts', '{n} פוסטים'],
