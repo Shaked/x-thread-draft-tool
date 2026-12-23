@@ -22,6 +22,7 @@ describe('RootBoundary', () => {
     cleanup()
     delete window.xtRecover
     delete window.reportError
+    sessionStorage.clear()
     vi.restoreAllMocks()
   })
 
@@ -35,6 +36,18 @@ describe('RootBoundary', () => {
     await vi.waitFor(() => expect(recover).toHaveBeenCalledExactlyOnceWith(true))
     expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not report the error again when the page keeps stopping', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    sessionStorage.setItem('xt-start-tries', '3')
+    render(
+      <RootBoundary>
+        <BadTitle />
+      </RootBoundary>
+    )
+    await vi.waitFor(() => expect(recover).toHaveBeenCalledOnce())
+    expect(report).not.toHaveBeenCalled()
   })
 
   it('loads the page again for an error in an effect too', async () => {

@@ -6,8 +6,11 @@ const ENVIRONMENTS = {
 }
 
 const FAILED_STARTS = 'xt-start-failed' // written by index.html
+const OPEN_AFTER_MS = 10_000
 
+// The failed tries before this one, once this one has stayed open: a screen is drawn and no reload is waiting (index.html).
 function takeFailedStarts() {
+  if (!document.getElementById('root')?.hasChildNodes() || document.getElementById('start-status')) return []
   try {
     const failed = sessionStorage.getItem(FAILED_STARTS)
     sessionStorage.removeItem(FAILED_STARTS)
@@ -30,8 +33,12 @@ export function startMonitoring({
   window.addEventListener('unhandledrejection', keep)
   const begin = async () => {
     try {
-      const { start } = await load()
-      start(environment, early, takeFailedStarts())
+      const { start, reportFailedStarts } = await load()
+      start(environment, early)
+      setTimeout(() => {
+        const failed = takeFailedStarts()
+        if (failed.length > 0) reportFailedStarts(failed)
+      }, OPEN_AFTER_MS)
     } catch {
       // The reports are extra: the app works the same without them.
     } finally {

@@ -7,6 +7,14 @@ export function Recovering() {
   return null
 }
 
+function failedTries() {
+  try {
+    return Number(sessionStorage.getItem('xt-start-tries')) // counted by xtRecover
+  } catch {
+    return 0
+  }
+}
+
 // The top-level boundary around the whole app. React 18 removes the entire tree when a render or effect error is not
 // caught, so without it any bug in the app (a value of the wrong type from the server, say) left a blank page. Here the
 // page loads again by itself, and the browser is told about the error as if nothing had caught it, so the error reports see it.
@@ -17,8 +25,9 @@ export default class RootBoundary extends Component {
     return { failed: true }
   }
 
+  // Not for a page that keeps stopping: it loads again every 30 s, and the first reports say it all.
   componentDidCatch(error) {
-    window.reportError?.(error)
+    if (failedTries() < 3) window.reportError?.(error)
   }
 
   render() {

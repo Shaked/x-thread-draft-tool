@@ -45,6 +45,8 @@
         var DROPPED = 'xt-start-dropped'; // the saved copy of the app was already dropped in this run of failures
         var FAILED = 'xt-start-failed'; // what stopped each try; the app reports it once it opens (src/utils/monitoring.js)
         var pending = null;
+        var saved = false; // this page came from the copy on the device; read now, because a new worker can take over later
+        try { saved = Boolean(navigator.serviceWorker.controller); } catch (e) { /* no service worker here */ }
         function read(key) {
           try { return Number(sessionStorage.getItem(key)) || 0; } catch (e) { return 0; }
         }
@@ -100,7 +102,6 @@
         window.xtRecover = function (stopped, cause) {
           if (pending) return pending;
           var failed = readText(FAILED);
-          var saved = navigator.serviceWorker && navigator.serviceWorker.controller; // opened from the copy on the device
           write(FAILED, failed.split(' ').slice(-9).concat((cause || 'stopped') + (saved ? '-saved' : '') + (navigator.onLine ? '' : '-offline')).join(' ').trim());
           var tries = read(TRIES);
           write(TRIES, tries + 1);

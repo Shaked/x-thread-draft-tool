@@ -54,7 +54,7 @@ function startPostHog() {
 
 // The app opens by itself after a failed start (index.html), so this goes out from the try that worked. From the third failure on
 // the person has waited for some seconds: that is an error.
-function reportFailedStarts(causes) {
+export function reportFailedStarts(causes) {
   const many = causes.length > 2
   captureMessage(many ? FAILED_START.many : FAILED_START.few, {
     level: many ? 'error' : 'warning',
@@ -62,9 +62,8 @@ function reportFailedStarts(causes) {
   })
 }
 
-export function start(environment, earlyErrors, failedStarts) {
+export function start(environment, earlyErrors) {
   if (VITE_SENTRY_DSN) startSentry(environment)
   for (const error of earlyErrors) captureException(error)
-  if (failedStarts.length > 0) reportFailedStarts(failedStarts)
   if (VITE_POSTHOG_PROJECT_TOKEN && environment !== 'preview') startPostHog()
 }
