@@ -358,3 +358,13 @@ Tried first: `e2e-shard` with 5 shards. On the pull request run the tests balanc
 Found on the second look: since the style guide work (#866) `promptfoo` is a dev dependency. It adds about 480 packages: `node_modules` 477 MB to 1.3 GB, `npm ci` about 9 s to 19 s locally, and 10 to 20 s in every CI job's "Install dependencies" step (5 to 9 s before). It is only used by the manual `npm run eval:style`.
 
 Change: `promptfoo` is no longer installed (`npm run eval:style` runs `npx --yes promptfoo@0.126.0`, same version); `smoke-local` and `changelog-screens` start after `checks` (`needs: [checks]`, `if: !cancelled()`), which takes two jobs out of the start. No test, scan, limit or measurement changes. A cache of `node_modules` was not used: it is 477 MB, and restoring it likely costs about what `npm ci` does.
+
+### Update 2026-12-23 (#576): browser tests wait less, and the shards take equal time
+
+The alarm was on since 2026-12-17 23:44 UTC (CI stage 2 min 3 s against 1 min 30 s, 30 merges in a row). On the last pull requests the E2E shards were the longest jobs, and shard 2/4 the longest of them (tests 69 to 86 s, against 43 to 51 s in shard 1/4).
+
+- The UI audit was half of all E2E work (175 tests). Each test waited for Playwright's `networkidle`, a fixed 500 ms after the last request. `openSettled` (`tests/e2e/fixtures/open-settled.ts`) waits until no request is open for 100 ms. axe opened a second page for each report; it now runs in the tested page (`setLegacyMode`). Same tests, same rules: 103 s before, 72 s after, locally with 3 workers.
+- `--shard` gives each shard an equal number of tests. `PWTEST_SHARD_WEIGHTS` in `tests.yml` now sets the number of tests per shard so that the times are equal.
+- The smoke test against the local API ran as its own job after `checks` and waited up to 50 s for a runner. It is now the last step of `checks`.
+
+No test, rule, limit or measurement changed.

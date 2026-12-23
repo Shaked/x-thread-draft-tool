@@ -42,6 +42,13 @@ describe('tests workflow: unit tests run in five shards behind one required chec
     expect(block).toContain('Lint database migrations')
   })
 
+  it('runs the smoke test in the checks job, also when a check before it fails (#576)', () => {
+    const block = jobBlock('checks')
+    expect(block).toMatch(/- name: Start the local headless API\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/)
+    expect(block).toMatch(/- name: Smoke test against the local API\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/)
+    expect(block).toMatch(/XT_TOKEN="\$token" npm run smoke$/m)
+  })
+
   it('runs E2E in four shards behind the required check, never skipped', () => {
     const agg = jobBlock('e2e')
     expect(agg).toMatch(/^ {4}name: E2E tests \(playwright\)$/m)
@@ -51,5 +58,11 @@ describe('tests workflow: unit tests run in five shards behind one required chec
     const shard = jobBlock('e2e-shard')
     expect(shard).toMatch(/^ {6}matrix:\n\s{8}shard: \[1, 2, 3, 4\]$/m)
     expect(shard).toMatch(/npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/4/)
+  })
+
+  it('gives each E2E shard one weight, and no shard is empty (#576)', () => {
+    const weights = /PWTEST_SHARD_WEIGHTS: '([\d:]+)'/.exec(jobBlock('e2e-shard'))[1].split(':').map(Number)
+    expect(weights).toHaveLength(4)
+    expect(Math.min(...weights)).toBeGreaterThan(0)
   })
 })
