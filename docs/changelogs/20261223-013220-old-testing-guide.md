@@ -1,6 +1,6 @@
 # Old testing guide removed
 
-- The manual image testing guide is gone: it described buttons and badges the app no longer has. The automatic tests cover images.
+- The manual image testing guide is gone: it described buttons and badges the app no longer has.
 - The readme and the architecture page now say that new images are stored privately.
 
 Area: Docs
