@@ -15,8 +15,9 @@ from a slow Ubuntu mirror on every run. Fixing that step and splitting the unit 
 - **Feature to deployment**: from the last push of a PR to the end of the production smoke test run
   for its merge commit. Four stages:
   - **(a) CI**: for the PR's last head commit, take the first run of each required workflow (`Tests`,
-    `Security`, `CodeQL`, `Net lines`); (a) is from the earliest `run_started_at` to the latest
-    completion of those runs (latest attempt). Later runs for the same commit, such as `Net lines`
+    `Security`, `CodeQL`, `Net lines`); (a) is the longest chain of jobs in one of those runs, each
+    job from `started_at` to `completed_at` (all attempts). The wait of a job for a runner is queue time.
+    Until 2026-12-23 the script counted that wait as running time, against the definition below (#576). Later runs for the same commit, such as `Net lines`
     after a PR body edit, are waiting, not CI. (`Codex gate` is optional since #154; `Neon preview
     cleanup` takes 17 s and runs alongside.)
   - **(b) Merge**: from the end of (a) to `merged_at`. This is all waiting (Opus review, the agent's
@@ -24,7 +25,8 @@ from a slow Ubuntu mirror on every run. Fixing that step and splitting the unit 
   - **(c) Vercel**: from `merged_at` to the deployment's `success` status (the `deployment_status`
     event that starts `Smoke test (deployed)`). Includes Vercel's own queue, build and upload.
   - **(d) Smoke**: the `Smoke test (deployed)` run for the merge commit, from `run_started_at` of its
-    latest attempt to completed. Time before that (a re-run waiting to start) is queue time.
+    latest attempt to completed, without the wait for a runner. That wait, and the time before the latest
+    attempt, is queue time.
 - **Docs-only change**: every changed file matches the `SKIP` list in `scripts/vercel-ignore.mjs`.
   Vercel cancels the build, so stages (c) and (d) do not exist; the total is (a).
 - **Running time**: the time a job really runs (`started_at` to `completed_at`).
@@ -370,3 +372,16 @@ The alarm was on since 2026-12-17 23:44 UTC (CI stage 2 min 3 s against 1 min 30
 - `Unit tests (vitest)` and `E2E tests (playwright)` only summed up the shards for a branch protection rule. The ruleset of `main` requires no check (read 2026-12-23), and on the first run of this change the second of them waited 59 s for a runner. Both are gone. Every shard is a check of its own, and AGENTS.md allows a merge only when all are green.
 
 No test, rule, limit or measurement changed.
+
+### Update 2026-12-23 (#576): the alarm counts running time only
+
+After the change above the checks run for 73 to 75 s, but #1036 still measured 135 s: three other pull requests started 90 s earlier, and most of its test jobs waited about 60 s for a runner. Section 1 contradicted itself: it said that a wait for a runner is not part of the target, as Shaked asked on 2026-11-20 ("waiting time not counted"), but it defined stage (a) from the first start to the last end, and the script did that. Stage (a) and the script now add up the running time of the longest chain of jobs. Shaked left the choice to the session on 2026-12-23. The limits are the same.
+
+| Merges, measured the new way | CI running time | Over the 90 s limit |
+|---|---|---|
+| The 12 deployed code merges before the faster tests, #1016 to #1029 in merge order | 94 to 115 s | 12 of 12 |
+| #1033, #1036, #1035, #1037, after | 73 to 75 s | 0 of 4 |
+
+So the alarm still sees slow tests. Merges before #1016 were nearer the limit, and several were within it (#1014 took 87 s).
+
+The rest of the stage's time is in the table as "Waiting": for a runner, between jobs, or before a re-run. An alarm no longer says that many pull requests run at once. The weekly trend and the daily metrics use the new numbers too, so they drop once on this date.

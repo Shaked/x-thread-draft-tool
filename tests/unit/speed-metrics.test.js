@@ -161,6 +161,78 @@ describe('stage math for one merged pull request', () => {
   })
 })
 
+// Shaked asked for "waiting time not counted" (docs/plans/speed.md section 1): a job's wait for a runner is queue time.
+describe('waiting for a runner is queue time, not running time (#576)', () => {
+  const at = (s) => new Date(Date.parse('2026-12-23T02:00:00Z') + s * 1000).toISOString()
+  const job = (created, started, completed, extra = {}) => ({ runner_id: 7, conclusion: 'success', created_at: at(created), started_at: at(started), completed_at: at(completed), ...extra })
+  const ciOf = async (runs, jobs) => {
+    const pull = { number: 1, head: { sha: 'head' }, merge_commit_sha: 'merge', merged_at: at(900) }
+    const asked = []
+    const api = {
+      ...fakeApi({ runs: { head: runs.map(([name, end], i) => ({ id: i + 1, name, created_at: at(0), run_started_at: at(0), updated_at: at(end) })) }, deployments: {}, statuses: {}, files: {} }),
+      jobsForRun: async (id, filter) => {
+        asked.push([id, filter])
+        return jobs[id] ?? []
+      },
+    }
+    return { ci: (await measurePull(pull, api)).stages.ci, asked }
+  }
+
+  it('jobs that wait 60 s on a busy day count only while they run; the wait is in the queue', async () => {
+    const { ci } = await ciOf([['Tests', 135]], { 1: [job(0, 20, 54), job(0, 61, 135)] })
+    expect(ci).toEqual({ running: 74, queue: 61 })
+  })
+
+  it('a slow job is still slow: with no wait, the running time is the whole stage', async () => {
+    const { ci } = await ciOf([['Tests', 140]], { 1: [job(0, 0, 140), job(0, 0, 30)] })
+    expect(ci).toEqual({ running: 140, queue: 0 })
+  })
+
+  it('a job that needs another one adds to it, and only the two waits are left out', async () => {
+    const { ci } = await ciOf([['Tests', 150]], { 1: [job(0, 40, 80), job(81, 100, 150)] })
+    expect(ci).toEqual({ running: 90, queue: 60 })
+  })
+
+  it('a job follows the last job that ended before it was created, not a longer one that ended earlier', async () => {
+    const { ci } = await ciOf([['Tests', 160]], { 1: [job(0, 5, 65), job(0, 40, 70), job(70, 100, 160)] })
+    expect(ci).toEqual({ running: 90, queue: 70 })
+  })
+
+  // GitHub lists the jobs that did not run again a second time: a new created_at, the old started_at and completed_at.
+  it('a re-run adds its own time once: every attempt is read, and copies of jobs that did not run again are dropped', async () => {
+    const jobs = [job(0, 5, 75, { conclusion: 'failure' }), job(0, 5, 70), job(0, 6, 60), job(120, 5, 70), job(120, 6, 60), job(120, 130, 200)]
+    const { ci, asked } = await ciOf([['Tests', 200]], { 1: jobs })
+    expect(ci).toEqual({ running: 140, queue: 60 })
+    expect(asked).toEqual([[1, 'all']])
+  })
+
+  it('a re-run workflow that ends first is still read when it can be the slowest', async () => {
+    const runs = { head: [
+      { id: 1, name: 'Tests', created_at: at(0), run_started_at: at(120), updated_at: at(200) },
+      { id: 2, name: 'CodeQL', created_at: at(0), run_started_at: at(150), updated_at: at(190) },
+    ] }
+    const jobs = { 1: [job(120, 120, 200)], 2: [job(0, 0, 100), job(150, 150, 190)] }
+    const api = { ...fakeApi({ runs, deployments: {}, statuses: {}, files: {} }), jobsForRun: async (id) => jobs[id] }
+    const { stages } = await measurePull({ number: 1, head: { sha: 'head' }, merge_commit_sha: 'merge', merged_at: at(900) }, api)
+    expect(stages.ci).toEqual({ running: 140, queue: 60 })
+  })
+
+  it('a check that a bot posted on the run, and a skipped job, are not running time', async () => {
+    const jobs = [job(0, 6, 80), job(18, 18, 318, { runner_id: null }), job(0, 0, 0, { runner_id: null, conclusion: 'skipped' })]
+    expect((await ciOf([['Tests', 84]], { 1: jobs })).ci).toEqual({ running: 74, queue: 10 })
+  })
+
+  it('takes the slowest workflow, and reads the jobs only of runs that can still be the slowest', async () => {
+    const { ci, asked } = await ciOf([['Tests', 135], ['CodeQL', 110], ['Net lines', 20]], { 1: [job(0, 61, 131)], 2: [job(0, 10, 105)] })
+    expect(ci.running).toBe(95)
+    expect(asked.map(([id]) => id)).toEqual([1, 2])
+  })
+
+  it('a run whose jobs are not listed counts in full', async () => {
+    expect((await ciOf([['Tests', 135]], {})).ci).toEqual({ running: 135, queue: 0 })
+  })
+})
+
 describe('summary and limits', () => {
   it('the code CI p90 is over its 90 s limit; Vercel, smoke and total are within', async () => {
     const records = await Promise.all([101, 102, 103, 104, 105].map(measure))

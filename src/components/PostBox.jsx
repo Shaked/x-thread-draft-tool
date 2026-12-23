@@ -10,7 +10,8 @@ import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { detectRTL } from '../utils/textDir.js'
-import { usePostCopy } from '../utils/useCopied.js'
+import { copyImage, imageUrlOf } from '../utils/clipboard.js'
+import { useCopied } from '../utils/useCopied.js'
 import PostCopyMenu from './PostCopyMenu'
 import LongPostNotice from './LongPostNotice'
 import PostMarks from './PostMarks'
@@ -49,7 +50,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   const embeddedTweet = post?.embeddedTweet || null
   const charCount = xLength(text)
   const isOverLimit = charCount > MAX_CHARS
-  const copy = usePostCopy(post, imageIndex)
+  const [copiedImage, copyShown] = useCopied()
 
 
   const isRTL = detectRTL(text)
@@ -302,8 +303,8 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           carousel={{
             imageIndex,
             readOnly: locked,
-            copied: copy.image[0],
-            onCopy: copy.image[1],
+            copied: copiedImage === imageIndex,
+            onCopy: () => copyShown(imageIndex, () => copyImage(imageUrlOf(images[imageIndex]))),
             onRemoveCurrent: removeCurrentImage,
             onPrev: prevImage,
             onNext: nextImage,

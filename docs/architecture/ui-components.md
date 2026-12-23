@@ -234,10 +234,11 @@ Some components have a second implementation behind the Components feature flag 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `trigger` | `{ label, icon?, iconOnly?, variant, disabled?, disabledReason?, loading?, title? }` | required | The button that opens the menu; `icon` is an `Icon` name; the other fields go to `Button`. `iconOnly` renders an `IconButton` named by `label` (needs `icon`). |
-| `items` | `[{ label, onSelect, tone?, description?, disabled? }]` | required | One `menuitem` each, keyed by index. A `disabled` item is skipped by the arrow keys. `tone: 'danger'` colours the label; `description` is soft text under it. |
+| `items` | `[{ label, onSelect, icon?, keepOpen?, tone?, description?, disabled? }]` | required | One `menuitem` each, keyed by index. `icon` is an `Icon` name at the item's end, in the success colour (the tick of a copied item). `keepOpen` leaves the menu open after the item is chosen, unless `onSelect` answers `false`. A `disabled` item is skipped by the arrow keys. `tone: 'danger'` colours the label; `description` is soft text under it. |
 | `title` | string | | Soft heading above the list (for example "Link valid for"); names the menu. Without it the menu is named by the trigger's label. |
+| `anchored` | boolean | `false` | Below 768 px too, a popover next to the trigger instead of the sheet. For a trigger inside the page (a post's Copy); a trigger in the bottom bar keeps the sheet. |
 
-- States: from 768 px a popover 8 px under the trigger, aligned to its inline end, `--menu-w` wide. Below 768 px a sheet fixed above the phone bar. Opening moves focus to the first item. Arrow keys move (wrapping), Home and End jump to the ends, Tab moves on and closes it (focus leaving the menu closes it), and a press outside closes it, Escape closes and gives focus back to the trigger. The trigger has `aria-haspopup="menu"` and `aria-expanded`.
+- States: from 768 px (at every width with `anchored`) a popover 8 px under the trigger, or above it when only that side has room, aligned to its inline end, `--menu-w` wide; it never leaves the screen and scrolls inside when it is too long. Below 768 px a sheet fixed above the phone bar. Opening takes away the toast on screen, which would cover the items. Opening moves focus to the first item. Arrow keys move (wrapping), Home and End jump to the ends, Tab moves on and closes it (focus leaving the menu closes it), and a press outside closes it, Escape closes and gives focus back to the trigger. The trigger has `aria-haspopup="menu"` and `aria-expanded`.
 - Example: `<Menu trigger={{ label: 'Export', icon: 'export', variant: 'secondary' }} items={[{ label: 'Copy all text', onSelect: copy }]} />`
 
 ## Banner
@@ -492,7 +493,7 @@ Some components have a second implementation behind the Components feature flag 
 | `tone` | `neutral` \| `success` \| `danger` | `neutral` | `danger` uses `role="alert"` and stays until closed. |
 | `children` | node | | `ToastProvider` only: wrap the routes, so a toast survives a navigation. |
 
-- States: one toast at a time, above the phone bar; success and neutral go away after 4 s; danger has a Close button. The two live regions are mounted empty at start.
+- States: one toast at a time, above the phone bar; success and neutral go away after 4 s; danger has a Close button. Any toast goes when a `Menu` opens (`useDismissToast`). The two live regions are mounted empty at start.
 - Example: `<ToastProvider>…</ToastProvider>`; to show one: `toast({ message: 'Thread copied!', tone: 'success' })`
 
 ### Toast with the Components flag (Rare UI)
