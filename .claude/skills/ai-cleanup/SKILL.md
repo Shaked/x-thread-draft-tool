@@ -15,21 +15,21 @@ differ, that file wins.
 
 1. Get the full history, or `git log --follow` hides regression tests: if `git rev-parse --is-shallow-repository` says
    `true`, run `git fetch --unshallow origin`. Then `git fetch origin main --tags`. If that fails, remove no test in this run.
-2. List the open pull requests that have the label `cleanup-pr` or a branch that starts with `claude/cleanup-`. This run
+2. List the open issues with the label `cleanup`. If one is open and its newest "Cleanup run started" comment, or a push to
+   a `claude/cleanup-` branch, is less than a day old, another session works on it: say so and stop. Touch nothing.
+3. List the open pull requests that have the label `cleanup-pr` or a branch that starts with `claude/cleanup-`. This run
    may open only as many as keep the total at 3 or fewer. First finish those without the label, left by an interrupted
    run (section 4: CI, validator, label). If 3 are open after that, name them in the report and stop.
-3. List the open issues with the label `cleanup`. If one is open, take it, unless its "Cleanup run started" comment or a
-   push to a `claude/cleanup-` branch is less than a day old: then another session works on it, so stop and say so.
-4. If none is open, start the check. It costs no tokens and opens the issue only when something changed since the last run.
-   - First note the base, because the run moves the tag:
-     `gh api repos/Shaked/x-thread-draft-tool/git/ref/tags/cleanup-review-last --jq .object.sha`
+4. If a `cleanup` issue is open, take it. If none is open, start the check. It costs no tokens and opens the issue only
+   when something changed since the last run:
    - `gh api -X POST repos/Shaked/x-thread-draft-tool/actions/workflows/cleanup-review-daily.yml/dispatches -f ref=main -F 'inputs[dry_run]=false'`
    - Find the `workflow_dispatch` run created after that call, wait for it to finish (about a minute), then list the open
-     `cleanup` issues again. The run's `head_sha` is the head of the range.
+     `cleanup` issues again.
    - No issue, and the run's log says `no changes` or `only changelog changes`: report that in one line and stop.
    - Run failed, or no issue for another reason: report the failed step and stop. Do not make the issue by hand.
-5. Comment on the issue: "Cleanup run started, range `<base>..<head>`". An issue taken over in step 3 already has this
-   comment. If it does not, the base is the `head_sha` of the newest real run (not a dry run) before the one that opened it.
+5. Read the range from the log of the run that opened the issue (its job log prints `opened <issue address>`). The line
+   `head <sha>, last <sha>` gives the head and the base. If the log is gone, use the range in an earlier start comment.
+6. Comment on the issue, also when you take over an old one: "Cleanup run started, range `<base>..<head>`".
 
 For `look`, do only step 1. The range is `cleanup-review-last..origin/main`.
 
