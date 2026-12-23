@@ -145,7 +145,7 @@ describe('ops-emit: mapping', () => {
       'https://github.com/Shaked/x-thread-draft-tool/pull/11',
     )
     expect(rows.map((r) => r.name)).toEqual(['ci', 'merge_wait', 'total'])
-    expect(rows.find((r) => r.name === 'total')).toMatchObject({ status: 'ok', ms: 60000, attrs: { pr: 11, limit_ms: 90000 } })
+    expect(rows.find((r) => r.name === 'total')).toMatchObject({ status: 'ok', ms: 60000, attrs: { pr: 11, limit_ms: 120000 } })
   })
 })
 

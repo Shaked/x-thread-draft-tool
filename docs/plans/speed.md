@@ -43,7 +43,7 @@ from a slow Ubuntu mirror on every run. Fixing that step and splitting the unit 
 | (d) Smoke | 15 s | 25 s | 23 s | 29 s |
 | **Total** | **120 s** | **150 s** | **144 s** | **218 s** |
 
-Docs-only change: the total is (a), median target 75 s, p90 limit 90 s (today 84 s and 99 s).
+Docs-only change: the total is (a), median target 75 s, p90 limit 120 s (90 s until 2026-12-23; Shaked raised it on #890). When the plan was written it was 84 s and 99 s.
 The owner's 2 to 3 minute goal is 120 to 180 s; the p90 limit of 150 s keeps a margin below 3 minutes.
 
 ## 2. Baseline (real data, last 50 merged PRs: #168 to #303, 2026-11-19 04:53 to 2026-11-20 19:22 UTC)

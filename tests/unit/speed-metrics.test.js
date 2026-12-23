@@ -171,7 +171,7 @@ describe('summary and limits', () => {
     expect(summary.code.smoke).toMatchObject({ n: 3, p90: 22, limit: 25, over: false })
     expect(summary.code.total).toMatchObject({ n: 3, p90: 139, limit: 150, over: false })
     expect(summary.docs.count).toBe(1)
-    expect(summary.docs.total).toMatchObject({ n: 1, median: 79, limit: 90, over: false })
+    expect(summary.docs.total).toMatchObject({ n: 1, median: 79, limit: 120, over: false })
   })
 
   it('overLimit names only the stages above their limit, with the value and the limit', () => {
