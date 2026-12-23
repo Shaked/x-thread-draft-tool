@@ -1,19 +1,23 @@
-# Daily cleanup review: rules for the agent
+# Cleanup review: rules for the agent
 
 Epic #255. Shaked decided the goal on 2026-11-19. This file decides what the agent may delete, so every rule here is strict on purpose.
 
 ## How a run starts
 
-**On demand only** (decided by Shaked on 2026-11-20, task C4 #269). There is no daily schedule. Executor: Opus.
+**Once a week, and on demand** (Shaked, 2026-12-23: a cleanup skill "that we can run automatically once every week").
+This replaces "on demand only" (2026-11-20, task C4 #269). Executor: Opus.
 
-- Start it by hand: Actions tab, workflow **Cleanup review (on demand)**, **Run workflow**. The default `dry_run` is off, so the run does the real thing.
+- The skill `.claude/skills/ai-cleanup/SKILL.md` does a whole run. A scheduled Claude task runs it every week, and
+  `/ai-cleanup` runs it by hand. The skill starts the workflow below, then works on the issue it opens.
+- The workflow itself still has no `schedule:` trigger (`tests/unit/cleanup-review-workflow.test.js` guards that). A
+  schedule there would open issues that no session picks up, as happened with #349.
+- Start only the check by hand: Actions tab, workflow **Cleanup review (on demand)**, **Run workflow**. The default `dry_run` is off, so the run does the real thing.
 - Dry run: in the same form, set `dry_run` to true. It only prints what it would do and writes nothing (no issue, no tag, no Telegram).
 - The workflow file is `.github/workflows/cleanup-review-daily.yml` (task C1, #256). The file name is kept so links and the tag still work.
 - It does nothing when no commit since the last run changed anything outside `docs/changelogs/`. That check costs no tokens.
-- When something changed, it opens **one** issue `Cleanup review <date>` with the labels `task` and `cleanup`. The issue body is `.github/cleanup-review-issue.md` plus the commit list and the changed files. The dispatcher then starts an agent session for it.
+- When something changed, it opens **one** issue `Cleanup review <date>` with the labels `task` and `cleanup`. The issue body is `.github/cleanup-review-issue.md` plus the commit list and the changed files. The session that runs the skill works on it.
 - It opens no new issue while an earlier `cleanup` issue is still open.
 - Telegram: labelling a PR `cleanup-pr` (by the repository owner's account) sends one message, the cleanup kind in `docs/operations/telegram.md` (task C3, #258). Opening the cleanup issue sends one "Cleanup review started" message.
-- To turn the daily schedule back on: add `schedule:` with `- cron: '17 4 * * *'` under `on:` in the workflow file.
 
 ## Goal
 
@@ -24,6 +28,8 @@ Remove what is useless, so the repository is easier to read and cheaper to run:
 3. Dead or unused code.
 4. Docs that are wrong, duplicated, or unlinked. A doc is unlinked when no other file links to it and no index lists it. Unlinked is a signal to check, never a reason to delete on its own: see the never-touch list.
 5. Slop: filler in comments and docs, such as comments that only repeat the code, empty phrases, and boilerplate.
+6. Needless complexity and duplication in product code: a helper that repeats another one, a wrapper that adds nothing,
+   an option nobody sets. What the app does stays exactly the same.
 
 The agent only proposes changes. Shaked merges them.
 
@@ -51,6 +57,8 @@ Every removal needs written evidence in the PR body.
 - **Unused code**: show that `npm run knip` lists it, and that a search for the name across `src`, `server`, `api`, `scripts` and `tests` finds no use.
 - **Doc that is wrong**: name the code it describes and show it is gone or changed.
 - **Doc that is unlinked or duplicated**: show a search for links to it with no hits, or name the doc that holds the same text.
+- **Simplified code**: name the tests that cover the changed lines, and show they pass without any edit to a test. If no
+  test covers them, do not change the code. Never simplify auth, encryption, deletion or database code.
 - **Filler**: the change removes or rewrites words only. It must not change code or meaning.
 
 If any evidence is missing, do not remove the item.
@@ -58,7 +66,7 @@ If any evidence is missing, do not remove the item.
 ## Size and count
 
 - **At most 3 PRs per run.**
-- Each PR has **one theme**: tests, dead code, or docs. Never mix themes.
+- Each PR has **one theme**: tests, dead code, simpler code, or docs. Never mix themes.
 - A PR that touches more than **10 files** is too big: split it or drop part of it.
 - Each PR starts from the latest `main` on its own branch.
 - Product code in `src/`, `server/`, `api/` and `scripts/` must not grow. Removing lines is fine. Net lines are checked in CI.
@@ -79,7 +87,7 @@ A lower test count needs the evidence above for each removed test. Coverage cann
 
 ## When nothing is worth removing
 
-Close the issue with the comment "nothing to clean", and list the commands you ran with their results. This is a valid result. Do not invent work to fill the day.
+Close the issue with the comment "nothing to clean", and list the commands you ran with their results. This is a valid result. Do not invent work to fill the week.
 
 ## Steps of one run
 
@@ -90,7 +98,7 @@ Close the issue with the comment "nothing to clean", and list the commands you r
    - branch from the latest `main`;
    - add the changelog file;
    - put the evidence and the before and after numbers in the PR body;
-   - a second, separate Opus subagent reads the PR diff and this file, and judges it. If it rejects the PR, close the PR and its branch. Do not leave a rejected PR open. If the fix is small, fix it and ask the subagent to judge again first;
+   - a second, separate Opus subagent reads the PR diff and this file, and judges it. If it rejects the PR, close the PR and leave its branch (sessions never delete a branch). Do not leave a rejected PR open. If the fix is small, fix it and ask the subagent to judge again first;
    - only after the judgement passes, add the label `cleanup-pr`.
 5. **Never merge.** Stop after the label. Shaked merges.
 6. Post the Handoff on the issue (template: the templated-responses skill) and close the issue as completed.
