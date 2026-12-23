@@ -36,7 +36,7 @@ connector must match across every client (Shaked, 2026-11-20, #273).
 - Pins in `package.json`: `@modelcontextprotocol/ext-apps` 1.7.5 and `@modelcontextprotocol/sdk`
   1.32.2 (repo file, checked 2026-12-07). On npm, `ext-apps` latest is 2.0.4 and `sdk` latest is 1.32.2
   (`npm view`, checked 2026-12-07). Moving `ext-apps` to 2.x is a major bump: a PR that waits for Shaked: say so in the Handoff; the dispatcher or Shaked adds the label `owner`.
-- Pin `@vercel/functions` 3.10.6 in `package.json`; npm latest is 3.12.2, a minor (repo file and `npm view`, checked 2026-12-07).
+- Pin `@vercel/functions` 3.12.2 in `package.json` (repo file, checked 2026-12-23); npm latest was 4.0.1, a major, on 2026-12-14 (weekly review).
   `scripts/weekly-review-check.mjs` reports this pin too.
 - Schema fixtures in `tests/api/fixtures/mcp-schema/`: `2025-11-25.schema.json` and
   `2026-07-28.schema.json` (repo, checked 2026-12-07).
