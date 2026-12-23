@@ -39,11 +39,14 @@ const SAFE_MESSAGES = [
   new RegExp(`^${NAME} is not (a function|defined|a constructor|iterable)$`),
   new RegExp(`^(Can't find variable: ${NAME}|Cannot access '[\\w$]{1,40}' before initialization\\.?)$`)
 ]
+/** The app's own two messages: it opened after one or two failed tries, or after more. */
+export const FAILED_START = { few: 'The app opened after a failed start', many: 'The app opened after three or more failed starts' }
 const REACT_ERROR = /^Minified React error #\d+/
 const LOAD_ERROR = /^(Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS for)(: | )(\S+)$/
 
 export function safeMessage(message, origin) {
   const text = String(message ?? '')
+  if (Object.values(FAILED_START).includes(text)) return text
   const load = LOAD_ERROR.exec(text)
   if (load) return `${load[1]}: ${scrubUrl(load[3], origin)}`
   return REACT_ERROR.exec(text)?.[0] ?? (SAFE_MESSAGES.some((safe) => safe.test(text)) ? text : '(message not sent)')

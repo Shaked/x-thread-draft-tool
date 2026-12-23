@@ -4,8 +4,19 @@ import { xLength } from '../src/utils/xLength.js'
 
 const POST_LIMIT = 280
 
-export const longPostMessage = (chars) =>
-  `Post is ${chars} characters as X counts them, over ${POST_LIMIT}. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`
+export const longPostMessage = (chars, which = 'Post') =>
+  `${which} is ${chars} characters as X counts them, over ${POST_LIMIT}. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`
+
+/**
+ * The refusal of a posts list names every long post at once (#1045), so an assistant fixes them all before it sends the thread
+ * again. `long` is [{ position, chars }], position 1 for the first post; `total` is the length of the list.
+ */
+function longPostsMessage(long, total) {
+  if (total === 1) return longPostMessage(long[0].chars)
+  if (long.length === 1) return longPostMessage(long[0].chars, `Post ${long[0].position}`)
+  const list = long.map(({ position, chars }) => `post ${position} (${chars})`).join(', ')
+  return `${long.length} posts are over ${POST_LIMIT} characters as X counts them: ${list}. Ask the user; send allow_long: true to keep them (X Premium shows Show more).`
+}
 
 /** The opt-in of a request body: absent is false; anything but a boolean is a 400. */
 export function allowLongOf(body) {
@@ -28,8 +39,11 @@ export function checkLong(text, allowed) {
 export async function checkPostsLong(caller, body, posts, stored = async () => new Map()) {
   const allowed = allowLongOf(body)
   if (caller?.via === 'session' || allowed) return
-  const long = posts.filter((post) => typeof post?.text === 'string' && xLength(post.text) > POST_LIMIT)
+  const long = posts
+    .map((post, i) => ({ post, position: i + 1, chars: typeof post?.text === 'string' ? xLength(post.text) : 0 }))
+    .filter(({ chars }) => chars > POST_LIMIT)
   if (!long.length) return
   const before = await stored()
-  for (const post of long) if (before.get(post.id) !== post.text) checkLong(post.text, false)
+  const refused = long.filter(({ post }) => before.get(post.id) !== post.text)
+  if (refused.length) throw new HttpError(400, longPostsMessage(refused, posts.length))
 }

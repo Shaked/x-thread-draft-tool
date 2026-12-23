@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { startMonitoring } from '../../src/utils/monitoring'
 import { safeMessage, scrubSentryEvent, scrubSpan, scrubUrl, scrubVisit } from '../../src/utils/monitoringScrub'
 
@@ -23,7 +23,8 @@ describe('safeMessage', () => {
     'Load failed',
     "Cannot read properties of undefined (reading 'posts')",
     "undefined is not an object (evaluating 'draft.posts')",
-    'Importing a module script failed.'
+    'Importing a module script failed.',
+    'The app opened after a failed start'
   ])('keeps what the browser writes: %s', (message) => expect(safeMessage(message, ORIGIN)).toBe(message))
 
   it('keeps only the number of a React error and the file of a failed load', () => {
@@ -106,6 +107,44 @@ describe('startMonitoring', () => {
     expect(load).not.toHaveBeenCalled()
     window.dispatchEvent(new Event('load'))
     await vi.waitFor(() => expect(start).toHaveBeenCalledWith('test', [error]))
+  })
+
+  describe('failed starts that index.html kept', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      sessionStorage.setItem('xt-start-failed', 'script-saved empty')
+      document.body.innerHTML = '<div id="root"><p>App</p></div>'
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      sessionStorage.clear()
+      document.body.innerHTML = ''
+    })
+    const open = async () => {
+      const reportFailedStarts = vi.fn()
+      startMonitoring({ environment: 'test', load: async () => ({ start: vi.fn(), reportFailedStarts }) })
+      await vi.advanceTimersByTimeAsync(9000)
+      expect(reportFailedStarts).not.toHaveBeenCalled()
+      return reportFailedStarts
+    }
+
+    it('are reported once the app has stayed open', async () => {
+      const report = await open()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(report).toHaveBeenCalledExactlyOnceWith(['script-saved', 'empty'])
+      expect(sessionStorage.getItem('xt-start-failed')).toBeNull()
+    })
+
+    it.each([
+      ['the app stopped again', '<div id="root"></div>'],
+      ['a reload is waiting', '<p id="start-status">Opening the app…</p><div id="root"><p>App</p></div>']
+    ])('stay for the next try when %s', async (_, html) => {
+      const report = await open()
+      document.body.innerHTML = html
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(report).not.toHaveBeenCalled()
+      expect(sessionStorage.getItem('xt-start-failed')).toBe('script-saved empty')
+    })
   })
 
   it('a failed load of the reports does not reach the app', async () => {
