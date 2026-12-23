@@ -4,7 +4,7 @@
 - The weekly requirements check opens an issue only when a requirement slips.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1036
 Screenshot: not needed, only docs and a weekly check changed
 
 ## Technical details
