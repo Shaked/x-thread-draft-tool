@@ -350,7 +350,7 @@ export async function main(argv = process.argv.slice(2)) {
   const data = JSON.parse(readFileSync(file, 'utf8'))
   const rows = evaluate(requirements, data)
   if (command === 'report') process.stdout.write(formatReport(rows, data))
-  else process.stdout.write(`${findingsOf(rows).length}\n`)
+  else process.stdout.write(`${rows.filter((r) => r.fading).length}\n`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -143,7 +143,9 @@ describe('weekly janitor workflow', () => {
   // #806 Task 1: the drift step makes one GitHub write, a comment on the open drift issue or a new issue. Its reads are GETs.
   it('the drift step writes only the drift issue: a comment on an open one, or a new one; its one read is a GET', () => {
     const step = code.slice(code.indexOf('- name: Open or update the drift issue'))
-    expect(step).toMatch(/if: steps\.drift\.outputs\.findings != '0' && env\.DRY_RUN != 'true'/)
+    expect(step).toMatch(/if: steps\.drift\.outputs\.fading != '0' && env\.DRY_RUN != 'true'/)
+    // The report is always in the run's summary, so a week where nothing fades opens no issue and hides nothing.
+    expect(code).toMatch(/cat "\$RUNNER_TEMP\/drift\.md" >> "\$GITHUB_STEP_SUMMARY"\n\s*echo "fading=/)
     const calls = step.split('\n').filter((l) => /\bgh (api|issue)\b/.test(l))
     expect(calls).toHaveLength(3)
     const [list, comment, create] = calls
