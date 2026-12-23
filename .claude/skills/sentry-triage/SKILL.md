@@ -34,13 +34,14 @@ Use the Sentry connector. Make three searches with `search_issues`, in this proj
 
 Then list the pull requests, open and merged, whose branch starts with `claude/sentry-`.
 
-- **Assigned to Shaked**: if its pull request is merged and live, resolve the issue. Otherwise leave it, and leave its pull
-  request, unless `get_issue_activity` shows that it came back after our newest note.
+- **Assigned to Shaked**: if its pull request was merged after our newest note and is live, resolve the issue. Otherwise
+  leave it, and leave its pull request, unless `get_issue_activity` shows that it came back after our newest note.
 - **Open pull request, issue not assigned**: an earlier run stopped halfway. Finish that one first: CI, validator, merge.
 - **Came back**: read `release` of the newest event. It is the commit of the build. Use it only when it is 40 hex characters.
   Ask GitHub if it holds the fix (`gh api repos/<repository>/compare/<merge sha>...<release>`: `ahead` or `identical` means
   yes). If it does not, an old build sent the error, because an open tab or a cached page keeps running after a deploy:
   resolve the issue again and do not report it. If it does, the fix failed: go to section 5.
+  No fix of ours, or no usable `release`: sort it in section 2.
 - **No work in the three searches and no unfinished pull request**: stop here. Say nothing and open nothing.
 - If the connector is missing or a search fails, that is a result: report it. Never read it as "no errors".
 
@@ -52,8 +53,8 @@ Put issues with one cause together. Each one is one of these:
 - **Real**: you can name the line and the state that causes it. Go to section 3.
 - **Test**: a name that a session of ours made up, such as `sentryTestError`, that is not in the code. Resolve it.
 - **Noise**: a browser extension, a blocked or lost connection, a bot, or a made-up report. Archive it with
-  `ignoreMode: untilEscalating`, so that it comes back when it grows. Never archive "The app opened after a failed start":
-  all causes share that one issue. Read its `start.causes` with `get_issue_tag_values`, and resolve it only when every
+  `ignoreMode: untilEscalating`, so that it comes back when it grows. Never archive an issue whose title starts with
+  "The app opened after": each of these holds all causes together. Read its `start.causes` with `get_issue_tag_values`, and resolve it only when every
   cause ends in `-offline`.
 - **Fixed already**: a change on `main` removes the cause, and the newest event's `release` does not hold that change. Resolve it.
 - **Not clear**: go to section 5. Do not guess a fix, and do not hide the error with a `try` or an extra filter.
@@ -77,7 +78,7 @@ Give the reason in one sentence each time you change an issue (`reason` in `upda
 - Leave the merge to Shaked, and say so, when the change touches sign-in, permissions, sharing access, encryption,
   deleting or migrating data, dependencies, workflows, what monitoring sends, or a check that refuses input (addresses,
   images, sizes, rate limits, content security policy), and when no test shows the cause. Add a note with the pull request
-  to the issue and assign it to Shaked.
+  to every issue it covers, and assign them to Shaked.
 - After the merge, check production as `AGENTS.md` says. Then resolve every issue it fixes, with the pull request's
   address as the reason. Do not resolve it before the fix is live.
 - If the same error comes back from a build that holds the fix, do not try a second fix of the same kind. Go to section 5.
