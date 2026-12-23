@@ -19,7 +19,7 @@ import { ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { openDraft } from '../../server/data-keys.js'
 import { looksSealed } from '../../server/data-crypto.js'
 import { APP_URL, apiRequest } from './helpers/db.js'
-import { ADMIN_WEB, adminKeys, adminSweep, answerOf, asText, captured, hits, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
+import { ADMIN_WEB, adminKeys, adminSweep, answerOf, asText, captured, hits, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
 
 // Error answers that may hold draft text, each with its reason. The stale-save answer (412, #359) returns
 // the current draft to the owner whose request was stale, so the client can merge. It is checked for that one
@@ -92,14 +92,7 @@ async function revisionToolCalls() {
 
 /** The key routes (#393): alice stores a record with the marker in each wrap; everyone else gets no wrap. */
 async function keyCalls(viewAsCookie) {
-  const fill = (n) => (KEY_MARK + 'P'.repeat(n)).slice(0, n)
-  const record = {
-    public_key: { kty: 'EC', crv: 'P-256', x: 'A'.repeat(43), y: 'B'.repeat(43) },
-    wrapped_private: `${KEY_MARK}${fill(100)}`,
-    wrapped_private_recovery: `${KEY_MARK}${fill(100)}`,
-    salt: fill(22),
-    iterations: 600000
-  }
+  const record = keyRecord(KEY_MARK)
   await rest('alice keys PUT', { method: 'PUT', path: '/keys/me', cookie: aliceCookie, body: record })
   await rest('alice keys GET', { path: '/keys/me', cookie: aliceCookie })
   await rest('bob keys GET', { path: '/keys/me', cookie: bobCookie })

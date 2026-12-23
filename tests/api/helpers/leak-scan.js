@@ -1,7 +1,7 @@
 // The shared part of the two plaintext leak scans (plaintext-leak-scan.test.js and plaintext-leak-scan-locked.test.js): the fake
 // users, the calls that keep every answer and log line, the sweep over every admin route and tool, and the table scan.
 // Two files, because one file with both seeds ran close to the time budget of a test file (scripts/test-budget.mjs).
-// Each test file mocks server/blob.js and server/remote-image.js itself: vi.mock works only in the test file.
+// A test file mocks server/blob.js (and server/remote-image.js when it adds images from a URL) itself: vi.mock works only there.
 import { randomBytes } from 'node:crypto'
 import { format } from 'node:util'
 import { expect, vi } from 'vitest'
@@ -20,7 +20,7 @@ const TEST_MASTER = Buffer.alloc(32, 13).toString('base64')
 
 const MCP = `${APP_URL}/api/mcp`
 const MODERN = '2026-07-28'
-export const NIL = '00000000-0000-0000-0000-000000000000'
+const NIL = '00000000-0000-0000-0000-000000000000'
 const ADMIN_GITHUB_ID = 960015
 const FUTURE = new Date(Date.now() + 24 * 60 * 60 * 1000)
 export const ADMIN_WEB = { 'x-xt-admin': '1' }
@@ -205,6 +205,18 @@ export async function adminSweep(world) {
 
   // Metrics are written in the background: wait for them, so the table scan and the admin answers see them.
   await flushMetrics()
+}
+
+/** A private-drafts key record (#393) with the marker in each wrap and the salt. */
+export function keyRecord(marker) {
+  const fill = (n) => (marker + 'P'.repeat(n)).slice(0, n)
+  return {
+    public_key: { kty: 'EC', crv: 'P-256', x: 'A'.repeat(43), y: 'B'.repeat(43) },
+    wrapped_private: `${marker}${fill(100)}`,
+    wrapped_private_recovery: `${marker}${fill(100)}`,
+    salt: fill(22),
+    iterations: 600000
+  }
 }
 
 /** Every table of the database as a (where, text) pair. */

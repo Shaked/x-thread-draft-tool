@@ -12,13 +12,14 @@ vi.mock('../../server/blob.js', () => ({
 // #394 PR B: images from a URL are fetched by a fake; its bytes carry the locked marker (lockedCalls sets it).
 vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
+import { ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { createApiToken } from '../../server/tokens.js'
 import { imageInfo, openBytes, openJson, postInfo, sealJson, titleInfo } from '../../src/utils/sealedBox.js'
 import { deleteBlobUrls, listBlobPrefix, putBlob } from '../../server/blob.js'
 import { fetchRemoteImage } from '../../server/remote-image.js'
 import { makePng, pngChunk } from './helpers/images.js'
 import { sealRows } from '../../src/utils/lockDraft.js'
-import { ADMIN_WEB, adminKeys, adminSweep, asText, captured, hits, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
+import { ADMIN_WEB, adminKeys, adminSweep, asText, captured, hits, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
 
 // #394: a locked draft. Its own marker, sealed in the test as the browser seals it; the server only ever holds ciphertext.
 // So the marker must be absent from every table (the draft tables too), every log line and every answer, the owner's
@@ -33,6 +34,10 @@ const storedTexts = (pathname, bytes) => ['latin1', 'utf8'].map((encoding) => [`
 const SWAP_MARK = `SWAPLOCK-${randomTag()}`
 const SWAP_HE = `ננעל-${randomTag()}`
 const swapLeaksIn = scanFor(SWAP_MARK, SWAP_HE)
+// Alice, a user who is not part of the locked drafts: her marker is in her key record (#393) and in a plain draft before carol's calls run.
+// Those calls read keys and drafts, so no answer but alice's own, no log line and no table but user_keys may hold it.
+const OTHER_MARK = `OTHERUSER${randomTag()}`
+const otherLeaksIn = scanFor(OTHER_MARK)
 const SWAP_STORE = 'https://leakscan.private.blob.vercel-storage.com/'
 let swapDraftId
 let swapFile // the plain image file of that draft
@@ -220,6 +225,8 @@ function onQuery(_text, params) {
 beforeAll(async () => {
   const world = await startLeakScan({ onQuery })
   ;({ db, bobCookie, adminCookie, adminMcp } = world)
+  await rest('alice keys PUT', { method: 'PUT', path: '/keys/me', cookie: world.aliceCookie, body: keyRecord(OTHER_MARK) })
+  await rest('alice create', { method: 'POST', path: '/drafts', cookie: world.aliceCookie, body: { title: `${OTHER_MARK} title`, posts: [{ id: 'a1', text: `${OTHER_MARK} post` }] } })
   await lockedCalls(await startViewAs(world))
   await swapCalls()
   await adminSweep(world)
@@ -260,10 +267,6 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
       expect(seen.find(([w]) => w === `locked carol MCP sealed ${name}`)[1], name).not.toContain('"isError":true')
     }
     expect(seen.find(([w]) => w === 'locked carol MCP sealed update_post (long, refused)')[1]).toContain('"isError":true')
-  })
-
-  it('the answers include every admin route the router has, called after the locked drafts were written', () => {
-    expect([...hits].sort()).toEqual([...adminKeys].sort())
   })
 
   it('no answer holds a piece of the locked marker: not the owner\'s browser, not an AI app, not anyone else', () => {
@@ -371,5 +374,35 @@ describe('plaintext leak scan: an existing draft locked in the browser (#400)', 
     expect(stored.length).toBe(1)
     expect(stored[0][0].endsWith('.sealed')).toBe(true)
     expect(swapLeaksIn(stored.flatMap(([pathname, bytes]) => storedTexts(pathname, bytes)))).toEqual([])
+  })
+})
+
+describe('plaintext leak scan: what else the locked draft calls could show', () => {
+  const isSweep = ([where]) => where.startsWith('admin REST GET ') || where.startsWith('admin MCP ')
+
+  it('every admin route and tool was called after the locked drafts were written, and every admin read answered 200', () => {
+    expect([...hits].sort()).toEqual([...adminKeys].sort())
+    const tools = new Set(seen.filter(([where]) => where.startsWith('admin MCP ')).map(([where]) => where.slice('admin MCP '.length)))
+    expect([...tools].sort()).toEqual(ADMIN_TOOLS.map((tool) => tool.name).sort())
+    expect(seen.findIndex(isSweep)).toBeGreaterThan(seen.findLastIndex(([where]) => where.startsWith('locked ') || where.startsWith('swap ')))
+    const reads = seen.filter(([where]) => where.startsWith('admin REST GET '))
+    expect(reads.map(([where, text]) => [where, statusOf(text)]).filter(([, status]) => status !== 200)).toEqual([])
+  })
+
+  it('no log line and no admin answer holds a value sealed with the server key (`xenc1:`)', () => {
+    expect(seen.filter(([where, text]) => where.startsWith('admin') && text.includes('xenc1:')).map(([where]) => where)).toEqual([])
+    expect(captured.filter((line) => line.includes('xenc1:'))).toEqual([])
+  })
+
+  it('another user\'s key record and draft reach no answer but their own, no log line and no table but user_keys', async () => {
+    const own = seen.filter(([where]) => where.startsWith('alice '))
+    expect(own.map(([, text]) => statusOf(text))).toEqual([201, 201])
+    expect(own.every((entry) => otherLeaksIn([entry]).length > 0)).toBe(true) // a control: the scan sees the marker where it belongs
+    expect(otherLeaksIn(seen.filter((entry) => !own.includes(entry)))).toEqual([])
+    expect(otherLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
+    const tables = await tableTexts()
+    const isKeys = ([where]) => where === 'table user_keys'
+    expect(otherLeaksIn(tables.filter(isKeys)).length).toBeGreaterThan(0) // a control
+    expect(otherLeaksIn(tables.filter((entry) => !isKeys(entry)))).toEqual([])
   })
 })
