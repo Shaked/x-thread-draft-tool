@@ -10,5 +10,5 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/1025
 Screenshot: not needed, no screen changed: the page reloads once in place of the notice
 
 A new service worker removes the files of the old build. A page that was opening then asked for a main script that was gone and
-drew nothing. `index.html` now reloads once (`xt-start-reload` in sessionStorage); a second failure within 30 seconds shows the
+drew nothing. `index.html` now reloads once (`xt-start-reload` in sessionStorage); a second failure in a row shows the
 Reload notice. Test: `tests/e2e/load-failure.spec.ts`.

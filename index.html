@@ -69,18 +69,29 @@
           document.getElementById('reload-notice').addEventListener('click', reloadToNewest);
         }
         // The main script failed to load: a new service worker took over and removed the old build's files while this page was
-        // opening. Nothing is typed yet, so load the new build by itself. The notice is only for a second failure within 30 seconds.
+        // opening. Nothing is typed yet, so load the new build by itself, once: the mark stays until the app draws, so a second
+        // failure in a row, however slow, shows the notice.
+        var RETRIED = 'xt-start-reload';
+        var failed = false;
         window.addEventListener('error', function (event) {
           if (!event.target || event.target.tagName !== 'SCRIPT' || root.childNodes.length > 0) return;
+          failed = true;
           try {
-            var last = Number(sessionStorage.getItem('xt-start-reload'));
-            sessionStorage.setItem('xt-start-reload', Date.now());
-            if (Date.now() - last > 30000) return reloadToNewest();
+            if (!sessionStorage.getItem(RETRIED)) {
+              sessionStorage.setItem(RETRIED, '1');
+              return reloadToNewest();
+            }
           } catch (e) { /* no storage: nothing can stop a reload loop, so show the notice */ }
           show();
         }, true);
-        // A script that loads but draws nothing (it throws before the first screen): after the page has loaded, a few seconds.
-        window.addEventListener('load', function () { setTimeout(show, 5000); });
+        // A few seconds after the page has loaded: a script that loads but draws nothing (it throws before the first screen) gets
+        // the notice; an app that has drawn gets its one retry back.
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            if (failed || root.childNodes.length === 0) return show();
+            try { sessionStorage.removeItem(RETRIED); } catch (e) { /* no storage, no mark */ }
+          }, 5000);
+        });
       })();
     </script>
     <script type="module" src="/src/main.jsx"></script>

@@ -197,6 +197,8 @@ test.describe('an error the app does not catch', () => {
         await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
         await expect(page.getByText(NOTICE)).toHaveCount(0)
         expect(answered, 'the main file failed once and was asked for again').toBe(2)
+        // Once the app has drawn, a later failure may reload by itself again.
+        await expect.poll(() => page.evaluate(() => sessionStorage.getItem('xt-start-reload')), { timeout: 10_000 }).toBeNull()
       } finally {
         await context.close()
       }

@@ -620,6 +620,6 @@ Some components have a second implementation behind the Components feature flag 
 - Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here it
   shows `ReloadNotice` (the same notice as `LoadBoundary`, Reload waits for the new service worker) and nothing is reported.
 - The `index.html` script is the other half: a main script that fails to load reloads the page once by itself (a new
-  service worker can remove the old build's files while a page opens). If it fails again within 30 seconds, or no screen is
+  service worker can remove the old build's files while a page opens). If it fails twice in a row, or no screen is
   drawn a few seconds after load, the same notice is written into `#root` as static markup. React replaces it when it draws.
 - Example: `<RootBoundary><App /></RootBoundary>`
