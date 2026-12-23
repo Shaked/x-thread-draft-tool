@@ -18,17 +18,17 @@ export function MarkWordsButton({ onClick, loading = false, disabled = false, co
 
 /**
  * The mark mode toolbar, passed to PageHeader as `below` so it sticks with the header (3.2). `mode` is what `useMarkMode` answers; nothing is
- * drawn outside mark mode. Line 1: the five colours and Done at the inline end. Line 2: what a tap does with the chosen colour, and with the finger brush
+ * drawn outside mark mode. Line 1: the five colours and, at the inline end, the button back to edit mode: "Edit" with `slim` (the flag `slim_header`), else "Done". Line 2: what a tap does with the chosen colour, and with the finger brush
  * (`mode.brush`, brush plan 3.8) a swipe too.
  */
-export default function MarkToolbar({ mode }) {
+export default function MarkToolbar({ mode, slim = false }) {
   if (!mode.markMode) return null
   return (
     <Stack gap={2}>
       <Inline gap={2} align="between" wrap={false}>
         <SwatchPicker legend="Mark colour" value={mode.kind} options={OPTIONS} onChange={mode.setKind} />
         <Button size="sm" onClick={mode.leave}>
-          Done
+          {slim ? 'Edit' : 'Done'}
         </Button>
       </Inline>
       <p className="mark-toolbar__hint">

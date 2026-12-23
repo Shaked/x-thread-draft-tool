@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { uiResourceUri } from '../../server/mcp/ui/index.js'
+import { changesFrom, threadFrom } from '../../server/mcp/ui/client.js'
 import { changeMeta } from '../../server/mcp/edit-result.js'
 import { changesOf } from '../../src/utils/draftChanges.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
@@ -64,6 +65,27 @@ describe('#405: get_draft, then update_post', () => {
     // A replay (the same text again) writes nothing: one short line, not the whole draft.
     const replay = await call('update_post', { id: db.draft.id, post_id: 'p2', text: 'new post 2' })
     expect(replay.content.slice(1).map((part) => part.text)).toEqual(['Nothing changed.', expect.stringMatching(/^Draft \S+, version 2, 6 posts/)])
+  })
+
+  // #1021: the JSON describes only the changed posts, and the view must draw the same card as from the full outline.
+  it.each([
+    ['update_post', { post_id: 'p3', text: 'new' }, [3]],
+    ['update_post', { post_id: 'p3', text: 'old post 3' }, []],
+    ['add_post', { text: 'new' }, [7]],
+    ['move_post', { post_id: 'p1', position: 5 }, [5]],
+    ['remove_post', { post_id: 'p2' }, []],
+    ['update_draft', { title: 'Renamed' }, []]
+  ])('%s %j: the JSON describes only posts %j, and the view gets every post', async (name, args, described) => {
+    const result = await call(name, { id: db.draft.id, ...args })
+    const { draft } = result.structuredContent
+    expect(draft.posts_listed).toBe('changed')
+    expect(draft.posts.flatMap((post) => post.index ?? [])).toEqual(described)
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
+    const whole = { ...result, structuredContent: { ...result.structuredContent, draft: result._meta['x-thread/outline'] } }
+    expect(threadFrom(result)).toEqual(threadFrom(whole))
+    expect(threadFrom(result).posts).toEqual(result._meta['x-thread/posts'])
+    expect(threadFrom(result).posts).toHaveLength(draft.post_count)
+    expect(changesFrom(result)).not.toBeNull()
   })
 
   it('routing: most posts changed, or fewer than 4 posts, shows the whole draft; a move lists only the moved post', async () => {

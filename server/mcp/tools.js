@@ -540,7 +540,7 @@ const TOOLS = [
 ]
 
 // The thread view (plan Task 4, D8): these tools show it. Each result gets the view's three x-thread/* keys in
-// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it). The outline is what the view counts from.
+// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it), except for an edit (keepChangedPosts). The outline is what the view counts from.
 // The create and edit tools also carry the full posts in _meta (x-thread/posts): their structuredContent has the outline only.
 // #405 (B1 a): the edit tools show the view too, drawn from the draft as saved by the edit, never from an earlier read.
 const EDIT_TOOLS = ['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
@@ -860,6 +860,7 @@ export async function callTool(name, args, { caller, origin }) {
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
     addStateLine(result, name, args, origin)
+    keepChangedPosts(name, result)
     return result
   } catch (err) {
     logError(`[mcp] tool failed ${name}`, err)
@@ -875,6 +876,22 @@ function threadTexts(name, result, origin) {
   if (!VIEW_OUTLINE[name] || !result._meta) return []
   if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
   return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
+}
+
+/**
+ * An edit's JSON describes only the posts it changed: the assistant pays for this text on each edit. Every other post is
+ * `{}`, because the view takes the full posts from `_meta` only when both lists have the same length (fullPosts, ui/client.js).
+ * Every post stays described when the whole draft is shown (changes.full, edit-result.js), and when an image was uploaded
+ * but not put in a post: the next call needs a post id.
+ */
+function keepChangedPosts(name, result) {
+  const changes = result._meta?.['x-thread/changes']
+  if (!changes || changes.full || (name === 'add_image_from_url' && changes.posts.length === 0)) return
+  const changed = new Set(changes.posts.filter((post) => post.status !== 'removed').map((post) => post.index))
+  const { draft } = result.structuredContent
+  const posts = draft.posts.map((post) => (changed.has(post.index) ? post : {}))
+  result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts_listed: 'changed', posts } }
+  result.content[0].text = JSON.stringify(result.structuredContent)
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */

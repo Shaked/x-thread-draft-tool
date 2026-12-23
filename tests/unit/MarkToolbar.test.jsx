@@ -51,6 +51,14 @@ describe('MarkToolbar', () => {
     expect(screen.queryByText(/Swipe/)).toBeNull()
   })
 
+  it('says Edit in place of Done with the slim header (#1022)', () => {
+    const leave = vi.fn()
+    render(<MarkToolbar mode={mode({ leave })} slim />)
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(leave).toHaveBeenCalledTimes(1)
+  })
+
   it('has Done, which leaves mark mode', () => {
     const leave = vi.fn()
     render(<MarkToolbar mode={mode({ leave })} />)
