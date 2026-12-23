@@ -3,9 +3,9 @@
 - After a new version, the app opens with no "could not load" notice and nothing to press.
 - If something still stops it, it keeps trying by itself until it opens.
 
-Area: App
+Area: Design
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1043
-Screenshot: not needed, the change is a notice that no longer appears
+Screens: /
 
 ## Technical details
 

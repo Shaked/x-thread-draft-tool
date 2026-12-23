@@ -80,6 +80,25 @@ for (const size of SIZES) {
     }
   })
 
+  test(`admin area at ${size.name} px: Back from an admin page that did not load calls the reload off`, async ({ browser }) => {
+    const { context, page } = await openAsAdmin(browser, size, ADMIN_FILES)
+    try {
+      await page.goto(`${BASE}/`)
+      await openMenu(page)
+      await page.locator('#app-menu').getByRole('link', { name: /^Admin/ }).first().click()
+      await expect(page.locator('#start-status')).toBeVisible()
+      await page.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true })
+      await page.goBack()
+      await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
+      await expect(page.locator('#start-status')).toHaveCount(0)
+      // The first try reloads after 1.5 s: the page is still the same one after that.
+      await page.waitForTimeout(2500)
+      expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true)
+    } finally {
+      await context.close()
+    }
+  })
+
   test(`menu at ${size.name} px: a missing Rare UI theme selector file shows the plain theme choice`, async ({ browser }) => {
     const { context, page, answered } = await openAsAdmin(browser, size, RARE_FILES)
     try {
@@ -180,6 +199,18 @@ test.describe('the app opens by itself', () => {
       })
     }
   }
+
+  test('with a browser that cannot save the count, it waits between the tries', async ({ browser }) => {
+    const { context, page, asked } = await failMainFile(browser, SIZES[0], Infinity, ...PAGE)
+    try {
+      await page.addInitScript(() => { Storage.prototype.setItem = () => { throw new Error('QuotaExceededError') } })
+      await page.goto(`${BASE}/`)
+      await page.waitForTimeout(3000)
+      expect(asked()).toBe(1)
+    } finally {
+      await context.close()
+    }
+  })
 
   test('while the main file stays gone it says that it keeps trying, waits between the tries, and forgets them once the app has run', async ({ browser }) => {
     const { context, page, asked } = await failMainFile(browser, SIZES[0], Infinity, ...PAGE)

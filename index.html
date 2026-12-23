@@ -42,13 +42,13 @@
         var root = document.getElementById('root');
         var TRIES = 'xt-start-tries';
         var WAITS = [0, 1000, 3000, 10000, 30000]; // before each try; the last one repeats
-        var busy = false;
-        function readTries() {
-          // No storage: nothing counts the tries, so wait the longest each time and never reload in a tight loop.
-          try { return Number(sessionStorage.getItem(TRIES)) || 0; } catch (e) { return WAITS.length; }
+        var DROPPED = 'xt-start-dropped'; // the saved copy of the app was already dropped in this run of failures
+        var pending = null;
+        function read(key) {
+          try { return Number(sessionStorage.getItem(key)) || 0; } catch (e) { return 0; }
         }
-        function writeTries(count) {
-          try { count ? sessionStorage.setItem(TRIES, count) : sessionStorage.removeItem(TRIES); } catch (e) { /* no storage, no count */ }
+        function write(key, count) {
+          try { count ? sessionStorage.setItem(key, count) : sessionStorage.removeItem(key); } catch (e) { /* read() tells the caller */ }
         }
         function say(html) {
           var status = document.getElementById('start-status');
@@ -76,7 +76,7 @@
             });
           });
         }
-        // Later tries: the saved copy of the app may itself be broken. Once the server answers, drop the copy and its worker, so the
+        // The second try: the saved copy of the app may itself be broken. Once the server answers, drop the copy and its worker, so the
         // reload comes from the server. Drafts are not in it (they are on the server and in IndexedDB).
         function dropSavedApp() {
           return fetch('/?fresh=' + Date.now(), { cache: 'no-store' }).then(function (response) {
@@ -85,38 +85,49 @@
               return Promise.all(all.map(function (registration) { return registration.unregister(); }));
             }).then(function () { return caches.keys(); }).then(function (names) {
               return Promise.all(names.map(function (name) { return caches.delete(name); }));
-            });
+            }).then(function () { write(DROPPED, 1); });
           });
         }
-        // `stopped`: the app was running and stopped on an error; a save it had started gets a moment to finish.
+        // `stopped`: the app was running and stopped on an error; a save it had started gets a moment to finish. Returns a function
+        // that calls the reload off, for a person who has moved on to a page that works.
         window.xtRecover = function (stopped) {
-          if (busy) return;
-          busy = true;
-          var tries = readTries();
-          writeTries(tries + 1);
-          var gone = false;
+          if (pending) return pending;
+          var tries = read(TRIES);
+          write(TRIES, tries + 1);
+          // The count cannot be saved: wait the longest each time, or the page would reload in a tight loop.
+          var wait = read(TRIES) === tries + 1 ? WAITS[Math.min(tries, WAITS.length - 1)] : WAITS[WAITS.length - 1];
+          var left = false; // reloading, or called off
+          var off = false;
+          var observer = null;
           var saying = setTimeout(function () {
             say(tries < 3 ? 'Opening the app…' : 'The app is not opening yet. It keeps trying by itself. <a href="/">Open your drafts</a>');
           }, tries < 3 ? 1000 : 0);
           function go() {
-            if (gone) return;
-            gone = true;
-            var ready = Promise.resolve().then(tries === 0 ? newestWorker : dropSavedApp).catch(function () {});
+            if (left) return;
+            left = true;
+            var ready = Promise.resolve().then(tries === 0 || read(DROPPED) ? newestWorker : dropSavedApp).catch(function () {});
             var limit = new Promise(function (resolve) { setTimeout(resolve, 5000); });
-            Promise.race([ready, limit]).then(function () { if (busy) location.reload(); });
+            Promise.race([ready, limit]).then(function () { if (!off) location.reload(); });
           }
-          setTimeout(go, Math.max(WAITS[Math.min(tries, WAITS.length - 1)], stopped ? 1500 : 0));
+          var timer = setTimeout(go, Math.max(wait, stopped ? 1500 : 0));
           window.addEventListener('online', go);
-          // A slow start that draws after all: leave it alone.
-          if (!stopped) new MutationObserver(function (changes, observer) {
-            if (root.childNodes.length === 0) return;
-            observer.disconnect();
+          pending = function () {
+            left = off = true;
+            pending = null;
             clearTimeout(saying);
-            gone = true;
-            busy = false;
+            clearTimeout(timer);
+            window.removeEventListener('online', go);
+            if (observer) observer.disconnect();
+            write(TRIES, tries);
             var status = document.getElementById('start-status');
             if (status) status.remove();
-          }).observe(root, { childList: true });
+          };
+          // A slow start that draws after all: leave it alone.
+          if (!stopped) {
+            observer = new MutationObserver(function () { if (pending && root.childNodes.length > 0) pending(); });
+            observer.observe(root, { childList: true });
+          }
+          return pending;
         };
         window.addEventListener('error', function (event) {
           if (event.target && event.target.tagName === 'SCRIPT' && root.childNodes.length === 0) window.xtRecover();
@@ -124,7 +135,7 @@
         window.addEventListener('load', function () {
           setTimeout(function () { if (root.childNodes.length === 0) window.xtRecover(); }, 5000);
           // The app has run for a minute: the next failure starts from the first try again.
-          setTimeout(function () { if (!busy && root.childNodes.length > 0) writeTries(0); }, 60000);
+          setTimeout(function () { if (!pending && root.childNodes.length > 0) { write(TRIES, 0); write(DROPPED, 0); } }, 60000);
         });
       })();
     </script>

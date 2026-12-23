@@ -636,6 +636,6 @@ Some components have a second implementation behind the Components feature flag 
 - Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here the
   page loads again by itself. The person is never asked to reload, and nothing is reported.
 - `xtRecover` is in the `index.html` script, which also calls it when the main script fails to load or nothing is drawn 5 s after
-  load. Tries wait 0, 1, 3, 10, then 30 s each; the first waits for the new service worker, later ones drop the saved copy of the app
-  once the server answers. After 1 s it says "Opening the app…"; from the fourth try, that it keeps trying, with a link to the drafts.
+  load. Tries wait 0, 1, 3, 10, then 30 s each; the first waits for the new service worker, the second drops the saved copy of the app
+  once the server answers. Leaving the failed page (Back) calls the reload off. After 1 s it says "Opening the app…"; from the fourth try, that it keeps trying, with a link to the drafts.
 - Example: `<RootBoundary><App /></RootBoundary>`

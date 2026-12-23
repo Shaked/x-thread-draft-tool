@@ -1,6 +1,7 @@
 import { Component, useEffect } from 'react'
 
 // Loads the page again until it opens (xtRecover, index.html), which also shows the status text. Nothing for the person to do.
+// The effect's cleanup calls the reload off: Back from a page that did not load leads to one that works, maybe with new typing.
 export function Recovering() {
   useEffect(() => window.xtRecover?.(true), [])
   return null
