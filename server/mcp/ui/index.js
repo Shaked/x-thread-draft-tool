@@ -1,7 +1,7 @@
 // The MCP views served as ui:// resources (plan Task 1, D2 to D4). Each view is one HTML document. Its URI carries
-// a hash of the HTML, so a host that caches a view never pairs an old view with new data. T10 part 3 (#238): the
-// environment's image origin is baked into each view's HTML, so the URI also changes with it. No user data is in a
-// view; user data reaches a view only in a tool result.
+// a hash of the HTML, so a host that caches a view loads a changed one; a host that still asks for an old URI gets the
+// current view. T10 part 3 (#238): the environment's image origin is baked into each view's HTML, so the URI also
+// changes with it. No user data is in a view; user data reaches a view only in a tool result.
 import { createHash } from 'node:crypto'
 import { THREAD_VIEW } from './thread.js'
 import { DRAFTS_VIEW } from './drafts.js'
@@ -63,11 +63,11 @@ export function listUiResources() {
   }))
 }
 
-/** resources/read contents for an exact view uri, or null when it is not a view (a wrong ?v= is not found). */
+/** resources/read contents for a view uri with its current or an earlier ?v= hash, or null when it is not a view. */
 export function readUiResource(uri) {
-  const entry = ENTRIES.find((e) => e.uri === uri)
+  const entry = ENTRIES.find((e) => e.uri === uri.replace(/\?v=[0-9a-f]{12}$/, e.uri.slice(e.uri.indexOf('?v='))))
   if (!entry) return null
-  return [{ uri: entry.uri, mimeType: MIME_TYPE, text: entry.html, _meta: metaOf(entry) }]
+  return [{ uri, mimeType: MIME_TYPE, text: entry.html, _meta: metaOf(entry) }]
 }
 
 /**

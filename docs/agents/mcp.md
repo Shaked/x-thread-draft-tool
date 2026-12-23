@@ -257,6 +257,8 @@ Every successful result of a tool that reads or changes one draft (`get_draft`, 
 <m> images. Editor: <link>.` and one fixed next-step sentence. It holds no title, post text or image url, and errors
 (including a stale-version 412) and `export_draft` have none. `get_draft` also has `post_count`.
 
+- The address of a view changes when the view changes. An app that kept an old tool list asks for the old address and gets
+  the current view, so its cards keep working after an update.
 - The app may ask you once before it shows a view. Nothing is shown without that answer.
 - A view reads only the data in the tool result. It makes no network request of its own, and it loads
   images only from our image host (the Blob store). Its only call to the server is "View thread" in the
