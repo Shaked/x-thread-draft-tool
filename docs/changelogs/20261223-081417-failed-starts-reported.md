@@ -1,6 +1,6 @@
-# We now see why the app was slow to open
+# We can see what slows the app down when it opens
 
-- When the app needs more than one try to open, it now tells us how many tries failed and why, so we can fix the cause.
+- When the app needs more than one try to open, it tells us how many it took and why, so we can make it open faster.
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1046
