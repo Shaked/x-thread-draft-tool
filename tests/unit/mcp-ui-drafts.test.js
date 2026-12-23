@@ -43,6 +43,19 @@ describe('the list', () => {
     expect(render([summary(), summary({ id: '22222222-2222-4222-8222-222222222222' })]).querySelectorAll('li')).toHaveLength(2)
   })
 
+  it('says when there are more drafts than the list shows (#1021)', () => {
+    const root = document.createElement('div')
+    const ctx = { open: vi.fn(), view: vi.fn(), locale: 'en-US', now: NOW }
+    renderList(root, listFrom({ structuredContent: { drafts: [summary()], more: 'text for the assistant' } }), ctx)
+    expect(root.lastChild.textContent).toBe('There are more drafts, not shown here.')
+    renderList(root, listFrom({ structuredContent: { drafts: [summary()] } }), ctx)
+    expect(root.textContent).not.toContain('There are more')
+    document.documentElement.lang = 'he'
+    renderList(root, { drafts: [summary()], more: true }, ctx)
+    expect(root.lastChild.textContent).toBe('יש עוד טיוטות שלא מוצגות כאן.')
+    document.documentElement.lang = 'en'
+  })
+
   it('shows the title as text with dir auto, and Untitled when the title is empty', () => {
     const root = render([summary({ title: '  ' }), summary({ title: 'שלום עולם' })])
     const titles = [...root.querySelectorAll('h2')]
