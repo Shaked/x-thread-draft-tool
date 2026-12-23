@@ -4,7 +4,7 @@
 - Shaked hears only about a problem that needs a decision.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1050
 
 ## Technical details
 
