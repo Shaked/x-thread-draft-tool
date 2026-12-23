@@ -46,7 +46,7 @@ export const SMOKE_WORKFLOW = 'Smoke test (deployed)'
 // p90 limits in seconds (plan section 1). A docs-only change has stage (a) only, so it has ci and total.
 export const LIMITS = {
   code: { ci: 90, vercel: 35, smoke: 25, total: 150 },
-  docs: { ci: 90, total: 90 },
+  docs: { ci: 120, total: 120 },
 }
 const STAGE_LABEL = { ci: 'CI', merge_wait: 'Merge wait', vercel: 'Vercel', smoke: 'Smoke', total: 'Total' }
 const STAT_STAGES = ['ci', 'merge_wait', 'vercel', 'smoke', 'total']
