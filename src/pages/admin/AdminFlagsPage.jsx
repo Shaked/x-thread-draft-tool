@@ -28,6 +28,11 @@ const SHARE_VIEWS = [
 // Off and On, like the share view log (draft-marks plan section 8).
 const MARKS = SHARE_VIEWS
 
+// Also Off and On (draft-marks-brush plan section 5).
+const MARK_BRUSH = SHARE_VIEWS
+
+// The flags with the short labels Off and On: their choices sit in one row.
+const OFF_ON = ['share_views', 'marks', 'mark_brush', 'slim_header']
 // The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
 const WRITE_CARD = [
   { value: 'get_draft_only', label: 'One card, at the end' },
@@ -153,6 +158,16 @@ export default function AdminFlagsPage() {
           <FlagControls flags={state.flags} name="marks" legend="Marks" options={MARKS} choose={choose('marks')} />
         </Section>
       )}
+      {flagOf(state.flags, 'mark_brush') && (
+        <Section title="Mark brush" headingLevel={2} description="Mark mode: swipe across words to mark them, and remove one word from a mark.">
+          <FlagControls flags={state.flags} name="mark_brush" legend="Mark brush" options={MARK_BRUSH} choose={choose('mark_brush')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'slim_header') && (
+        <Section title="Slim editor header" headingLevel={2} description="A shorter top bar in the editor, so more of the thread fits on a phone.">
+          <FlagControls flags={state.flags} name="slim_header" legend="Slim editor header" options={SHARE_VIEWS} choose={choose('slim_header')} />
+        </Section>
+      )}
       {flagOf(state.flags, 'mcp_write_card') && (
         <Section title="MCP write card" headingLevel={2} description="AI apps show a card after each save, or one card at the end, from get_draft.">
           <FlagControls flags={state.flags} name="mcp_write_card" legend="MCP write card" options={WRITE_CARD} choose={choose('mcp_write_card')} />
@@ -171,7 +186,7 @@ function FlagControls({ flags, name, legend, options, choose }) {
   const flag = flagOf(flags, name)
   return (
     <Stack gap={4}>
-      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && name !== 'share_views' && name !== 'marks') || name === 'encryption' ? 'column' : 'row'} />
+      <SegmentedControl legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && !OFF_ON.includes(name)) || name === 'encryption' ? 'column' : 'row'} />
       <SegmentedControl legend="Who gets it" value={flag?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} help={flag?.removable ? removableText(options, flag.value) : undefined} />
     </Stack>
   )

@@ -30,7 +30,7 @@ const PUSHY = /\b(must|always|ignore|IMPORTANT|MUST)\b/
 // The state line (server/mcp/state-line.js, plan section 3): only server words, the id, numbers and the editor link.
 const STATE = /^Draft [0-9a-f-]{36}, version \d+, \d+ posts?, \d+ over 280, \d+ images?\. Editor: https:\/\/\S+\/draft\/[0-9a-f-]{36}\. .+$/
 // #984: the next step a write's hint ends with by default (its card is not shown), and the nine write tools it applies to.
-const NEXT = ' When all writes are done, call get_draft once to show the thread.'
+const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
 const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 // The fixed hint sentence of each tool group (plan section 3).
 const HINT = {

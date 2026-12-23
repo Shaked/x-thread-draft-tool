@@ -42,6 +42,23 @@ describe('MarkToolbar', () => {
     expect(screen.getByText('Tap words: My note')).toBeInTheDocument()
   })
 
+  it('says "Swipe or tap words" with the finger brush on, and "Tap words" with it off (brush plan 3.8)', () => {
+    const { rerender } = render(<MarkToolbar mode={mode({ brush: true, kind: 'note' })} />)
+    expect(screen.getByText('Swipe or tap words: My note')).toBeInTheDocument()
+    expect(screen.queryByText(/^Tap words/)).toBeNull()
+    rerender(<MarkToolbar mode={mode({ brush: false, kind: 'note' })} />)
+    expect(screen.getByText('Tap words: My note')).toBeInTheDocument()
+    expect(screen.queryByText(/Swipe/)).toBeNull()
+  })
+
+  it('says Edit in place of Done with the slim header (#1022)', () => {
+    const leave = vi.fn()
+    render(<MarkToolbar mode={mode({ leave })} slim />)
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(leave).toHaveBeenCalledTimes(1)
+  })
+
   it('has Done, which leaves mark mode', () => {
     const leave = vi.fn()
     render(<MarkToolbar mode={mode({ leave })} />)

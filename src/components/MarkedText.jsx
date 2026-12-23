@@ -1,4 +1,5 @@
 import { markKindOf } from '../utils/markKinds'
+import { onTop } from '../utils/markStroke'
 import { tokensOf } from '../utils/markWords'
 import { detectRTL } from '../utils/textDir'
 import './MarkedText.css'
@@ -10,11 +11,12 @@ function usable(marks, length) {
     .filter((mark) => Number.isInteger(mark.start) && Number.isInteger(mark.end) && mark.end > mark.start && markKindOf(mark.kind))
 }
 
-// The mark a piece shows. Marks can overlap: the one that starts later wins (the later in the list on a tie), so a tap there opens that mark.
+// The mark a piece shows. Marks can overlap: `onTop` picks one (the one that starts later; the later in the list when nothing tells them apart),
+// so a tap there opens that mark.
 function markAt(marks, from, to) {
   let shown = null
   for (const mark of marks) {
-    if (mark.start <= from && mark.end >= to && (!shown || mark.start >= shown.start)) shown = mark
+    if (mark.start <= from && mark.end >= to && (!shown || onTop(mark, shown) >= 0)) shown = mark
   }
   return shown
 }
@@ -52,9 +54,11 @@ function Run({ text, pieces }) {
 /**
  * One post's text with its marks drawn (docs/plans/draft-marks.md 3.2). `marks`: [{ id, kind, start, end }], already anchored to this text.
  * The text keeps the editor's direction rule (`detectRTL`), not `dir="auto"`. Taps are not handled here: a parent reads `data-start` and
- * `data-end` of the target (event delegation) and `data-mark` of the `<mark>` around it.
+ * `data-end` of the target (event delegation) and `data-mark` of the `<mark>` around it. `brush` (the finger brush is on, brush plan 3.2) adds the
+ * class that lets the browser pan the page up and down, but not sideways, over this text. A stroke's preview is not a prop: the caller gives the
+ * marks as they will be once the stroke is lifted (`applyOutcome`), so the text looks the same before and after the lift.
  */
-export default function MarkedText({ text, marks = [] }) {
+export default function MarkedText({ text, marks = [], brush = false }) {
   const body = String(text ?? '')
   const pieces = body ? piecesOf(body, usable(marks, body.length)) : []
   const groups = []
@@ -64,7 +68,7 @@ export default function MarkedText({ text, marks = [] }) {
     else groups.push({ mark: piece.mark, pieces: [piece] })
   }
   return (
-    <p className="marked-text" dir={detectRTL(body) ? 'rtl' : 'ltr'}>
+    <p className={brush ? 'marked-text marked-text--brush' : 'marked-text'} dir={detectRTL(body) ? 'rtl' : 'ltr'}>
       {groups.map(({ mark, pieces: run }) =>
         mark ? (
           <mark key={run[0].from} className={`mark mark--${mark.kind}`} data-mark={mark.id}>

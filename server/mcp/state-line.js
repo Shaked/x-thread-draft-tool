@@ -33,9 +33,12 @@ export const STATE_LINE_TOOLS = Object.keys(GROUP)
 
 // #984: the nine write tools draw no thread card unless the flag mcp_write_card is every_write. Their hint then ends with the next step.
 export const NO_CARD_WRITES = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
-const NEXT_STEP = ' When all writes are done, call get_draft once to show the thread.'
+const NEXT_STEP = ' When all writes are done, call get_draft once with view card to show the thread.'
 // #984: an edit's hint without a card is shorter, so the result stays under 4000 bytes for a 25-post draft (#390); the changed posts are quoted from the text parts.
 const EDIT_HINT_NO_CARD = 'Saved. Say what changed.'
+
+// #1021: get_draft with view card, after the last write: the result has no post text or ids.
+const CARD_HINT = 'In an app with cards the user now sees the thread: do not repeat its posts.'
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -47,7 +50,8 @@ function imageHint({ uploadOnly, uploadLink, imagePost, images }) {
 }
 
 /** The fixed sentence of a tool group. `quiet` is a write without a card (#984): its edit hint is the shorter one. */
-function hintOf(group, { summary, locked, quiet, ...rest }) {
+function hintOf(group, { summary, locked, quiet, cardOnly, ...rest }) {
+  if (cardOnly) return CARD_HINT
   if (group === 'read') return `To change a post, call update_post with this id, the post's id from posts, and version ${summary.version}.`
   if (group === 'outline') return locked ? LOCKED_OUTLINE_HINT : OUTLINE_HINT
   if (group === 'rewrite') return locked ? LOCKED_SAVED_HINT : REWRITE_HINT
@@ -59,7 +63,7 @@ function hintOf(group, { summary, locked, quiet, ...rest }) {
  * The state line of a draft result. `draft` is the outline or the full draft row; `postId` names the post an image
  * tool changed; `writeCard` is true when the flag mcp_write_card is every_write. Returns null for a tool that has no state line.
  */
-export function stateLine(draft, tool, origin, { postId, uploadOnly = false, uploadLink = false, writeCard = false } = {}) {
+export function stateLine(draft, tool, origin, { postId, uploadOnly = false, uploadLink = false, writeCard = false, cardOnly = false } = {}) {
   const group = GROUP[tool]
   if (!group || !draft?.id) return null
   // An outline (the write results, get_draft_outline) already has the per-post counts; a full draft row does not.
@@ -71,6 +75,6 @@ export function stateLine(draft, tool, origin, { postId, uploadOnly = false, upl
   const locked = draft.locked === true
   // Without a card (the default), a write's hint names the next step; a locked draft and an upload link keep their hint.
   const quiet = !writeCard && NO_CARD_WRITES.includes(tool) && !locked && !uploadLink
-  const hint = hintOf(group, { summary, locked, quiet, uploadOnly, uploadLink, imagePost, images })
+  const hint = hintOf(group, { summary, locked, quiet, cardOnly, uploadOnly, uploadLink, imagePost, images })
   return `Draft ${draft.id}, version ${summary.version}, ${plural(count, 'post')}, ${summary.over_limit_count} over 280, ${images}. Editor: ${origin}/draft/${draft.id}. ${hint}${quiet ? NEXT_STEP : ''}`
 }

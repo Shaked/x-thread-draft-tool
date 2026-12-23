@@ -16,6 +16,8 @@ export const FLAGS = [
   // header and mcp_write_card (#984) have no seeded row: a missing row reads as audience admin with the default.
   { name: 'header', chooser: 'admin', values: ['right', 'left'], meaning: 'Where the menu button sits in the top bar of signed-in pages. right: the logo and app name first, the menu button last, and the menu opens from that side. left: the menu button first, the menu opens from that side, and the app name is on two lines with a line of stitches under it.' },
   { name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' },
+  { name: 'mark_brush', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode: swipe a finger or the mouse across words to mark them in one stroke, and remove one word from a mark in its dialog. Needs marks on. off keeps mark mode tap only.' },
+  { name: 'slim_header', chooser: 'admin', values: ['off', 'on'], meaning: 'A shorter top bar in the editor. on: the save status sits in the bar, mark mode shows the title in the bar too, and its button back to editing says Edit. off keeps the taller header, where that button says Done.' },
   // #984: the write tools of the MCP connector draw their thread card (every_write) or not (get_draft_only, the default: the assistant calls get_draft once after its last write).
   { name: 'mcp_write_card', chooser: 'admin', values: ['get_draft_only', 'every_write'], meaning: 'What the nine MCP write tools draw: create_draft, create_thread_from_text, update_draft, add_post, update_post, remove_post, move_post, remove_image and add_image_from_url. get_draft_only (default): no card; after its last write the assistant calls get_draft once, and that card shows the finished thread. every_write: each write draws the thread card, as before #984.' }
 ]
@@ -76,7 +78,7 @@ export function isRemovable(flag, { audience, since }, now = Date.now()) {
 }
 
 /**
- * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks }`. `githubId` decides who is an admin
+ * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks, mark_brush, slim_header }`. `githubId` decides who is an admin
  * (server/admin/role.js); `ownEncryption` is the value the admin set for this account (`users.ui_flags.encryption`), if any. That value
  * is an override for a normal account only: the admin always gets the flag's value.
  */

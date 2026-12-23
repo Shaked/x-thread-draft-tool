@@ -222,6 +222,7 @@ export function labels() {
     drafts: {
       title: ['Drafts', 'טיוטות'],
       empty: ['No drafts yet', 'עדיין אין טיוטות'],
+      more: ['There are more drafts, not shown here.', 'יש עוד טיוטות שלא מוצגות כאן.'],
       untitled: ['Untitled', 'ללא כותרת'],
       post_one: ['1 post', 'פוסט אחד'],
       post_many: ['{n} posts', '{n} פוסטים'],
@@ -482,6 +483,19 @@ export function threadFrom(result) {
     editorBase: typeof meta['x-thread/editorBase'] === 'string' ? meta['x-thread/editorBase'] : null,
     imageOrigin: typeof meta['x-thread/imageOrigin'] === 'string' ? meta['x-thread/imageOrigin'] : null,
     id: typeof source.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(source.id) ? source.id : null
+  }
+}
+
+/**
+ * The id of the draft the view must read itself, else null: get_draft with view card (#1021) has its posts only in _meta, and
+ * a host may drop _meta, or pass on the text parts only (then the draft is the JSON in the first part).
+ */
+export function unreadDraft({ structuredContent, content, _meta }) {
+  try {
+    const { draft } = structuredContent || JSON.parse(content[0].text)
+    return draft.posts_listed === 'none' && !_meta?.['x-thread/posts'] ? draft.id : null
+  } catch {
+    return null
   }
 }
 

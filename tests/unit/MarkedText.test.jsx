@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import MarkedText from '../../src/components/MarkedText.jsx'
 import MarkView from '../../src/components/MarkView.jsx'
+import { MarksContext } from '../../src/utils/marksContext.js'
 
 afterEach(cleanup)
 
@@ -66,6 +67,31 @@ describe('MarkedText', () => {
     expect(marksIn(inner).map((mark) => mark.id)).toEqual(['outer', 'inner', 'outer'])
   })
 
+  it('draws the shorter mark where two start at the same word, so a mark inside another always shows (onTop)', () => {
+    const p = draw('one two three', [
+      { id: 'short', kind: 'shorter', start: 4, end: 7 },
+      { id: 'long', kind: 'hebrew', start: 4, end: 13 }
+    ])
+    expect(marksIn(p)).toEqual([
+      { kind: 'shorter', id: 'short', text: 'two' },
+      { kind: 'hebrew', id: 'long', text: ' three' }
+    ])
+  })
+
+  it('draws the mark made later (created_at) on the same range, and one with no created_at as the newest', () => {
+    const range = { start: 4, end: 7 }
+    const older = draw('one two three', [
+      { id: 'new', kind: 'voice', ...range, created_at: '2026-12-19T10:00:00.000Z' },
+      { id: 'old', kind: 'hebrew', ...range, created_at: '2026-12-19T09:00:00.000Z' }
+    ])
+    expect(marksIn(older)).toEqual([{ kind: 'voice', id: 'new', text: 'two' }])
+    const unsaved = draw('one two three', [
+      { id: 'unsaved', kind: 'voice', ...range },
+      { id: 'saved', kind: 'hebrew', ...range, created_at: '2026-12-19T09:00:00.000Z' }
+    ])
+    expect(marksIn(unsaved)).toEqual([{ kind: 'voice', id: 'unsaved', text: 'two' }])
+  })
+
   it('ignores a mark that is empty, outside the text, of an unknown kind or has no whole offsets', () => {
     const p = draw('one two', [
       { id: 'a', kind: 'hebrew', start: 2, end: 2 },
@@ -103,6 +129,15 @@ describe('MarkedText', () => {
     expect(p.querySelector('[data-start]')).toBeNull()
   })
 
+  it('has the brush class only with `brush`, and takes no `preview` prop: the preview comes in `marks`', () => {
+    expect(draw('one two', []).className).toBe('marked-text')
+    cleanup()
+    expect(render(<MarkedText text="one two" marks={[]} brush />).container.querySelector('p').className).toBe('marked-text marked-text--brush')
+    cleanup()
+    const p = render(<MarkedText text="one two" marks={[]} preview={{ start: 0, end: 3, kind: 'hebrew' }} />).container.querySelector('p')
+    expect(p.querySelector('mark')).toBeNull()
+  })
+
   it('has no textarea and no input: the text is read only', () => {
     const { container } = render(<MarkedText text="one" marks={[]} />)
     expect(container.querySelector('textarea, input, [contenteditable]')).toBeNull()
@@ -120,13 +155,18 @@ describe('MarkView', () => {
     expect(container.querySelector('textarea, input, [contenteditable], [draggable], img')).toBeNull()
   })
 
-  it('draws each mark on its own post only', () => {
+  it('draws each mark on its own post only, and only the marks found in the text', () => {
     const marks = [
-      { id: 'a', post_id: 'p1', kind: 'hebrew', start: 0, end: 5 },
-      { id: 'b', post_id: 'p2', kind: 'note', start: 0, end: 3 },
-      { id: 'gone', post_id: 'removed', kind: 'voice', start: 0, end: 3 }
+      { id: 'a', post_id: 'p1', kind: 'hebrew', start: 0, end: 5, status: 'ok' },
+      { id: 'stale', post_id: 'p1', kind: 'shorter', start: 6, end: 10, status: 'stale' },
+      { id: 'b', post_id: 'p2', kind: 'note', start: 0, end: 3, status: 'moved' },
+      { id: 'gone', post_id: 'removed', kind: 'voice', start: 0, end: 3, status: 'gone' }
     ]
-    const { container } = render(<MarkView posts={posts} marks={marks} />)
+    const { container } = render(
+      <MarksContext.Provider value={{ marks }}>
+        <MarkView posts={posts} kind="hebrew" />
+      </MarksContext.Provider>
+    )
     const drawn = [...container.querySelectorAll('.marked-text')].map((p) => [...p.querySelectorAll('mark')].map((mark) => mark.dataset.mark))
     expect(drawn).toEqual([['a'], ['b'], []])
   })

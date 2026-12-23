@@ -8,9 +8,11 @@ const PRIVATE_TITLE = 'Private draft'
 
 // Allowlists, not removals: a field a user can fill with text (a post id is any string, validPosts) must never pass because
 // it was not thought of. A new field is hidden until it is added here. Everything listed is a count, a flag, a time or a server-made id.
-const DRAFT_FIELDS = ['id', 'is_published', 'updated_at', 'published_at', 'version', 'post_count', 'total_chars', 'over_limit_count', 'image_count']
+// `mark_count` (docs/plans/draft-marks.md Task 8) is a number of marks, never their text, and is there only while the marks flag is on.
+const DRAFT_FIELDS = ['id', 'is_published', 'updated_at', 'published_at', 'version', 'post_count', 'total_chars', 'over_limit_count', 'image_count', 'mark_count']
 const POST_FIELDS = ['index', 'chars', 'remaining', 'over_limit', 'image_count']
-const pick = (source, fields) => Object.fromEntries(fields.map((field) => [field, source[field]]))
+// A field the source does not have is left out (so `mark_count` is absent with the flag off, as before marks).
+const pick = (source, fields) => Object.fromEntries(fields.filter((field) => source[field] !== undefined).map((field) => [field, source[field]]))
 
 const counts = (draft) => ({ ...pick(summarize(draft), DRAFT_FIELDS), title: PRIVATE_TITLE })
 

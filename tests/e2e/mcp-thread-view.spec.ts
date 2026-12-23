@@ -197,7 +197,7 @@ test('with mcp_write_card at every_write, after update_post the card shows only 
   const after = { ...before, version: 2, posts: before.posts.map((post) => (post.id === 'p2' ? { ...post, text: 'פוסט חדש 2 ' + XSS } : post)) }
   const edited = {
     content: [{ type: 'text', text: 'fixture' }],
-    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000001', title: after.title, posts: after.posts.map((post) => ({ id: post.id })) } },
+    structuredContent: { draft: { id: '00000000-0000-4000-8000-000000000001', title: after.title, posts_listed: 'changed', posts: after.posts.map((post) => (post.id === 'p2' ? { id: post.id } : {})) } },
     _meta: { 'x-thread/posts': after.posts, 'x-thread/changes': changeMeta(before, after) }
   }
   await load(page, edited as typeof FIXTURE)
@@ -305,6 +305,33 @@ test('"Add image" sends the shrunk file as bytes to add_image_from_url and shows
   expect(Buffer.from(calls[0].arguments.data, 'base64').subarray(0, 3)).toEqual(Buffer.from([0xff, 0xd8, 0xff]))
   expect(calls[0].arguments.url).toBeUndefined()
 })
+
+// #1021: get_draft with view card has the posts only in _meta. When a host drops _meta, the view reads the draft itself.
+const { draft: SAVED_DRAFT } = SAVED_WITH_ID.structuredContent
+const CARD_ONLY = {
+  content: [{ type: 'text', text: 'card' }],
+  structuredContent: { draft: { id: DRAFT_ID, title: SAVED_DRAFT.title, version: 2, posts_listed: 'none', posts: SAVED_DRAFT.posts.map(() => ({})) } }
+}
+
+test('get_draft with view card draws the whole thread from _meta, with no call', async ({ page }) => {
+  const card = { ...CARD_ONLY, _meta: { ...FIXTURE._meta, 'x-thread/posts': SAVED_DRAFT.posts } }
+  await load(page, card as unknown as typeof FIXTURE, { caps: { serverTools: {} } })
+  const frame = page.frameLocator('#view')
+  await expect(frame.locator('article')).toHaveCount(3)
+  await expect(frame.getByText('Hello from an English post')).toBeVisible()
+  expect(await page.evaluate(() => ((window as any).__calls || []).length)).toBe(0)
+})
+
+for (const [what, card] of [
+  ['drops _meta', CARD_ONLY],
+  ['passes on the text parts only', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }] }]
+] as const) {
+  test(`get_draft with view card from a host that ${what}: the view reads the draft and draws it`, async ({ page }) => {
+    await load(page, card as unknown as typeof FIXTURE, { caps: { serverTools: {} }, reply: SAVED_WITH_ID })
+    await expect(page.frameLocator('#view').getByText('Hello from an English post')).toBeVisible()
+    expect((await hostCalls(page)).map((c: any) => [c.name, c.arguments])).toEqual([['get_draft', { id: DRAFT_ID }]])
+  })
+}
 
 test('when the host refuses the bytes, the view asks for an upload link and shows it as text', async ({ page }) => {
   await load(page, WITH_POST_IDS, { caps: { serverTools: {} } })

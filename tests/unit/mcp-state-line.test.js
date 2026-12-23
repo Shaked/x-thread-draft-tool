@@ -16,7 +16,7 @@ const HINTS = [
   /^Saved\. Say in one line which images changed; the draft has \d+ images? in all\.$/
 ]
 // #984: by default a write tool's hint ends with the next step (NEXT), because its card is not shown. The fixed hints above are checked without it.
-const NEXT = ' When all writes are done, call get_draft once to show the thread.'
+const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
 const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 const hintOf = (line) => line.replace(/^.*?Editor: \S+\. /, '').replace(NEXT, '')
 const matches = (hint) => HINTS.some((expected) => (typeof expected === 'string' ? expected === hint : expected.test(hint)))
@@ -57,18 +57,18 @@ describe('stateLine', () => {
 
   it('the image hint names the post number and its count of 4; without a post it gives the draft total', () => {
     const d = draft([post('a', 'one'), post('b', 'two', ['u1', 'u2', 'u3'])])
-    expect(stateLine(d, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
-    expect(stateLine(d, 'remove_image', ORIGIN, { postId: 'unknown' })).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once to show the thread\.$/)
-    expect(stateLine(d, 'remove_image', ORIGIN)).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once to show the thread\.$/)
+    expect(stateLine(d, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once with view card to show the thread\.$/)
+    expect(stateLine(d, 'remove_image', ORIGIN, { postId: 'unknown' })).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once with view card to show the thread\.$/)
+    expect(stateLine(d, 'remove_image', ORIGIN)).toMatch(/ the draft has 3 images in all\. When all writes are done, call get_draft once with view card to show the thread\.$/)
   })
 
   it('the image hint keeps the per-post count when the draft is already an outline (Codex review on #549)', () => {
     const summary = { id: ID, version: 3, post_count: 2, over_limit_count: 0, image_count: 3, posts: [{ id: 'a', index: 1, image_count: 0 }, { id: 'b', index: 2, image_count: 3 }] }
-    expect(stateLine(summary, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
+    expect(stateLine(summary, 'add_image_from_url', ORIGIN, { postId: 'b' })).toMatch(/ Saved\. Post 2 has 3 of 4 images\. Say this in one line\. When all writes are done, call get_draft once with view card to show the thread\.$/)
   })
 
   it('an upload that is not in a post has its own hint', () => {
-    expect(stateLine(draft([post('a', 'one')]), 'add_image_from_url', ORIGIN, { uploadOnly: true })).toMatch(/ Saved\. The image is uploaded, not in a post yet\. Say this in one line\. When all writes are done, call get_draft once to show the thread\.$/)
+    expect(stateLine(draft([post('a', 'one')]), 'add_image_from_url', ORIGIN, { uploadOnly: true })).toMatch(/ Saved\. The image is uploaded, not in a post yet\. Say this in one line\. When all writes are done, call get_draft once with view card to show the thread\.$/)
   })
 
   it('#984: by default the nine write tools end their hint with the next step; no other tool does', () => {

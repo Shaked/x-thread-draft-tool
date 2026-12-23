@@ -75,8 +75,11 @@
   color: var(--color-danger);
 }
 
+/* It wraps: at 320 px, with "Mark text" and a post over the limit, the buttons and the counter do not fit on one row (draft-marks 3.4). */
 .post-toolbar {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   justify-content: space-between;
   align-items: center;
   margin-block-start: var(--space-2);
@@ -106,6 +109,11 @@
    module loads. */
 .post-content > .ui-banner {
   margin-block-start: var(--space-3);
+}
+
+/* The post's marks list (PostMarks.jsx), under the toolbar. */
+.post-content > .post-marks {
+  margin-block-start: var(--space-2);
 }
 
 .embed-input {

@@ -82,11 +82,14 @@ not count.
 as parsed (quotes, `$'...'`, `$(...)`, backticks, `bash -c`, `eval`, heredocs and the wrappers `env`, `sudo`, `timeout`, `xargs` are opened), so
 the usual quoting does not hide an argument. Forms it cannot see through are listed under `notEnforced`. A match
 with a rule below is denied with the reason written in the block. Everything else is silent and the normal permission flow
-decides. The hook never allows anything.
+decides. The hook allows one command alone: a merge of a pull request in `allowedRepo` pinned to a full 40-character
+sha, exactly `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=<sha>`, optionally with
+`--jq '.merged,.sha'`. The owner wants a merge after review to run without a prompt (2026-12-19). Any other text, a
+space, quote or operator more, is not allowed by the hook. GitHub refuses the merge when the head is no longer that sha.
 
 - Fail-safe: if this file or its block cannot be read, or the input is empty or not JSON, the hook warns on stderr, stays
   silent and exits 0. A bug in the hook never denies work.
-- Every decision is one JSON line on stderr: tool, `deny` or `silent`, rule id. The command text is never logged.
+- Every decision is one JSON line on stderr: tool, `deny`, `allow` or `silent`, rule id. The command text is never logged.
 - Check one command without side effects: `node scripts/permission-policy-hook.mjs --dry-run call.json` (or the JSON on stdin).
 - A rule changes only here, by the owner, in a pull request. Removing a rule from the block turns it off; the hook cannot
   widen the policy by itself.

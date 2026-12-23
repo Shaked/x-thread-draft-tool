@@ -103,6 +103,8 @@ Some components have a second implementation behind the Components feature flag 
 | `sticky` | boolean | `false` | Stays at the top while the page scrolls, with a bottom border. |
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
+| `barStatus` | node | | A badge drawn in the bar, after the Back link (the editor's save status with the flag `slim_header` on). |
+| `compact` | boolean | `false` | The title (or `titleSlot`) sits in the bar after the Back link, cut with an ellipsis; a title input that is switched off there has no box. The editor's mark mode with the flag `slim_header` on. |
 | `below` | node | | Rendered last inside the header, under the status, so it stays with a `sticky` header (the editor's mark mode toolbar). |
 | `layout` | `right` \| `left` | the flag | Overrides the feature flag `header` (`user.flags.header` of `/api/auth/me`, #961), which chooses the bar's order; with neither, `right`. `right`: logo and name (or Back), actions, the menu button last; the drawer opens on the inline end edge. `left` (#961): the menu button first, its glyph on the content's start edge, then the logo on a soft mount with the name on two lines and a running stitch under it (or Back), then the actions; the drawer opens on the inline start edge. Any other value is `right`. A page does not pass it. |
 
@@ -410,7 +412,7 @@ Some components have a second implementation behind the Components feature flag 
 | `title` | string | required | The `h2`; names the dialog. |
 | `description` | string | | Soft text under the title; linked as the description. |
 | `children` | node | | More content between the text and the buttons. |
-| `actions` | `[{ label, variant, onClick, autoFocus }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. Under 600 px they stack, the last one on top. |
+| `actions` | `[{ label, variant, onClick, autoFocus, disabledReason, loading, disabled, ariaLabel }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. `ariaLabel` is the button's accessible name when it must say more than the label ("Remove word: <the word>"); it starts with the visible label (WCAG 2.5.3). Under 600 px they stack, the last one on top. |
 | `dismissible` | boolean | `true` | `false` ignores Escape and the scrim. |
 | `returnTo` | ref | | Where focus goes on close. Default: the element that had focus when it opened. |
 | `placement` | `center` \| `sheet-start` \| `sheet-end` | `center` | `sheet-end` is the menu drawer: a full-height panel on the inline end edge, `--drawer-w` wide, mirrored under RTL. `sheet-start` is the same on the inline start edge (History). |
@@ -603,7 +605,23 @@ Some components have a second implementation behind the Components feature flag 
 
 - Why (#551): after a deploy, an open tab asks for a file of the build before. Vercel answers it with `index.html`,
   the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
-- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on:
-  a reload cannot fix a bug.
+- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on to
+  `RootBoundary`: a reload cannot fix a bug, but the notice still replaces the blank page.
 - `ReloadNotice`: a warning `Banner` (role alert) with a Reload button; Reload waits for the new service worker (`reloadToNewest`).
 - Example: `<LoadBoundary fallback={current}><Suspense fallback={current}><RareThemeSelector /></Suspense></LoadBoundary>`
+
+## RootBoundary
+- File: `src/ui/RootBoundary.jsx`
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `children` | node | required | The whole app, wrapped once in `src/main.jsx`. |
+
+- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here it
+  shows `ReloadNotice` (the same notice as `LoadBoundary`, Reload waits for the new service worker) and nothing is reported.
+- The `index.html` script is the other half: a main script that fails to load reloads the page once by itself (a new
+  service worker can remove the old build's files while a page opens). If it fails twice in a row, or no screen is
+  drawn a few seconds after load, the same notice is written into `#root` as static markup. React replaces it when it draws.
+- Example: `<RootBoundary><App /></RootBoundary>`

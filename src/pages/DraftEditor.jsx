@@ -32,6 +32,7 @@ import LockDraftButton from '../components/LockDraftButton'
 import { ModeBody } from '../components/MarkView'
 import MarkToolbar from '../components/MarkToolbar'
 import { useMarkMode } from '../utils/useMarkMode'
+import { MarksProvider } from '../utils/marksContext'
 import LockNotice from '../components/LockNotice'
 import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
@@ -705,6 +706,7 @@ function DraftEditorBody({ user }) {
   const titleOff = [frozen, marks.markMode].some(Boolean) // mark mode shows the draft read-only, the title included
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
+  const header = headerOf(user, marks.markMode, <Badge tone={saveStatus.tone} live>{saveStatus.text}</Badge>)
 
   return (
     <LockedDraftContext.Provider value={lockedId}>
@@ -717,11 +719,11 @@ function DraftEditorBody({ user }) {
             <Input value={draft.title} onChange={handleTitleChange} disabled={titleOff} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
+        compact={header.compact}
+        barStatus={header.barStatus}
         status={
           <>
-            <Badge tone={saveStatus.tone} live>
-              {saveStatus.text}
-            </Badge>
+            {header.status}
             <LiveStatus
               updatedText={updatedAt === null ? null : updatedLabel(clock - updatedAt)}
               paused={live.paused}
@@ -730,7 +732,7 @@ function DraftEditorBody({ user }) {
             <LockNotice show={locked} />
           </>
         }
-        below={<MarkToolbar mode={marks} />}
+        below={<MarkToolbar mode={marks} slim={header.slim} />}
         actions={
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
@@ -755,10 +757,12 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
-              lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
-              <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
-            </ModeBody>
+            <MarksProvider draftId={id} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
+              <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+                lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
+                <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+              </ModeBody>
+            </MarksProvider>
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -852,6 +856,10 @@ function RefusedBanner({ message }) {
 // The save status word and its tone: the same texts as before, announced when they change.
 const saveStatusOf = (notSaved, pending) =>
   notSaved ? { tone: 'danger', text: 'Not saved' } : pending ? { tone: 'warning', text: 'Saving…' } : { tone: 'success', text: 'Saved' }
+
+// Where the save badge and the title go: with the flag `slim_header` on (#1022) the badge is in the bar, and in mark mode the title is too.
+const headerOf = (user, markMode, badge) =>
+  user?.flags?.slim_header === 'on' ? { slim: true, compact: markMode, barStatus: badge, status: null } : { slim: false, compact: false, barStatus: null, status: badge }
 
 // A locked draft's text is never kept in this browser (#398), so leaving it during a conflict loses the unsaved text.
 const leaveText = locked =>

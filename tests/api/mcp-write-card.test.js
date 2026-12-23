@@ -6,6 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { FLAGS } from '../../server/admin/flags.js'
+import { threadFrom, unreadDraft } from '../../server/mcp/ui/client.js'
 import { uiResourceUri } from '../../server/mcp/ui/index.js'
 import { INSTRUCTIONS } from '../../server/mcp/server.js'
 import { readSkillResource } from '../../server/mcp/skills.js'
@@ -13,7 +14,7 @@ import { getPrompt } from '../../server/mcp/prompts.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
-const NEXT = ' When all writes are done, call get_draft once to show the thread.'
+const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
 const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 const THREAD_URI = uiResourceUri('thread')
 const DRAFT_ID = '00000000-0000-4000-8000-000000000001'
@@ -144,7 +145,7 @@ describe('#984: a write result is the same with either value, except the next st
     const postId = made.structuredContent.draft.posts[1].id
     const edited = await call('update_post', { id: made.structuredContent.draft.id, post_id: postId, text: 'Second, edited', version: made.structuredContent.draft.version })
     expect(edited.isError).not.toBe(true)
-    expect(lastText(edited)).toMatch(/ When all writes are done, call get_draft once to show the thread\.$/)
+    expect(lastText(edited)).toMatch(/ When all writes are done, call get_draft once with view card to show the thread\.$/)
     expect(edited._meta['x-thread/posts'].map((post) => post.text)).toEqual(['First', 'Second, edited'])
     expect(edited.structuredContent.draft.version).toBe(made.structuredContent.draft.version + 1)
   })
@@ -160,6 +161,48 @@ describe('#984: a write result is the same with either value, except the next st
   })
 })
 
+describe('#1021: get_draft with view card, the card after the last write', () => {
+  const posts = Array.from({ length: 20 }, (_, i) => ({ text: `Post ${i + 1}: ${'words '.repeat(38)}` }))
+
+  it('the view draws the same thread as from a full read; the assistant gets the totals and no post text', async () => {
+    const id = (await call('create_draft', { title: 'Long', posts })).structuredContent.draft.id
+    const full = await call('get_draft', { id })
+    const card = await call('get_draft', { id, view: 'card' })
+    expect(card.isError).not.toBe(true)
+    const { counts, posts: drawn, ...rest } = threadFrom(card)
+    expect(drawn).toEqual(threadFrom(full).posts)
+    expect({ counts, ...rest }).toEqual({ ...threadFrom(full), posts: undefined, counts: threadFrom(full).counts })
+    expect(unreadDraft(card)).toBeNull()
+    expect(card._meta['x-thread/display']).toBeUndefined()
+
+    expect(card.structuredContent.draft).toEqual({
+      id, title: 'Long', url: `${APP_URL}/draft/${id}`, version: 1, is_published: false,
+      post_count: 20, over_limit_count: 0, image_count: 0, posts_listed: 'none', posts: posts.map(() => ({}))
+    })
+    expect(JSON.parse(card.content[0].text)).toEqual(card.structuredContent)
+    expect(card.content).toHaveLength(2)
+    expect(textsOf(card).join('')).not.toContain('words')
+    expect(lastText(card)).toMatch(/version 1, 20 posts, 0 over 280, 0 images\..* the user now sees the thread: do not repeat its posts\.$/)
+    expect(textsOf(card).join('').length).toBeLessThan(800)
+    expect(textsOf(full).join('').length).toBeGreaterThan(9000)
+  })
+
+  it('a host that does not pass on _meta: the view knows it must read the posts itself', async () => {
+    const id = (await call('create_draft', { title: 'No meta', posts: posts.slice(0, 2) })).structuredContent.draft.id
+    const card = { ...(await call('get_draft', { id, view: 'card' })), _meta: undefined }
+    expect(unreadDraft(card)).toBe(id)
+    expect(unreadDraft({ content: card.content })).toBe(id)
+    const full = { ...(await call('get_draft', { id })), _meta: undefined }
+    expect(unreadDraft(full)).toBeNull()
+    expect(unreadDraft({ content: full.content })).toBeNull()
+    expect(unreadDraft({})).toBeNull()
+  })
+
+  it('a draft that does not exist is an error, as in a full read', async () => {
+    expect((await call('get_draft', { id: DRAFT_ID, view: 'card' })).isError).toBe(true)
+  })
+})
+
 describe('#984: the instructions, the skill and the prompts say to call get_draft once at the end', () => {
   it('INSTRUCTIONS says it in English and in Hebrew, and stays within 1024 bytes', () => {
     expect(INSTRUCTIONS).toContain('read the draft once')
@@ -172,15 +215,15 @@ describe('#984: the instructions, the skill and the prompts say to call get_draf
     expect(skill).toContain('call `get_draft` once')
     expect(skill).toContain('קרא ל-get_draft פעם אחת')
     // The next step in workflow step 1 and in the English After-the-edit rule: a loss of either fails here.
-    expect(skill).toContain('Show the posts only when no card shows them. Then call `get_draft` once.')
-    expect(skill).toContain('Finally, call `get_draft` once.')
+    expect(skill).toContain('Show the posts only when no card shows them. Then call `get_draft` once, view card.')
+    expect(skill).toContain('Finally, call `get_draft` once, view card.')
   })
 
   it('the thread prompts and the edit prompts say to call get_draft once after the last write', () => {
     const text = (name, args) => {
       const got = getPrompt(name, args, { origin: APP_URL })
       expect(got.problem, name).toBeUndefined()
-      expect(JSON.stringify(got.result), name).toContain('אחרי השמירה האחרונה יש לקרוא ל-get_draft פעם אחת')
+      expect(JSON.stringify(got.result), name).toContain('אחרי השמירה האחרונה יש לקרוא ל-get_draft פעם אחת עם view card')
       return JSON.stringify(got.result)
     }
     expect(text('thread_from_notes', { notes: 'A note' })).toContain('call `get_draft` once')

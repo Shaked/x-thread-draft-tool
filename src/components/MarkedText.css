@@ -10,9 +10,16 @@
   touch-action: manipulation;
 }
 
+/* The finger brush is on (brush plan 3.2): the browser still pans up and down and pinch-zooms over the text, never sideways, so a finger that first
+   moves sideways belongs to the page and paints; a tap keeps no delay (no double-tap zoom). */
+.marked-text--brush {
+  touch-action: pan-y pinch-zoom;
+}
+
 /* A word, and each run of spaces, is a tap target: the padding adds to the hit area, not to the line. */
 .marked-text [data-start] {
   padding-block: var(--space-1);
+  cursor: pointer; /* kept for iOS Safari, which may not fire a click on plain text; not checked on WebKit */
 }
 
 /* A marked range: the kind's background and an underline in its own style. The browser's own mark colours do not apply. */

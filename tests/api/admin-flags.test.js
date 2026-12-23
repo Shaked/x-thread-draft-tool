@@ -66,6 +66,8 @@ describe('the admin over REST', () => {
       ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow'],
       ['header', 'right', ['right', 'left'], 'right'],
       ['marks', 'off', ['off', 'on'], 'off'],
+      ['mark_brush', 'off', ['off', 'on'], 'off'],
+      ['slim_header', 'off', ['off', 'on'], 'off'],
       ['mcp_write_card', 'get_draft_only', ['get_draft_only', 'every_write'], 'get_draft_only'] // #984
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
@@ -120,7 +122,7 @@ describe('the admin over MCP', () => {
     const again = JSON.parse(await (await tool('admin_list_flags').run({}, { rest: rest('admin_list_flags') })).text())
     expect(again.flags.find((f) => f.name === 'encryption').value).toBe('yes')
     expect((await tool('admin_set_flag').run({ flag: 'encryption', value: 'rare' }, { rest: rest('admin_set_flag') })).status).toBe(400)
-    expect(tool('admin_set_flag').inputSchema.properties.flag.enum).toEqual(expect.arrayContaining(['look', 'components', 'encryption']))
+    expect(tool('admin_set_flag').inputSchema.properties.flag.enum).toEqual(expect.arrayContaining(['look', 'components', 'encryption', 'marks', 'mark_brush']))
     // The wrong tool, a plain MCP caller and a bad argument are refused.
     expect((await rest('admin_stats')('GET', '/admin/flags')).status).toBe(404)
     expect((await runAs({ ...caller, admin: false, adminTool: undefined }, () => route(new Request(`${APP_URL}/api/admin/flags`)))).status).toBe(404)

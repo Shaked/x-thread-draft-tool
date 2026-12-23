@@ -60,37 +60,38 @@ const STARTER = `
   var shown = false;
   var link = null;
   var IMAGE_ORIGIN = __IMAGE_ORIGIN__;
-  function open(url) {
+  async function open(url) {
     var safe = safeUrl(url, null);
-    if (!safe) return Promise.resolve(null);
+    if (!safe) return null;
     var method = hostMethod(window, 'openLink');
-    try { return Promise.resolve(method ? window.openai[method]({ href: safe }) : link.openLink(safe)).catch(function () { return null; }); } catch (e) { return Promise.resolve(null); }
+    try { return await (method ? window.openai[method]({ href: safe }) : link.openLink(safe)); } catch { return null; }
   }
-  function canExpand() { return hostMethod(window, 'displayModes') !== null; }
-  function expand() {
-    try { return Promise.resolve(window.openai[hostMethod(window, 'displayModes')]({ mode: 'fullscreen' })).catch(function () { return null; }); } catch (e) { return Promise.resolve(null); }
+  async function expand() {
+    try { return await window.openai[hostMethod(window, 'displayModes')]({ mode: 'fullscreen' }); } catch { return null; }
   }
-  function createShare(id) { return link.callTool('create_share_link', { id: id }, 120000); }
-  function revokeShare(id, token) { return link.callTool('revoke_share_link', { id: id, token: token }, 120000); }
   function locale() {
     var ctx = link && link.context();
-    return ctx && typeof ctx.locale === 'string' ? ctx.locale : undefined;
+    return typeof ctx?.locale === 'string' ? ctx.locale : undefined;
   }
   function useLang(sample) { setLang(locale(), sample); }
   function showResult(result) {
     shown = true;
     if (result.isError) {
       useLang('');
-      var first = result.content && result.content[0];
-      renderError(root, first && first.text ? first.text : tr('common', 'tool_error'));
+      renderError(root, result.content?.[0]?.text || tr('common', 'tool_error'));
       return;
     }
     var thread = threadFrom(result);
+    var id = unreadDraft(result);
+    if (id) {
+      (link.canCallTools() ? link.callTool('get_draft', { id }) : Promise.resolve({})).then(showResult, () => showResult({}));
+      return;
+    }
     if (thread) {
-      useLang([thread.title].concat(thread.posts.map(function (post) { return postText(post).text; })).join(' '));
-      thread.expand = canExpand() ? expand : null;
+      useLang([thread.title].concat(thread.posts.map((post) => postText(post).text)).join(' '));
+      thread.expand = hostMethod(window, 'displayModes') ? expand : null;
       thread.imageOrigin = IMAGE_ORIGIN || thread.imageOrigin;
-      thread.share = link.canCallTools() ? { create: createShare, revoke: revokeShare, locale: locale() || (document.documentElement.lang === 'he' ? 'he' : undefined) } : null;
+      thread.share = link.canCallTools() ? { create: (id) => link.callTool('create_share_link', { id }, 12e4), revoke: (id, token) => link.callTool('revoke_share_link', { id, token }, 12e4), locale: locale() || (document.documentElement.lang === 'he' ? 'he' : undefined) } : null;
       thread.addImage = thread.share && thread.id && thread.saved ? (postId) => addImageNode(link, thread.id, postId) : null;
       thread.drawn = function () {
         if (!thread.share || !thread.id || !thread.saved) return;
@@ -100,7 +101,7 @@ const STARTER = `
         (row || root).appendChild(share);
       };
       var changes = changesFrom(result);
-      if (changes || (result._meta || {})['x-thread/display'] === 'compact') renderChanges(root, thread, changes, open);
+      if (changes || result._meta?.['x-thread/display'] === 'compact') renderChanges(root, thread, changes, open);
       else renderThread(root, thread, open);
       thread.drawn();
     } else {
@@ -118,10 +119,10 @@ const STARTER = `
   link = bridge({
     result: showResult,
     context: applyContext,
-    error: function () { if (!shown) { useLang(''); renderError(root, tr('common', 'no_host')); } }
+    error: () => { if (!shown) { useLang(''); renderError(root, tr('common', 'no_host')); } }
   });
-  setTimeout(function () {
-    if (!link.delivered() && window.openai && window.openai.toolOutput) {
+  setTimeout(() => {
+    if (!link.delivered() && window.openai?.toolOutput) {
       showResult({ structuredContent: window.openai.toolOutput, _meta: window.openai.toolResponseMetadata });
     }
   }, 1000);
@@ -258,7 +259,7 @@ export const RENDER_FUNCTIONS = [
 
 // The page script for one image origin: the render functions, then the starter with the origin baked in.
 const scriptFor = (imageOrigin) =>
-  pageScript(['common', 'thread', 'share'], [...RENDER_FUNCTIONS, ...RENDERERS, ...HOST_FUNCTIONS, ...CARD_FUNCTIONS, createShareNode, addImageNode], STARTER.replace('__IMAGE_ORIGIN__', embedOrigin(imageOrigin)))
+  pageScript(['common', 'thread', 'share'], [...RENDER_FUNCTIONS, ...RENDERERS, ...HOST_FUNCTIONS, ...CARD_FUNCTIONS, client.unreadDraft, createShareNode, addImageNode], STARTER.replace('__IMAGE_ORIGIN__', embedOrigin(imageOrigin)))
 
 /** The whole view document, for one image origin (null when the environment has none). */
 function threadHtml(imageOrigin) {

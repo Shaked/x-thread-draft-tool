@@ -35,7 +35,7 @@ describe('notify-label-kinds workflow', () => {
 
   it('checks out the default branch and the pinned sender, and keeps no checkout credentials', () => {
     expect(WORKFLOW).toMatch(/ref: \$\{\{ github\.event\.repository\.default_branch \}\}/)
-    expect(WORKFLOW).toMatch(/repository: Shaked\/ai\n\s+ref: owner-updates-v0\.2\.0/)
+    expect(WORKFLOW).toMatch(/repository: Shaked\/ai\n\s+ref: owner-updates-v0\.2\.1/)
     expect(WORKFLOW.match(/persist-credentials: false/g)).toHaveLength(2)
   })
 

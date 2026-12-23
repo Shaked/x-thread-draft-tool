@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { uiResourceUri } from '../../server/mcp/ui/index.js'
+import { changesFrom, threadFrom } from '../../server/mcp/ui/client.js'
 import { changeMeta } from '../../server/mcp/edit-result.js'
 import { changesOf } from '../../src/utils/draftChanges.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
@@ -69,12 +70,55 @@ describe('#405: get_draft, then update_post', () => {
     // The text: only the changed post as it is now, never the rest of the draft (the view has the text before).
     const text = edited.content.slice(1).map((part) => part.text).join('\n')
     expect(text).toMatch(/^\*\*Post 2\/6\*\*, edited/)
-    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say what changed\. When all writes are done, call get_draft once to show the thread\.$/) // #390: the hint is in the state line (#984: the next step, by default)
+    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say what changed\. When all writes are done, call get_draft once with view card to show the thread\.$/) // #390: the hint is in the state line (#984: the next step, by default)
     expect(text).toContain('**Post 2/6**, edited\n> new post 2')
     expect(text).not.toMatch(/old post/)
     // A replay (the same text again) writes nothing: one short line, not the whole draft.
     const replay = await call('update_post', { id: db.draft.id, post_id: 'p2', text: 'new post 2' })
     expect(replay.content.slice(1).map((part) => part.text)).toEqual(['Nothing changed.', expect.stringMatching(/^Draft \S+, version 2, 6 posts/)])
+  })
+
+  // #1021: the JSON describes only the changed posts, and the view must draw the same card as from the full outline.
+  it.each([
+    ['update_post', { post_id: 'p3', text: 'new' }, [3]],
+    ['update_post', { post_id: 'p3', text: 'old post 3' }, []],
+    ['add_post', { text: 'new' }, [7]],
+    ['move_post', { post_id: 'p1', position: 5 }, [5]],
+    ['remove_post', { post_id: 'p2' }, []],
+    ['update_draft', { title: 'Renamed' }, []]
+  ])('%s %j: the JSON describes only posts %j, and the view gets every post', async (name, args, described) => {
+    const result = await call(name, { id: db.draft.id, ...args })
+    const { draft } = result.structuredContent
+    expect(draft.posts_listed).toBe('changed')
+    expect(draft.posts.flatMap((post) => post.index ?? [])).toEqual(described)
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
+    const whole = { ...result, structuredContent: { ...result.structuredContent, draft: result._meta['x-thread/outline'] } }
+    expect(threadFrom(result)).toEqual(threadFrom(whole))
+    expect(threadFrom(result).posts).toEqual(result._meta['x-thread/posts'])
+    expect(threadFrom(result).posts).toHaveLength(draft.post_count)
+    expect(changesFrom(result)).not.toBeNull()
+  })
+
+  // #1021: a write's JSON leaves out per-post fields that say nothing; the outline tool and the view keep them.
+  it('create, duplicate and restore give per post its id, index, chars and preview, and over_limit or image_count only when they say something', async () => {
+    const long = 'x'.repeat(300)
+    const created = await call('create_draft', { posts: [{ text: 'short' }, { text: long, images: [{ url: 'https://store.public.blob.vercel-storage.com/a.png' }] }], allow_long: true })
+    const { id, posts } = created.structuredContent.draft
+    expect(posts).toEqual([
+      { id: expect.any(String), index: 1, chars: 5, preview: 'short' },
+      { id: expect.any(String), index: 2, chars: 300, preview: 'x'.repeat(40), over_limit: true, image_count: 1 }
+    ])
+    expect(JSON.parse(created.content[0].text)).toEqual(created.structuredContent)
+    expect(created._meta['x-thread/outline'].posts[0]).toMatchObject({ remaining: 275, over_limit: false, image_count: 0 })
+    const copy = await call('duplicate_draft', { id: db.draft.id })
+    expect(Object.keys(copy.structuredContent.draft.posts[0])).toEqual(['id', 'index', 'chars', 'preview'])
+    await call('update_draft', { id: db.draft.id, title: 'Renamed' })
+    const [first] = (await call('list_revisions', { id: db.draft.id })).structuredContent.revisions.slice(-1)
+    const restored = await call('restore_revision', { id: db.draft.id, revision: first.seq ?? first.revision, version: 2 })
+    expect(restored.isError).toBe(false)
+    expect(Object.keys(restored.structuredContent.draft.posts[0])).toEqual(['id', 'index', 'chars', 'preview'])
+    const read = await call('get_draft_outline', { id })
+    expect(read.structuredContent.draft.posts[0]).toMatchObject({ remaining: 275, over_limit: false, image_count: 0 })
   })
 
   it('routing: most posts changed, or fewer than 4 posts, shows the whole draft; a move lists only the moved post', async () => {

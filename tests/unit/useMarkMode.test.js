@@ -119,6 +119,25 @@ describe('useMarkMode', () => {
     expect(inConflict.flush).not.toHaveBeenCalled()
   })
 
+  it('answers `brush` only with the flag mark_brush on and mark features available (brush plan 3.1)', () => {
+    const flags = (marks, mark_brush) => ({ id: 'u1', flags: { marks, mark_brush } })
+    expect(start().result.current.brush, 'the flag is not in the answer').toBe(false)
+    cleanup()
+    expect(start({ user: flags('on', 'off') }).result.current.brush).toBe(false)
+    cleanup()
+    expect(start({ user: flags('on', 'on') }).result.current.brush).toBe(true)
+    cleanup()
+    expect(start({ user: flags('off', 'on') }).result.current.brush, 'marks off').toBe(false)
+    cleanup()
+    expect(start({ user: flags('on', 'on'), published: true }).result.current.brush, 'not available').toBe(false)
+    cleanup()
+    expect(start({ user: flags('on', 'on'), fromCache: true }).result.current.brush, 'a cached copy').toBe(false)
+    cleanup()
+    expect(start({ user: flags('on', 'on'), draft: { ...draft, locked: true } }).result.current.brush, 'locked').toBe(false)
+    cleanup()
+    expect(start({ user: null }).result.current.brush).toBe(false)
+  })
+
   it('starts with the Hebrew colour, remembers the last colour on the device and ignores an unknown one', () => {
     const first = start()
     expect(first.result.current.kind).toBe('hebrew')

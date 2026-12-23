@@ -562,6 +562,77 @@ describe('clearing only (update_post and update_draft with just resolve_marks)',
   })
 })
 
+// docs/plans/draft-marks.md Task 8: list_drafts says which drafts have marks, in the table every client reads (English and Hebrew, after
+// the row's state) and as `mark_count` in the JSON. Nothing for a draft with no marks, and nothing at all with the flag off.
+describe('list_drafts mark counts (Task 8)', () => {
+  const tableOf = (result) => texts(result).find((part) => part.startsWith('| Title |'))
+  const rowOf = (table, title) => table.split('\n').find((line) => line.startsWith(`| ${title} |`))
+  const stateOf = (row) => row.split(' | ')[2]
+
+  it('the row of a marked draft says "<n> marks to fix" in English and Hebrew after its state, and the JSON has mark_count', async () => {
+    await addMark('p1', 'עולם')
+    await addMark('p2', 'short', { kind: 'note', note: 'Shorter please' })
+    await addMark('p3', 'Third', { kind: 'clearer' })
+    const one = await db.insertDraft(alice.id, { title: 'One mark', posts: [{ id: 'q1', text: 'Only post', images: [], embeddedTweet: null }] })
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'q1', 'hebrew', 0, 4, 'Only')", [one.id, alice.id])
+    await db.insertDraft(alice.id, { title: 'No marks' })
+    for (const detail of ['summary', 'full']) {
+      const result = await call('list_drafts', { detail })
+      expect(result.isError ?? false).toBe(false)
+      const table = tableOf(result)
+      expect(stateOf(rowOf(table, 'Marks over MCP')), detail).toBe('draft · 3 marks to fix (3 סימונים לתיקון)')
+      expect(stateOf(rowOf(table, 'One mark')), detail).toBe('draft · 1 mark to fix (סימון אחד לתיקון)')
+      expect(stateOf(rowOf(table, 'No marks')), detail).toBe('draft')
+      // The JSON part and structuredContent: every draft has its count, 0 included.
+      const counts = Object.fromEntries(JSON.parse(texts(result)[0]).drafts.map((d) => [d.title, d.mark_count]))
+      expect(counts, detail).toEqual({ 'Marks over MCP': 3, 'One mark': 1, 'No marks': 0 })
+      expect(Object.fromEntries(result.structuredContent.drafts.map((d) => [d.title, d.mark_count]))).toEqual(counts)
+    }
+  })
+
+  it('the words are server text: clean, the Hebrew part has no Latin letters, and the quote and note never reach the list', async () => {
+    await addMark('p2', 'short', { kind: 'note', note: 'NOTE-TEXT-NOT-IN-THE-LIST' })
+    await addMark('p2', 'English', { kind: 'voice' })
+    const result = await call('list_drafts', {})
+    const state = stateOf(rowOf(tableOf(result), 'Marks over MCP'))
+    const [, english, hebrew] = state.match(/^draft · (2 marks to fix) \((.+)\)$/)
+    expect(english).toBe('2 marks to fix')
+    expect(hebrew).toBe('2 סימונים לתיקון')
+    expect(hebrew).not.toMatch(/[A-Za-z]/)
+    expect(isCleanServerText(state)).toBe(true)
+    // The Hebrew of one mark uses the word אחד, never the digit.
+    await db.pg.query('delete from draft_marks where draft_id = $1 and kind = $2', [draft.id, 'voice'])
+    const single = stateOf(rowOf(tableOf(await call('list_drafts', {})), 'Marks over MCP'))
+    const hebrewOne = single.match(/\((.+)\)$/)[1]
+    expect(hebrewOne).toBe('סימון אחד לתיקון')
+    expect(hebrewOne).not.toMatch(/[A-Za-z0-9]/)
+    expect(isCleanServerText(single)).toBe(true)
+    for (const part of texts(result)) {
+      expect(part).not.toContain('NOTE-TEXT-NOT-IN-THE-LIST')
+      expect(part).not.toContain('English')
+    }
+  })
+
+  it('a published draft with marks says so too, after "published"', async () => {
+    await addMark('p1', 'עולם')
+    await db.pg.query('update drafts set is_published = true, published_at = now() where id = $1', [draft.id])
+    const state = stateOf(rowOf(tableOf(await call('list_drafts', { published: true })), 'Marks over MCP'))
+    expect(state).toBe('published · 1 mark to fix (סימון אחד לתיקון)')
+  })
+
+  it('with the flag off, the list is as before marks: no words in the table and no mark_count in the JSON', async () => {
+    await addMark('p1', 'עולם')
+    await setFlag('off')
+    for (const detail of ['summary', 'full']) {
+      const result = await call('list_drafts', { detail })
+      expect(stateOf(rowOf(tableOf(result), 'Marks over MCP')), detail).toBe('draft')
+      for (const part of texts(result)) expect(part, detail).not.toMatch(/marks to fix|mark to fix|סימונים לתיקון|סימון אחד/)
+      expect(JSON.parse(texts(result)[0]).drafts.every((d) => !('mark_count' in d)), detail).toBe(true)
+      expect(result.structuredContent.drafts.every((d) => !('mark_count' in d)), detail).toBe(true)
+    }
+  })
+})
+
 describe('no new tool, and the descriptions', () => {
   it('has no tool for marks; get_draft and the two edit tools carry them', async () => {
     const { tools } = await rpc('tools/list', {})

@@ -286,6 +286,49 @@ export const draftsApi = {
   }
 }
 
+/**
+ * The marks of a draft (docs/plans/draft-marks.md section 5). Marks are never part of the draft: a write here changes no draft version.
+ * `err.code` is the server's code (`marks_off`, `locked`, `too_many`, `stale_text`), `err.status` the HTTP status (404 is "already cleared").
+ */
+export const marksApi = {
+  /**
+   * `etag` is the tag of the last answer: the server answers 304 with no body when nothing changed, so `{ changed: false }`.
+   * Otherwise `{ changed: true, marks, etag }`.
+   */
+  async list(id, etag) {
+    const response = await fetch(`/api/drafts/${encodeURIComponent(id)}/marks`, {
+      credentials: 'same-origin',
+      headers: etag ? { 'if-none-match': etag } : {}
+    })
+    if (response.status === 304) return { changed: false }
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const error = new Error(data.error || `HTTP ${response.status}`)
+      error.status = response.status
+      error.code = data.code
+      throw error
+    }
+    return { changed: true, marks: data.marks, etag: response.headers.get('etag') }
+  },
+
+  /** `{ post_id, start, end, quote, kind, note? }`. Answers the new mark. */
+  async create(id, mark) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/marks`, { method: 'POST', body: mark })
+    return data.mark
+  },
+
+  /** Any of `{ kind, note }`, and `{ start, end, quote }` together. Answers the changed mark. */
+  async update(id, markId, patch) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}`, { method: 'PATCH', body: patch })
+    return data.mark
+  },
+
+  /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */
+  resolve(id, ids) {
+    return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids } })
+  }
+}
+
 export const imagesApi = {
   async upload(file, draftId) {
     const data = await request(`/images?draftId=${encodeURIComponent(draftId)}`, {

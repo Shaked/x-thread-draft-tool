@@ -1,0 +1,19 @@
+/* The quote of the mark: at most two lines, whatever its length. It is the owner's own text, so it stays plain and quiet. */
+.mark-dialog__quote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--border-width-strong) solid var(--color-border);
+  overflow-wrap: anywhere;
+  /* The sheet is capped at the screen's height: without this the quote (min height 0, clipped) gave up the pixels and lost its second line's descenders. */
+  flex-shrink: 0;
+}
+
+/* The label of the chosen colour, under the swatches (the swatches themselves carry no text). */
+.mark-dialog__kind {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}

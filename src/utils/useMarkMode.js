@@ -43,6 +43,8 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   const [entering, setEntering] = useState(false)
   const [kind, setKindState] = useState(() => (MARK_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))
   const inConflict = Boolean(conflict)
+  // The finger brush and "Remove word" (brush plan 3.1): the flag `mark_brush`, on top of mark features being available.
+  const brush = available && user?.flags?.mark_brush === 'on'
 
   // A conflict that opens puts the screen back in edit mode (state adjusted while rendering, not in an effect).
   const [wasConflict, setWasConflict] = useState(inConflict)
@@ -77,5 +79,5 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
     setKindState(next)
   }
 
-  return { available, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
+  return { available, brush, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
 }
