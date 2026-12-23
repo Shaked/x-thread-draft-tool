@@ -141,8 +141,8 @@ client's current documentation. Check the app's own settings page if a step diff
 
 Not checked: these steps were not read from xAI's documentation. The page https://docs.x.ai/grok/connectors
 could not be opened from the build environment on 2026-11-26, so the steps come from search results only.
-Check them in the Grok app before you rely on them; the manual test is item 5 of
-[#430](https://github.com/Shaked/x-thread-draft-tool/issues/430).
+Check them in the Grok app before you rely on them; the manual test is "Grok: connect steps" in
+[manual-tests.md](../operations/manual-tests.md).
 
 ## Make your AI app save threads as drafts
 

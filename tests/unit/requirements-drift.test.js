@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import {
   parseRequirements,
@@ -9,7 +10,6 @@ import {
   fetchData,
   examples,
   isAgentComment,
-  mergesSince,
   MEASURES
 } from '../../scripts/requirements-drift.mjs'
 
@@ -170,7 +170,6 @@ describe('fetch (fixtures only, no network, GET only)', () => {
         }
       ]
     }
-    if (path.startsWith('search/issues?')) return { items: [] }
     if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: 'Health (2026-12-04 19:55 UTC): running 5 of 5.' }
     throw new Error(`unexpected path ${path}`)
   }
@@ -191,7 +190,6 @@ describe('fetch (fixtures only, no network, GET only)', () => {
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
         return [comment('2026-12-03T12:00:00Z', body('after cutover')), comment('2026-12-02T12:00:00Z', body('before cutover')), comment('2026-12-03T13:00:00Z', 'a plain comment')]
       }
-      if (path.startsWith('search/issues?')) return { items: [] }
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
       if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
       throw new Error(`unexpected path ${path}`)
@@ -237,7 +235,6 @@ describe('fetch refuses a partial list', () => {
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
         return Array.from({ length: 100 }, () => ({ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/1', user: { login: 'x' }, created_at: '2026-12-03T00:00:00Z', html_url: '', body: '' }))
       }
-      if (path.startsWith('search/issues?')) return { items: [] }
       return { body: '' }
     }
     expect(() => fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh })).toThrow(/refusing a partial list/)
@@ -245,47 +242,32 @@ describe('fetch refuses a partial list', () => {
 
   it('asks for the newest comments first', () => {
     const seen = []
-    const gh = (path) => { seen.push(path); return path.startsWith('search/') ? { items: [] } : [] }
+    const gh = (path) => { seen.push(path); return [] }
     fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh })
     expect(seen.find((p) => p.includes('issues/comments?'))).toMatch(/direction=desc/)
   })
 })
 
-describe('merges since the last pass', () => {
-  it('uses the 7-day window and says so when no drift issue is closed', () => {
+describe('merges in the window', () => {
+  it('lists every merge of the 7-day window with a link', () => {
     const data = fixture('passing.json')
-    const since = mergesSince(data)
-    expect(since.basis).toMatch(/no closed drift issue/)
-    expect(since.merges).toHaveLength(2)
-  })
-
-  it('lists only merges after the close of the last closed drift issue', () => {
-    const data = { ...fixture('passing.json'), lastPassAt: '2026-12-02T12:00:00Z' }
-    const since = mergesSince(data)
-    expect(since.merges.map((m) => m.message)).toEqual(['Merge pull request #901 from x/docs-refresh'])
     const report = formatReport(evaluate(requirements, data), data)
-    expect(report).toMatch(/Merges since the last pass, from the last closed drift issue \(closed 2026-12-02\) \(1\):/)
+    expect(report).toMatch(/Merges in the 7-day window \(2\):/)
     expect(report).toMatch(/\[#901 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/901\) on 2026-12-03/)
   })
 })
 
-describe('fetch when the last pass is older than the window (#806 fix round 2)', () => {
+describe('fetch reads the window only', () => {
   const now = new Date('2026-12-04T12:00:00Z')
-  const LAST = '2026-11-20T10:00:00Z'
   const commit = (sha, message, date) => ({ sha, commit: { message, committer: { date } } })
   const seen = []
   const gh = (path) => {
     seen.push(path)
-    if (path.startsWith('search/issues?')) {
-      return { items: [{ title: 'Requirements drift (weekly check)', closed_at: LAST }] }
-    }
     if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?sha=main&since=')) {
       return [
-        commit('old0000', 'Merge pull request #800 from x/older', '2026-11-22T09:00:00Z'),
         commit('new1111', 'Merge pull request #900 from x/new', '2026-12-02T09:00:00Z')
       ]
     }
-    if (path === 'repos/Shaked/x-thread-draft-tool/commits/old0000') throw new Error('old merge detail must not be read')
     if (path === 'repos/Shaked/x-thread-draft-tool/commits/new1111') {
       return { files: [{ filename: 'src/ui/New.jsx', status: 'modified' }, { filename: 'docs/changelogs/x.md', status: 'added' }] }
     }
@@ -297,14 +279,13 @@ describe('fetch when the last pass is older than the window (#806 fix round 2)',
     throw new Error(`unexpected path ${path}`)
   }
 
-  it('reads commits back to the last pass, but reads files only for the window', () => {
+  // A closed drift issue once set how far back the commits went. With no new drift issue that range grew every week, up to the page limit.
+  it('reads commits for the 7-day window and never looks for an earlier drift issue', () => {
     const data = fetchData({ now, gh })
-    expect(seen.some((p) => p.includes(`since=${LAST}`))).toBe(true)
-    expect(data.lastPassAt).toBe(LAST)
-    expect(data.merges).toHaveLength(2)
-    expect(MEASURES.screenshotsMissing(data)).toBe(1) // the in-window merge changes src/ with no screenshot line
-    expect(MEASURES.changelogMissing(data)).toBe(0) // the old merge has no changelog, but it is outside the window
-    expect(mergesSince(data).merges.map((m) => m.sha)).toEqual(['old0000', 'new1111'])
+    expect(seen.filter((p) => p.includes('/commits?'))).toEqual([expect.stringContaining('since=2026-11-27T12:00:00.000Z')])
+    expect(seen.some((p) => p.startsWith('search/'))).toBe(false)
+    expect(MEASURES.screenshotsMissing(data)).toBe(1) // the merge changes src/ with no screenshot line
+    expect(MEASURES.changelogMissing(data)).toBe(0)
   })
 
   it('reads the comments for the window only, not a longer lookback', () => {
@@ -318,7 +299,6 @@ describe('fetch when the last pass is older than the window (#806 fix round 2)',
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
         return [{ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/77', user: { login: 'claude' }, created_at: '2026-12-03T10:00:00Z', html_url: '', body: 'HANDOFF 77 (no claim) - done\n\n## TL;DR\nDone.' }]
       }
-      if (path.startsWith('search/issues?')) return { items: [] }
       if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
       if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
       throw new Error(`unexpected path ${path}`)
@@ -351,21 +331,12 @@ describe('picture rule: the same as scripts/changelog-check.mjs', () => {
   })
 })
 
-describe('last pass: the latest close among the drift issues', () => {
-  it('picks the latest closed_at, not the first one the search returns', () => {
-    const gh = (path) => {
-      if (path.startsWith('search/issues?')) {
-        return { items: [
-          { title: 'Requirements drift (weekly check)', closed_at: '2026-11-20T10:00:00Z' },
-          { title: 'Requirements drift (weekly check)', closed_at: '2026-11-25T10:00:00Z' },
-          { title: 'Unrelated task', closed_at: '2026-12-01T10:00:00Z' }
-        ] }
-      }
-      if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
-      if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) return []
-      if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
-      throw new Error(`unexpected path ${path}`)
-    }
-    expect(fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh }).lastPassAt).toBe('2026-11-25T10:00:00Z')
+describe('count on the command line decides whether the weekly run opens an issue', () => {
+  const count = (name) =>
+    execFileSync('node', ['scripts/requirements-drift.mjs', 'count', `tests/unit/fixtures/requirements-drift/${name}`], { encoding: 'utf8' }).trim()
+
+  it('is 0 when four rows have no check and none fades, and counts the rows that fade', () => {
+    expect(count('passing.json')).toBe('0')
+    expect(count('fading.json')).toBe('5')
   })
 })

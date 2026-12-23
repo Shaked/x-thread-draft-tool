@@ -1,11 +1,11 @@
 # Standing requirements and their weekly check (#806)
 
 One row per standing requirement. The weekly janitor workflow runs `scripts/requirements-drift.mjs`, which reads the JSON
-block below, measures each number for the last 7 days from GitHub (GET calls only, no model), and opens or updates one
-issue labelled `task` when a row fades or has no check. A session never lowers a floor; a floor changes only in a pull
+block below, measures each number for the last 7 days from GitHub (GET calls only, no model), writes the report to
+the run's summary, and opens or updates one issue labelled `task` when a row fades. A session never lowers a floor; a floor changes only in a pull
 request that Shaked reads.
 
-Rows with check `none` are reported as findings every week until a check exists or Shaked removes the requirement.
+Rows with check `none` are listed in the summary every week until a check exists or Shaked removes the requirement. They open no issue: the same four rows did so every week, with nothing to do.
 Rows with no number (`not counted`) are not findings; their check is named. A retired row (a `retired` field in the JSON block) is never measured and never a finding; its id is not reused.
 
 | ID | Requirement | Dated source | Enforced by | Number | Floor | Why this floor |

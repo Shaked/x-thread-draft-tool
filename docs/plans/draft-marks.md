@@ -309,7 +309,7 @@ The cells of each row, the same in the `en` and `he` tables:
 | grok | `not checked` | Nobody has seen Grok read marks. It showed a text block and an empty view (#352) and calls a tool only when the connector is named (#279). |
 
 - Add one bullet under "What the cells rest on" that says the same.
-- Task 9's Handoff names one hand check for Shaked, as #430 does for the other Grok facts: in Grok, name the connector, say "fix what I marked in my draft", and see that the reply lists the marks with their notes and that the marks clear. When he reports it, a follow-up adds it to `observed` in `clients.json` and sets the Grok cells.
+- Task 9's Handoff names one hand check for Shaked, as [manual-tests.md](../operations/manual-tests.md) does for the other Grok facts: in Grok, name the connector, say "fix what I marked in my draft", and see that the reply lists the marks with their notes and that the marks clear. When he reports it, a follow-up adds it to `observed` in `clients.json` and sets the Grok cells.
 - Task issues carry: `Clients and languages: all / EN, HE; matrix rows: Marks in get_draft results, Clear marks with an edit, Mark counts in list_drafts`.
 
 ### 6.3 Capabilities (`docs/architecture/capabilities.md`)

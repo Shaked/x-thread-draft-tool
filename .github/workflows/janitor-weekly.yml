@@ -1,9 +1,10 @@
 name: Janitor (weekly, read-only)
 
 # Task J2 (#461). Runs the task janitor's pass 1 (issues) with no model and posts the report as ONE comment
-# on the Janitor reports issue (reportIssue in .claude/task-janitor.json, #497).
+# on the Janitor reports issue (reportIssue in .claude/task-janitor.json, #497). That issue is closed on purpose: it takes
+# comments all the same, and an open issue is work for someone.
 # It changes nothing else: no close, no label, no edit, no delete. The one other write is the requirements drift issue
-# (#806, Task 1): it is opened or updated only when a row of docs/operations/requirements.md fades or has no check.
+# (#806, Task 1): it is opened or updated only when a row of docs/operations/requirements.md fades. The full report is in the run's summary.
 # The allowed safe fixes need a reader of each
 # HANDOFF, so they stay in the /janitor command (pass 2 needs Claude session tools, also /janitor).
 # Comments are not loaded here, so the report says which issues need them read.
@@ -116,7 +117,7 @@ jobs:
         if: env.DRY_RUN == 'true'
         run: cat "$RUNNER_TEMP/report.md"
 
-      # Requirements drift (#806): GET calls only, no model. Rows that fade or have no check become one drift issue.
+      # Requirements drift (#806): GET calls only, no model. The report goes to the run's summary; rows that fade become one drift issue.
       - name: Requirements drift (GET calls only)
         id: drift
         run: |
@@ -125,11 +126,12 @@ jobs:
           node scripts/requirements-drift.mjs report "$RUNNER_TEMP/drift-data.json" > "$RUNNER_TEMP/drift.md"
           printf '\n---\n_Posted by the weekly requirements drift check (no model). Rows: docs/operations/requirements.md._\n' >> "$RUNNER_TEMP/drift.md"
           node scripts/stack-reply-check.mjs lint --surface github < "$RUNNER_TEMP/drift.md"
-          echo "findings=$(node scripts/requirements-drift.mjs count "$RUNNER_TEMP/drift-data.json")" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/drift.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "fading=$(node scripts/requirements-drift.mjs count "$RUNNER_TEMP/drift-data.json")" >> "$GITHUB_OUTPUT"
           if [ "$DRY_RUN" = "true" ]; then cat "$RUNNER_TEMP/drift.md"; fi
 
-      - name: Open or update the drift issue (only when a row finds something)
-        if: steps.drift.outputs.findings != '0' && env.DRY_RUN != 'true'
+      - name: Open or update the drift issue (only when a row fades)
+        if: steps.drift.outputs.fading != '0' && env.DRY_RUN != 'true'
         run: |
           set -euo pipefail
           TITLE="Requirements drift (weekly check)"
