@@ -2,9 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
-// Guard for speed task S2 (#312): the unit tests run in five shards (#881), and the job named
-// "Unit tests (vitest)" is the one branch protection reads. It must never be skipped and must
-// fail unless every job it needs succeeded.
+// Guard for speed tasks S2 (#312) and #576: the static checks, five unit shards and four E2E shards are each a check of
+// their own, and a merge needs all of them green. No job may be skipped or hide a failure.
 const WORKFLOW = readFileSync(new URL('../../.github/workflows/tests.yml', import.meta.url), 'utf8')
 
 // The text of one top-level job: from its `  <id>:` line to the next job key.
@@ -16,16 +15,14 @@ function jobBlock(id) {
   return lines.slice(start, end === -1 ? undefined : end).join('\n')
 }
 
-describe('tests workflow: unit tests run in five shards behind one required check', () => {
-  it('keeps the required check name on the aggregate job', () => {
-    expect(jobBlock('unit')).toMatch(/^ {4}name: Unit tests \(vitest\)$/m)
-  })
-
-  it('makes the aggregate job wait for the checks and every shard, and never skip it', () => {
-    const block = jobBlock('unit')
-    expect(block).toMatch(/^ {4}needs: \[checks, unit-shard\]$/m)
-    expect(block).toMatch(/^ {4}if: always\(\)$/m)
-    expect(block).toMatch(/exit 1/)
+describe('tests workflow: every shard is a check of its own', () => {
+  it('never skips a gate and never lets one fail quietly', () => {
+    for (const id of ['checks', 'unit-shard', 'e2e-shard']) {
+      expect(jobBlock(id)).not.toMatch(/^ {4}(if|needs|continue-on-error):/m)
+      expect(jobBlock(id)).not.toMatch(/continue-on-error/)
+    }
+    expect(jobBlock('unit-shard')).toMatch(/^ {6}fail-fast: false$/m)
+    expect(jobBlock('e2e-shard')).toMatch(/^ {6}fail-fast: false$/m)
   })
 
   it('runs the test budget in five shards, each one passing its shard flag', () => {
@@ -42,14 +39,22 @@ describe('tests workflow: unit tests run in five shards behind one required chec
     expect(block).toContain('Lint database migrations')
   })
 
-  it('runs E2E in four shards behind the required check, never skipped', () => {
-    const agg = jobBlock('e2e')
-    expect(agg).toMatch(/^ {4}name: E2E tests \(playwright\)$/m)
-    expect(agg).toMatch(/^ {4}needs: \[e2e-shard\]$/m)
-    expect(agg).toMatch(/^ {4}if: always\(\)$/m)
-    expect(agg).toMatch(/exit 1/)
+  it('runs the smoke test in the checks job, also when a check before it fails (#576)', () => {
+    const block = jobBlock('checks')
+    expect(block).toMatch(/- name: Start the local headless API\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/)
+    expect(block).toMatch(/- name: Smoke test against the local API\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/)
+    expect(block).toMatch(/XT_TOKEN="\$token" npm run smoke$/m)
+  })
+
+  it('runs E2E in four shards, each one passing its shard flag', () => {
     const shard = jobBlock('e2e-shard')
     expect(shard).toMatch(/^ {6}matrix:\n\s{8}shard: \[1, 2, 3, 4\]$/m)
     expect(shard).toMatch(/npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/4/)
+  })
+
+  it('gives each E2E shard one weight, and no shard is empty (#576)', () => {
+    const weights = /PWTEST_SHARD_WEIGHTS: '([\d:]+)'/.exec(jobBlock('e2e-shard'))[1].split(':').map(Number)
+    expect(weights).toHaveLength(4)
+    expect(Math.min(...weights)).toBeGreaterThan(0)
   })
 })
