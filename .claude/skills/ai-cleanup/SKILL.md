@@ -13,18 +13,25 @@ differ, that file wins.
 
 ## 1. Get the task issue
 
-1. List the open pull requests with the label `cleanup-pr`. They still wait for Shaked. This run may open only as many as
-   keep the total at 3 or fewer. If 3 are open, name them in the report and stop.
-2. List the open issues with the label `cleanup`. If one is open and its last CLAIM is missing, released or older than a
-   day, take that issue. If another session holds it, stop and say so.
-3. If none is open, start the check. It costs no tokens and opens the issue only when something changed since the last run:
-   `gh api -X POST repos/Shaked/x-thread-draft-tool/actions/workflows/cleanup-review-daily.yml/dispatches -f ref=main -F 'inputs[dry_run]=false'`
-   Wait for that run to finish (about a minute), then list the open `cleanup` issues again.
-4. Run succeeded and still no issue: nothing changed. Report that in one line and stop. Run failed: report the failed step
-   and stop. Do not make the issue by hand.
-5. Comment `CLAIM` on the issue, with the branch prefix `claude/cleanup-`.
+1. Get the full history, or `git log --follow` hides regression tests: if `git rev-parse --is-shallow-repository` says
+   `true`, run `git fetch --unshallow origin`. Then `git fetch origin main --tags`. If that fails, remove no test in this run.
+2. List the open pull requests that have the label `cleanup-pr` or a branch that starts with `claude/cleanup-`. This run
+   may open only as many as keep the total at 3 or fewer. First finish those without the label, left by an interrupted
+   run (section 4: CI, validator, label). If 3 are open after that, name them in the report and stop.
+3. List the open issues with the label `cleanup`. If one is open, take it, unless its "Cleanup run started" comment or a
+   push to a `claude/cleanup-` branch is less than a day old: then another session works on it, so stop and say so.
+4. If none is open, start the check. It costs no tokens and opens the issue only when something changed since the last run.
+   - First note the base, because the run moves the tag:
+     `gh api repos/Shaked/x-thread-draft-tool/git/ref/tags/cleanup-review-last --jq .object.sha`
+   - `gh api -X POST repos/Shaked/x-thread-draft-tool/actions/workflows/cleanup-review-daily.yml/dispatches -f ref=main -F 'inputs[dry_run]=false'`
+   - Find the `workflow_dispatch` run created after that call, wait for it to finish (about a minute), then list the open
+     `cleanup` issues again. The run's `head_sha` is the head of the range.
+   - No issue, and the run's log says `no changes` or `only changelog changes`: report that in one line and stop.
+   - Run failed, or no issue for another reason: report the failed step and stop. Do not make the issue by hand.
+5. Comment on the issue: "Cleanup run started, range `<base>..<head>`". An issue taken over in step 3 already has this
+   comment. If it does not, the base is the `head_sha` of the newest real run (not a dry run) before the one that opened it.
 
-For `look`, skip this section and read the commits since the tag `cleanup-review-last`.
+For `look`, do only step 1. The range is `cleanup-review-last..origin/main`.
 
 ## 2. Measure
 
@@ -33,7 +40,8 @@ For `look`, skip this section and read the commits since the tag `cleanup-review
 
 ## 3. Find candidates
 
-Start with the files in the issue, largest changes first. Read each file with its callers and its tests. Look for:
+The issue shows only the first 30 commits and 100 files. Take the full list from `git diff --numstat <base> <head>`, largest
+changes in `src/`, `server/`, `api/` and `tests/` first. Read each file with its callers and its tests. Look for:
 
 - **Dead**: a branch no caller can reach, a parameter every caller passes the same way, a feature flag whose choice is
   recorded as final, a helper left after a rewrite.
@@ -44,6 +52,9 @@ Start with the files in the issue, largest changes first. Read each file with it
   Keep a comment that gives a reason, a limit or a warning.
 - **Tests and docs**: as the rules file defines them.
 
+`knip` reports only unused files, exports and dependencies. For other dead code use the evidence for "Simplified code"
+in the rules file, plus a search that shows every caller.
+
 Write each candidate with its file, its evidence and the lines saved. Drop it when the evidence is missing. Prefer few
 clear wins to many small edits: a pull request that Shaked has to puzzle over costs more than the lines it removes.
 
@@ -51,9 +62,11 @@ clear wins to many small edits: a pull request that Shaked has to puzzle over co
 
 Follow "Steps of one run" in the rules file: one theme per pull request, the evidence and both sets of numbers in the
 body, a changelog file, then a separate Opus validator on the final head, then the label `cleanup-pr`. Do not merge.
-Read CI on the final head before the label. Fix a red check that the change caused, or close the pull request.
+Name each branch `claude/cleanup-<theme>-<date>`. Read CI on the final head before the label, and wait for it: the run is
+not finished while a check is pending. Fix a red check that the change caused, or close the pull request.
 
 ## 5. Finish
 
-Post the Handoff on the issue and close it, also when the answer is "nothing to clean". Report to Shaked in at most five
+Post the Handoff on the issue and close it, also when the answer is "nothing to clean". The Handoff names
+the parts of the range that were not read, because the next run does not list them again. Report to Shaked in at most five
 lines: each pull request with what it removes and the lines saved, then what was left alone on purpose, if it matters.

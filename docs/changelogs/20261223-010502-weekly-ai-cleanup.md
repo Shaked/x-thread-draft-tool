@@ -4,7 +4,7 @@
 - Nothing is removed until Shaked approves it.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1031
 Screenshot: not needed, a docs change with no page change
 
 ## Technical details

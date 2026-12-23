@@ -10,7 +10,8 @@ This replaces "on demand only" (2026-11-20, task C4 #269). Executor: Opus.
 - The skill `.claude/skills/ai-cleanup/SKILL.md` does a whole run. A scheduled Claude task runs it every week, and
   `/ai-cleanup` runs it by hand. The skill starts the workflow below, then works on the issue it opens.
 - The workflow itself still has no `schedule:` trigger (`tests/unit/cleanup-review-workflow.test.js` guards that). A
-  schedule there would open issues that no session picks up, as happened with #349.
+  schedule there would open issues that no session picks up, as happened with #349, which was started
+  by hand and never picked up. The dispatcher leaves `cleanup` issues to the skill.
 - Start only the check by hand: Actions tab, workflow **Cleanup review (on demand)**, **Run workflow**. The default `dry_run` is off, so the run does the real thing.
 - Dry run: in the same form, set `dry_run` to true. It only prints what it would do and writes nothing (no issue, no tag, no Telegram).
 - The workflow file is `.github/workflows/cleanup-review-daily.yml` (task C1, #256). The file name is kept so links and the tag still work.
@@ -92,7 +93,7 @@ Close the issue with the comment "nothing to clean", and list the commands you r
 ## Steps of one run
 
 1. Read the issue, this file, and the epic #255 rules.
-2. Look at the commit range in the issue body. Start with the files it lists.
+2. Look at the whole commit range, not only the part the issue body shows (the skill says how).
 3. Make a list of candidates, each with its evidence. Drop any candidate without evidence.
 4. Make at most 3 PRs. For each PR:
    - branch from the latest `main`;
