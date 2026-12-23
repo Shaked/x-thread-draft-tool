@@ -69,9 +69,9 @@ another session already did. Give the reason in one sentence each time you chang
 
 ## 3. Fix
 
-1. Claim every issue with this cause. Read its activity again, and skip it when it is now resolved, assigned, or has a "Fix
-   started" note from another session that is less than 3 hours old. Otherwise add the note "Fix started by <link to this
-   session>" and read the activity once more. If two sessions have such a note, the older note wins and the other session
+1. Claim every issue with this cause. Read its activity again. Skip it when it was resolved or assigned since you listed
+   it, or when it has a "Fix started" note from another session that is less than 3 hours old. Otherwise add the note "Fix started by <link to this
+   session>" and read the activity once more. If two sessions have such a note less than 3 hours old, the older note wins and the other session
    leaves the issue. Then branch from the latest `main`. One cause per pull request.
 2. Write a test that fails for the cause. Then fix the cause, not the place where it showed. If no test can show it, say
    why in the pull request.
