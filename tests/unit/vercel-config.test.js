@@ -18,7 +18,8 @@ const MAIN_REWRITES = [
   // #853: the trailing-slash spellings open the same static pages.
   { source: '/privacy/', destination: '/privacy.html' },
   { source: '/terms/', destination: '/terms.html' },
-  { source: '/((?!api/).*)', destination: '/index.html' },
+  // A missing /assets file is a 404, never the page: a phone that installs a build while the next one goes live would save the page as a script.
+  { source: '/((?!api/|assets/).*)', destination: '/index.html' },
 ]
 
 describe('vercel.json deployment rules', () => {

@@ -1,11 +1,14 @@
-import { Component } from 'react'
-import Page from './Page'
-import { ReloadNotice } from './LoadBoundary'
+import { Component, useEffect } from 'react'
+
+// Loads the page again until it opens (xtRecover, index.html), which also shows the status text. Nothing for the person to do.
+export function Recovering() {
+  useEffect(() => window.xtRecover?.(true), [])
+  return null
+}
 
 // The top-level boundary around the whole app. React 18 removes the entire tree when a render or effect error is not
-// caught, so without it any bug in the app (a value of the wrong type from the server, say) left a blank page. Here it
-// shows the same Reload notice as a lazy part that fails to load (LoadBoundary), which is the only thing a person can
-// do about it: reload to get the newest build. Nothing is reported from here.
+// caught, so without it any bug in the app (a value of the wrong type from the server, say) left a blank page. Here the
+// page loads again by itself. Nothing is reported from here.
 export default class RootBoundary extends Component {
   state = { failed: false }
 
@@ -14,13 +17,6 @@ export default class RootBoundary extends Component {
   }
 
   render() {
-    if (!this.state.failed) return this.props.children
-    return (
-      <div className="app">
-        <Page>
-          <ReloadNotice />
-        </Page>
-      </div>
-    )
+    return this.state.failed ? <Recovering /> : this.props.children
   }
 }

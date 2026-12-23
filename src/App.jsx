@@ -19,13 +19,13 @@ import { applyFlags, FLAGS_CHANGED, forgetFlags } from './utils/skin'
 import { clearCachedDrafts } from './utils/draftCache'
 import { ToastProvider } from './ui/Toast'
 import { ConfirmProvider } from './ui/Dialog'
-import LoadBoundary, { ReloadNotice } from './ui/LoadBoundary'
+import LoadBoundary from './ui/LoadBoundary'
+import { Recovering } from './ui/RootBoundary'
 import Page from './ui/Page'
 import Skeleton from './ui/Skeleton'
 import Inline from './ui/Inline'
 import Logo from './ui/Logo'
 import Stack from './ui/Stack'
-import PageHeader from './ui/PageHeader'
 
 // The admin area is its own chunk that only an admin's browser asks for (#285). Keep this the only import of it.
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
@@ -145,8 +145,8 @@ function App() {
             <Route
               path="/admin/*"
               element={
-                // A deploy since this tab loaded removes the old admin file: a notice with Reload, not an empty page (#551).
-                <LoadBoundary fallback={<Page><PageHeader title="This page could not load" back={{ to: '/', label: 'Back to drafts' }} /><ReloadNotice /></Page>}>
+                // A deploy since this tab loaded removes the old admin file (#551): the page loads the new version by itself.
+                <LoadBoundary fallback={<Recovering />}>
                   <Suspense fallback={<div className="loading">Loading...</div>}>
                     <AdminLayout />
                   </Suspense>

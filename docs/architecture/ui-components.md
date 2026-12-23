@@ -616,10 +616,10 @@ Some components have a second implementation behind the Components feature flag 
 | `children` | node | required | A `Suspense` with a `React.lazy` part inside. |
 | `fallback` | node | `ReloadNotice` | Shown when the lazy file fails to load. Rare UI parts pass the current component. |
 
-- Why (#551): after a deploy, an open tab asks for a file of the build before. Vercel answers it with `index.html`,
-  the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
+- Why (#551): after a deploy, an open tab asks for a file of the build before. The service worker keeps the old build's
+  files for a week (`public/sw-keep-assets.js`); a file it does not have is gone from the host too, the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
 - Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on to
-  `RootBoundary`: a reload cannot fix a bug, but the notice still replaces the blank page.
+  `RootBoundary`.
 - `ReloadNotice`: a warning `Banner` (role alert) with a Reload button; Reload waits for the new service worker (`reloadToNewest`).
 - Example: `<LoadBoundary fallback={current}><Suspense fallback={current}><RareThemeSelector /></Suspense></LoadBoundary>`
 
@@ -632,9 +632,10 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `children` | node | required | The whole app, wrapped once in `src/main.jsx`. |
 
-- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here it
-  shows `ReloadNotice` (the same notice as `LoadBoundary`, Reload waits for the new service worker) and nothing is reported.
-- The `index.html` script is the other half: a main script that fails to load reloads the page once by itself (a new
-  service worker can remove the old build's files while a page opens). If it fails twice in a row, or no screen is
-  drawn a few seconds after load, the same notice is written into `#root` as static markup. React replaces it when it draws.
+- Also exports `Recovering`: renders nothing and calls `window.xtRecover(true)`. The admin area uses it as its `LoadBoundary` fallback.
+- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here the
+  page loads again by itself. The person is never asked to reload, and nothing is reported.
+- `xtRecover` is in the `index.html` script, which also calls it when the main script fails to load or nothing is drawn 5 s after
+  load. Tries wait 0, 1, 3, 10, then 30 s each; the first waits for the new service worker, later ones drop the saved copy of the app
+  once the server answers. After 1 s it says "Opening the app…"; from the fourth try, that it keeps trying, with a link to the drafts.
 - Example: `<RootBoundary><App /></RootBoundary>`
