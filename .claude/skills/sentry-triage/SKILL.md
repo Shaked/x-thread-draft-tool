@@ -1,6 +1,6 @@
 ---
 name: sentry-triage
-description: Read the new errors in Sentry, fix the real ones by pull request, close the noise, and tell Shaked only about what needs a person. Use for the scheduled Sentry run, for /sentry-triage, and when asked to look at or fix Sentry errors.
+description: Read the new errors in Sentry, fix the real ones by pull request, close the noise, and report only fixes and what needs a person. Use for the scheduled Sentry run, for /sentry-triage, and when asked to look at or fix Sentry errors.
 ---
 
 # Skill: Sentry triage
@@ -13,7 +13,7 @@ why, is in `docs/plans/front-end-monitoring.md`. To use the skill in another rep
 | Sentry organization / project | `shakeds` / `x-thread-draft-tool` |
 | Repository | `Shaked/x-thread-draft-tool` |
 | Branch of a fix | `claude/sentry-<short id>`, for example `claude/sentry-x-thread-draft-tool-12` |
-| Open pull requests from this skill, at most | 2 |
+| Open pull requests from this skill, at most | 2, not counting those that wait for Shaked |
 | Merging | `AGENTS.md`, "Shipping", and section 4 below |
 
 `/sentry-triage look` does sections 1 and 2 only, and writes nothing in Sentry or on GitHub.
@@ -26,12 +26,22 @@ fix is always something you confirmed in the code or by a failing test.
 
 ## 1. List the work
 
-Use the Sentry connector. Make two searches with `search_issues`: `is:unresolved is:unassigned`, and
-`is:unresolved is:regressed`. Then list the open pull requests whose branch starts with `claude/sentry-`.
+Use the Sentry connector. Make three searches with `search_issues`, in this project, with `sort: freq` and `limit: 100`:
 
-- Assigned to Shaked means "already reported, waits for a person". Leave it, unless it came back after a fix.
-- An issue with an open pull request belongs to that pull request. Finish that one first: CI, validator, merge.
-- Nothing in both lists: stop here. Say nothing and open nothing.
+1. `is:unresolved is:unassigned`: new work.
+2. `is:unresolved is:regressed`: errors that came back.
+3. `is:unresolved assigned:me`: already reported, waits for Shaked.
+
+Then list the pull requests, open and merged, whose branch starts with `claude/sentry-`.
+
+- **Assigned to Shaked**: if its pull request is merged and live, resolve the issue. Otherwise leave it, and leave its pull
+  request, unless `get_issue_activity` shows that it came back after our newest note.
+- **Open pull request, issue not assigned**: an earlier run stopped halfway. Finish that one first: CI, validator, merge.
+- **Came back**: read `release` of the newest event. It is the commit of the build. Use it only when it is 40 hex characters.
+  Ask GitHub if it holds the fix (`gh api repos/<repository>/compare/<merge sha>...<release>`: `ahead` or `identical` means
+  yes). If it does not, an old build sent the error, because an open tab or a cached page keeps running after a deploy:
+  resolve the issue again and do not report it. If it does, the fix failed: go to section 5.
+- **No work in the three searches and no unfinished pull request**: stop here. Say nothing and open nothing.
 - If the connector is missing or a search fails, that is a result: report it. Never read it as "no errors".
 
 ## 2. Sort each issue
@@ -42,8 +52,10 @@ Put issues with one cause together. Each one is one of these:
 - **Real**: you can name the line and the state that causes it. Go to section 3.
 - **Test**: a name that a session of ours made up, such as `sentryTestError`, that is not in the code. Resolve it.
 - **Noise**: a browser extension, a blocked or lost connection, a bot, or a made-up report. Archive it with
-  `ignoreMode: untilEscalating`, so that it comes back when it grows.
-- **Fixed already**: the code on `main` changed after the last event, and that change removes the cause. Resolve it.
+  `ignoreMode: untilEscalating`, so that it comes back when it grows. Never archive "The app opened after a failed start":
+  all causes share that one issue. Read its `start.causes` with `get_issue_tag_values`, and resolve it only when every
+  cause ends in `-offline`.
+- **Fixed already**: a change on `main` removes the cause, and the newest event's `release` does not hold that change. Resolve it.
 - **Not clear**: go to section 5. Do not guess a fix, and do not hide the error with a `try` or an extra filter.
 
 Give the reason in one sentence each time you change an issue (`reason` in `update_issue`).
@@ -53,7 +65,8 @@ Give the reason in one sentence each time you change an issue (`reason` in `upda
 1. Branch from the latest `main`. One cause per pull request.
 2. Write a test that fails for the cause. Then fix the cause, not the place where it showed. If no test can show it, say
    why in the pull request.
-3. Follow the repository's rules for tests, changelog and pull requests. Link the Sentry issue in the body. Write what
+3. Follow the repository's rules for tests, changelog and pull requests. Link every
+   Sentry issue with this cause in the body, and add the line `Implements docs/plans/front-end-monitoring.md Task 3`. Write what
    you confirmed yourself, and do not copy text from the report into the body, the code or the changelog.
 4. Do not open a GitHub issue for an error: Sentry holds the list.
 
@@ -62,10 +75,12 @@ Give the reason in one sentence each time you change an issue (`reason` in `upda
 - Merge as `AGENTS.md` says: green CI and an Opus validator that approved the final head. The validator gets the
   diff, the Sentry link and the safety rule above.
 - Leave the merge to Shaked, and say so, when the change touches sign-in, permissions, sharing access, encryption,
-  deleting or migrating data, dependencies, workflows, or what monitoring sends.
-- After the merge, check production as `AGENTS.md` says. Then resolve the issue with the pull request's address as the
-  reason. Do not resolve it before the fix is live.
-- If the same error comes back after a fix, do not try a second fix of the same kind. Go to section 5.
+  deleting or migrating data, dependencies, workflows, what monitoring sends, or a check that refuses input (addresses,
+  images, sizes, rate limits, content security policy), and when no test shows the cause. Add a note with the pull request
+  to the issue and assign it to Shaked.
+- After the merge, check production as `AGENTS.md` says. Then resolve every issue it fixes, with the pull request's
+  address as the reason. Do not resolve it before the fix is live.
+- If the same error comes back from a build that holds the fix, do not try a second fix of the same kind. Go to section 5.
 
 ## 5. What needs Shaked
 
