@@ -281,6 +281,20 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     others.forEach(forget)
   }
 
+  // One PATCH of a mark, then one resolve for the marks it absorbed. `takeRange` is the `range` of `settle`.
+  const patchKeeper = async (queue, body, takeRange = false) => {
+    const others = takeAbsorbed(queue)
+    try {
+      settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), takeRange)
+      if (others.length) await clearAbsorbed(others)
+      return { ok: true }
+    } catch (error) {
+      others.forEach(release)
+      rollback(queue, error)
+      return { ok: false, status: error?.status }
+    }
+  }
+
   const sendRange = (queue) => {
     const sent = queue.range
     queue.timer = null
@@ -291,16 +305,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       clearTimeout(queue.timer)
       queue.timer = null
       queue.range = null
-      const others = takeAbsorbed(queue)
-      try {
-        settle(queue, await marksApi.update(latest.current.draftId, queue.id, range))
-        if (others.length) await clearAbsorbed(others)
-        return { ok: true }
-      } catch (error) {
-        others.forEach(release)
-        rollback(queue, error)
-        return { ok: false, status: error?.status }
-      }
+      return patchKeeper(queue, range)
     })
   }
 
@@ -344,18 +349,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     clearTimeout(queue.timer)
     queue.timer = null
     queue.range = null
-    return enqueue(queue, async () => {
-      const others = takeAbsorbed(queue)
-      try {
-        settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), 'start' in patch)
-        if (others.length) await clearAbsorbed(others)
-        return { ok: true }
-      } catch (error) {
-        others.forEach(release)
-        rollback(queue, error)
-        return { ok: false, status: error?.status }
-      }
-    })
+    return enqueue(queue, () => patchKeeper(queue, body, 'start' in patch))
   }
 
   // Clears a mark at once, with no toast of its own: the resolve route, then the mark leaves the list and `confirmed` (a poll that answered

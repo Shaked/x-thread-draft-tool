@@ -41,40 +41,16 @@ export default function ShareLinkButton({ draftId, locked = false, draft = null,
     return lockedShareLink(appOrigin(), token, key)
   }
 
-  const share = async (lifetime) => {
+  // Makes one link and copies it. No `options`: the default token, which works once within 1 hour.
+  const copyLink = async ({ options, path, message, errorLabel }) => {
     if (inFlight.current) return
     inFlight.current = true
     setBusy(true)
     try {
-      const options = { expires_in: lifetime.seconds, one_time: false }
       if (locked) {
         await navigator.clipboard.writeText(await lockedLink(options))
       } else {
-        const token = await draftsApi.createShareToken(draftId, options)
-        if (!token) throw new Error('No token returned')
-        await navigator.clipboard.writeText(`${appOrigin()}/x-thread-preview/${token}`)
-      }
-
-      toast({ message: `Link copied. It stops working in ${lifetime.label}.`, tone: 'success' })
-    } catch (err) {
-      console.error('Share link error:', err)
-      toast({ message: err.message || 'Failed to create link', tone: 'danger' })
-    } finally {
-      inFlight.current = false
-      setBusy(false)
-    }
-  }
-
-  // One-time links: the default token, which works once within 1 hour.
-  const oneTime = async ({ path, message, errorLabel }) => {
-    if (inFlight.current) return
-    inFlight.current = true
-    setBusy(true)
-    try {
-      if (locked) {
-        await navigator.clipboard.writeText(await lockedLink({}))
-      } else {
-        const token = await draftsApi.createShareToken(draftId)
+        const token = await (options ? draftsApi.createShareToken(draftId, options) : draftsApi.createShareToken(draftId))
         if (!token) throw new Error('No token returned')
         await navigator.clipboard.writeText(`${appOrigin()}${path(token)}`)
       }
@@ -89,16 +65,26 @@ export default function ShareLinkButton({ draftId, locked = false, draft = null,
     }
   }
 
+  const previewPath = (token) => `/x-thread-preview/${token}`
+
+  const share = (lifetime) =>
+    copyLink({
+      options: { expires_in: lifetime.seconds, one_time: false },
+      path: previewPath,
+      message: `Link copied. It stops working in ${lifetime.label}.`,
+      errorLabel: 'Share link'
+    })
+
   const agentLink = () =>
-    oneTime({
+    copyLink({
       path: (token) => `/api/share/${token}.md`,
       message: 'One-time markdown link copied. It works once, within 1 hour.',
       errorLabel: 'Agent link'
     })
 
   const xLink = () =>
-    oneTime({
-      path: (token) => `/x-thread-preview/${token}`,
+    copyLink({
+      path: previewPath,
       message: 'One-time X-thread link copied. It works once, within 1 hour.',
       errorLabel: 'X thread link'
     })
