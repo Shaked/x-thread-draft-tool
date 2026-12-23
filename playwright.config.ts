@@ -7,12 +7,13 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 3 : undefined,
+  // One per core of the CI runner (#576).
+  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     trace: 'on-first-retry'
   },
-  // The required job starts the local API and the built app, so the app-bar spec can sign in and
+  // Each E2E shard starts the local API and the built app, so the app-bar spec can sign in and
   // measure the real page. Not started when XT_BASE_URL points at a deployment.
   webServer: process.env.XT_BASE_URL
     ? undefined
