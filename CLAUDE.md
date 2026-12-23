@@ -6,7 +6,7 @@ its pointer to the stack, which covers replies ([`templated-responses` skill](ht
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-19 10:58:48.462 UTC_
+_Last refreshed: 2026-12-23 01:05:02.437 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -19,6 +19,7 @@ _Last refreshed: 2026-12-19 10:58:48.462 UTC_
 
 ## Auto Skill Map (use directly)
 - Skill: Agent Branch, PR and CI Workflow: [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md)
+- Skill: AI cleanup (weekly, or on demand): [`.claude/skills/ai-cleanup/SKILL.md`](./.claude/skills/ai-cleanup/SKILL.md)
 - Skill: Build and Test Workflow: [`.claude/skills/build-and-test.md`](./.claude/skills/build-and-test.md)
 - Skill: Deploy and Release Safety: [`.claude/skills/deploy-and-release.md`](./.claude/skills/deploy-and-release.md)
 - Skill: End-to-end contract tests without real clients or LLMs: [`.claude/skills/e2e-contract-tests.md`](./.claude/skills/e2e-contract-tests.md)

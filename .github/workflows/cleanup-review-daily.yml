@@ -3,8 +3,8 @@ name: Cleanup review (on demand)
 # Cleanup review check (epic #255, task C1; on demand only since C4 #269). Deterministic: no model, no tokens.
 # If nothing changed since the last run (tag `cleanup-review-last`), it prints a line and ends.
 # If something changed (commits outside docs/changelogs/), it opens ONE issue `Cleanup review <date>`
-# with labels `task` and `cleanup`, moves the tag and sends one Telegram line. The dispatcher picks
-# the issue up. While a `cleanup` issue is still open, nothing is created and the tag stays.
+# with labels `task` and `cleanup`, moves the tag and sends one Telegram line. The session
+# that runs the ai-cleanup skill works on it. While a `cleanup` issue is still open, nothing is created and the tag stays.
 #
 # On demand only: Actions tab, workflow "Cleanup review (on demand)", Run workflow.
 # There is no schedule. Manual runs: `dry_run` (default false = do the real thing); set it to true to
