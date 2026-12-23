@@ -138,7 +138,7 @@ Connect an AI app over MCP (Claude, Claude Code, Codex, ChatGPT): [docs/agents/m
 
 ## Database Schema
 
-The app uses three tables in Neon Postgres (see `db/migrations/001_init.sql`):
+The main tables in Neon Postgres (all of them: `db/migrations/`):
 
 ### `users`
 - `id` - UUID (primary key); users migrated from Supabase keep their original UUID
@@ -217,7 +217,7 @@ The editor loads a draft from the server. When that fails for a reason other tha
 - Automatic compression (max 1600px width)
 - 4MB per image limit (uploads are checked by the API)
 - 4 images per post max
-- Stored in Vercel Blob (public URLs with random suffixes); images are deleted when a draft is published or deleted
+- Stored in Vercel Blob (new uploads go to the private store); images are deleted when a draft is published or deleted
 
 ## Environment Variables
 
