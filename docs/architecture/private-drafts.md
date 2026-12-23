@@ -76,7 +76,7 @@ It is not bound to a revision: a restore copies an old ciphertext into a new rev
 Write-only (plan 3.2 C, way 2). An AI app (OAuth, MCP or REST), a personal API token or CI sends plain text; the server
 seals it at once to the user's stored public key with the same sealed box and keeps no copy. The plain text exists only in
 that request's memory: no log line, error, metric or answer holds it (the leak scan checks every table, answer, log line and
-stored file, `tests/api/plaintext-leak-scan.test.js`). Reads stay structure only.
+stored file, `tests/api/plaintext-leak-scan-locked.test.js`). Reads stay structure only.
 - No query carries the plain text either: a database's parameter or slow-query log would keep it. For an app or a token the
   route first reads the draft (a query with no text) and, when it is locked, goes straight to the seal. Only a user with a
   key record can have a locked draft (it is created or locked only with a key; keys are never deleted), so
