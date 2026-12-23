@@ -30,6 +30,8 @@ function legalRewrite(req, _res, next) {
 
 export default defineConfig({
   define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
+  // Public on purpose, like the repository: Sentry reads the maps from the site to show our code in an error, not the minified one.
+  build: { sourcemap: true },
   plugins: [
     legalPages,
     react(),

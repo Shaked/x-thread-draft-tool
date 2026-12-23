@@ -1,0 +1,26 @@
+# Front-end monitoring: errors, speed and visits
+
+Shaked, 2026-12-23: add front-end logs with a service that is free for our use, with Sentry and PostHog together; errors
+and speed go to Sentry. It answers questions such as why the Reload notice showed on a phone. Session recordings and click
+capture stay off.
+
+## What is sent
+- **Sentry** (organization `shakeds`, project `x-thread-draft-tool`): errors the app did not catch, and the timing of one
+  page load in ten in production (all of them on preview).
+- **PostHog** (project 839376, US): page visits in production, without cookies or browser storage.
+- **Never**: draft text, titles, ids, share tokens, the key after `#`, account data. `src/utils/monitoringScrub.js` rebuilds
+  every report from a list of allowed fields, so a new field in an SDK is dropped until someone adds it there. An error
+  message is sent only when it matches a sentence that the browser or React writes; `JSON.parse`, for one, quotes its input.
+- A new page or API address needs its fixed words in `WORDS` (`monitoringScrub.js`), or they show as `:id`.
+
+## How it works
+- `src/utils/monitoring.js` starts after the page has loaded and only on the two deployed hosts. It keeps errors from
+  before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file.
+- The addresses in `.env.production` are public: they accept reports and read nothing.
+- Source maps are public, like this repository. Sentry reads them from the site, so no upload and no secret is needed.
+- To try it locally: `VITE_MONITORING_ENV=test npm run build && npx vite preview`. The reports go to the environment `test`.
+
+## Tasks
+- Task 1: Sentry and PostHog in the app, source maps, the privacy page.
+- Task 2: report a start that failed, from the recovery script in `index.html` and from `RootBoundary` (after the reload
+  fix that rewrites both).

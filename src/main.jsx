@@ -1,4 +1,5 @@
 import { registerSW } from 'virtual:pwa-register'
+import { startMonitoring } from './utils/monitoring'
 import { registerServiceWorker } from './utils/registerServiceWorker'
 import './styles/tokens.css'
 import './ui/base.css'
@@ -7,6 +8,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import RootBoundary from './ui/RootBoundary'
+
+startMonitoring()
 
 // RootBoundary: an error the app does not catch shows the Reload notice, never an empty page (index.html covers a main script that does not start).
 ReactDOM.createRoot(document.getElementById('root')).render(

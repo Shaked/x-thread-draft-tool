@@ -1,0 +1,30 @@
+// Starts the error and visit reports (docs/plans/front-end-monitoring.md) once the page has loaded. Only on the deployed
+// app: a local run or a CI test sends nothing, unless VITE_MONITORING_ENV names an environment for it at build time.
+const ENVIRONMENTS = {
+  'x-thread-draft-tool.vercel.app': 'production',
+  'x-thread-draft-tool-preview.vercel.app': 'preview'
+}
+
+export function startMonitoring({
+  environment = import.meta.env.VITE_MONITORING_ENV || ENVIRONMENTS[window.location.hostname],
+  load = () => import('./monitoringClients')
+} = {}) {
+  if (!environment) return
+  const early = [] // errors from before Sentry is ready
+  const keep = (event) => early.push(event.error ?? event.reason)
+  window.addEventListener('error', keep)
+  window.addEventListener('unhandledrejection', keep)
+  const begin = async () => {
+    try {
+      const { start } = await load()
+      start(environment, early)
+    } catch {
+      // The reports are extra: the app works the same without them.
+    } finally {
+      window.removeEventListener('error', keep)
+      window.removeEventListener('unhandledrejection', keep)
+    }
+  }
+  if (document.readyState === 'complete') begin()
+  else window.addEventListener('load', begin, { once: true })
+}
