@@ -4,7 +4,7 @@
 - Frontend: React + Vite SPA.
 - API: one Vercel Function at `/api` (`api/handler.js`, router in `server/`).
 - Database: Neon Postgres via `pg`; schema in `db/migrations/`, applied at build time.
-- Images: Vercel Blob (public URLs).
+- Images: Vercel Blob (new uploads in the private store, #387).
 - Auth: GitHub OAuth App; signed HS256 session cookie (`xt_session`).
 - Hosting: Vercel (Hobby).
 
