@@ -47,6 +47,8 @@ test('the arrow keys move between the tabs, and the empty Drafts tab offers a fi
   try {
     const page = await context.newPage()
     await page.goto(`${BASE}/`)
+    // The header also shows "New draft" while the list loads; the title exists only after it has loaded.
+    await expect(page.getByText('No drafts yet')).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toHaveCount(1)
 
@@ -114,6 +116,7 @@ test('deleting a draft from the list removes it, and it stays gone after a reloa
     await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0)
 
     await page.reload()
+    await expect(page.getByText('No drafts yet')).toBeVisible()
     await expect(page.getByRole('button', { name: 'New draft' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0)
   } finally {
