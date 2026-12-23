@@ -31,7 +31,7 @@ beforeAll(async () => {
 })
 
 // An MCP call from a signed-in client (the MCP endpoint; caller kind is the client's app family, O3).
-function mcpCall(name, token = mcpToken) {
+function mcpCall(name, token = mcpToken, args = '{"published":false}') {
   return new Request(`${APP_URL}/api/mcp`, {
     method: 'POST',
     headers: {
@@ -46,8 +46,8 @@ function mcpCall(name, token = mcpToken) {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name, arguments: { published: false }, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } }
-    })
+      params: { name, arguments: 'ARGS', _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } }
+    }).replace('"ARGS"', args)
   })
 }
 
@@ -168,6 +168,19 @@ describe('MCP calls', () => {
     expect([Number(listed.n_sized), Number(listed.sum_in_tokens)]).toEqual([2, 12])
     expect(Number(listed.sum_out_tokens)).toBeGreaterThan(12)
     expect(Number(all.find((r) => r.op === 'tools/call').n_sized)).toBe(0)
+  })
+})
+
+describe('a call that cannot be measured', () => {
+  it('still gets its normal answer, and is counted without a size', async () => {
+    // Parsed without a problem, too deep for JSON.stringify.
+    const deep = `{"published":false,"extra":${'['.repeat(100000)}${']'.repeat(100000)}}`
+    const response = await route(mcpCall('list_drafts', mcpToken, deep))
+    expect(response.status).toBe(200)
+    expect((await response.json()).result.content[0].type).toBe('text')
+    await flushMetrics()
+    const [row] = await rows()
+    expect([row.op, count(row), Number(row.n_5xx), Number(row.n_sized)]).toEqual(['tool:list_drafts', 1, 0, 0])
   })
 })
 

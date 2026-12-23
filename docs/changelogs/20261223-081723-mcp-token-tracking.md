@@ -7,7 +7,7 @@
 Use: Open Admin, then Metrics, and scroll to AI app tokens.
 Area: Admin
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1047
-Screenshot: ![The AI app tokens section with sample numbers](./img/20261223-081723-mcp-token-tracking.png)
+Screenshot: ![The AI app tokens section with sample numbers](img/20261223-081723-mcp-token-tracking.png)
 
 ## Technical details
 
