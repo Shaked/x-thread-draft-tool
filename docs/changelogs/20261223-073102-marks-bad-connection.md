@@ -3,7 +3,7 @@
 - When several mark changes cannot be saved at once, the editor stays open and your other marks stay on the screen.
 
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1039
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1040
 Screenshot: not needed, nothing looks different
 
 ## Technical details
