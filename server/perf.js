@@ -45,6 +45,7 @@ export function measured(fn, done = null) {
       rateLimited: false,
       rpcError: false,
       toolError: false,
+      tokens: null,
       errorClass: null,
       errorCode: null
     }
@@ -138,6 +139,12 @@ export function noteCaller(kind) {
 export function noteOutcome(flag) {
   const store = current()
   if (store) store[flag] = true
+}
+
+/** The estimated size of an MCP call: { in, out } in tokens, or null when it is not measured (#1045). */
+export function noteTokens(tokens) {
+  const store = current()
+  if (store) store.tokens = tokens
 }
 
 const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9]{0,39}$/

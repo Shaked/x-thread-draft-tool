@@ -83,7 +83,7 @@ const ADMIN_TOOLS = [
   {
     name: 'admin_metrics',
     description:
-      'Request metrics for one window: requests, errors (4xx, 429, 5xx, tool errors), cold starts and latency percentiles, grouped by route, operation or caller. Percentiles are null when there are too few samples; low_samples says which.',
+      'Request metrics for one window: requests, errors (4xx, 429, 5xx, tool errors), cold starts and latency percentiles, grouped by route, operation or caller. Percentiles are null when there are too few samples; low_samples says which. tokens: estimated tokens that assistants wrote (in) and read (out) over the measured MCP calls; use by op or caller.',
     inputSchema: {
       type: 'object',
       properties: {

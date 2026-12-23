@@ -55,6 +55,34 @@ function row(name, m) {
   }
 }
 
+// The AI apps of the `caller` group (server/metrics/record.js).
+const APPS = { 'mcp:claude': 'Claude', 'mcp:chatgpt': 'ChatGPT', 'mcp:grok': 'Grok', 'mcp:cli': 'Command line', 'mcp:other': 'Other apps' }
+
+const TOKEN_COLUMNS = (first) => [
+  { key: 'name', label: first },
+  { key: 'calls', label: 'Calls' },
+  { key: 'written', label: 'Written per call' },
+  { key: 'read', label: 'Read per call' },
+  { key: 'total', label: 'Total tokens' }
+]
+
+const number = (value) => Math.round(value).toLocaleString('en-US')
+
+// Rows of measured calls, the most tokens first (#1045).
+function tokenRows(metrics, nameOf) {
+  const total = (m) => m.tokens.in + m.tokens.out
+  return metrics
+    .filter((m) => m.tokens.calls > 0)
+    .sort((a, b) => total(b) - total(a))
+    .map((m) => ({
+      name: nameOf(m.group),
+      calls: number(m.tokens.calls),
+      written: number(m.tokens.in / m.tokens.calls),
+      read: number(m.tokens.out / m.tokens.calls),
+      total: number(total(m))
+    }))
+}
+
 // The admin metrics page (#337): GET /api/admin/metrics and /series, the same numbers as the admin_metrics tools.
 export default function AdminMetricsPage() {
   const [span, setSpan] = useState('24h')
@@ -67,17 +95,19 @@ export default function AdminMetricsPage() {
       adminApi.metrics(span, 'total'),
       adminApi.metrics(span, 'route'),
       adminApi.metrics(span, 'op'),
+      adminApi.metrics(span, 'caller'),
       adminApi.metricsSeries('requests', span),
       ...PRODUCT.map(([key]) => adminApi.metricsSeries(key, '30d'))
     ])
       .then(
-        ([total, routes, ops, requests, ...product]) =>
+        ([total, routes, ops, callers, requests, ...product]) =>
           current &&
           setState({
             status: 'ready',
             total,
             routes,
             ops,
+            callers,
             requests,
             product
           })
@@ -127,6 +157,8 @@ export default function AdminMetricsPage() {
     p99_9: null
   }
   const tools = state.ops.metrics.filter((m) => m.group.op.startsWith('tool:'))
+  const tokensByTool = tokenRows(state.ops.metrics, (group) => group.op.replace(/^tool:/, ''))
+  const tokensByApp = tokenRows(state.callers.metrics, (group) => APPS[group.caller] ?? group.caller)
   const points = state.requests.points
   // Each product series is matched by its UTC day, so a series cached a minute earlier cannot shift the rows.
   const byDay = state.product.map((s) => new Map(s.points.map((p) => [p.at.slice(0, 10), p.value])))
@@ -182,6 +214,16 @@ export default function AdminMetricsPage() {
       </Section>
       <Section title="By tool" headingLevel={2}>
         <Table caption="Requests and times by tool" columns={COLUMNS('Tool')} rows={tools.map((m) => row(m.group.op.slice(5), m))} />
+      </Section>
+      <Section title="AI app tokens" description="Estimates for comparing tools: each AI app counts a little differently." headingLevel={2}>
+        {tokensByTool.length > 0 ? (
+          <Stack gap={6}>
+            <Table caption="Tokens by tool" columns={TOKEN_COLUMNS('Tool')} rows={tokensByTool} />
+            <Table caption="Tokens by AI app" columns={TOKEN_COLUMNS('App')} rows={tokensByApp} />
+          </Stack>
+        ) : (
+          <p>No calls measured in this time window.</p>
+        )}
       </Section>
       <Section title="Product" headingLevel={2}>
         <Table

@@ -69,15 +69,15 @@ async function seedRows() {
   ]
   for (const r of rows) {
     await db.pg.query(
-      `insert into metrics_hourly (hour, route, op, caller, n, n_4xx, n_429, n_5xx, sum_ms, max_ms, cold, buckets)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      `insert into metrics_hourly (hour, route, op, caller, n, n_4xx, n_429, n_5xx, sum_ms, max_ms, cold, n_sized, sum_in_tokens, sum_out_tokens, buckets)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, 5, 50, $12)`,
       [iso(r.hour), r.route, r.op, r.caller, r.n, r.n_4xx, r.n_429, r.n_5xx, r.sum_ms, r.max_ms, r.cold, literal(r.buckets)]
     )
   }
   // D: a daily row 20 days back, 100 requests at 8 ms (moved out of the hourly table).
   await db.pg.query(
-    `insert into metrics_daily (day, route, op, caller, n, n_4xx, sum_ms, max_ms, cold, buckets)
-     values ($1, 'GET /drafts/:id', '-', 'web', 100, 0, 800, 8, 0, $2)`,
+    `insert into metrics_daily (day, route, op, caller, n, n_4xx, sum_ms, max_ms, cold, n_sized, sum_in_tokens, sum_out_tokens, buckets)
+     values ($1, 'GET /drafts/:id', '-', 'web', 100, 0, 800, 8, 0, 4, 40, 900, $2)`,
     [utcDay(now - 20 * DAY), literal(samples(8, 100))]
   )
   // Product numbers for yesterday: 3 sign-ups, 7 users active in 24 h (a rolling number), 12345 bytes.
@@ -140,6 +140,7 @@ describe('GET /admin/metrics: grouped rows', () => {
       count: 26,
       errors: { '4xx': 2, '429': 1, '5xx': 1, tool_error: 0 },
       cold: 1,
+      tokens: { calls: 2, in: 10, out: 100 },
       p50: 8,
       p90: null,
       p95: null,
@@ -170,7 +171,7 @@ describe('GET /admin/metrics: grouped rows', () => {
     const { body } = await getJson(caller, 'admin_metrics', '/admin/metrics?window=30d&by=route')
     const [first, second] = body.metrics
     // 26 hourly samples plus 100 daily samples; counter 13 holds 125 of 126, so the p90 (100 samples) is 8.
-    expect(first).toMatchObject({ count: 126, p90: 8, max: 8, errors: { '4xx': 2, '429': 1, '5xx': 1, tool_error: 0 } })
+    expect(first).toMatchObject({ count: 126, tokens: { calls: 6, in: 50, out: 1000 }, p90: 8, max: 8, errors: { '4xx': 2, '429': 1, '5xx': 1, tool_error: 0 } })
     expect(first.mean).toBeCloseTo((204 + 800) / 126, 10)
     expect(first.low_samples).toEqual(['p95', 'p99', 'p99_9'])
     expect(second).toMatchObject({ count: 10, group: { route: 'GET /drafts' } })

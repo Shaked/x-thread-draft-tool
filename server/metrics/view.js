@@ -75,7 +75,7 @@ export function seriesParams(searchParams, routeKeys) {
 }
 
 // The fields of one group or one point: counts, errors, cold starts and the percentiles of its histogram.
-const EMPTY = { n: 0, n_4xx: 0, n_429: 0, n_5xx: 0, n_tool_error: 0, cold: 0, sum_ms: 0, max_ms: 0, buckets: new Array(65).fill(0) }
+const EMPTY = { n: 0, n_4xx: 0, n_429: 0, n_5xx: 0, n_tool_error: 0, cold: 0, n_sized: 0, sum_in_tokens: 0, sum_out_tokens: 0, sum_ms: 0, max_ms: 0, buckets: new Array(65).fill(0) }
 
 function fieldsOf(row) {
   const r = row ?? EMPTY
@@ -84,6 +84,8 @@ function fieldsOf(row) {
     count: s.count,
     errors: { '4xx': r.n_4xx, '429': r.n_429, '5xx': r.n_5xx, tool_error: r.n_tool_error },
     cold: r.cold,
+    // #1045: the estimated tokens an assistant wrote (in) and read (out), over the calls that were measured.
+    tokens: { calls: r.n_sized, in: r.sum_in_tokens, out: r.sum_out_tokens },
     p50: s.p50,
     p90: s.p90,
     p95: s.p95,
