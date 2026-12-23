@@ -1,5 +1,5 @@
 // The first paint of the look (#406, #483): the inline script in index.html sets data-skin before any app script runs.
-// The app's own scripts are blocked here, so only that inline script can have set the look. Runs in the required `chromium` project.
+// The app's own scripts are replaced by empty ones here, so only that inline script can have set the look. Runs in the required `chromium` project.
 
 import { expect, test, type Browser } from '@playwright/test'
 
@@ -11,7 +11,8 @@ async function skinAtFirstPaint(browser: Browser, stored: Record<string, string>
     await context.addInitScript((entries) => {
       for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value)
     }, stored)
-    await context.route('**/assets/**/*.js', (route) => route.abort())
+    // Empty, not aborted: index.html reloads the page once when a script fails to load.
+    await context.route('**/assets/**/*.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
     const page = await context.newPage()
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' })
     return await page.evaluate(() => document.documentElement.dataset.skin)
