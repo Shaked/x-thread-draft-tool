@@ -11,7 +11,7 @@ import RootBoundary from './ui/RootBoundary'
 
 startMonitoring()
 
-// RootBoundary: an error the app does not catch shows the Reload notice, never an empty page (index.html covers a main script that does not start).
+// RootBoundary: an error the app does not catch loads the page again, never an empty page (index.html does it, also for a main script that does not start).
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <RootBoundary>

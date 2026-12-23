@@ -205,14 +205,14 @@ async function measure(page, inspect) {
           return { box: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) }, styles: Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)])) }
         })
       : null
-    // Recovery needs a visible message (an alert with text) and a visible, enabled reload control.
+    // Recovery needs a visible message (an alert or status with text) and a visible, enabled control that leads on.
     const visible = (el) => {
       const r = el.getBoundingClientRect()
       const st = getComputedStyle(el)
       return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none'
     }
-    const message = [...document.querySelectorAll('[role=alert]')].some((el) => visible(el) && (el.textContent || '').trim() !== '')
-    const control = [...document.querySelectorAll('button, a[href]')].some((el) => visible(el) && !el.disabled && /reload|try again|refresh/i.test(el.textContent || ''))
+    const message = [...document.querySelectorAll('[role=alert], [role=status]')].some((el) => visible(el) && (el.textContent || '').trim() !== '')
+    const control = [...document.querySelectorAll('button, a[href]')].some((el) => visible(el) && !el.disabled && /reload|try again|refresh|open your drafts/i.test(el.textContent || ''))
     const recovery = message && control
     return { recovery, overflowX, blank: text === '' && controls === 0, smallTargets: small.slice(0, 50), inspected }
   }, { inspect, props: STYLE_PROPS })
@@ -260,8 +260,8 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
       await page.route(`${origin}/assets/**/*.js`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html></html>' }))
       await page.evaluate((target) => { history.pushState({}, '', target); dispatchEvent(new PopStateEvent('popstate')) }, c.route)
       await page.waitForLoadState('networkidle').catch(() => {})
-      // The notice renders after the failed import settles; a page with no alert is judged after the wait.
-      await page.waitForFunction(() => document.querySelector('[role=alert]'), null, { timeout: 3000 }).catch(() => {})
+      // The page loads again by itself; after three tries its status text has a link and stays 10 s. A page without one is judged after the wait.
+      await page.waitForFunction(() => document.querySelector('[role=alert], #start-status a'), null, { timeout: 15000 }).catch(() => {})
     } else {
       // Signed out, the sign-in buttons depend on the providers answer: wait for it, so the picture shows them (#847).
       const providers = opts.user === 'out' ? page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/providers', { timeout: 5000 }).catch(() => {}) : null

@@ -56,7 +56,7 @@ For more, write a short Playwright script and use `page.evaluate` with `getBound
 
 ## 8. Stale tab after a deploy
 After a deploy, an open tab still asks for script files of the old build. Those files are gone, and a host that rewrites unknown paths to the page answers `200 text/html`. The dynamic import fails. A page without an error boundary goes blank.
-`node scripts/ui-shot.mjs --routes /<lazy route> --stale-chunk` loads the entry, answers every later script file with the page, then moves to the route. The browser's own module-load errors are expected in this mode and are not counted. Pass means a visible alert with text and a visible reload button; a blank page fails.
+`node scripts/ui-shot.mjs --routes /<lazy route> --stale-chunk` loads the entry, answers every later script file with the page, then moves to the route. The browser's own module-load errors are expected in this mode and are not counted. The page loads again by itself; pass means its status text and the link to the drafts are visible after three tries; a blank page fails.
 
 ## 9. Before and after, and what goes in the PR
 - Take "before" shots first: `--out docs/screenshots/<task>/before`. After the fix: `--out docs/screenshots/<task>/after`. Same routes, widths, themes and languages.
