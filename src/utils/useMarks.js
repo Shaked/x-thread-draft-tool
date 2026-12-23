@@ -281,7 +281,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     others.forEach(forget)
   }
 
-  // One PATCH of a mark, then one resolve for the marks it absorbed. `takeRange` as in `settle`.
+  // One PATCH of a mark, then one resolve for the marks it absorbed. `takeRange` is the `range` of `settle`.
   const patchKeeper = async (queue, body, takeRange = false) => {
     const others = takeAbsorbed(queue)
     try {

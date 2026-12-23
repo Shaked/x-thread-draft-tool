@@ -240,6 +240,26 @@ describe('ShareLinkButton for a locked draft', () => {
     expect(await decryptSnapshot(link.slice(-43), body.snapshot)).toEqual({ title: 'Secret title', posts: [{ id: 'p1', text: 'secret words', embeddedTweet: null }] })
   })
 
+  it('copies a one-time X preview link of a locked draft: only ciphertext goes up, with no lifetime', async () => {
+    const { pair, pub, setUnlocked } = await lockedSetup()
+    setUnlocked({ privateKey: pair.privateKey, publicJwk: pub })
+    createShareTokenMock.mockReset().mockResolvedValue(TOKEN)
+    const user = userEvent.setup()
+    const writeText = mockClipboard()
+    renderWithToast(<ShareLinkButton draftId={ID} locked />)
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('menuitem', { name: 'One-time X preview link' }))
+
+    expect(await screen.findByText(/one-time x-thread link copied/i)).toBeInTheDocument()
+    const link = writeText.mock.calls[0][0]
+    expect(link).toMatch(/#k=[A-Za-z0-9_-]{43}$/)
+    expect(link.startsWith(`${window.location.origin}/x-thread-preview/${TOKEN}#k=`)).toBe(true)
+    const [id, body] = createShareTokenMock.mock.calls[0]
+    expect(id).toBe(ID)
+    expect(Object.keys(body)).toEqual(['snapshot'])
+    expect(JSON.stringify(body)).not.toMatch(/secret words|Secret title/)
+  })
+
   it('asks to unlock the key first when it is locked, and uploads nothing', async () => {
     await lockedSetup()
     createShareTokenMock.mockReset()
