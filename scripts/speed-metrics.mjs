@@ -79,6 +79,26 @@ function sortKeys(value) {
 }
 export const stableJson = (value) => `${JSON.stringify(sortKeys(value), null, 2)}\n`
 
+// Running seconds of some workflow runs: their longest chain of jobs, without the time a job waits for a runner (plan
+// section 1). A job follows the last job of its run that ended before it was created, so `needs` and re-runs count. A
+// re-run lists the jobs it did not run again as copies, created after they started: those are dropped.
+// Only jobs with a runner count: GitHub also lists checks that a bot posted, and skipped jobs. A run with none counts in
+// full. Only a run that can still be the longest has its jobs read.
+async function runningSecs(runs, start, api, filter) {
+  let longest = 0
+  for (const run of [...runs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))) {
+    if (secs(run.created_at, run.updated_at) <= longest) continue
+    const jobs = (await api.jobsForRun(run.id, filter)).filter((j) => j.runner_id && j.completed_at && Date.parse(j.started_at) >= Date.parse(j.created_at))
+    const chains = []
+    for (const job of jobs.sort((a, b) => Date.parse(a.completed_at) - Date.parse(b.completed_at))) {
+      const before = chains.filter((c) => Date.parse(c.end) <= Date.parse(job.created_at)).at(-1)
+      chains.push({ end: job.completed_at, running: secs(job.started_at, job.completed_at) + (before?.running ?? 0) })
+    }
+    longest = Math.max(longest, ...(chains.length ? chains.map((c) => c.running) : [secs(start, run.updated_at)]))
+  }
+  return longest
+}
+
 // Measures one merged pull request. `api` is the client from githubApi() or a test fake.
 export async function measurePull(pr, api) {
   const flags = []
@@ -90,7 +110,8 @@ export async function measurePull(pr, api) {
   if (firsts.some((r) => r.name === 'Tests')) {
     const start = minDate(firsts.map((r) => r.run_started_at))
     ciEnd = maxDate(firsts.map((r) => r.updated_at))
-    ci = { running: secs(start, ciEnd), queue: secs(minDate(firsts.map((r) => r.created_at)), start) }
+    const running = await runningSecs(firsts, start, api, 'all')
+    ci = { running, queue: secs(minDate(firsts.map((r) => r.created_at)), ciEnd) - running }
   } else flags.push('missing_ci')
 
   let merge = null
@@ -134,8 +155,9 @@ export async function measurePull(pr, api) {
         )
       : null
     if (run) {
-      // run_started_at is the latest attempt's start (a re-run); the wait before it is queue time.
-      smoke = { running: secs(run.run_started_at, run.updated_at), queue: secs(run.created_at, run.run_started_at) }
+      // The latest attempt only (a re-run); the wait before it is queue time.
+      const running = await runningSecs([run], run.run_started_at, api, 'latest')
+      smoke = { running, queue: secs(run.created_at, run.updated_at) - running }
     } else flags.push('missing_smoke')
 
     if (ci && vercel && smoke) total = ci.running + vercel.running + smoke.running
@@ -229,11 +251,11 @@ export function renderMarkdown({ mode, summary, prs }) {
       lines.push(`| ${kindLabel} | ${STAGE_LABEL[stage]} | ${st.n} | ${cell(st.median)} | ${cell(st.p90)} | ${cell(st.limit)} | ${st.over ? 'yes' : 'no'} | ${change} |`)
     }
   }
-  lines.push('', '| PR | Kind | CI | Merge wait | Vercel | Smoke | Total | Flags |', '|---|---|---|---|---|---|---|---|')
+  lines.push('', '| PR | Kind | CI | Merge wait | Vercel | Smoke | Total | Waiting | Flags |', '|---|---|---|---|---|---|---|---|---|')
   for (const pr of prs) {
     const s = pr.stages
     const flags = pr.flags.length ? pr.flags.join(', ') : '-'
-    lines.push(`| #${pr.number} | ${pr.kind} | ${cell(s.ci?.running)} | ${cell(s.merge?.wait)} | ${cell(s.vercel?.running)} | ${cell(s.smoke?.running)} | ${cell(pr.total)} | ${flags} |`)
+    lines.push(`| #${pr.number} | ${pr.kind} | ${cell(s.ci?.running)} | ${cell(s.merge?.wait)} | ${cell(s.vercel?.running)} | ${cell(s.smoke?.running)} | ${cell(pr.total)} | ${cell((s.ci?.queue ?? 0) + (s.smoke?.queue ?? 0))} | ${flags} |`)
   }
   return `${lines.join('\n')}\n`
 }
@@ -297,8 +319,9 @@ export function githubApi({ token, repo, fetchImpl = fetch, sleep = realSleep })
       out.sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at))
       return count ? out.slice(0, count) : out
     },
-    async jobsForRun(runId) {
-      return (await get(`/actions/runs/${runId}/jobs?per_page=100`)).jobs ?? []
+    // `filter`: the jobs of the latest attempt, or of all attempts.
+    async jobsForRun(runId, filter = 'latest') {
+      return (await get(`/actions/runs/${runId}/jobs?per_page=100&filter=${filter}`)).jobs ?? []
     },
     // The open speed gate issue (label task, the title below), or null.
     async openGateIssue() {
