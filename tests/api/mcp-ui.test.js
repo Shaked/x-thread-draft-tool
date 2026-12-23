@@ -110,10 +110,21 @@ describe.each([MODERN, LEGACY, EARLIER])('UI views, protocol %s', (version) => {
     expect(item._meta['openai/widgetPrefersBorder']).toBe(true)
   })
 
-  it('a wrong ?v= is not found', async () => {
-    const bad = 'ui://x-thread/thread.html?v=000000000000'
-    const { body } = await rpc(version, 'resources/read', { uri: bad })
-    expect(body.error.code).toBe(version === MODERN ? -32602 : -32002)
+  it('an address from an earlier version gives the current view under that address (Grok keeps old tool lists)', async () => {
+    for (const name of ['thread', 'drafts', 'share']) {
+      const now = await rpc(version, 'resources/read', { uri: uiResourceUri(name) })
+      const uri = `ui://x-thread/${name}.html?v=f43a0ab1d4a2`
+      const { body } = await rpc(version, 'resources/read', { uri })
+      if (version !== EARLIER) expectValid(version, 'ReadResourceResult', body.result)
+      expect(body.result.contents).toEqual([{ ...now.body.result.contents[0], uri }])
+    }
+  })
+
+  it('an unknown view, or an address without a well-formed ?v=, is not found', async () => {
+    for (const uri of ['ui://x-thread/other.html?v=000000000000', 'ui://x-thread/thread.html', 'ui://x-thread/thread.html?v=1']) {
+      const { body } = await rpc(version, 'resources/read', { uri })
+      expect(body.error.code, uri).toBe(version === MODERN ? -32602 : -32002)
+    }
   })
 
   it('an unsigned request is still 401', async () => {
