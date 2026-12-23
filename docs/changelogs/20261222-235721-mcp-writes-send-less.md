@@ -1,6 +1,7 @@
 # AI apps read less after each new draft
 
-- When an AI app creates, copies or restores a draft, the answer leaves out details that say nothing. In a test with 20 posts its list of posts was about a fifth shorter.
+- When an AI app creates, copies or restores a draft, the answer leaves out details that say nothing.
+- In a test with 20 posts, the list of posts in the answer was about a fifth shorter.
 
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1026
