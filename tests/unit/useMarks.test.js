@@ -235,6 +235,38 @@ describe('useMarks: optimistic writes', () => {
     expect(marksApi.list).toHaveBeenCalledTimes(2)
   })
 
+  it('two changes of a mark that fail together, the second because the mark is gone, leave the other marks on the screen', async () => {
+    const other = serverMark({ id: 'm2', start: 4, end: 7, quote: 'two' })
+    const { result } = start({ marks: [serverMark(), other] })
+    await settle()
+    marksApi.list.mockRejectedValue(Object.assign(new Error('down'), { status: 503 }))
+    marksApi.update.mockRejectedValueOnce(Object.assign(new Error('down'), { status: 503 })).mockRejectedValueOnce(Object.assign(new Error('gone'), { status: 404 }))
+    // One `act`: React runs the state updates of both failures in one render, after the second has dropped the mark. The tap on the other
+    // mark goes first, so that no update of the list is worked out early.
+    await act(async () => {
+      result.current.grow('m2', { start: 4, end: 13, quote: 'two three' })
+      result.current.update('m1', { note: 'a' })
+      result.current.update('m1', { note: 'b' })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['m2'])
+  })
+
+  it('a change that fails after the list was read without its mark does not bring the mark back', async () => {
+    const other = serverMark({ id: 'm2', start: 4, end: 7, quote: 'two' })
+    const { result, notify } = start({ marks: [serverMark(), other] })
+    await settle()
+    let fail
+    marksApi.update.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    act(() => void result.current.update('m1', { note: 'a' }))
+    marksApi.list.mockResolvedValue(answer([other]))
+    await act(() => result.current.reload())
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['m2'])
+    await act(async () => fail(Object.assign(new Error('down'), { status: 503 })))
+    expect(result.current.marks.map((mark) => mark.id)).toEqual(['m2'])
+    expect(notify).toHaveBeenCalledWith('Mark not saved. Check your connection.', 'danger')
+  })
+
   it('a poll answer that crosses a write is dropped, so it cannot undo a tap', async () => {
     const { result } = start({ marks: [serverMark()] })
     await settle()

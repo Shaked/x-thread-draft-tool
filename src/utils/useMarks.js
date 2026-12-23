@@ -225,7 +225,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const rollback = (queue, error) => {
     const creating = String(queue.id).startsWith(LOCAL)
     if (error?.status === 404 || creating) forget(queue)
-    else setList((marks) => marks.map((mark) => (mark.id === queue.id ? confirmed.current.get(queue.id) : mark)))
+    else if (confirmed.current.has(queue.id)) settle(queue, confirmed.current.get(queue.id), true)
     say(failureOf(error, { creating }))
     reload()
   }

@@ -1,30 +1,42 @@
 import { useContext } from 'react'
+import { CopiedStatus } from '../ui/CopyButton'
+import IconButton from '../ui/IconButton'
 import Menu from '../ui/Menu'
 import { LockedDraftContext } from '../utils/lockedDrafts.js'
-import { copyImage, copyPost, copyPostText, copyText } from '../utils/clipboard.js'
-import { useCopyToast } from '../utils/useCopied.js'
+import { copyImage, copyPost, copyPostText, copyText, imageUrlOf } from '../utils/clipboard.js'
+import { useCopied } from '../utils/useCopied.js'
 
-const imageUrlOf = (img) => (typeof img === 'string' ? img : img?.url)
-
-// The Copy menu in a post's header: the whole post, or one part. An item shows only when the post has that part (#679).
+// The Copy button in a post's header. A post with one part (only text, say) is copied at once. A post with more opens a menu
+// next to the button: the whole post, or one part (#679). The menu stays open after a copy, so the next part is one tap away.
 // It also works in read-only views, so it never checks for them.
-export default function PostCopyMenu({ post: given, index }) {
-  const run = useCopyToast()
+export default function PostCopyMenu({ post, index }) {
+  const [copied, run] = useCopied()
   // A locked draft's images are sealed files (#398): the menu copies text and link only; the picture's Download gives the file.
   const sealedImages = useContext(LockedDraftContext)
-  const post = sealedImages ? { ...given, images: [] } : given
   const text = post?.text || ''
   const link = post?.embeddedTweet || ''
-  const images = (post?.images || []).slice(0, 4)
-  const items = []
-  if (text || link || images.length) items.push({ label: 'Copy all', onSelect: () => run(() => copyPost(post), 'Copied post') })
-  if (text) items.push({ label: 'Copy text', onSelect: () => run(() => copyPostText(post), 'Copied text') })
-  if (link) items.push({ label: 'Copy link', onSelect: () => run(() => copyText(link), 'Copied link') })
-  images.forEach((img, i) => items.push({ label: `Copy image ${i + 1}`, onSelect: () => run(() => copyImage(imageUrlOf(img)), `Copied image ${i + 1}`) }))
+  const images = sealedImages ? [] : (post?.images || []).slice(0, 4)
+  const parts = [
+    text && { name: 'text', copy: () => copyPostText(post) },
+    link && { name: 'link', copy: () => copyText(link) },
+    ...images.map((img, i) => ({ name: `image ${i + 1}`, copy: () => copyImage(imageUrlOf(img)) }))
+  ].filter(Boolean)
+  const label = `Copy post ${index + 1}`
+  const all = { label: 'Copy all', name: 'post', copy: () => copyPost({ ...post, images }) }
+  const items = [all, ...parts].map(({ name, label: itemLabel = `Copy ${name}`, copy }) => ({
+    label: copied === name ? `Copied ${name}` : itemLabel,
+    icon: copied === name ? 'check' : undefined,
+    keepOpen: true,
+    onSelect: () => run(name, copy)
+  }))
   return (
-    <Menu
-      trigger={{ iconOnly: true, icon: 'copy', label: `Copy post ${index + 1}`, disabled: items.length === 0 }}
-      items={items}
-    />
+    <>
+      {parts.length > 1 ? (
+        <Menu anchored trigger={{ iconOnly: true, icon: 'copy', label }} items={items} />
+      ) : (
+        <IconButton icon={copied ? 'check' : 'copy'} label={copied ? 'Copied' : label} disabled={parts.length === 0} onClick={() => run(parts[0].name, parts[0].copy)} />
+      )}
+      <CopiedStatus>{copied ? `Copied ${copied}` : ''}</CopiedStatus>
+    </>
   )
 }
