@@ -10,6 +10,8 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+# Every job here is a check of its own: a merge needs all of them green. There is no last job that sums them up (#576): main has
+# no required checks that could read it, and it waited up to 59 s for a runner after the tests were done.
 jobs:
   checks:
     name: Checks (build, lint, knip, slop, jscpd, migration lint, smoke)
@@ -150,25 +152,6 @@ jobs:
       - name: Run unit and API tests (time budget, shard ${{ matrix.shard }}/5)
         run: npm run test:budget -- --shard=${{ matrix.shard }}/5
 
-  # The check that branch protection reads. It never skips: a skipped need counts as passing,
-  # so it runs on every outcome and fails unless every needed job succeeded.
-  unit:
-    name: Unit tests (vitest)
-    needs: [checks, unit-shard]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every needed job passed
-        env:
-          CHECKS: ${{ needs.checks.result }}
-          SHARDS: ${{ needs.unit-shard.result }}
-        run: |
-          echo "checks: $CHECKS, unit shards: $SHARDS"
-          if [ "$CHECKS" != "success" ] || [ "$SHARDS" != "success" ]; then
-            echo "::error::A needed job did not succeed"
-            exit 1
-          fi
-
   # E2E runs in four shards (#470 split one job into three; #576: shard 3/3 took 69 s of tests and set the pace of the whole run).
   # A fifth shard was tried (#576, PR 875): about 20 jobs start at once on a pull request, and the extra job only made the others wait longer for a runner.
   e2e-shard:
@@ -209,10 +192,11 @@ jobs:
 
       # Playwright gives each shard an equal number of tests, but the tests differ in length: one shard ran 72 s while
       # another ran 45 s (#576). The weights are the number of tests per shard, in file order, that make the times equal.
+      # draft-marks.spec.ts and mark-brush.spec.ts each run in one worker, in order: keep them in different shards.
       # When one shard is the slowest on run after run, lower its number and raise the others.
       - name: Run E2E tests
         env:
-          PWTEST_SHARD_WEIGHTS: '126:64:121:118'
+          PWTEST_SHARD_WEIGHTS: '126:97:120:86'
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
       - name: Upload E2E artifacts
@@ -227,25 +211,8 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # The check that branch protection reads for E2E (same name as before the shards). It never skips.
-  e2e:
-    name: E2E tests (playwright)
-    needs: [e2e-shard]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every shard passed
-        env:
-          SHARDS: ${{ needs.e2e-shard.result }}
-        run: |
-          echo "e2e shards: $SHARDS"
-          if [ "$SHARDS" != "success" ]; then
-            echo "::error::An E2E shard did not succeed"
-            exit 1
-          fi
-
   # The picture of each page a changelog entry of this pull request names with `Screens: /<route>` (#805 task 2). It runs
-  # beside the gates: no job depends on it and it is not in the `unit` or `e2e` needs, so it never delays a required check.
+  # beside the gates: no job depends on it, so it never delays a check.
   # The deploy notice downloads the pictures from this run (scripts/changelog-pictures.mjs). No secret is used.
   # It starts after `checks`, so that fewer jobs wait for a runner at the start (#576); `!cancelled()` keeps it when `checks` fails.
   changelog-screens:
