@@ -4,7 +4,7 @@
 - The time spent waiting is still shown, in its own column.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1038
 Screenshot: not needed, only a measuring script changed
 
 ## Technical details
