@@ -4,3 +4,5 @@
 09732225f79c0c40a9a7a0d0ee6981c7ab359496:docs/agents/api.md:curl-auth-header:228
 09732225f79c0c40a9a7a0d0ee6981c7ab359496:docs/agents/api.md:curl-auth-header:225
 09732225f79c0c40a9a7a0d0ee6981c7ab359496:docs/agents/api.md:curl-auth-header:226
+# The PostHog project token in .env.production (PR #1042). It is public: it ships in the page and can only send visits.
+4c766c1d6802e4c8a80095201671567a36f49afa:.env.production:generic-api-key:4

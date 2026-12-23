@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { startMonitoring } from '../../src/utils/monitoring'
+import { safeMessage, scrubSentryEvent, scrubSpan, scrubUrl, scrubVisit } from '../../src/utils/monitoringScrub'
+
+const ORIGIN = 'https://app.test'
+const DRAFT = 'my secret draft'
+
+describe('scrubUrl', () => {
+  it.each([
+    ['/draft/1f0c-22?q=secret#k=key', '/draft/:id'],
+    [`${ORIGIN}/x-thread-preview/token#k=key`, `${ORIGIN}/x-thread-preview/:id`],
+    ['/api/drafts/1f0c/revisions/7/restore', '/api/drafts/:id/revisions/:id/restore'],
+    [`${ORIGIN}/assets/index-BNAs_x.js`, `${ORIGIN}/assets/index-BNAs_x.js`],
+    ['/api/share/token.js', '/api/share/:id'],
+    ['https://store.blob.test/images/secret.png', 'https://store.blob.test'],
+    ['data:text/plain,secret', 'data::address'],
+    ['/', '/']
+  ])('%s becomes %s', (address, expected) => expect(scrubUrl(address, ORIGIN)).toBe(expected))
+})
+
+describe('safeMessage', () => {
+  it.each([
+    'Load failed',
+    "Cannot read properties of undefined (reading 'posts')",
+    "undefined is not an object (evaluating 'draft.posts')",
+    'Importing a module script failed.'
+  ])('keeps what the browser writes: %s', (message) => expect(safeMessage(message, ORIGIN)).toBe(message))
+
+  it('keeps only the number of a React error and the file of a failed load', () => {
+    expect(safeMessage(`Minified React error #31; visit https://react.dev/errors/31?args[]=${DRAFT}`, ORIGIN)).toBe('Minified React error #31')
+    expect(safeMessage(`Failed to fetch dynamically imported module: ${ORIGIN}/assets/a-1.js`, ORIGIN)).toBe(
+      `Failed to fetch dynamically imported module: ${ORIGIN}/assets/a-1.js`
+    )
+  })
+
+  it.each([`Unexpected token 'm', "${DRAFT}" is not valid JSON`, `Load failed ${DRAFT}`, DRAFT, undefined])('does not send: %s', (message) =>
+    expect(safeMessage(message, ORIGIN)).toBe('(message not sent)')
+  )
+})
+
+describe('no report carries draft text', () => {
+  it('an error event', () => {
+    const frame = { filename: `${window.location.origin}/assets/index-1.js`, function: 'save', lineno: 1, colno: 2, vars: { DRAFT }, context_line: DRAFT }
+    const sent = scrubSentryEvent({
+      event_id: '1', level: 'error', message: DRAFT, extra: { DRAFT }, user: { username: DRAFT }, transaction: `/draft/${DRAFT}`,
+      request: { url: `${window.location.origin}/draft/${DRAFT}`, query_string: DRAFT, headers: { Referer: DRAFT } },
+      contexts: { trace: { trace_id: 't', span_id: 's', data: { DRAFT } }, state: { DRAFT } },
+      exception: { values: [{ type: 'SyntaxError', value: DRAFT, mechanism: { type: 'x', handled: false, data: { DRAFT } }, stacktrace: { frames: [frame] } }] },
+      breadcrumbs: [{ category: 'fetch', message: DRAFT, data: { method: 'PUT', url: `/api/drafts/${DRAFT}`, body: DRAFT, status_code: 500 } }]
+    })
+    expect(JSON.stringify(sent)).not.toContain('secret')
+    expect(sent.exception.values[0].type).toBe('SyntaxError')
+    expect(sent.exception.values[0].stacktrace.frames[0]).toMatchObject({ filename: frame.filename, function: 'save', lineno: 1, colno: 2 })
+    expect(sent.breadcrumbs[0].data).toEqual({ method: 'PUT', status_code: 500, url: '/api/drafts/:id' })
+  })
+
+  it('a stack with message lines that look like code lines', () => {
+    const file = `${window.location.origin}/assets/index-1.js`
+    const frames = [
+      { filename: 'https://x.com', function: 'my secret line ' },
+      { filename: 'secret', function: 'secretWho' },
+      { filename: file, function: 'secretWord', lineno: 1, colno: 2 },
+      { filename: file, function: 'a secret sentence', lineno: 1, colno: 2 },
+      { filename: file, function: 'Object.save [as onSave]', lineno: 3, colno: 4 }
+    ]
+    const sent = scrubSentryEvent({ exception: { values: [{ type: 'Error', value: 'it broke\nat secretWord', stacktrace: { frames } }] } })
+    expect(sent.exception.values[0].stacktrace.frames.map((frame) => frame.function)).toEqual(['?', '?', 'Object.save [as onSave]'])
+    expect(JSON.stringify(sent)).not.toContain('secret')
+  })
+
+  it('a timing', () => {
+    const sent = scrubSpan({
+      name: `GET /api/drafts/${DRAFT}`, is_segment: false,
+      attributes: { 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/secret', 'url.query': 'secret', 'lcp.element': DRAFT, 'device.processor_count': 8, 'network.connection.rtt': 50, size: 3 }
+    })
+    expect(JSON.stringify(sent)).not.toContain('secret')
+    expect(sent.name).toBe('GET /api/drafts/:id')
+    expect(sent.attributes).toEqual({ 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/:id', size: 3 })
+  })
+
+  it('a page visit, and any other PostHog event is dropped', () => {
+    const properties = { $browser: 'Safari', $current_url: '/draft/secret#k=secret', $pathname: '/draft/secret', title: DRAFT, $referrer: '/draft/secret' }
+    const sent = scrubVisit({ event: '$pageview', uuid: 'u', properties, $set: { DRAFT }, $set_once: { $initial_current_url: DRAFT } })
+    expect(JSON.stringify(sent)).not.toContain('secret')
+    expect(sent.properties).toEqual({ $browser: 'Safari', $current_url: '/draft/:id', $pathname: '/draft/:id' })
+    expect(scrubVisit({ event: '$autocapture', properties })).toBeNull()
+  })
+})
+
+describe('startMonitoring', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('loads nothing on a host that is not the deployed app', () => {
+    const load = vi.fn()
+    startMonitoring({ load })
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('waits for the page load, then hands over the errors that came before', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive')
+    const start = vi.fn()
+    const load = vi.fn(async () => ({ start }))
+    startMonitoring({ environment: 'test', load })
+    const error = new Error('early')
+    window.dispatchEvent(new ErrorEvent('error', { error }))
+    expect(load).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('load'))
+    await vi.waitFor(() => expect(start).toHaveBeenCalledWith('test', [error]))
+  })
+
+  it('a failed load of the reports does not reach the app', async () => {
+    const load = vi.fn(() => Promise.reject(new Error('blocked')))
+    startMonitoring({ environment: 'test', load })
+    await vi.waitFor(() => expect(load).toHaveBeenCalled())
+  })
+})
