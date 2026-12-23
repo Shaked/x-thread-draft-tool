@@ -99,6 +99,13 @@ describe('MCP tools on a locked draft (#397)', () => {
     expectNoContent(res, draft)
   })
 
+  it('get_draft with view card answers a locked draft as a full read (#1021)', async () => {
+    const draft = await makeLocked()
+    const res = await tool('get_draft', { id: draft.id, view: 'card' })
+    expect(res).toEqual(await tool('get_draft', { id: draft.id }))
+    expectNoContent(res, draft)
+  })
+
   it('get_draft_outline: counts and X length, no preview, no tweet or image list', async () => {
     const draft = await makeLocked()
     const res = await tool('get_draft_outline', { id: draft.id })

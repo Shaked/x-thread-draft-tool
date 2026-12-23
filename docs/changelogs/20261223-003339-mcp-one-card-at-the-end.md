@@ -6,7 +6,7 @@
 
 Use: Ask an AI app to change a few posts of a draft, then look at the one card at the end.
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1028
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1029
 
 ## Technical details
 
