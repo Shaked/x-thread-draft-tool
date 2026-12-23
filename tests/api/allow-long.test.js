@@ -9,7 +9,7 @@ import { createApiToken } from '../../server/tokens.js'
 import { apiRequest, APP_URL, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
-const REFUSAL = (n) => `Post is ${n} characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`
+const REFUSAL = (n, which = 'Post') => `${which} is ${n} characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).`
 let db
 let alice
 let cookie
@@ -66,6 +66,26 @@ describe('#719 allow_long on the personal-token API', () => {
     expect((await stored()).posts[0].text).toBe('a'.repeat(281))
   })
 
+  it('names every long post of a list in one answer, with its place and length (#1045)', async () => {
+    const list = [post('short', '1'), post('b'.repeat(281), '2'), post('short', '3'), post('ש'.repeat(300), '4')]
+    const error = 'posts are over 280 characters as X counts them: post 2 (281), post 4 (300). Ask the user; send allow_long: true to keep them (X Premium shows Show more).'
+    const before = await count()
+    expect((await (await viaToken('POST', '/api/drafts', { posts: list })).json()).error).toBe(`2 ${error}`)
+    const res = await mcp('create_draft', { posts: list.map(({ text }) => ({ text })) })
+    expect(res.isError).toBe(true)
+    expect(res.content[0].text).toContain(error)
+    expect(await count()).toBe(before)
+    const one = await viaToken('POST', '/api/drafts', { posts: list.slice(0, 3) })
+    expect((await one.json()).error).toBe(REFUSAL(281, 'Post 2'))
+  })
+
+  it('does not name a long post that the draft already stores', async () => {
+    const old = post('a'.repeat(290), 'old')
+    await viaToken('PATCH', `/api/drafts/${draft.id}`, { posts: [old, post('short', 'b')], allow_long: true })
+    const res = await viaToken('PATCH', `/api/drafts/${draft.id}`, { posts: [old, post('b'.repeat(281), 'b')] })
+    expect((await res.json()).error).toBe(REFUSAL(281, 'Post 2'))
+  })
+
   it('a non-boolean allow_long is a 400', async () => {
     const res = await viaToken('POST', '/api/drafts', { posts: [post('a'.repeat(281))], allow_long: 'true' })
     expect(res.status).toBe(400)
@@ -102,7 +122,7 @@ describe('#719 MCP create_draft and update_draft', () => {
     const before = await count()
     const res = await mcp('create_draft', { posts: [{ text: 'fine' }, { text: 'a'.repeat(281) }] })
     expect(res.isError).toBe(true)
-    expect(JSON.stringify(res.content)).toContain(REFUSAL(281))
+    expect(JSON.stringify(res.content)).toContain(REFUSAL(281, 'Post 2'))
     expect(await count()).toBe(before)
   })
 
@@ -151,7 +171,7 @@ describe('#719 MCP create_draft and update_draft', () => {
     const before = await count()
     const refused = await mcp('create_thread_from_text', { text, max_chars: 500 })
     expect(refused.isError).toBe(true)
-    expect(JSON.stringify(refused.content)).toMatch(/over 280\. Ask the user; send allow_long: true/)
+    expect(JSON.stringify(refused.content)).toMatch(/posts are over 280 characters as X counts them: post 1 \(\d+\), .*Ask the user; send allow_long: true/)
     expect(await count()).toBe(before)
     const saved = await mcp('create_thread_from_text', { text, max_chars: 500, allow_long: true })
     expect(saved.isError).not.toBe(true)
@@ -177,7 +197,7 @@ describe('#719 a stored long post sent back unchanged', () => {
     expect((await viaToken('PATCH', url, { posts: [post('short edited', 'short'), post('a'.repeat(300), 'long')] })).status).toBe(200)
     const grown = await viaToken('PATCH', url, { posts: [post('short edited', 'short'), post('a'.repeat(301), 'long')] })
     expect(grown.status).toBe(400)
-    expect((await grown.json()).error).toBe(REFUSAL(301))
+    expect((await grown.json()).error).toBe(REFUSAL(301, 'Post 2'))
     const moved = await viaToken('PATCH', url, { posts: [post('a'.repeat(300), 'other-id'), post('short', 'short')] })
     expect(moved.status).toBe(400)
   })
