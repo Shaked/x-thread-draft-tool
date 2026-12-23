@@ -1,9 +1,9 @@
 // Sentry (errors, and the speed of one page load in ten) and PostHog (page visits). A separate file, loaded after the app
 // has started (monitoring.js), so neither slows the first screen. Everything sent goes through monitoringScrub.js.
-import { breadcrumbsIntegration, browserTracingIntegration, captureException, init } from '@sentry/react'
+import { breadcrumbsIntegration, browserTracingIntegration, captureException, captureMessage, init } from '@sentry/react'
 import posthog from 'posthog-js/dist/module.slim.no-external'
 import { AnalyticsExtensions } from 'posthog-js/dist/extension-bundles'
-import { scrubSentryEvent, scrubSpan, scrubVisit } from './monitoringScrub'
+import { FAILED_START, scrubSentryEvent, scrubSpan, scrubVisit } from './monitoringScrub'
 import { localBuildInfo } from './version'
 
 const { VITE_SENTRY_DSN, VITE_POSTHOG_PROJECT_TOKEN, VITE_POSTHOG_HOST } = import.meta.env
@@ -49,6 +49,16 @@ function startPostHog() {
     advanced_disable_flags: true,
     before_send: scrubVisit,
     __extensionClasses: { historyAutocapture: AnalyticsExtensions.historyAutocapture }
+  })
+}
+
+// The app opens by itself after a failed start (index.html), so this goes out from the try that worked. From the third failure on
+// the person has waited for some seconds: that is an error.
+export function reportFailedStarts(causes) {
+  const many = causes.length > 2
+  captureMessage(many ? FAILED_START.many : FAILED_START.few, {
+    level: many ? 'error' : 'warning',
+    tags: { 'start.failures': causes.length, 'start.causes': causes.join(' ') }
   })
 }
 
