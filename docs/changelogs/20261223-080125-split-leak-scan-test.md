@@ -4,7 +4,7 @@
 - It is now two files. Every check in it still runs.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1044
 Screenshot: not needed, only tests changed
 
 ## Technical details
