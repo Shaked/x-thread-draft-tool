@@ -272,7 +272,7 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
     expect(body.result.tools.filter((tool) => tool._meta).map((tool) => tool.name).sort()).toEqual(Object.keys(VIEW_OF).sort())
   })
 
-  it('list_drafts: the editor base is in _meta; content and structuredContent are the REST body, unchanged', async () => {
+  it('list_drafts: the editor base is in _meta; content and structuredContent are the REST body when there are no more drafts', async () => {
     await call('create_draft', { title: 'Listed', posts: [{ text: 'Hello' }] })
     const listed = await call('list_drafts', {})
     expect(listed.isError).not.toBe(true)
