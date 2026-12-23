@@ -179,4 +179,5 @@ caller (`web`, `token`, `ci` or `anon`; MCP calls by app family: `mcp:claude`, `
   Not counted: refused calls that end as a protocol error, and `structuredContent`, which some AI apps may also give their model.
 - `METRICS_DISABLED=1` turns the write off. A failed write logs `[metrics] write failed` and never changes the answer.
 - Read them on `/admin/metrics` or with `admin_metrics`. The tools `admin_metrics` and `admin_metrics_series` give the numbers of the REST
-  answer without the empty ones: a 0 or a percentile with too few samples is left out, and a point is `[time, value]` (#1045). Tokens by tool: `by=op`; by AI app: `by=caller`.
+  answer without the empty ones: a 0 or a percentile with too few samples is left out, and a point is
+  `[time, value]`, with the request count added for a percentile (#1045). Tokens by tool: `by=op`; by AI app: `by=caller`.

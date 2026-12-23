@@ -84,7 +84,7 @@ const ADMIN_TOOLS = [
   {
     name: 'admin_metrics',
     description:
-      'Request metrics for one window: requests, errors (4xx, 429, 5xx, tool errors), cold starts and latency percentiles, grouped by route, operation or caller. The result skips a number that is 0 and a percentile with too few samples. tokens: estimated tokens that assistants wrote (in) and read (out) over the measured MCP calls; use by op or caller.',
+      'Request metrics for one window: requests, errors (4xx, 429, 5xx, tool errors), cold starts and latency percentiles, grouped by route, operation or caller. The result skips a number that is 0 and a percentile with too few samples. op - means a request that is no MCP call. tokens: estimated tokens that assistants wrote (in) and read (out) over the measured MCP calls; use by op or caller.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -93,12 +93,12 @@ const ADMIN_TOOLS = [
         route: { type: 'string', maxLength: 120, description: 'Only this route, as the result names it (for example GET /drafts/:id), or unmatched.' }
       }
     },
-    run: async (args, { rest }) => shortenMetrics(await rest('GET', `/admin/metrics${queryOf(args, ['window', 'by', 'route'])}`))
+    run: async (args, { rest }) => shortenMetrics(await rest('GET', `/admin/metrics${queryOf(args, ['window', 'by', 'route'])}`), args.by)
   },
   {
     name: 'admin_metrics_series',
     description:
-      'One metric over time: requests, errors_5xx, errors_4xx, rate_limited, cold_starts, p50, p95, p99 (optionally for one route), or one product number (signups, active_users_24h, db_bytes, and the other daily counts). Hourly points up to 7 days, daily points after that, each [UTC time, value]. Null means no data.',
+      'One metric over time: requests, errors_5xx, errors_4xx, rate_limited, cold_starts, p50, p95, p99 (optionally for one route), or one product number (signups, active_users_24h, db_bytes, and the other daily counts). Hourly points up to 7 days, daily points after that, each [UTC time, value]; p50, p95 and p99 add the request count. Null means no data, or too few requests for a percentile.',
     inputSchema: {
       type: 'object',
       properties: {
