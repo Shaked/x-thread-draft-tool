@@ -6,6 +6,7 @@ import './Toast.css'
 
 const TOAST_MS = 4000
 const ToastContext = createContext(null)
+const DismissToastContext = createContext(() => {})
 
 // Rare UI's toast (feature flag "Components", src/utils/skin.js). Its chunk loads when the provider mounts with the
 // flag on, or at the first toast after the flag is switched on. Until it is mounted, toasts show as they always did.
@@ -27,6 +28,7 @@ export function ToastProvider({ children }) {
   const hide = useCallback(() => {
     clearTimeout(timer.current)
     setCurrent(null)
+    dismissRare.current?.()
   }, [])
 
   const loadRare = useCallback(() => {
@@ -71,7 +73,7 @@ export function ToastProvider({ children }) {
   const danger = current?.tone === 'danger'
   return (
     <ToastContext.Provider value={value}>
-      {children}
+      <DismissToastContext.Provider value={hide}>{children}</DismissToastContext.Provider>
       {createPortal(
         <>
           <div className="ui-toast-region">
@@ -108,3 +110,6 @@ export function useToast() {
   if (!toast) throw new Error('useToast needs a ToastProvider')
   return toast
 }
+
+// Takes the message on screen away. A Menu calls it when it opens: a toast sits above everything, so it would hide the menu's items.
+export const useDismissToast = () => useContext(DismissToastContext)

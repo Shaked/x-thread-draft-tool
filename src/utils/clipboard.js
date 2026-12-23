@@ -7,7 +7,7 @@ export async function copyText(text) {
   await navigator.clipboard.writeText(text)
 }
 
-const imageUrlOf = (img) => (typeof img === 'string' ? img : img.url)
+export const imageUrlOf = (img) => (typeof img === 'string' ? img : img?.url)
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 

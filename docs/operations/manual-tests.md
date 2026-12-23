@@ -22,6 +22,7 @@ Nothing waits for these. CI cannot do them: they need a real phone, a real sign-
 |---|---|---|---|
 | Bottom bar and spacing | Chrome on iPhone | Open the list and a draft, scroll to the end | The bar touches the bottom, no blank strip, even side margins |
 | Drag posts | iPhone or Android; Safari on a Mac | Drag the second post above the first by its grip | It moves, the page does not scroll, the order is saved |
+| Copy a post | iPhone | On a post with a link, tap Copy, **Copy text**, then **Copy link**; tap Copy again | The menu is by the button and stays open, each tap shows a tick and copies, and the last tap closes it |
 | Mark text | Phone | Select text in edit mode, **Mark text**, save a Hebrew note; then a long press and a short brush stroke in Mark words | The selection and keyboard behave; the stroke marks the expected words |
 | Live update | Browser and an AI app | With a draft open, change post 2 from the AI app while you type in post 1 | Post 2 changes within about 5 seconds; your typing stays |
 | Sign in again to save | Admin, sign-in older than 7 days | Change a flag | The pop-up closes by itself and "Flag saved." shows, with no second Save |
