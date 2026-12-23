@@ -18,6 +18,8 @@ function startSentry(environment) {
     },
     // The default adds the host to a failed request's own message, which many screens show.
     enhanceFetchErrorMessages: false,
+    // The default reports how many timings were left out, on nearly every page load.
+    sendClientReports: false,
     integrations: (defaults) => [
       // BrowserSession sends a report on every page load, also when nothing failed.
       ...defaults.filter(({ name }) => !['Breadcrumbs', 'BrowserSession', 'Console'].includes(name)),
