@@ -11,7 +11,9 @@ export function startMonitoring({
 } = {}) {
   if (!environment) return
   const early = [] // errors from before Sentry is ready
-  const keep = (event) => early.push(event.error ?? event.reason)
+  const keep = ({ error, reason }) => {
+    if (error ?? reason) early.push(error ?? reason)
+  }
   window.addEventListener('error', keep)
   window.addEventListener('unhandledrejection', keep)
   const begin = async () => {

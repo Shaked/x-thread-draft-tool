@@ -54,13 +54,28 @@ describe('no report carries draft text', () => {
     expect(sent.breadcrumbs[0].data).toEqual({ method: 'PUT', status_code: 500, url: '/api/drafts/:id' })
   })
 
+  it('a stack with message lines that look like code lines', () => {
+    const file = `${window.location.origin}/assets/index-1.js`
+    const frames = [
+      { filename: 'https://x.com', function: 'my secret line ' },
+      { filename: 'secret', function: 'secretWho' },
+      { filename: file, function: 'secretWord', lineno: 1, colno: 2 },
+      { filename: file, function: 'a secret sentence', lineno: 1, colno: 2 },
+      { filename: file, function: 'Object.save [as onSave]', lineno: 3, colno: 4 }
+    ]
+    const sent = scrubSentryEvent({ exception: { values: [{ type: 'Error', value: 'it broke\nat secretWord', stacktrace: { frames } }] } })
+    expect(sent.exception.values[0].stacktrace.frames.map((frame) => frame.function)).toEqual(['?', '?', 'Object.save [as onSave]'])
+    expect(JSON.stringify(sent)).not.toContain('secret')
+  })
+
   it('a timing', () => {
     const sent = scrubSpan({
       name: `GET /api/drafts/${DRAFT}`, is_segment: false,
-      attributes: { 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/secret', 'url.query': 'secret', 'lcp.element': DRAFT, size: 3 }
+      attributes: { 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/secret', 'url.query': 'secret', 'lcp.element': DRAFT, 'device.processor_count': 8, 'network.connection.rtt': 50, size: 3 }
     })
     expect(JSON.stringify(sent)).not.toContain('secret')
-    expect(sent).toMatchObject({ name: 'GET /api/drafts/:id', attributes: { size: 3, 'sentry.op': 'http.client' } })
+    expect(sent.name).toBe('GET /api/drafts/:id')
+    expect(sent.attributes).toEqual({ 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/:id', size: 3 })
   })
 
   it('a page visit, and any other PostHog event is dropped', () => {

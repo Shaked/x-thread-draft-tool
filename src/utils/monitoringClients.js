@@ -16,8 +16,11 @@ function startSentry(environment) {
     dataCollection: {
       userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, stackFrameVariables: false
     },
+    // The default adds the host to a failed request's own message, which many screens show.
+    enhanceFetchErrorMessages: false,
     integrations: (defaults) => [
-      ...defaults.filter(({ name }) => name !== 'Breadcrumbs' && name !== 'Console'),
+      // BrowserSession sends a report on every page load, also when nothing failed.
+      ...defaults.filter(({ name }) => !['Breadcrumbs', 'BrowserSession', 'Console'].includes(name)),
       // The last page changes and API calls before an error; never clicks (they name what was clicked) or console text.
       breadcrumbsIntegration({ console: false, dom: false, sentry: false }),
       browserTracingIntegration({ webVitals: { ignore: ['inp'] } })

@@ -6,16 +6,19 @@ capture stay off.
 
 ## What is sent
 - **Sentry** (organization `shakeds`, project `x-thread-draft-tool`): errors the app did not catch, and the timing of one
-  page load in ten in production (all of them on preview).
+  page load in ten in production (all of them on preview). Nothing goes out for a page load that is not timed and has no
+  error, and nothing about the device beyond the browser's own name for itself.
 - **PostHog** (project 839376, US): page visits in production, without cookies or browser storage.
 - **Never**: draft text, titles, ids, share tokens, the key after `#`, account data. `src/utils/monitoringScrub.js` rebuilds
   every report from a list of allowed fields, so a new field in an SDK is dropped until someone adds it there. An error
   message is sent only when it matches a sentence that the browser or React writes; `JSON.parse`, for one, quotes its input.
+  A stack repeats the message, so its lines are checked too.
 - A new page or API address needs its fixed words in `WORDS` (`monitoringScrub.js`), or they show as `:id`.
 
 ## How it works
 - `src/utils/monitoring.js` starts after the page has loaded and only on the two deployed hosts. It keeps errors from
-  before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file.
+  before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file, which the
+  service worker does not store: a blocker that stops it must not stop the service worker.
 - The addresses in `.env.production` are public: they accept reports and read nothing.
 - Source maps are public, like this repository. Sentry reads them from the site, so no upload and no secret is needed.
 - To try it locally: `VITE_MONITORING_ENV=test npm run build && npx vite preview`. The reports go to the environment `test`.

@@ -49,10 +49,21 @@ export function safeMessage(message, origin) {
   return REACT_ERROR.exec(text)?.[0] ?? (SAFE_MESSAGES.some((safe) => safe.test(text)) ? text : '(message not sent)')
 }
 
-const scrubFrame = ({ filename, function: name, lineno, colno, in_app, debug_id }) => ({
-  filename: filename && /^(https?:|\/)/.test(filename) ? scrubUrl(filename) : filename && '(not a page file)',
-  function: name, lineno, colno, in_app, debug_id
-})
+const words = (text) => text.split(/[^\w$]+/).filter(Boolean)
+const FUNCTION_NAME = /^(new )?[\w$.<>]{1,80}( \[as [\w$]{1,40}\])?$/
+
+/** The stack, in names and places from the code only. A stack starts with the error's message, and Sentry reads a message line
+ *  that looks like a code line as one: a line without a place in a file is dropped, and so is a name the unsent message holds. */
+function scrubFrames(frames, message) {
+  const unsent = new Set(safeMessage(message) === message ? [] : words(String(message ?? '')))
+  return frames
+    ?.filter(({ filename, lineno, colno }) => /^https?:/.test(filename) && lineno && colno)
+    .map(({ filename, function: name, lineno, colno, in_app, debug_id }) => ({
+      filename: scrubUrl(filename),
+      function: FUNCTION_NAME.test(name) && !words(name).some((word) => unsent.has(word)) ? name : '?',
+      lineno, colno, in_app, debug_id
+    }))
+}
 
 /** Sentry's error event, rebuilt from the allowed fields. */
 export function scrubSentryEvent(event) {
@@ -68,7 +79,7 @@ export function scrubSentryEvent(event) {
         type,
         value: safeMessage(value),
         mechanism: mechanism && { type: mechanism.type, handled: mechanism.handled },
-        stacktrace: stacktrace && { frames: stacktrace.frames?.map(scrubFrame) }
+        stacktrace: stacktrace && { frames: scrubFrames(stacktrace.frames, value) }
       }))
     },
     breadcrumbs: breadcrumbs?.map(({ type, category, level: severity, timestamp: at, data = {} }) => ({
@@ -85,7 +96,8 @@ export function scrubSentryEvent(event) {
 }
 
 // Numbers, and the few texts that say what a span is. Element names, page titles and query strings are not here.
-const SPAN_TEXT = /^(sentry\.(op|origin|source|sample_rate|release|environment|sdk\.(name|version)|segment\.id)|http\.(request\.)?method|browser\.(name|version)|network\..*|effectiveConnectionType|connectionType|type)$/
+const SPAN_TEXT = /^(sentry\.(op|origin|source|sample_rate|release|environment|sdk\.(name|version)|segment\.id)|http\.(request\.)?method|browser\.(name|version)|type)$/
+const SPAN_DEVICE = /^(device|network|connection)\.|^(deviceMemory|hardwareConcurrency)$/
 const SPAN_URL = /^(url(\.(full|path))?|http\.url|http\.route)$/
 
 /** A timing (page load, API call): named after its kind and address, with its values limited to what is listed above. */
@@ -93,6 +105,7 @@ export function scrubSpan(span) {
   const all = span.attributes ?? {}
   const attributes = {}
   for (const [key, value] of Object.entries(all)) {
+    if (SPAN_DEVICE.test(key)) continue
     if (typeof value === 'number' || typeof value === 'boolean' || SPAN_TEXT.test(key)) attributes[key] = value
     else if (SPAN_URL.test(key) && typeof value === 'string') attributes[key] = scrubUrl(value)
   }
