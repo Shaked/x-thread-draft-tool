@@ -1,6 +1,6 @@
 # Each release checks for new app problems
 
-- After every release Claude looks for new problems in the app and fixes the real ones. This replaces the check every 4 hours.
+- After each release that Claude makes, it looks for problems people had in the app and fixes the real ones. This replaces the check every 4 hours.
 
 Area: Docs
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1051

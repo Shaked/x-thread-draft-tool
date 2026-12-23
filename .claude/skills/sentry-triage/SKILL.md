@@ -6,7 +6,7 @@ description: Read the new errors in Sentry, fix the real ones by pull request, c
 # Skill: Sentry triage
 
 A run starts after a push to `main` has deployed to production and the smoke test is green (`AGENTS.md`, "Shipping"): the
-session that merged does it, once. A merge of a fix from this skill starts no second run.
+session that merged does it, once, after its Handoff. A merge of a fix from this skill starts no second run.
 
 One run takes the open Sentry issues of this project from "new" to "fixed", "noise" or "needs Shaked". What the app sends, and
 why, is in `docs/plans/front-end-monitoring.md`. To use the skill in another repository, copy it and change this table.
@@ -39,8 +39,7 @@ Then list the pull requests, open and merged, whose branch starts with `claude/s
 
 - **Assigned to Shaked**: if its pull request was merged after our newest note and is live, resolve the issue. Otherwise
   leave it, and leave its pull request, unless `get_issue_activity` shows that it came back after our newest note.
-- **Newest note says "Fix started" and is less than 3 hours old**: another session works on it. Leave the issue and its pull
-  request.
+- **"Fix started" note from another session, less than 3 hours old**: leave the issue and its pull request.
 - **Open pull request, issue not assigned, no such note**: an earlier run stopped halfway. Finish that one first: CI, validator, merge.
 - **Came back**: read `release` of the newest event. It is the commit of the build. Use it only when it is 40 hex characters.
   Ask GitHub if it holds the fix (`gh api repos/<repository>/compare/<merge sha>...<release>`: `ahead` or `identical` means
@@ -65,12 +64,15 @@ Put issues with one cause together. Each one is one of these:
   `release` does not hold it. Resolve it. If the change is not live yet, leave the issue for the next run.
 - **Not clear**: go to section 5. Do not guess a fix, and do not hide the error with a `try` or an extra filter.
 
-Give the reason in one sentence each time you change an issue (`reason` in `update_issue`).
+Two sessions can run this skill at the same time. So read the issue again just before you change or report it, and leave it if
+another session already did. Give the reason in one sentence each time you change an issue (`reason` in `update_issue`).
 
 ## 3. Fix
 
-1. Add the note "Fix started" to every issue with this cause, because two sessions can merge and check at the same time.
-   Then branch from the latest `main`. One cause per pull request.
+1. Claim every issue with this cause. Read its activity again, and skip it when it is now resolved, assigned, or has a "Fix
+   started" note from another session that is less than 3 hours old. Otherwise add the note "Fix started by <link to this
+   session>" and read the activity once more. If two sessions have such a note, the older note wins and the other session
+   leaves the issue. Then branch from the latest `main`. One cause per pull request.
 2. Write a test that fails for the cause. Then fix the cause, not the place where it showed. If no test can show it, say
    why in the pull request.
 3. Follow the repository's rules for tests, changelog and pull requests. Link every

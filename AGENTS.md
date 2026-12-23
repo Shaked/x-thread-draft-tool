@@ -28,7 +28,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - Items that wait for Shaked use `AskUserQuestion`: see `docs/operations/dispatcher-child-prompt.md`.
 
 ### Shipping
-- Standing permission (Shaked): a session nobody dispatched merges when CI is green and the validator approved the final head, then checks production, runs `sentry-triage` if deployed, and posts the Handoff; do not ask, never hold a finished task.
+- Standing permission (Shaked): a session nobody dispatched merges when CI is green and the validator approved the final head, then checks production, posts the Handoff, and runs `sentry-triage` if deployed; do not ask, never hold a finished task.
 - A session the dispatcher starts never merges (`docs/operations/dispatcher.md`, "Merge and close"). Merge commits only, never squash; update a branch by merging `main`.
 - Every PR adds `docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`. A visible change adds its picture line (`docs/operations/changelog.md`).
 - Net lines: `src/ server/ api/ scripts/` may not grow unless the PR body says `Implements docs/plans/<file>.md Task <n>` or `Implements #<issue> Task <n>`.
