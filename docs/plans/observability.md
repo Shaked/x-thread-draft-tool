@@ -176,7 +176,8 @@ most 4 times a day (at most 5 minutes at 0.25 CU each, about 0.08 CU-hours a day
   `server/perf.js`, or `tool:<name>` for a known tool; a `tools/list` is `op = tools/list`, whatever
   `noteRpc` set as its tool), `caller` (`web`, `token`, `mcp`, `ci`, `anon`; with O3, `mcp:claude`,
   `mcp:chatgpt`, `mcp:grok`, `mcp:cli`, `mcp:other`), then the counts `n`, `n_3xx`, `n_4xx`, `n_429`,
-  `n_5xx`, `n_tool_error`, `sum_ms`, `max_ms`, `sum_db_ms`, `sum_q`, `sum_conn`, `cold`, and
+  `n_5xx`, `n_tool_error`, `sum_ms`, `max_ms`, `sum_db_ms`, `sum_q`, `sum_conn`, `cold`, the MCP sizes
+  `n_sized`, `sum_in_tokens`, `sum_out_tokens` (migration `027_mcp_sizes.sql`, #1045), and
   `buckets int[]` with `check (array_lower(buckets, 1) = 1 and array_length(buckets, 1) = 65)`.
   Primary key: (`hour`, `route`, `op`, `caller`). Latency is kept per key, not per status class.
 - `metrics_daily`: the same columns with `day` instead of `hour`.
@@ -322,6 +323,7 @@ Example values, not measured:
       "count": 1240,
       "errors": { "4xx": 3, "429": 0, "5xx": 0, "tool_error": 0 },
       "cold": 12,
+      "tokens": { "calls": 0, "in": 0, "out": 0 },
       "p50": 8.4, "p90": 15.9, "p95": 22.4, "p99": 63.4, "p99_9": null,
       "mean": 10.2, "max": 210.0,
       "low_samples": ["p99_9"],

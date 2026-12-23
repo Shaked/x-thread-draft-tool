@@ -9,7 +9,8 @@ import { getPrompt, listPrompts } from './prompts.js'
 import { getSkill, listSkillResources, listSkills, readSkillResource } from './skills.js'
 import { listUiResources, readUiResource } from './ui/index.js'
 import { RATE_LIMIT_MESSAGE, authorizeAndCount, withinToolRate } from './rate.js'
-import { noteCaller, noteOutcome, noteRpc } from '../perf.js'
+import { noteCaller, noteOutcome, noteRpc, noteTokens } from '../perf.js'
+import { callTokens } from './token-estimate.js'
 import { getVersion } from '../version.js'
 import { SUSPENDED_MESSAGE, admit } from '../suspension.js'
 
@@ -228,6 +229,7 @@ export async function handleMcp(request) {
   const { modern } = checked
   try {
     const result = await dispatch(message, { caller, origin, modern })
+    noteTokens(callTokens(message.method, message.params, result))
     return reply({ jsonrpc: '2.0', id, result: modern ? { resultType: 'complete', ...result } : result })
   } catch (err) {
     if (err instanceof RpcError) {

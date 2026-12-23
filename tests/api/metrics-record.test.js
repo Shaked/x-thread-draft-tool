@@ -156,6 +156,19 @@ describe('MCP calls', () => {
     expect(row.caller).toBe('mcp:claude')
     expect(JSON.stringify(row)).not.toContain('xtc_mcp_claude_web')
   })
+
+  it('stores the estimated tokens of a tool call; a protocol error is not measured (#1045)', async () => {
+    await route(mcpCall('list_drafts'))
+    await route(mcpCall('list_drafts'))
+    await route(mcpCall('no_such_tool'))
+    await flushMetrics()
+    const all = await rows()
+    const listed = all.find((r) => r.op === 'tool:list_drafts')
+    // {"published":false} is 6 estimated tokens.
+    expect([Number(listed.n_sized), Number(listed.sum_in_tokens)]).toEqual([2, 12])
+    expect(Number(listed.sum_out_tokens)).toBeGreaterThan(12)
+    expect(Number(all.find((r) => r.op === 'tools/call').n_sized)).toBe(0)
+  })
 })
 
 describe('rate limit', () => {
@@ -271,6 +284,12 @@ describe('rowOf (pure mapping)', () => {
   it('counts a JSON-RPC error (HTTP 200) in n_4xx and a tool error in n_tool_error', () => {
     const r = rowOf({ ...base, rpcError: true, toolError: true }, 200, 5, at)
     expect([r.n_4xx, r.n_tool_error]).toEqual([1, 1])
+  })
+
+  it('keeps the estimated tokens of a measured call, and 0 for a request that is not measured', () => {
+    const sizes = (r) => [r.n_sized, r.sum_in_tokens, r.sum_out_tokens]
+    expect(sizes(rowOf({ ...base, tokens: { in: 12, out: 340 } }, 200, 5, at))).toEqual([1, 12, 340])
+    expect(sizes(rowOf(base, 200, 5, at))).toEqual([0, 0, 0])
   })
 
   it('names a known tool as tool:<name>, and a tools/list as its method', () => {

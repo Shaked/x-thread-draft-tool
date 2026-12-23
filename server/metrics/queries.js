@@ -23,7 +23,7 @@ export const PRODUCT_COLUMNS = [
 const MAX_GROUPS = 200
 
 // The same columns in metrics_hourly and metrics_daily, in the same order.
-const SOURCE = 'n, n_4xx, n_429, n_5xx, n_tool_error, cold, sum_ms, max_ms, buckets'
+const SOURCE = 'n, n_4xx, n_429, n_5xx, n_tool_error, cold, n_sized, sum_in_tokens, sum_out_tokens, sum_ms, max_ms, buckets'
 
 /** Rows of one window grouped by `by`: at most 200, the biggest count first. Each row has the histogram of its group. */
 export async function groupRows({ by, from, day, route, to = null }) {
@@ -51,6 +51,7 @@ grouped as (
   select ${dims},
     sum(n)::bigint as n, sum(n_4xx)::bigint as n_4xx, sum(n_429)::bigint as n_429, sum(n_5xx)::bigint as n_5xx,
     sum(n_tool_error)::bigint as n_tool_error, sum(cold)::bigint as cold,
+    sum(n_sized)::bigint as n_sized, sum(sum_in_tokens)::bigint as sum_in_tokens, sum(sum_out_tokens)::bigint as sum_out_tokens,
     sum(sum_ms)::double precision as sum_ms, max(max_ms)::double precision as max_ms
   from src group by ${dims}
 ),
@@ -97,6 +98,7 @@ grouped as (
   select k,
     sum(n)::bigint as n, sum(n_4xx)::bigint as n_4xx, sum(n_429)::bigint as n_429, sum(n_5xx)::bigint as n_5xx,
     sum(n_tool_error)::bigint as n_tool_error, sum(cold)::bigint as cold,
+    sum(n_sized)::bigint as n_sized, sum(sum_in_tokens)::bigint as sum_in_tokens, sum(sum_out_tokens)::bigint as sum_out_tokens,
     sum(sum_ms)::double precision as sum_ms, max(max_ms)::double precision as max_ms
   from src group by k
 ),
@@ -141,6 +143,9 @@ function numbered(row) {
     n_5xx: Number(row.n_5xx),
     n_tool_error: Number(row.n_tool_error),
     cold: Number(row.cold),
+    n_sized: Number(row.n_sized),
+    sum_in_tokens: Number(row.sum_in_tokens),
+    sum_out_tokens: Number(row.sum_out_tokens),
     sum_ms: Number(row.sum_ms),
     max_ms: Number(row.max_ms),
     buckets: row.buckets.map(Number)

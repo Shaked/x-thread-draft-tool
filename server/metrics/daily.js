@@ -60,7 +60,8 @@ sums as (
   select (hour at time zone 'UTC')::date as day, route, op, caller,
     sum(n)::int as n, sum(n_3xx)::int as n_3xx, sum(n_4xx)::int as n_4xx, sum(n_429)::int as n_429,
     sum(n_5xx)::int as n_5xx, sum(n_tool_error)::int as n_tool_error, sum(sum_ms) as sum_ms, max(max_ms) as max_ms,
-    sum(sum_db_ms) as sum_db_ms, sum(sum_q)::int as sum_q, sum(sum_conn)::int as sum_conn, sum(cold)::int as cold
+    sum(sum_db_ms) as sum_db_ms, sum(sum_q)::int as sum_q, sum(sum_conn)::int as sum_conn, sum(cold)::int as cold,
+    sum(n_sized)::int as n_sized, sum(sum_in_tokens)::bigint as sum_in_tokens, sum(sum_out_tokens)::bigint as sum_out_tokens
   from moved group by 1, 2, 3, 4
 ),
 per_position as (
@@ -73,9 +74,9 @@ shapes as (
 ),
 ins as (
   insert into metrics_daily (day, route, op, caller, n, n_3xx, n_4xx, n_429, n_5xx, n_tool_error, sum_ms, max_ms,
-    sum_db_ms, sum_q, sum_conn, cold, buckets)
+    sum_db_ms, sum_q, sum_conn, cold, n_sized, sum_in_tokens, sum_out_tokens, buckets)
   select s.day, s.route, s.op, s.caller, s.n, s.n_3xx, s.n_4xx, s.n_429, s.n_5xx, s.n_tool_error, s.sum_ms, s.max_ms,
-    s.sum_db_ms, s.sum_q, s.sum_conn, s.cold, sh.buckets
+    s.sum_db_ms, s.sum_q, s.sum_conn, s.cold, s.n_sized, s.sum_in_tokens, s.sum_out_tokens, sh.buckets
   from sums s join shapes sh using (day, route, op, caller)
   on conflict (day, route, op, caller) do update set
     n = metrics_daily.n + excluded.n,
@@ -90,6 +91,9 @@ ins as (
     sum_q = metrics_daily.sum_q + excluded.sum_q,
     sum_conn = metrics_daily.sum_conn + excluded.sum_conn,
     cold = metrics_daily.cold + excluded.cold,
+    n_sized = metrics_daily.n_sized + excluded.n_sized,
+    sum_in_tokens = metrics_daily.sum_in_tokens + excluded.sum_in_tokens,
+    sum_out_tokens = metrics_daily.sum_out_tokens + excluded.sum_out_tokens,
     buckets = (select array_agg(coalesce(x, 0) + coalesce(y, 0) order by i)::int[]
       from unnest(metrics_daily.buckets, excluded.buckets) with ordinality as t(x, y, i))
   returning 1
