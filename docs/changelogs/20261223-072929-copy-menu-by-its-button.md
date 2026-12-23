@@ -6,7 +6,7 @@
 
 Use: Tap Copy on a post with a link, then Copy text, then Copy link.
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1040
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1041
 
 ## Technical details
 
