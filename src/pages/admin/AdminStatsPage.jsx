@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import Banner from '../../ui/Banner'
-import Button from '../../ui/Button'
 import DescriptionList from '../../ui/DescriptionList'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
@@ -49,17 +48,7 @@ export default function AdminStatsPage() {
   if (state.status === 'loading') return <Skeleton variant="card" lines={3} />
   if (state.status === 'error') {
     return (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button variant="secondary" size="sm" icon="sync" onClick={retry}>
-            Try again
-          </Button>
-        }
-      >
-        Could not load the statistics.
-      </Banner>
+      <RetryBanner onRetry={retry}>Could not load the statistics.</RetryBanner>
     )
   }
 

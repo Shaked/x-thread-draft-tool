@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
+import RetryBanner from '../ui/RetryBanner'
 import Section from '../ui/Section'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
@@ -111,17 +112,7 @@ export default function ChangelogPage() {
       <Stack gap={8}>
         {list.status === 'loading' && <Skeleton variant="card" lines={2} />}
         {list.status === 'error' && (
-          <Banner
-            tone="danger"
-            role="alert"
-            actions={
-              <Button variant="secondary" size="sm" icon="sync" onClick={retry}>
-                Try again
-              </Button>
-            }
-          >
-            Could not load the changelog.
-          </Banner>
+          <RetryBanner onRetry={retry}>Could not load the changelog.</RetryBanner>
         )}
         {list.status === 'ready' && list.entries.length === 0 && <p>No changes yet.</p>}
 

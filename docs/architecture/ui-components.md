@@ -257,6 +257,19 @@ Some components have a second implementation behind the Components feature flag 
 - States: none. The tone is also said in the words of the message (colour is never the only signal).
 - Example: `<Banner tone="danger" role="alert">Could not load the changelog.</Banner>`
 
+## RetryBanner
+- File: `src/ui/RetryBanner.jsx`
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `onRetry` | function | required | Runs when "Try again" is pressed. |
+| `children` | node | | What did not load, in one sentence. |
+
+- States: none. A danger `Banner` with `role="alert"` and a small "Try again" button. For data that did not load.
+- Example: `<RetryBanner onRetry={load}>Could not load the users.</RetryBanner>`
+
 ## DescriptionList
 - File: `src/ui/DescriptionList.jsx`
 - Status: built

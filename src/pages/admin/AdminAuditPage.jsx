@@ -4,6 +4,7 @@ import Button from '../../ui/Button'
 import CodeBlock from '../../ui/CodeBlock'
 import EmptyState from '../../ui/EmptyState'
 import Field from '../../ui/Field'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import Select from '../../ui/Select'
 import Skeleton from '../../ui/Skeleton'
@@ -86,25 +87,14 @@ export default function AdminAuditPage() {
   if (status === 'loading') return <Skeleton variant="card" lines={3} />
   if (status === 'error') {
     return (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="sync"
-            onClick={() => {
-              setStatus('loading')
-              setAttempt((count) => count + 1)
-            }}
-          >
-            Try again
-          </Button>
-        }
+      <RetryBanner
+        onRetry={() => {
+          setStatus('loading')
+          setAttempt((count) => count + 1)
+        }}
       >
         Could not load the audit log.
-      </Banner>
+      </RetryBanner>
     )
   }
 
