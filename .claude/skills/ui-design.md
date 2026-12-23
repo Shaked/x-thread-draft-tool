@@ -111,7 +111,7 @@ Pick the form by the control's job, not by the space left over.
 - A new icon: one path in PATHS in `src/ui/Icon.jsx` (24 x 24, line only, one lowercase word) and its name in the Icon row of the reference doc. One icon means one thing everywhere.
 
 ## Where main breaks these rules (follow-ups, not part of a guide change)
-- Copy: "Failed to login" in `src/components/LoginPage.jsx` (the rule says "sign in"), "Your Threads" (title case), "No drafts yet." and "No published threads yet." (full stop), "Create your first thread to get started." (repeats its button), the API tokens description (3 sentences).
+- Copy: "Please try again" in `src/components/LoginPage.jsx` (the guide bans "please").
 
 ## Checks
 - Changed this guide or `tests/eval/style/`: run `npm run eval:style` and paste the pass count in the PR (for example "16 of 16 passed"). It runs through Claude Code on the subscription: no API key, never in CI.

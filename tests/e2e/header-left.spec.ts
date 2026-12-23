@@ -62,7 +62,7 @@ for (const width of WIDTHS) {
     const { context, page } = await open(browser, width)
     try {
       await page.goto(`${BASE}/`)
-      const heading = await box(page.getByRole('heading', { name: 'Your Threads', level: 1 }))
+      const heading = await box(page.getByRole('heading', { name: 'Your threads', level: 1 }))
       const menu = await box(menuButton(page))
       const glyph = await box(menuButton(page).locator('svg'))
       const brand = page.getByRole('link', { name: 'X Thread Draft Tool' })
@@ -95,7 +95,7 @@ for (const width of [390, 1280]) {
       const { context, page } = await open(browser, width, { cookie: adminCookie, theme })
       try {
         await page.goto(`${BASE}/`)
-        await page.getByRole('heading', { name: 'Your Threads', level: 1 }).waitFor()
+        await page.getByRole('heading', { name: 'Your threads', level: 1 }).waitFor()
         await menuButton(page).click()
         const drawer = page.locator('#app-menu')
         await expect(drawer).toBeVisible()
@@ -129,9 +129,9 @@ for (const width of [390, 1280]) {
     const { context, page } = await open(browser, width)
     try {
       await page.goto(`${BASE}/`)
-      await page.getByRole('heading', { name: 'Your Threads', level: 1 }).waitFor()
+      await page.getByRole('heading', { name: 'Your threads', level: 1 }).waitFor()
       await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'))
-      const heading = await box(page.getByRole('heading', { name: 'Your Threads', level: 1 }))
+      const heading = await box(page.getByRole('heading', { name: 'Your threads', level: 1 }))
       const glyph = await box(menuButton(page).locator('svg'))
       const brand = await box(page.getByRole('link', { name: 'X Thread Draft Tool' }))
       expect(Math.abs(glyph.x + glyph.width - (heading.x + heading.width)), 'glyph ends at the content edge on the right').toBeLessThanOrEqual(1)

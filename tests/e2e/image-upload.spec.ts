@@ -45,7 +45,7 @@ test.describe('image upload', () => {
     try {
       await page.goto(BASE)
       // The header button, or on an empty list the empty state's button (both create a draft).
-      await page.getByRole('button', { name: /^(New draft|Create your first draft)$/ }).first().click()
+      await page.getByRole('button', { name: /^New draft$/ }).first().click()
       await expect(page).toHaveURL(/\/draft\//)
       draftId = new URL(page.url()).pathname.split('/').pop() ?? null
 

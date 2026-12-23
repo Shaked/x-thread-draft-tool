@@ -163,7 +163,7 @@ for (const size of SIZES) {
     try {
       // From the app: the one Admin link of the app menu opens the admin area.
       await page.goto(`${BASE}/`)
-      await expect(page.getByRole('heading', { name: 'Your Threads', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
       await page.getByRole('button', { name: 'Menu', exact: true }).click()
       await page.locator('#app-menu').getByRole('link', { name: 'Admin', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Admin', level: 1 })).toBeVisible()
@@ -228,7 +228,7 @@ test('normal user: /admin and every admin page go to the start page', async ({ b
   try {
     for (const entry of ENTRIES) {
       await page.goto(`${BASE}${entry.path}`)
-      await expect(page.getByRole('heading', { name: 'Your Threads', level: 1 })).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
       expect(new URL(page.url()).pathname, entry.path).toBe('/')
       await expect(adminMenu(page)).toHaveCount(0)
     }
