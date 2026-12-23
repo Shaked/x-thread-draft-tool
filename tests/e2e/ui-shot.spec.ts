@@ -34,7 +34,7 @@ test('signed out and right to left: the language is recorded and the page is cle
   expect(rtl.report.cases[0].problems).toEqual([])
 })
 
-test('stale tab: the admin page (a lazy file) shows a message and a reload button, not a blank page', async () => {
+test('stale tab: the admin page (a lazy file) says that it keeps trying and links to the drafts, not a blank page', async () => {
   const stale = await run(['--user', 'admin', '--routes', '/admin/flags', '--widths', '390', '--stale-chunk'])
   expect(stale.report.cases[0]).toMatchObject({ stale: true, recovery: true, blank: false })
   expect(stale.report.cases[0].problems).toEqual([])

@@ -32,65 +32,113 @@
   </head>
   <body>
     <div id="root"></div>
-    <!-- No blank page when the app does not start: a main script that fails to load reloads the page once; if it fails again, or
-         no screen is drawn a few seconds after the page loaded, a notice shows. The notice is ReloadNotice (src/ui/LoadBoundary.jsx) in the same classes and text; React replaces it
-         when it draws the app. Its Reload waits for the new service worker, as reloadToNewest does. In the built file the main
-         script sits in <head>, before this listener; the listener still sees its failure, because the error event of a module
-         script fires after the page has been parsed. -->
+    <!-- The app opens by itself, whatever stopped it: xtRecover loads the page again until a screen is drawn, and never asks the person
+         to do it. It runs when the main script fails to load, when nothing is drawn a few seconds after the page loaded, and when the
+         app stops on an error it does not catch (src/ui/RootBoundary.jsx). In the built file the main script sits in <head>, before
+         this listener; the listener still sees its failure, because the error event of a module script fires after the page has been
+         parsed. -->
     <script>
       (function () {
         var root = document.getElementById('root');
-        var notice = '<div class="app"><main class="ui-page ui-page--default"><div class="ui-banner ui-banner--warning" role="alert">' +
-          '<div class="ui-banner__body"><div class="ui-banner__text">This part of the app could not load. A new version may be out: reload to get it.</div></div>' +
-          '<div class="ui-banner__actions"><button type="button" class="ui-button ui-button--secondary ui-button--md" id="reload-notice">' +
-          '<svg class="icon ui-icon ui-icon--md" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4"/></svg>' +
-          '<span class="ui-button__stack"><span class="ui-button__text">Reload</span></span></button></div></div></main></div>';
-        function reloadToNewest() {
-          var reload = function () { location.reload(); };
-          var sw = navigator.serviceWorker;
-          if (!sw || !sw.getRegistration) return reload();
-          sw.getRegistration().then(function (registration) {
+        var TRIES = 'xt-start-tries';
+        var WAITS = [0, 1000, 3000, 10000, 30000]; // before each try; the last one repeats
+        var DROPPED = 'xt-start-dropped'; // the saved copy of the app was already dropped in this run of failures
+        var pending = null;
+        function read(key) {
+          try { return Number(sessionStorage.getItem(key)) || 0; } catch (e) { return 0; }
+        }
+        function write(key, count) {
+          try { count ? sessionStorage.setItem(key, count) : sessionStorage.removeItem(key); } catch (e) { /* read() tells the caller */ }
+        }
+        function say(html) {
+          var status = document.getElementById('start-status');
+          if (!status) {
+            status = document.createElement('p');
+            status.id = 'start-status';
+            status.className = 'loading';
+            status.setAttribute('role', 'status');
+            document.body.insertBefore(status, root);
+          }
+          status.innerHTML = html;
+        }
+        // The first try: wait for the new version's service worker, or the old page would open again.
+        function newestWorker() {
+          return navigator.serviceWorker.getRegistration().then(function (registration) {
             if (!registration) return;
             return registration.update().then(function () {
               var worker = registration.installing || registration.waiting;
               if (!worker || worker.state === 'activated') return;
               return new Promise(function (resolve) {
-                var timer = setTimeout(resolve, 4000);
                 worker.addEventListener('statechange', function () {
-                  if (worker.state === 'activated') { clearTimeout(timer); resolve(); }
+                  if (worker.state === 'activated' || worker.state === 'redundant') resolve();
                 });
               });
             });
-          }).catch(function () {}).then(reload);
+          });
         }
-        function show() {
-          if (root.childNodes.length > 0) return; // the app has drawn something: leave it alone
-          root.innerHTML = notice;
-          document.getElementById('reload-notice').addEventListener('click', reloadToNewest);
+        // The second try: the saved copy of the app may itself be broken. Once the server answers, drop the copy and its worker, so the
+        // reload comes from the server. Drafts are not in it (they are on the server and in IndexedDB).
+        function dropSavedApp(calledOff) {
+          return fetch('/?fresh=' + Date.now(), { cache: 'no-store' }).then(function (response) {
+            if (!response.ok) return;
+            return response.text().then(function () {
+              if (calledOff()) throw new Error('called off'); // the page works: leave its copy alone
+              return navigator.serviceWorker.getRegistrations();
+            }).then(function (all) {
+              return Promise.all(all.map(function (registration) { return registration.unregister(); }));
+            }).then(function () { return caches.keys(); }).then(function (names) {
+              return Promise.all(names.map(function (name) { return caches.delete(name); }));
+            }).then(function () { write(DROPPED, 1); });
+          });
         }
-        // The main script failed to load: a new service worker took over and removed the old build's files while this page was
-        // opening. Nothing is typed yet, so load the new build by itself, once: the mark stays until the app draws, so a second
-        // failure in a row, however slow, shows the notice.
-        var RETRIED = 'xt-start-reload';
-        var failed = false;
+        // `stopped`: the app was running and stopped on an error; a save it had started gets a moment to finish. Returns a function
+        // that calls the reload off, for a person who has moved on to a page that works.
+        window.xtRecover = function (stopped) {
+          if (pending) return pending;
+          var tries = read(TRIES);
+          write(TRIES, tries + 1);
+          // The count cannot be saved: wait the longest each time, or the page would reload in a tight loop.
+          var wait = read(TRIES) === tries + 1 ? WAITS[Math.min(tries, WAITS.length - 1)] : WAITS[WAITS.length - 1];
+          var left = false; // reloading, or called off
+          var off = false;
+          var observer = null;
+          var saying = setTimeout(function () {
+            say(tries < 3 ? 'Opening the app…' : 'The app is not opening yet. It keeps trying by itself. <a href="/">Open your drafts</a>');
+          }, tries < 3 ? 1000 : 0);
+          function go() {
+            if (left) return;
+            left = true;
+            var ready = Promise.resolve(function () { return off; }).then(tries === 0 || read(DROPPED) ? newestWorker : dropSavedApp).catch(function () {});
+            var limit = new Promise(function (resolve) { setTimeout(resolve, 5000); });
+            Promise.race([ready, limit]).then(function () { if (!off) location.reload(); });
+          }
+          var timer = setTimeout(go, Math.max(wait, stopped ? 1500 : 0));
+          window.addEventListener('online', go);
+          pending = function () {
+            left = off = true;
+            pending = null;
+            clearTimeout(saying);
+            clearTimeout(timer);
+            window.removeEventListener('online', go);
+            if (observer) observer.disconnect();
+            write(TRIES, tries);
+            var status = document.getElementById('start-status');
+            if (status) status.remove();
+          };
+          // A slow start that draws after all: leave it alone.
+          if (!stopped) {
+            observer = new MutationObserver(function () { if (pending && root.childNodes.length > 0) pending(); });
+            observer.observe(root, { childList: true });
+          }
+          return pending;
+        };
         window.addEventListener('error', function (event) {
-          if (!event.target || event.target.tagName !== 'SCRIPT' || root.childNodes.length > 0) return;
-          failed = true;
-          try {
-            if (!sessionStorage.getItem(RETRIED)) {
-              sessionStorage.setItem(RETRIED, '1');
-              return reloadToNewest();
-            }
-          } catch (e) { /* no storage: nothing can stop a reload loop, so show the notice */ }
-          show();
+          if (event.target && event.target.tagName === 'SCRIPT' && root.childNodes.length === 0) window.xtRecover();
         }, true);
-        // A few seconds after the page has loaded: a script that loads but draws nothing (it throws before the first screen) gets
-        // the notice; an app that has drawn gets its one retry back.
         window.addEventListener('load', function () {
-          setTimeout(function () {
-            if (failed || root.childNodes.length === 0) return show();
-            try { sessionStorage.removeItem(RETRIED); } catch (e) { /* no storage, no mark */ }
-          }, 5000);
+          setTimeout(function () { if (root.childNodes.length === 0) window.xtRecover(); }, 5000);
+          // The app has run for a minute: the next failure starts from the first try again.
+          setTimeout(function () { if (!pending && root.childNodes.length > 0) { write(TRIES, 0); write(DROPPED, 0); } }, 60000);
         });
       })();
     </script>

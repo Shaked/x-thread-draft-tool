@@ -30,6 +30,8 @@ function legalRewrite(req, _res, next) {
 
 export default defineConfig({
   define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
+  // Public on purpose, like the repository: Sentry reads the maps from the site to show our code in an error, not the minified one.
+  build: { sourcemap: true },
   plugins: [
     legalPages,
     react(),
@@ -75,7 +77,10 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // The admin chunk is the lazy import of pages/admin/AdminLayout (named AdminLayout-<hash>): never precached.
-        globIgnores: ['**/assets/AdminLayout-*'],
+        // Nor the error and visit reports: a blocker that stops that file would stop the service worker from installing.
+        // sw-keep-assets.js is part of the worker itself (importScripts below).
+        globIgnores: ['**/assets/AdminLayout-*', '**/assets/monitoringClients-*', '**/sw-keep-assets.js'],
+        importScripts: ['/sw-keep-assets.js'],
         skipWaiting: true,
         clientsClaim: true,
         // Serverless API responses (drafts, auth, one-time share links) are always live.
