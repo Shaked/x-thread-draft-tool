@@ -8,7 +8,7 @@
 //   node scripts/requirements-drift.mjs fetch > data.json   GitHub GET calls only; prints the data as JSON. It also runs the
 //                                                           stack's reply check on each agent comment (needs TEMPLATED_RESPONSES_DIR)
 //   node scripts/requirements-drift.mjs report data.json    markdown report on stdout (exit 0 even with findings)
-//   node scripts/requirements-drift.mjs count data.json     number of fading rows on stdout (a row with no check is only in the report)
+//   node scripts/requirements-drift.mjs count data.json     number of fading rows on stdout; a row with no check is only in the report
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -66,7 +66,7 @@ export function parseRequirements(markdown) {
 // --- Measures: pure functions of the fetched data ------------------------------------------------------------------
 
 const inWindow = (createdAt, data) => Date.parse(createdAt) >= Date.parse(data.from)
-// Merges inside the 7-day window. The fetch may also hold older merges, for the list since the last pass.
+// Merges inside the 7-day window.
 const windowMerges = (data) => data.merges.filter((m) => Date.parse(m.date) >= Date.parse(data.from))
 const handoffs = (data) => data.comments.filter((c) => inWindow(c.createdAt, data) && c.body.startsWith('HANDOFF '))
 // The picture rule of scripts/changelog-check.mjs (#603, #805), with its own isVisible and isPage: a visible change needs a

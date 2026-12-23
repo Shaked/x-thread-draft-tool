@@ -25,5 +25,5 @@ Nothing waits for these. CI cannot do them: they need a real phone, a real sign-
 | Mark text | Phone | Select text in edit mode, **Mark text**, save a Hebrew note; then a long press and a short brush stroke in Mark words | The selection and keyboard behave; the stroke marks the expected words |
 | Live update | Browser and an AI app | With a draft open, change post 2 from the AI app while you type in post 1 | Post 2 changes within about 5 seconds; your typing stays |
 | Sign in again to save | Admin, sign-in older than 7 days | Change a flag | The pop-up closes by itself and "Flag saved." shows, with no second Save |
-| Telegram notices | The bot's chat | Read the next "Production is live" message | A green check mark, **Thread Draft** in bold, the links "Open production" and "Commit <id>", no "Nothing needed" |
+| Telegram notices | The bot's chat | Read the next "Production is live" message | A green check mark, **Thread Draft** in bold, the links "Open production" and `Commit <id>`, no "Nothing needed" |
 | Admin pages | Phone and computer | Open each entry of the admin menu | Real numbers or rows on every page, no sideways scroll |
