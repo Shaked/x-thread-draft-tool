@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Badge from '../../ui/Badge'
-import Banner from '../../ui/Banner'
 import Button from '../../ui/Button'
 import Field from '../../ui/Field'
 import Input from '../../ui/Input'
+import RetryBanner from '../../ui/RetryBanner'
 import Select from '../../ui/Select'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
@@ -105,17 +105,7 @@ export default function AdminUsersPage() {
       </form>
       {state.status === 'loading' && <Skeleton variant="card" lines={3} />}
       {state.status === 'error' && (
-        <Banner
-          tone="danger"
-          role="alert"
-          actions={
-            <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', users: [], next: null }); load() }}>
-              Try again
-            </Button>
-          }
-        >
-          Could not load the users.
-        </Banner>
+        <RetryBanner onRetry={() => { setState({ status: 'loading', users: [], next: null }); load() }}>Could not load the users.</RetryBanner>
       )}
       {state.status === 'ready' && (
         <>

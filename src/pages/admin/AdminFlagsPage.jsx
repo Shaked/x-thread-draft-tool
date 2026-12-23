@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import Banner from '../../ui/Banner'
-import Button from '../../ui/Button'
+import RetryBanner from '../../ui/RetryBanner'
 import SegmentedControl from '../../ui/SegmentedControl'
 import Section from '../../ui/Section'
 import Skeleton from '../../ui/Skeleton'
@@ -107,17 +107,7 @@ export default function AdminFlagsPage() {
   if (state.status === 'loading') return <Skeleton variant="card" lines={3} />
   if (state.status === 'error') {
     return (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', flags: [] }); load() }}>
-            Try again
-          </Button>
-        }
-      >
-        Could not load the feature flags.
-      </Banner>
+      <RetryBanner onRetry={() => { setState({ status: 'loading', flags: [] }); load() }}>Could not load the feature flags.</RetryBanner>
     )
   }
 
