@@ -8,7 +8,7 @@
 //   node scripts/requirements-drift.mjs fetch > data.json   GitHub GET calls only; prints the data as JSON. It also runs the
 //                                                           stack's reply check on each agent comment (needs TEMPLATED_RESPONSES_DIR)
 //   node scripts/requirements-drift.mjs report data.json    markdown report on stdout (exit 0 even with findings)
-//   node scripts/requirements-drift.mjs count data.json     number of findings on stdout
+//   node scripts/requirements-drift.mjs count data.json     number of fading rows on stdout (a row with no check is only in the report)
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -196,14 +196,6 @@ const mergeLine = (m) => {
   return `- ${link} on ${m.date.slice(0, 10)}`
 }
 
-/** Merges since the last pass: after the close of the last closed drift issue, or the 7-day window when there is none. */
-export function mergesSince(data) {
-  const since = data.lastPassAt ?? null
-  const merges = since ? data.merges.filter((m) => Date.parse(m.date) > Date.parse(since)) : data.merges
-  const basis = since ? `the last closed drift issue (closed ${since.slice(0, 10)})` : `the ${WINDOW_DAYS}-day window (no closed drift issue)`
-  return { since, merges, basis }
-}
-
 /**
  * Markdown report in the stack's reply shape (templated-responses): the opener, one checked line, then every row,
  * the examples and the merges inside one Details block.
@@ -236,10 +228,9 @@ export function formatReport(rows, data) {
     lines.push(`Row [${r.id} ${r.short}](${REQUIREMENTS_LINK}): ${total} to look at${total > shown.length ? `, first ${shown.length} shown` : ''}.`)
     lines.push(...shown)
   }
-  const since = mergesSince(data)
   lines.push('')
-  lines.push(`Merges since the last pass, from ${since.basis} (${since.merges.length}):`)
-  lines.push(...(since.merges.length ? since.merges.map(mergeLine) : ['- none']))
+  lines.push(`Merges in the ${WINDOW_DAYS}-day window (${data.merges.length}):`)
+  lines.push(...(data.merges.length ? data.merges.map(mergeLine) : ['- none']))
   lines.push('')
   lines.push('</details>')
   return lines.join('\n') + '\n'
@@ -269,29 +260,16 @@ function listAll(gh, path) {
 }
 
 /**
- * Collects the data the measures read. Every call is a GET. The last pass is read first: commits reach back to it
- * when it is older than the window, so "merges since the last pass" is complete. Files and changelog text are read
- * for window merges only. Comments are read for the window.
+ * Collects the data the measures read, for the window only. Every call is a GET. Each weekly run is a pass, so nothing
+ * reaches back to an older one: that range grew each week with no drift issue, up to the page limit of listAll.
  */
 export function fetchData({ now = new Date(), gh = ghApi, check = null, cutover = null } = {}) {
   const from = new Date(now.getTime() - WINDOW_DAYS * DAY).toISOString()
-  const query = `repo:${REPO} is:issue is:closed label:task in:title "Requirements drift"`
-  // Search cannot sort by close time: take the newest closed drift issues by update time, then the latest close.
-  const closed = gh(`search/issues?q=${encodeURIComponent(query)}&sort=updated&order=desc&per_page=20`)
-  const lastClosed = (closed.items || [])
-    .filter((i) => i.title.startsWith('Requirements drift') && i.closed_at)
-    .sort((x, y) => Date.parse(y.closed_at) - Date.parse(x.closed_at))[0]
-  const lastPassAt = lastClosed?.closed_at ?? null
-  const since = lastPassAt && Date.parse(lastPassAt) < Date.parse(from) ? lastPassAt : from
   // Merge commits only (never squash). Files come from the commit, so the workflow needs no pull-requests permission.
   const merges = []
-  for (const c of listAll(gh, `repos/${REPO}/commits?sha=main&since=${since}`)) {
+  for (const c of listAll(gh, `repos/${REPO}/commits?sha=main&since=${from}`)) {
     if (!c.commit.message.startsWith('Merge pull request #')) continue
     const date = c.commit.committer.date
-    if (Date.parse(date) < Date.parse(from)) {
-      merges.push({ sha: c.sha, message: c.commit.message, date, files: [], changelog: [] })
-      continue
-    }
     const detail = gh(`repos/${REPO}/commits/${c.sha}`)
     const files = (detail.files || []).map((f) => ({ filename: f.filename, status: f.status }))
     const changelog = []
@@ -320,8 +298,6 @@ export function fetchData({ now = new Date(), gh = ghApi, check = null, cutover 
   return {
     fetchedAt: now.toISOString(),
     from,
-    since,
-    lastPassAt,
     merges,
     comments,
     board: { body: board.body || '' }

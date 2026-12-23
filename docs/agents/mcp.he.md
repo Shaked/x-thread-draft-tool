@@ -35,7 +35,7 @@
 1. פתחו את `grok.com/connectors` ולחצו על New Connector.
 2. בחרו Custom, הדביקו את הכתובת והשלימו את ההתחברות אם הדף מבקש.
 
-לא נבדק: השלבים של Grok לא נקראו מהתיעוד של xAI. הדף https://docs.x.ai/grok/connectors לא נפתח מסביבת הבנייה ב-2026-11-26, ולכן השלבים מבוססים רק על תוצאות חיפוש. בדקו אותם באפליקציית Grok לפני שתסתמכו עליהם. הבדיקה הידנית היא פריט 5 ב-[#430](https://github.com/Shaked/x-thread-draft-tool/issues/430).
+לא נבדק: השלבים של Grok לא נקראו מהתיעוד של xAI. הדף https://docs.x.ai/grok/connectors לא נפתח מסביבת הבנייה ב-2026-11-26, ולכן השלבים מבוססים רק על תוצאות חיפוש. בדקו אותם באפליקציית Grok לפני שתסתמכו עליהם. הבדיקה הידנית היא "Grok: connect steps" ב-[manual-tests.md](../operations/manual-tests.md).
 
 ## פקודות לוכסן (prompts)
 

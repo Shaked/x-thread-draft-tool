@@ -17,7 +17,7 @@ Nothing needed from you.
 | [R10 Opus judges every pull request](https://github.com/Shaked/x-thread-draft-tool/blob/main/docs/operations/requirements.md) | Opus judges every pull request before it merges. | not counted | none | no check |
 | [R11 product code growth limit](https://github.com/Shaked/x-thread-draft-tool/blob/main/docs/operations/requirements.md) | Product code in src/, server/, api/ and scripts/ does not grow unless the pull request says Implements #n Task n. | not counted | none | not counted |
 
-Merges since the last pass, from the 7-day window (no closed drift issue) (2):
+Merges in the 7-day window (2):
 - [#900 merged pull request](https://github.com/Shaked/x-thread-draft-tool/pull/900) on 2026-12-02
 - [#901 merged pull request](https://github.com/Shaked/x-thread-draft-tool/pull/901) on 2026-12-03
 
