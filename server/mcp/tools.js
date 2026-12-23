@@ -951,7 +951,7 @@ function isCardOnly(name, args, result) {
 function keepTotals(result) {
   const { id, title, url, version, is_published: published, posts } = result.structuredContent.draft
   const { post_count: count, over_limit_count: over, image_count: images } = result._meta['x-thread/outline']
-  result._meta['x-thread/posts'] = posts
+  result._meta['x-thread/posts'] ??= posts // already there, with signed links, when the draft has a private image (threadMeta)
   result.structuredContent = { draft: { id, title, url, version, is_published: published, post_count: count, over_limit_count: over, image_count: images, posts_listed: 'none', posts: posts.map(() => ({})) } }
   result.content[0].text = JSON.stringify(result.structuredContent)
 }

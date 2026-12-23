@@ -38,7 +38,7 @@ const NEXT_STEP = ' When all writes are done, call get_draft once with view card
 const EDIT_HINT_NO_CARD = 'Saved. Say what changed.'
 
 // #1021: get_draft with view card, after the last write: the result has no post text or ids.
-const CARD_HINT = 'In an app with cards the user now sees the thread: do not repeat its posts.'
+const CARD_HINT = 'In an app with cards the user now sees the thread: do not repeat its posts. If they cannot see it, call get_draft without view for the text.'
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 

@@ -44,7 +44,7 @@ const FIXTURE = {
 // The host's answers: capabilities (serverTools lets the view call tools), the answer to a tools/call, and a hold.
 type HostSetup = { caps?: object; reply?: unknown; hold?: boolean }
 
-async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}) {
+async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}, shows?: string) {
   // The one image host of D4 answers with a tiny PNG, so no request leaves the test machine.
   await page.route(`${BLOB}/**`, (route) => route.fulfill({ contentType: 'image/png', body: TINY_PNG }))
   await page.setContent(readFileSync(join(process.cwd(), 'tests/e2e/fixtures/mcp-host.html'), 'utf8'))
@@ -61,8 +61,9 @@ async function load(page: Page, fixture = FIXTURE, host: HostSetup = {}) {
     },
     { srcdoc, fixture, host }
   )
-  // The view has rendered when its first post card is there.
-  await expect(page.frameLocator('#view').locator('article').first()).toBeVisible()
+  // The view has rendered when its first post card is there (or the text a test expects in its place).
+  const frame = page.frameLocator('#view')
+  await expect(shows ? frame.getByText(shows) : frame.locator('article').first()).toBeVisible()
 }
 
 // Sends a host-context-changed (for example a theme change) to the view, as a host does.
@@ -324,12 +325,25 @@ test('get_draft with view card draws the whole thread from _meta, with no call',
 
 for (const [what, card] of [
   ['drops _meta', CARD_ONLY],
-  ['passes on the text parts only', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }] }]
+  ['passes on the text parts only', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }] }],
+  ['drops structuredContent', { content: [{ type: 'text', text: JSON.stringify(CARD_ONLY.structuredContent) }], _meta: { 'x-thread/posts': SAVED_DRAFT.posts } }]
 ] as const) {
   test(`get_draft with view card from a host that ${what}: the view reads the draft and draws it`, async ({ page }) => {
     await load(page, card as unknown as typeof FIXTURE, { caps: { serverTools: {} }, reply: SAVED_WITH_ID })
     await expect(page.frameLocator('#view').getByText('Hello from an English post')).toBeVisible()
     expect((await hostCalls(page)).map((c: any) => [c.name, c.arguments])).toEqual([['get_draft', { id: DRAFT_ID }]])
+  })
+}
+
+for (const [what, host, calls] of [
+  ['answers the read with the card again', { caps: { serverTools: {} }, reply: CARD_ONLY }, 1],
+  ['answers the read with nothing', { caps: { serverTools: {} }, reply: null }, 1],
+  ['cannot call tools', {}, 0]
+] as const) {
+  test(`get_draft with view card without _meta, from a host that ${what}: the view says so and stops`, async ({ page }) => {
+    await load(page, CARD_ONLY as unknown as typeof FIXTURE, host as HostSetup, 'This view cannot show that result.')
+    await page.waitForTimeout(300)
+    expect(await hostCalls(page)).toHaveLength(calls)
   })
 }
 

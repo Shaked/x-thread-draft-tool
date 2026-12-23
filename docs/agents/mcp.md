@@ -229,7 +229,7 @@ Some tools can show their result as a small view inside an app that supports MCP
   to change the draft. Its text and data are the same as a full read.
 - `get_draft` with `view: "card"` is the card after the last write (#1021): the user sees every post, and the assistant, which wrote
   them, reads only the totals (`posts_listed: "none"`, `{}` for each post, no markdown part, no marks). The posts are in
-  `_meta["x-thread/posts"]`. When an app drops `_meta`, the view calls `get_draft` itself, if the app lets a view call tools; if
+  `_meta["x-thread/posts"]`. When an app drops `_meta` or the JSON, the view calls `get_draft` itself, once, if the app lets a view call tools; if
   not, it says it cannot show the thread. In an app without views the result is the state line and the totals. A locked draft answers as in a full read.
 - `list_drafts` shows the drafts list: one row per draft, a last line when there are more drafts, with "View thread" and, when the link is ours,
   "Open in editor". "View thread" asks the app to call `get_draft` again.

@@ -182,7 +182,7 @@ describe('#1021: get_draft with view card, the card after the last write', () =>
     expect(JSON.parse(card.content[0].text)).toEqual(card.structuredContent)
     expect(card.content).toHaveLength(2)
     expect(textsOf(card).join('')).not.toContain('words')
-    expect(lastText(card)).toMatch(/version 1, 20 posts, 0 over 280, 0 images\..* the user now sees the thread: do not repeat its posts\.$/)
+    expect(lastText(card)).toMatch(/version 1, 20 posts, 0 over 280, 0 images\..* the user now sees the thread: do not repeat its posts\. If they cannot see it, call get_draft without view for the text\.$/)
     expect(textsOf(card).join('').length).toBeLessThan(800)
     expect(textsOf(full).join('').length).toBeGreaterThan(9000)
   })
@@ -192,6 +192,7 @@ describe('#1021: get_draft with view card, the card after the last write', () =>
     const card = { ...(await call('get_draft', { id, view: 'card' })), _meta: undefined }
     expect(unreadDraft(card)).toBe(id)
     expect(unreadDraft({ content: card.content })).toBe(id)
+    expect(unreadDraft({ content: card.content, _meta: { 'x-thread/posts': [] } })).toBe(id)
     const full = { ...(await call('get_draft', { id })), _meta: undefined }
     expect(unreadDraft(full)).toBeNull()
     expect(unreadDraft({ content: full.content })).toBeNull()

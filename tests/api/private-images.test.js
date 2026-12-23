@@ -172,6 +172,16 @@ describe('MCP get_draft', () => {
     expect(link).toMatch(new RegExp(`^${APP_URL}/api/images/${alice.id}/${draft.id}/[^?]+\\?exp=\\d+&sig=[0-9a-f]{64}$`))
     expect(result.content.map((part) => part.text).join('\n')).toContain(`Image 1: ${link}`)
   })
+
+  it('with view card gives the thread view the same signed link, and no private address anywhere (#1021)', async () => {
+    await query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text: 'hi', images: [{ url: file }], embeddedTweet: null }])])
+    const read = (view) => callTool('get_draft', { id: draft.id, view }, { caller: { uid: alice.id, via: 'oauth', clientName: 'Test client' }, origin: APP_URL })
+    const posts = (result) => JSON.parse(JSON.stringify(result._meta['x-thread/posts']).replace(/exp=\d+&sig=[0-9a-f]{64}/g, 'signed'))
+    const card = await read('card')
+    expect(posts(card)).toEqual(posts(await read('full')))
+    expect(posts(card)[0].images[0].url).toMatch(/\?signed$/)
+    expect(JSON.stringify(card)).not.toContain('private.blob.vercel-storage.com')
+  })
 })
 
 describe('export', () => {

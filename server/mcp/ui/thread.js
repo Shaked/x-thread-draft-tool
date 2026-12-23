@@ -57,8 +57,8 @@ ${CARD_STYLE}
 const STARTER = `
 (function () {
   var root = document.getElementById('root');
-  var shown = false;
-  var link = null;
+  var shown;
+  var link;
   var IMAGE_ORIGIN = __IMAGE_ORIGIN__;
   async function open(url) {
     var safe = safeUrl(url, null);
@@ -70,11 +70,11 @@ const STARTER = `
     try { return await window.openai[hostMethod(window, 'displayModes')]({ mode: 'fullscreen' }); } catch { return null; }
   }
   function locale() {
-    var ctx = link && link.context();
-    return typeof ctx?.locale === 'string' ? ctx.locale : undefined;
+    var lang = link?.context()?.locale;
+    return typeof lang === 'string' ? lang : undefined;
   }
   function useLang(sample) { setLang(locale(), sample); }
-  function showResult(result) {
+  function showResult(result, own) {
     shown = true;
     if (result.isError) {
       useLang('');
@@ -84,7 +84,7 @@ const STARTER = `
     var thread = threadFrom(result);
     var id = unreadDraft(result);
     if (id) {
-      (link.canCallTools() ? link.callTool('get_draft', { id }) : Promise.resolve({})).then(showResult, () => showResult({}));
+      (!own && link.canCallTools() ? link.callTool('get_draft', { id }) : Promise.resolve()).catch(() => null).then((full) => showResult(full || {}, true));
       return;
     }
     if (thread) {
@@ -93,12 +93,11 @@ const STARTER = `
       thread.imageOrigin = IMAGE_ORIGIN || thread.imageOrigin;
       thread.share = link.canCallTools() ? { create: (id) => link.callTool('create_share_link', { id }, 12e4), revoke: (id, token) => link.callTool('revoke_share_link', { id, token }, 12e4), locale: locale() || (document.documentElement.lang === 'he' ? 'he' : undefined) } : null;
       thread.addImage = thread.share && thread.id && thread.saved ? (postId) => addImageNode(link, thread.id, postId) : null;
-      thread.drawn = function () {
+      thread.drawn = () => {
         if (!thread.share || !thread.id || !thread.saved) return;
         const share = createShareNode(thread, open);
         share.className = 'share';
-        const row = root.querySelector('.actions');
-        (row || root).appendChild(share);
+        (root.querySelector('.actions') || root).appendChild(share);
       };
       var changes = changesFrom(result);
       if (changes || result._meta?.['x-thread/display'] === 'compact') renderChanges(root, thread, changes, open);
@@ -111,9 +110,10 @@ const STARTER = `
   }
   function applyContext(ctx) {
     var theme = hostTheme(window, ctx);
-    if (theme) document.documentElement.dataset.theme = theme;
+    var page = document.documentElement;
+    if (theme) page.dataset.theme = theme;
     var insets = hostInsets(window, ctx);
-    for (var side in insets) document.documentElement.style.setProperty('--safe-' + side, insets[side] + 'px');
+    for (var side in insets) page.style.setProperty('--safe-' + side, insets[side] + 'px');
   }
   applyContext(null);
   link = bridge({
