@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { openSettled } from './fixtures/open-settled'
 
 const BASE = process.env.XT_BASE_URL ?? 'http://localhost:4173'
 const ORIGIN = new URL(BASE).origin
@@ -231,6 +232,10 @@ const DELIVERY_EVENTS = {
   events: [{ at: '2026-11-26T10:00:00.000Z', source: 'ci', kind: 'run', id: '1.2', name: 'Tests', status: 'failure', ms: 61000, link: 'https://github.com/x/y/actions/runs/1' }]
 }
 
+// Legacy mode runs axe in the page itself and opens no second page for the report (#576). Its one limit is frames from
+// another origin, and no audited page has one.
+const audit = (page: Page) => new AxeBuilder({ page }).setLegacyMode()
+
 async function openPage(browser: Browser, request: APIRequestContext, pagePath: string, c: (typeof CASES)[number], extra: { heading?: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean } = {}) {
   const phone = c.width < 800
   const context: BrowserContext = await browser.newContext({
@@ -291,7 +296,7 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
   await page.addInitScript((value) => localStorage.setItem('xt-theme', value), c.theme)
   if (extra.skin) await page.addInitScript((value) => localStorage.setItem('xt-skin', value), extra.skin)
   if (extra.kit) await page.addInitScript((value) => localStorage.setItem('xt-kit', value), extra.kit)
-  await page.goto(`${BASE}${pagePath.replace(':first', firstDraftId)}`, { waitUntil: 'networkidle' })
+  await openSettled(page, `${BASE}${pagePath.replace(':first', firstDraftId)}`)
   // A screen without a page heading (the shared preview's error) is ready when its alert shows.
   if (extra.noHeading) await expect(page.getByRole('alert')).toBeVisible()
   else await expect(extra.heading ? page.getByRole('heading', { name: extra.heading, level: 1 }) : page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -464,7 +469,7 @@ export function registerPageAudit(pages: typeof MIGRATED) {
             expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor), 'the open page is marked').not.toBe('rgba(0, 0, 0, 0)')
           }
 
-          const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
+          const axe = await audit(page).withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
           const serious = axe.violations
             .filter((v) => v.impact === 'serious' || v.impact === 'critical')
             .map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')}`)
@@ -508,7 +513,7 @@ export function registerComponentAudit() {
           expect(small, 'dialog buttons under 44 x 44').toBe(0)
         }
         expect(await scaleAndColourProblems(page, '.ui-dialog, .ui-dialog [class*="ui-"]'), 'dialog off the scale or the theme colours').toEqual([])
-        const axe = await new AxeBuilder({ page }).include('.ui-dialog').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
+        const axe = await audit(page).include('.ui-dialog').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
         const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
         expect(serious, 'axe serious or critical in the dialog').toEqual([])
         await page.screenshot({ path: path.join(OUT, `dialog-delete-${c.name}.png`) })
@@ -548,7 +553,7 @@ export function registerComponentAudit() {
         expect(widths.scroll, 'horizontal scroll with the panel open').toBeLessThanOrEqual(widths.inner)
         if (c.width < 800) expect(await smallTargets(page), 'targets under 44 x 44').toEqual([])
         expect(await scaleAndColourProblems(page, '.ui-rare-delete, .ui-rare-delete [class*="ui-"]'), 'delete button off the scale or the theme colours').toEqual([])
-        const axe = await new AxeBuilder({ page }).include('.ui-rare-delete').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
+        const axe = await audit(page).include('.ui-rare-delete').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
         const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
         expect(serious, 'axe serious or critical in the delete button').toEqual([])
         await page.screenshot({ path: path.join(OUT, `rare-delete-${c.name}.png`) })
@@ -578,7 +583,7 @@ export function registerComponentAudit() {
         const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
         expect(widths.scroll, 'horizontal scroll with the counter').toBeLessThanOrEqual(widths.inner)
         expect(await scaleAndColourProblems(page, '.ui-rare-counter, .ui-rare-counter [class*="ui-"]'), 'counter off the scale or the theme colours').toEqual([])
-        const axe = await new AxeBuilder({ page }).include('.char-counter').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
+        const axe = await audit(page).include('.char-counter').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
         const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
         expect(serious, 'axe serious or critical in the counter').toEqual([])
         await page.screenshot({ path: path.join(OUT, `rare-counter-${c.name}.png`) })
@@ -613,7 +618,7 @@ export function registerComponentAudit() {
         expect(bottom.bottom, 'toast under the bottom edge').toBeLessThanOrEqual(bottom.height)
         if (c.width < 800) expect(await smallTargets(page), 'targets under 44 x 44').toEqual([])
         expect(await scaleAndColourProblems(page, '.ui-rare-toast, .ui-rare-toast [class*="ui-"]'), 'toast off the scale or the theme colours').toEqual([])
-        const axe = await new AxeBuilder({ page }).include('.ui-rare-toast').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
+        const axe = await audit(page).include('.ui-rare-toast').withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()
         const serious = axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)
         expect(serious, 'axe serious or critical in the toast').toEqual([])
         await page.screenshot({ path: path.join(OUT, `rare-toast-${c.name}.png`) })
