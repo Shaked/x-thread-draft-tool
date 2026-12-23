@@ -53,10 +53,11 @@ Put issues with one cause together. Each one is one of these:
 - **Real**: you can name the line and the state that causes it. Go to section 3.
 - **Test**: a name that a session of ours made up, such as `sentryTestError`, that is not in the code. Resolve it.
 - **Noise**: a browser extension, a blocked or lost connection, a bot, or a made-up report. Archive it with
-  `ignoreMode: untilEscalating`, so that it comes back when it grows. Never archive an issue whose title starts with
+  `ignoreMode: untilEscalating`, so that it comes back when it grows. Never archive an issue whose title contains
   "The app opened after": each of these holds all causes together. Read its `start.causes` with `get_issue_tag_values`, and resolve it only when every
   cause ends in `-offline`.
-- **Fixed already**: a change on `main` removes the cause, and the newest event's `release` does not hold that change. Resolve it.
+- **Fixed already**: a change on `main` removes the cause, that change is live in production, and the newest event's
+  `release` does not hold it. Resolve it. If the change is not live yet, leave the issue for the next run.
 - **Not clear**: go to section 5. Do not guess a fix, and do not hide the error with a `try` or an extra filter.
 
 Give the reason in one sentence each time you change an issue (`reason` in `update_issue`).
