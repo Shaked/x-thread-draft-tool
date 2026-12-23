@@ -9,6 +9,10 @@ capture stay off.
   page load in ten in production (all of them on preview). Nothing goes out for a page load that is not timed and has no
   error, and nothing about the device beyond the browser's own name for itself.
 - **PostHog** (project 839376, US): page visits in production, without cookies or browser storage.
+- **Failed starts** go to Sentry from the try that worked: how many failed, and for each one `script` (the main file did not
+  load), `empty` (nothing drawn 5 s after the page load) or `stopped` (an error stopped the running app), with `-saved` when
+  the app came from the copy on the device and `-offline`. Three or more are an error, fewer a warning. An app that never
+  opens in that tab reports nothing.
 - **Never**: draft text, titles, ids, share tokens, the key after `#`, account data. `src/utils/monitoringScrub.js` rebuilds
   every report from a list of allowed fields, so a new field in an SDK is dropped until someone adds it there. An error
   message is sent only when it matches a sentence that the browser or React writes; `JSON.parse`, for one, quotes its input.
@@ -25,5 +29,4 @@ capture stay off.
 
 ## Tasks
 - Task 1: Sentry and PostHog in the app, source maps, the privacy page.
-- Task 2: report a start that failed, from the recovery script in `index.html` and from `RootBoundary` (after the reload
-  fix that rewrites both).
+- Task 2: report a start that failed, from the recovery script in `index.html` and from `RootBoundary`.

@@ -9,12 +9,16 @@ export function Recovering() {
 
 // The top-level boundary around the whole app. React 18 removes the entire tree when a render or effect error is not
 // caught, so without it any bug in the app (a value of the wrong type from the server, say) left a blank page. Here the
-// page loads again by itself. Nothing is reported from here.
+// page loads again by itself, and the browser is told about the error as if nothing had caught it, so the error reports see it.
 export default class RootBoundary extends Component {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch(error) {
+    window.reportError?.(error)
   }
 
   render() {

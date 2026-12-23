@@ -23,7 +23,8 @@ describe('safeMessage', () => {
     'Load failed',
     "Cannot read properties of undefined (reading 'posts')",
     "undefined is not an object (evaluating 'draft.posts')",
-    'Importing a module script failed.'
+    'Importing a module script failed.',
+    'The app opened after a failed start'
   ])('keeps what the browser writes: %s', (message) => expect(safeMessage(message, ORIGIN)).toBe(message))
 
   it('keeps only the number of a React error and the file of a failed load', () => {
@@ -105,7 +106,15 @@ describe('startMonitoring', () => {
     window.dispatchEvent(new ErrorEvent('error', { error }))
     expect(load).not.toHaveBeenCalled()
     window.dispatchEvent(new Event('load'))
-    await vi.waitFor(() => expect(start).toHaveBeenCalledWith('test', [error]))
+    await vi.waitFor(() => expect(start).toHaveBeenCalledWith('test', [error], []))
+  })
+
+  it('hands over the failed starts that index.html kept, once', async () => {
+    sessionStorage.setItem('xt-start-failed', 'script-saved empty')
+    const start = vi.fn()
+    startMonitoring({ environment: 'test', load: async () => ({ start }) })
+    await vi.waitFor(() => expect(start).toHaveBeenCalledWith('test', [], ['script-saved', 'empty']))
+    expect(sessionStorage.getItem('xt-start-failed')).toBeNull()
   })
 
   it('a failed load of the reports does not reach the app', async () => {

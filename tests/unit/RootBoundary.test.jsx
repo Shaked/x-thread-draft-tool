@@ -11,13 +11,17 @@ const BadTitle = () => <h1>{{ not: 'text' }}</h1>
 describe('RootBoundary', () => {
   // xtRecover is in index.html: it loads the page again. `true`: the app was running and stopped.
   const recover = vi.fn()
+  const report = vi.fn()
   beforeEach(() => {
     recover.mockClear()
+    report.mockClear()
+    window.reportError = report
     window.xtRecover = recover
   })
   afterEach(() => {
     cleanup()
     delete window.xtRecover
+    delete window.reportError
     vi.restoreAllMocks()
   })
 
@@ -29,6 +33,7 @@ describe('RootBoundary', () => {
       </RootBoundary>
     )
     await vi.waitFor(() => expect(recover).toHaveBeenCalledExactlyOnceWith(true))
+    expect(report).toHaveBeenCalledExactlyOnceWith(expect.any(Error))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

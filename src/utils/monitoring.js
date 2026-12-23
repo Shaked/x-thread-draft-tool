@@ -5,6 +5,18 @@ const ENVIRONMENTS = {
   'x-thread-draft-tool-preview.vercel.app': 'preview'
 }
 
+const FAILED_STARTS = 'xt-start-failed' // written by index.html
+
+function takeFailedStarts() {
+  try {
+    const failed = sessionStorage.getItem(FAILED_STARTS)
+    sessionStorage.removeItem(FAILED_STARTS)
+    return failed?.split(' ') ?? []
+  } catch {
+    return []
+  }
+}
+
 export function startMonitoring({
   environment = import.meta.env.VITE_MONITORING_ENV || ENVIRONMENTS[window.location.hostname],
   load = () => import('./monitoringClients')
@@ -19,7 +31,7 @@ export function startMonitoring({
   const begin = async () => {
     try {
       const { start } = await load()
-      start(environment, early)
+      start(environment, early, takeFailedStarts())
     } catch {
       // The reports are extra: the app works the same without them.
     } finally {
