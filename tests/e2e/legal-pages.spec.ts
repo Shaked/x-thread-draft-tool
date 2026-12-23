@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Browser } from '@playwright/test'
 import { AXE_TAGS, smallTargets } from './ui-audit-cases'
+import { openSettled } from './fixtures/open-settled'
 
 const BASE = process.env.XT_BASE_URL ?? 'http://localhost:4173'
 
@@ -28,7 +29,7 @@ async function openLegal(browser: Browser, pagePath: string, width: number, them
     serviceWorkers: 'block'
   })
   const page = await context.newPage()
-  await page.goto(`${BASE}${pagePath}`, { waitUntil: 'networkidle' })
+  await openSettled(page, `${BASE}${pagePath}`)
   return { context, page }
 }
 

@@ -3,6 +3,7 @@
 // Signed in with a dev API token (bearer header on /api calls), as in app-menu.spec.ts.
 
 import { expect, request as playwrightRequest, test } from '@playwright/test'
+import { openSettled } from './fixtures/open-settled'
 
 const BASE = process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'
 const ORIGIN = new URL(BASE).origin
@@ -28,7 +29,7 @@ for (const size of SIZES) {
       return route.continue()
     })
     const page = await context.newPage()
-    await page.goto(`${BASE}/settings/apps`, { waitUntil: 'networkidle' })
+    await openSettled(page, `${BASE}/settings/apps`)
 
     const card = page.getByRole('region', { name: 'Use with AI apps' })
     await expect(card.getByRole('heading', { name: 'Use with AI apps' })).toBeVisible()
