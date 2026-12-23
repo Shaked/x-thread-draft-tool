@@ -78,10 +78,13 @@
         }
         // The second try: the saved copy of the app may itself be broken. Once the server answers, drop the copy and its worker, so the
         // reload comes from the server. Drafts are not in it (they are on the server and in IndexedDB).
-        function dropSavedApp() {
+        function dropSavedApp(calledOff) {
           return fetch('/?fresh=' + Date.now(), { cache: 'no-store' }).then(function (response) {
             if (!response.ok) return;
-            return response.text().then(function () { return navigator.serviceWorker.getRegistrations(); }).then(function (all) {
+            return response.text().then(function () {
+              if (calledOff()) throw new Error('called off'); // the page works: leave its copy alone
+              return navigator.serviceWorker.getRegistrations();
+            }).then(function (all) {
               return Promise.all(all.map(function (registration) { return registration.unregister(); }));
             }).then(function () { return caches.keys(); }).then(function (names) {
               return Promise.all(names.map(function (name) { return caches.delete(name); }));
@@ -105,7 +108,7 @@
           function go() {
             if (left) return;
             left = true;
-            var ready = Promise.resolve().then(tries === 0 || read(DROPPED) ? newestWorker : dropSavedApp).catch(function () {});
+            var ready = Promise.resolve(function () { return off; }).then(tries === 0 || read(DROPPED) ? newestWorker : dropSavedApp).catch(function () {});
             var limit = new Promise(function (resolve) { setTimeout(resolve, 5000); });
             Promise.race([ready, limit]).then(function () { if (!off) location.reload(); });
           }

@@ -200,6 +200,35 @@ test.describe('the app opens by itself', () => {
     }
   }
 
+  test('a recovery that is called off while it asks the server leaves the saved copy of the app alone', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: SIZES[0], serviceWorkers: 'block' })
+    const page = await context.newPage()
+    try {
+      let answer = () => {}
+      const held = new Promise<void>((resolve) => { answer = resolve })
+      await context.route(/\/\?fresh=/, async (route) => { await held; await route.continue() })
+      await page.goto(`${BASE}/`)
+      await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
+      const asking = page.waitForRequest(/\/\?fresh=/)
+      // The second try is the one that drops the saved copy.
+      await page.evaluate(async () => {
+        await caches.open('saved-app')
+        sessionStorage.setItem('xt-start-tries', '1')
+        const w = window as unknown as { xtRecover: (stopped: boolean) => () => void; callOff: () => void }
+        w.callOff = w.xtRecover(true)
+      })
+      await asking
+      await page.evaluate(() => (window as unknown as { callOff: () => void }).callOff())
+      const answered = page.waitForResponse(/\/\?fresh=/)
+      answer()
+      await (await answered).finished()
+      await page.waitForTimeout(500)
+      expect(await page.evaluate(() => caches.keys())).toEqual(['saved-app'])
+    } finally {
+      await context.close()
+    }
+  })
+
   test('with a browser that cannot save the count, it waits between the tries', async ({ browser }) => {
     const { context, page, asked } = await failMainFile(browser, SIZES[0], Infinity, ...PAGE)
     try {
