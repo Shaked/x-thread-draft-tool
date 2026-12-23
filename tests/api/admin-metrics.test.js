@@ -330,6 +330,9 @@ describe('who may read it', () => {
     // A null percentile with a count above 0 is an hour with too few requests, not an empty one.
     const p95 = await (await series.run({ name: 'p95', window: '24h' }, { rest: (method, path) => restAs(caller, 'admin_metrics_series', path) })).json()
     expect(p95.points.at(-1)).toEqual([`${iso(hourOf(now)).slice(0, 13)}Z`, null, 1])
+    // A number read at one moment says when.
+    const rolling = await (await series.run({ name: 'active_users_24h', window: '7d' }, { rest: (method, path) => restAs(caller, 'admin_metrics_series', path) })).json()
+    expect(rolling.points.find(([day]) => day === utcDay(now - DAY))).toEqual([utcDay(now - DAY), 7, iso(now)])
     const refused = await series.run({ name: 'nope' }, { rest: (method, path) => restAs(caller, 'admin_metrics_series', path) })
     expect(refused.status).toBe(400)
   })

@@ -98,7 +98,7 @@ const ADMIN_TOOLS = [
   {
     name: 'admin_metrics_series',
     description:
-      'One metric over time: requests, errors_5xx, errors_4xx, rate_limited, cold_starts, p50, p95, p99 (optionally for one route), or one product number (signups, active_users_24h, db_bytes, and the other daily counts). Hourly points up to 7 days, daily points after that, each [UTC time, value]; p50, p95 and p99 add the request count. Null means no data, or too few requests for a percentile.',
+      'One metric over time: requests, errors_5xx, errors_4xx, rate_limited, cold_starts, p50, p95, p99 (optionally for one route), or one product number (signups, active_users_24h, db_bytes, and the other daily counts). Hourly points up to 7 days, daily points after that, each [UTC time, value]; percentiles add the request count, snapshots the time they were read. Null: no data or too few requests.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -21,14 +21,22 @@ function shortRow(by, { group, count, errors, cold, tokens, p50, p90, p95, p99, 
 
 const shortMetrics = (by) => ({ window, metrics }) => ({ window, metrics: metrics.map((row) => shortRow(by, row)) })
 
-/** One metric: [time, value] points, with the unit once. A percentile point also has its request count, which tells why it is null. */
+/**
+ * One metric: [time, value] points, with the unit once. A percentile point also has its request count, which tells why it is null.
+ * A number read at one moment (active users, database size) also has that moment, since the daily job runs after its day ends.
+ */
 const shortSeries = ({ name, route, window, grain, points }) => ({
   name,
   route,
   window,
   grain,
   unit: points[0]?.unit,
-  points: points.map(({ at, value, count }) => [grain === 'day' ? at.slice(0, 10) : `${at.slice(0, 13)}Z`, round(value), ...(/^p\d/.test(name) ? [count] : [])])
+  points: points.map(({ at, value, count, taken_at }) => [
+    grain === 'day' ? at.slice(0, 10) : `${at.slice(0, 13)}Z`,
+    round(value),
+    ...(/^p\d/.test(name) ? [count] : []),
+    ...(taken_at ? [taken_at] : [])
+  ])
 })
 
 /** The same response with a shorter body; an error passes as it is. */
