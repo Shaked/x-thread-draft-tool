@@ -56,20 +56,44 @@ jobs:
         with:
           node-version: 24
 
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
       # No `npm ci`: scripts/speed-metrics.mjs imports only node: modules and repository files.
+      # The alert (a streak over a limit, or the manual p90 alert) is written to OWNER_UPDATE_FILE; the last line sends it.
       - name: Measure the merge
         if: github.event_name == 'workflow_run'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: node scripts/speed-metrics.mjs --merge "$MERGE_SHA" --out speed-metrics
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: speed-metrics.yml
+          OWNER_UPDATE_FILE: ${{ runner.temp }}/speed-alert.json
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/speed-metrics.mjs --merge "$MERGE_SHA" --out speed-metrics
+          if [ -f "$OWNER_UPDATE_FILE" ]; then python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
 
       - name: Measure the last merged pull requests
         if: github.event_name == 'workflow_dispatch'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: node scripts/speed-metrics.mjs --last "$LAST" --out speed-metrics
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: speed-metrics.yml
+          OWNER_UPDATE_FILE: ${{ runner.temp }}/speed-alert.json
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/speed-metrics.mjs --last "$LAST" --out speed-metrics
+          if [ -f "$OWNER_UPDATE_FILE" ]; then python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
 
       - name: Upload the speed metrics
         if: hashFiles('speed-metrics/speed.json') != ''

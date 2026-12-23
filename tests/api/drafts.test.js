@@ -8,6 +8,7 @@ vi.mock('../../server/blob.js', () => ({
 
 import { deleteBlobUrls } from '../../server/blob.js'
 import { route } from '../../server/router.js'
+import { validPosts } from '../../server/routes/drafts.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 let db
@@ -299,6 +300,95 @@ describe('GET /api/drafts?view=summary', () => {
   })
 })
 
+// docs/plans/draft-marks.md Task 8: each listed draft has `mark_count` (its open marks) while the marks flag is on for the caller; with the
+// flag off the list answers as it did before marks (no key). The count is a number, never mark text.
+describe('GET /api/drafts mark_count', () => {
+  const setMarksFlag = (audience, value) =>
+    db.pg.query('insert into feature_flags (name, audience, value) values ($1, $2, $3) on conflict (name) do update set audience = $2, value = $3', ['marks', audience, value])
+  const addMarks = async (draft, owner, n) => {
+    for (let i = 0; i < n; i += 1) {
+      await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote, note) values ($1, $2, 'p1', 'note', 0, 5, 'hello', 'MARK-NOTE-SECRET')", [draft.id, owner.id])
+    }
+  }
+  const list = async (query, cookie = aliceCookie) => (await json(await route(apiRequest(`/api/drafts?${query}`, { cookie })))).drafts
+  const byTitle = (drafts) => Object.fromEntries(drafts.map((d) => [d.title, d]))
+  // db.reset() keeps feature_flags: each case starts with no marks row (audience admin, value off), and leaves none for the other cases.
+  const dropMarksFlag = () => db.pg.query("delete from feature_flags where name = 'marks'")
+  beforeEach(dropMarksFlag)
+  afterEach(dropMarksFlag)
+
+  it('counts the open marks of each draft, in the full list and the summary, 0 for a draft with none', async () => {
+    await setMarksFlag('all', 'on')
+    const three = await db.insertDraft(alice.id, { title: 'three' })
+    await db.insertDraft(alice.id, { title: 'none' })
+    const done = await db.insertDraft(alice.id, { title: 'done', is_published: true, published_at: new Date().toISOString() })
+    await addMarks(three, alice, 3)
+    await addMarks(done, alice, 1)
+    for (const query of ['published=false', 'published=false&view=summary']) {
+      const drafts = byTitle(await list(query))
+      expect({ query, three: drafts.three.mark_count, none: drafts.none.mark_count }).toEqual({ query, three: 3, none: 0 })
+    }
+    expect((await list('published=true&view=summary'))[0]).toMatchObject({ title: 'done', mark_count: 1 })
+    // The summary keeps its other counts, and no mark text reaches the answer.
+    const text = await (await route(apiRequest('/api/drafts?published=false&view=summary', { cookie: aliceCookie }))).text()
+    expect(text).not.toContain('MARK-NOTE-SECRET')
+    expect(byTitle(JSON.parse(text).drafts).three).toEqual({ id: three.id, title: 'three', is_published: false, updated_at: expect.any(String), published_at: null, version: 1, post_count: 1, total_chars: 5, over_limit_count: 0, image_count: 0, mark_count: 3 })
+  })
+
+  it('with the flag off, or not given to the caller, the list has no mark_count at all (the answer as before marks)', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'marked' })
+    await addMarks(draft, alice, 2)
+    const without = async () => {
+      for (const query of ['published=false', 'published=false&view=summary']) {
+        const [row] = await list(query)
+        expect({ query, has: 'mark_count' in row }).toEqual({ query, has: false })
+      }
+    }
+    await without() // no flag row: audience admin, value off
+    await setMarksFlag('all', 'off')
+    await without()
+    await setMarksFlag('admin', 'on') // on for the admin accounts only: alice is not one
+    await without()
+    await setMarksFlag('none', 'on')
+    await without()
+  })
+
+  it('counts only the caller\'s own drafts: another user\'s marks never show, and neither do their drafts', async () => {
+    await setMarksFlag('all', 'on')
+    const mine = await db.insertDraft(alice.id, { title: 'mine' })
+    const bobs = await db.insertDraft(bob.id, { title: 'bobs' })
+    await addMarks(mine, alice, 1)
+    await addMarks(bobs, bob, 4)
+    expect((await list('published=false&view=summary')).map((d) => [d.title, d.mark_count])).toEqual([['mine', 1]])
+    expect((await list('published=false&view=summary', bobCookie)).map((d) => [d.title, d.mark_count])).toEqual([['bobs', 4]])
+  })
+
+  it('a cleared mark is no longer counted', async () => {
+    await setMarksFlag('all', 'on')
+    const draft = await db.insertDraft(alice.id, { title: 'clear' })
+    await addMarks(draft, alice, 2)
+    const { rows } = await db.pg.query('select id from draft_marks where draft_id = $1', [draft.id])
+    const res = await route(apiRequest(`/api/drafts/${draft.id}/marks/resolve`, { method: 'POST', cookie: aliceCookie, body: { ids: [rows[0].id] } }))
+    expect(res.status).toBe(200)
+    expect((await list('published=false'))[0].mark_count).toBe(1)
+  })
+
+  // docs/plans/draft-marks.md Task 9: the count checks `not drafts.locked`, as `has_marks` does. Locking deletes the marks (I4), so this
+  // row is made by hand, past the routes: a mark row left on a locked draft is never counted.
+  it('a locked draft counts 0 marks, even with a mark row left on it', async () => {
+    await setMarksFlag('all', 'on')
+    const open = await db.insertDraft(alice.id, { title: 'open' })
+    const locked = await db.insertDraft(alice.id, { title: 'locked' })
+    await addMarks(open, alice, 2)
+    await addMarks(locked, alice, 3)
+    await db.pg.query('update drafts set locked = true where id = $1', [locked.id])
+    for (const query of ['published=false', 'published=false&view=summary']) {
+      const counts = Object.fromEntries((await list(query)).map((d) => [d.id, d.mark_count]))
+      expect({ query, open: counts[open.id], locked: counts[locked.id] }).toEqual({ query, open: 2, locked: 0 })
+    }
+  })
+})
+
 describe('GET /api/drafts/:id/outline', () => {
   it('gives each post its index, length, room left, image urls in order and a 40-character preview', async () => {
     const long = 'a'.repeat(300)
@@ -333,5 +423,32 @@ describe('GET /api/drafts/:id/outline', () => {
     const draft = await db.insertDraft(alice.id, { title: 'Private' })
     expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`, { cookie: bobCookie }))).status).toBe(404)
     expect((await route(apiRequest(`/api/drafts/${draft.id}/outline`))).status).toBe(401)
+  })
+})
+
+describe('one post shape on a plain draft (#914)', () => {
+  const create = (posts) => route(apiRequest('/api/drafts', { method: 'POST', cookie: aliceCookie, body: { title: 't', posts } }))
+  const image = (n) => ({ url: `https://example.com/${n}.png` })
+
+  it('refuses a fifth image and a repeated id', async () => {
+    const five = [1, 2, 3, 4, 5].map(image)
+    expect((await create([{ id: 'a', text: 'x', images: five }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x' }, { id: 'a', text: 'y' }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x', images: [{ url: 'https://example.com/1.png', alt: 'x' }] }])).status).toBe(400)
+    expect((await create([{ id: 'a', text: 'x', images: ['data:image/gif;base64,R0lGODlh'] }])).status).toBe(201) // a bare address
+    // what the browser sends for an uploaded or pasted image
+    expect((await create([{ id: 'a', text: 'x', images: [{ ...image(1), uploadMethod: 'url', sourceUrl: 'https://example.com/s.png' }] }])).status).toBe(201)
+    expect((await create([{ id: 'a', text: 'x', images: [1, 2, 3, 4].map(image) }])).status).toBe(201)
+  })
+
+  it('refuses them on a patch, and still drops a legacy chars field without changing the body', async () => {
+    const draft = await db.insertDraft(alice.id, { title: 'T' })
+    const patch = (posts) => route(apiRequest(`/api/drafts/${draft.id}`, { method: 'PATCH', cookie: aliceCookie, body: { posts } }))
+    expect((await patch([{ id: 'a', text: 'x' }, { id: 'a', text: 'y' }])).status).toBe(400)
+    expect((await patch([{ id: 'a', text: 'x', images: [1, 2, 3, 4, 5].map(image) }])).status).toBe(400)
+    expect((await patch([{ id: 'a', text: 'x', chars: 1 }])).status).toBe(200)
+    const body = { posts: [{ id: 'a', text: 'x', chars: 1 }] }
+    expect(validPosts(body.posts)).toEqual([{ id: 'a', text: 'x' }])
+    expect(body.posts[0].chars).toBe(1)
   })
 })

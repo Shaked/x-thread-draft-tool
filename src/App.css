@@ -32,7 +32,9 @@ a {
 
 .editor-content {
   display: grid;
-  grid-template-columns: 1fr;
+  /* minmax(0, 1fr), not 1fr: a `1fr` track never gets narrower than its content, so one long single-line quote in a marks list made the
+     whole page wider than a phone. The track now follows the screen, and the quote cuts with an ellipsis. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   padding: var(--space-5);
   max-width: calc(var(--page-w) + var(--space-5));

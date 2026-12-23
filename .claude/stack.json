@@ -1,0 +1,95 @@
+{
+  "repo": "Shaked/x-thread-draft-tool",
+  "ownerLogin": "Shaked",
+  "ownerName": "Shaked",
+  "footer": "",
+  "roles": {
+    "poll": {
+      "tier": "small",
+      "effort": "low"
+    },
+    "child": {
+      "tier": "small",
+      "effort": "high",
+      "fallback": "medium"
+    },
+    "validator": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "planner": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "consult": {
+      "tier": "high",
+      "effort": "high"
+    },
+    "design": {
+      "tier": "design",
+      "effort": "high"
+    }
+  },
+  "tiers": {
+    "small": {
+      "claude": "haiku",
+      "codex": "Luna"
+    },
+    "medium": {
+      "claude": "sonnet",
+      "codex": "Terra"
+    },
+    "high": {
+      "claude": "opus",
+      "codex": "Sol"
+    },
+    "design": {
+      "claude": "fable",
+      "codex": "Sol"
+    }
+  },
+  "telegram": {
+    "enabled": true,
+    "transport": "actions",
+    "tokenEnv": "TELEGRAM_BOT_TOKEN",
+    "chatEnv": "TELEGRAM_CHAT_ID",
+    "appName": "Thread Draft",
+    "siteUrl": "https://x-thread-draft-tool.vercel.app",
+    "previewUrl": "https://x-thread-draft-tool-preview.vercel.app",
+    "kinds": {
+      "needs-you": true,
+      "incident": true,
+      "deploy": true,
+      "preview": true,
+      "status": true,
+      "alert": true,
+      "handoff": false
+    },
+    "headlines": {
+      "cleanup-started": "Cleanup review started",
+      "weekly-started": "Weekly review started"
+    }
+  },
+  "members": [
+    "task-janitor",
+    "metrics",
+    "pr-workflow",
+    "contract-tests",
+    "owner-updates",
+    "feature-flags",
+    "permissions"
+  ],
+  "stackVersion": {
+    "shaked-stack": "0.9.2",
+    "dispatcher-board": "0.16.1",
+    "templated-responses": "0.1.6",
+    "owner-updates": "0.2.1",
+    "permissions": "0.2.0",
+    "code-for-capabilities": "0.1.0",
+    "feature-flags": "0.1.0",
+    "task-janitor": "0.2.0",
+    "contract-tests": "0.1.0",
+    "metrics": "0.3.1",
+    "pr-workflow": "0.4.0"
+  }
+}

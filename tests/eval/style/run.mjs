@@ -24,7 +24,8 @@ const env = {
   PROMPTFOO_DISABLE_REMOTE_GENERATION: '1',
   PROMPTFOO_CONFIG_DIR: path.join(tmpdir(), 'promptfoo-style-eval')
 }
-const args = ['promptfoo', 'eval', '-c', 'tests/eval/style/promptfooconfig.yaml', '--no-cache', '--no-progress-bar', '--no-table', '-j', '4', '-o', out]
+// Not a dependency of the app: installing it added about 480 packages and 10 s to every CI job (#576). npx fetches the pinned version.
+const args = ['--yes', 'promptfoo@0.126.0', 'eval', '-c', 'tests/eval/style/promptfooconfig.yaml', '--no-cache', '--no-progress-bar', '--no-table', '-j', '4', '-o', out]
 spawnSync('npx', args, { env, stdio: ['ignore', 'ignore', 'inherit'] })
 
 let rows

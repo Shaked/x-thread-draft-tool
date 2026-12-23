@@ -24,14 +24,21 @@ import Input from '../ui/Input'
 import { idsFromTheirs, mergeDraftEdits } from '../utils/draftMerge'
 import PageHeader from '../ui/PageHeader'
 import Stack from '../ui/Stack'
+import BrandLink from '../ui/BrandLink'
 import Page from '../ui/Page'
 import Skeleton from '../ui/Skeleton'
 import UnlockDraft from '../components/UnlockDraft'
 import LockDraftButton from '../components/LockDraftButton'
+import { ModeBody } from '../components/MarkView'
+import MarkToolbar from '../components/MarkToolbar'
+import { useMarkMode } from '../utils/useMarkMode'
+import { MarksProvider } from '../utils/marksContext'
 import LockNotice from '../components/LockNotice'
+import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
+import { screenStateOf } from '../utils/editorScreen'
 import { restoreSwapText } from '../utils/restoreText'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
@@ -90,6 +97,14 @@ export default function DraftEditor({ user }) {
   return <DraftEditorBody key={id} user={user} />
 }
 
+// This browser's copy of a draft, for a load that failed (#917). Nothing while viewing as a user, for a locked draft or with no copy.
+async function readCachedDraft(id, viewAs) {
+  if (viewAs) return null
+  const cached = await idbGet(`draft-${id}`).catch(() => undefined)
+  // A copy with no whole-number version would save with no If-Match, so it is no copy.
+  return cached && !isLockedDraft(cached) && Number.isInteger(cached.version) ? cached : null
+}
+
 function DraftEditorBody({ user }) {
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
@@ -105,10 +120,13 @@ function DraftEditorBody({ user }) {
   const [draft, setDraft] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // True when the load failed and the editor shows this browser's copy of the draft (#917).
+  const [fromCache, setFromCache] = useState(false)
   const [saving, setSaving] = useState(false)
   const [synced, setSynced] = useState(true)
   // True after a save gets 401: the session ended. The text stays in the editor for the user to copy.
   const [signedOut, setSignedOut] = useState(false)
+  const [refusedMessage, setRefusedMessage] = useState(null) // the server's reason for a save it refused with 400 (#939)
   // Set after a save gets 412: another app changed the draft. { version, theirs } until the user chooses.
   const [conflict, setConflict] = useState(null)
   // After "Show their changes": my text, for copying.
@@ -129,6 +147,8 @@ function DraftEditorBody({ user }) {
 
   const saveTimeoutRef = useRef(null)
   const lastSavedRef = useRef(null)
+  // True once the server has answered a load in this editor: a later failed reload (after a lock or unlock) never reopens the older copy (#917).
+  const loadedRef = useRef(false)
   // The version the editor last read or saved. Every save sends it as If-Match.
   const versionRef = useRef(undefined)
   // Mirrors `conflict`, so a save started in the same tick sees it at once. No save runs while it is set.
@@ -164,13 +184,36 @@ function DraftEditorBody({ user }) {
   const [updatedAt, setUpdatedAt] = useState(null)
   const [clock, setClock] = useState(() => Date.now())
 
+  // On a failed load: 401 and 404 delete this browser's copy; any other failure (offline, 5xx) opens it with a banner.
+  const openCachedCopy = async err => {
+    if (err.status === 401 || err.status === 404) {
+      await idbDel(`draft-${id}`).catch(() => {})
+      return false
+    }
+    const cached = loadedRef.current ? null : await readCachedDraft(id, viewAs)
+    if (!cached) return false
+    const copy = normalizeDraft(cached)
+    setDraft(copy)
+    // The copy may hold edits a failed save left here, so it counts as unsaved: no live check replaces it, and the next save
+    // sends its version as If-Match (a changed draft gets the conflict banner, never a silent overwrite).
+    lastSavedRef.current = null
+    versionRef.current = cached.version
+    setFromCache(true)
+    // My text kept from an earlier conflict still shows, as on a normal load.
+    const kept = await readKeptText(id)
+    if (kept !== null && kept !== plainText(copy)) setCopy(kept)
+    return true
+  }
+
   const loadDraft = async () => {
     try {
       setLoading(true)
       setError(null)
+      setFromCache(false)
 
       // The server returns a draft only to its owner: 401 when signed out, 404 for anyone else.
       const data = await draftsApi.get(id)
+      loadedRef.current = true
       lockedRef.current = isLockedDraft(data)
       if (lockedRef.current) {
         // A copy kept from before the draft was locked must not stay in this browser.
@@ -196,10 +239,8 @@ function DraftEditorBody({ user }) {
       }
     } catch (err) {
       console.error('Error loading draft:', err)
-      // A copy kept in this browser must never show for a draft the server refuses.
-      if (err.status === 401 || err.status === 404) {
-        await idbDel(`draft-${id}`).catch(() => {})
-      }
+      // A copy kept in this browser must never show for a draft the server refuses; any other failure opens it (#917).
+      if (await openCachedCopy(err)) return
       setError({ status: err.status, message: err.message || 'Failed to load draft' })
     } finally {
       setLoading(false)
@@ -247,6 +288,11 @@ function DraftEditorBody({ user }) {
   // The merge of #474: my copy and the other app's copy changed different posts. Returns false when they did not
   // (the banner shows then). On true the merged draft is in the editor and the next autosave sends it, with their version.
   const mergeAfter412 = err => {
+    // Published in another app (#911): no merge, no conflict and no browser copy; the editor turns read-only.
+    if (err.draft?.is_published) {
+      setRefusedMessage(PUBLISHED_TEXT)
+      return true
+    }
     const version = err.version ?? err.draft?.version
     const mine = draftRef.current
     // An upload in flight writes its result from the draft it started with: a merge now would be undone by it (the banner shows).
@@ -278,7 +324,7 @@ function DraftEditorBody({ user }) {
   const saveDraft = useCallback(
     async (draftToSave, immediate = false, keepalive = false) => {
       // No save while another app's change is waiting for the user's choice.
-      if (!user || viewAs || conflictRef.current) return false
+      if (!user || viewAs || conflictRef.current || draftRef.current?.is_published) return false
 
       const epochAtCall = mergeEpochRef.current
       const enqueue = fn => {
@@ -313,10 +359,11 @@ function DraftEditorBody({ user }) {
           lastSavedRef.current = JSON.stringify(draftToSave)
           setSynced(true)
           setSignedOut(false)
+          setRefusedMessage(null)
 
           // Update IndexedDB. A kept copy of my text goes once the copy box is closed.
           if (copyTextRef.current === null) await idbDel(mineKeyOf(id)).catch(() => {})
-          await idbSet(`draft-${id}`, draftToSave)
+          await idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current })
           return true
         } catch (err) {
           // A code or a short message only: a 412 error carries the draft, which is plain text once a locked draft is opened.
@@ -340,7 +387,10 @@ function DraftEditorBody({ user }) {
           }
           // Still save to IndexedDB even if server fails, except when signed out (sign-out clears this cache)
           if (err.status === 401) setSignedOut(true)
-          else await idbSet(`draft-${id}`, draftToSave)
+          else {
+            setRefusedMessage(prev => refusalOf(err) ?? prev)
+            await keepCopyAfter(err, () => idbSet(`draft-${id}`, { ...draftToSave, version: versionRef.current }))
+          }
           return false
         } finally {
           savingCountRef.current -= 1
@@ -451,7 +501,9 @@ function DraftEditorBody({ user }) {
       draft !== null &&
       JSON.stringify(draft) === lastSavedRef.current,
     getVersion: () => versionRef.current,
-    onNewer: takeNewer
+    onNewer: takeNewer,
+    signedOut,
+    onSignedOut: () => setSignedOut(true)
   })
 
   // The highlight lasts 1.5 s; the "Updated ..." line is refreshed every 30 s.
@@ -596,19 +648,41 @@ function DraftEditorBody({ user }) {
       if (!saved) throw new Error('Could not save your latest edits. Try again.')
 
       // The server deletes the draft's images, clears them from posts and marks it published.
-      await draftsApi.publish(id)
+      // It sends the version on screen as If-Match: a draft changed in another app is refused, and the banner shows.
+      const { images_not_deleted: imagesStayed } = await draftsApi.publish(id, versionRef.current)
 
-      toast({ message: 'Draft published successfully!', tone: 'success' })
+      toast(imagesStayed
+        ? { message: 'Draft published. Some image files could not be deleted and may stay in storage.' }
+        : { message: 'Draft published successfully!', tone: 'success' })
       navigate('/')
     } catch (err) {
-      console.error('Publish error:', err)
+      if (err.status === 412) {
+        // Nothing was published. Show the existing conflict banner (as a refused save does).
+        if (lockedRef.current) {
+          const opened = await openIncoming(err.draft)
+          err.draft = opened?.draft
+          err.seals = opened?.seals
+        }
+        mergedPendingRef.current = false
+        conflictRef.current = true
+        setConflict({ version: err.version ?? err.draft?.version, theirs: err.draft, seals: err.seals })
+        idbSet(mineKeyOf(id), keptFor(plainText(draftRef.current))).catch(() => {})
+        setSynced(true)
+        toast({ message: 'Not published: the draft changed in another app. Choose which version to keep.' })
+        return
+      }
+      console.error('Publish error:', errorCodeOf(err))
       toast({ message: 'Failed to publish: ' + err.message, tone: 'danger' })
     } finally {
       setSaving(false)
     }
   }
 
-  if (loading) {
+  const published = Boolean(draft) && publishedOf(draft, refusedMessage)
+  const screen = screenStateOf({ loading, error, sealedDraft, draft, conflict, published, signedOut })
+  const marks = useMarkMode({ user, draft, published, fromCache, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
+
+  if (screen === 'loading') {
     return (
       <Page width="narrow">
         <Skeleton lines={4} />
@@ -616,13 +690,8 @@ function DraftEditorBody({ user }) {
     )
   }
 
-  if (error) return <LoadError error={error} />
-
-  const gate = lockedGate(sealedDraft, draft, unlocked)
-  if (gate) return gate
-
-  if (!draft) {
-    return (
+  if (screen === 'load-error') {
+    return error ? <LoadError error={error} /> : (
       <LoadScreen
         title="Draft Not Found"
         action={<Button variant="primary" to="/">Back to Home</Button>}
@@ -630,8 +699,14 @@ function DraftEditorBody({ user }) {
     )
   }
 
-  const saveStatus = saveStatusOf(signedOut || conflict, !synced || saving)
+  if (screen === 'locked') return lockedGate(unlocked)
+
+  // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
+  const frozen = frozenOf(viewAs, swapping, fromCache, user, published)
+  const titleOff = [frozen, marks.markMode].some(Boolean) // mark mode shows the draft read-only, the title included
+  const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
+  const header = headerOf(user, marks.markMode, <Badge tone={saveStatus.tone} live>{saveStatus.text}</Badge>)
 
   return (
     <LockedDraftContext.Provider value={lockedId}>
@@ -641,14 +716,14 @@ function DraftEditorBody({ user }) {
         back={{ to: '/', label: 'Back', onClick: handleBack }}
         titleSlot={
           <h1>
-            <Input value={draft.title} onChange={handleTitleChange} disabled={frozenOf(viewAs, swapping)} ariaLabel="Draft title" placeholder="Untitled Draft" />
+            <Input value={draft.title} onChange={handleTitleChange} disabled={titleOff} ariaLabel="Draft title" placeholder="Untitled Draft" />
           </h1>
         }
+        compact={header.compact}
+        barStatus={header.barStatus}
         status={
           <>
-            <Badge tone={saveStatus.tone} live>
-              {saveStatus.text}
-            </Badge>
+            {header.status}
             <LiveStatus
               updatedText={updatedAt === null ? null : updatedLabel(clock - updatedAt)}
               paused={live.paused}
@@ -657,6 +732,7 @@ function DraftEditorBody({ user }) {
             <LockNotice show={locked} />
           </>
         }
+        below={<MarkToolbar mode={marks} slim={header.slim} />}
         actions={
           <>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
@@ -664,7 +740,7 @@ function DraftEditorBody({ user }) {
             <ShareViewersPanel draftId={id} user={user} />
             <ExportOptions draft={draft} />
             {!draft.is_published && (
-              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={saving} disabledReason={reason} ariaLabel="Publish">
+              <Button variant="primary" icon="publish" onClick={handlePublish} disabled={[saving, frozen].some(Boolean)} disabledReason={reason} ariaLabel="Publish">
                 Publish
               </Button>
             )}
@@ -672,27 +748,21 @@ function DraftEditorBody({ user }) {
         }
       />
 
-      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} openState={openRevisionState} />
+      <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} draftId={id} onRestore={restoreRevision} readOnly={published} openState={openRevisionState} />
 
       <div className="editor-content">
         <div className="main-panel">
           <Stack gap={4}>
-            {signedOut && (
-              <Banner
-                tone="danger"
-                role="alert"
-                actions={
-                  <Button variant="secondary" onClick={() => authApi.login()}>
-                    Sign in with GitHub
-                  </Button>
-                }
-              >
-                You are signed out. Your text is still here: copy it, then sign in again.
-              </Banner>
-            )}
+            <CachedCopyBanner show={fromCache} readOnly={!user} />
+            {signedOut && <SignedOutBanner />}
+            <RefusedBanner message={refusedMessage} />
 
-            <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
-            <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={swapping} highlightIds={highlighted} />
+            <MarksProvider draftId={id} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
+              <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+                lockButton={<LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />}>
+                <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+              </ModeBody>
+            </MarksProvider>
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -742,7 +812,7 @@ function DraftEditorBody({ user }) {
               </Banner>
             )}
 
-            {!draft.is_published && (
+            {[!draft.is_published, !marks.markMode].every(Boolean) && (
               <Banner tone="info" role="none">
                 Images upload automatically. Changes save as you type.
               </Banner>
@@ -761,9 +831,35 @@ function DraftEditorBody({ user }) {
   )
 }
 
+const PUBLISHED_TEXT = 'This draft is published. Duplicate it to edit.'
+
+// The server's reason when it refused a save with 400, else null (#939).
+// A 409 is a publish that raced this save (#911).
+const refusalOf = err => (err.status === 409 ? PUBLISHED_TEXT : err.status === 400 ? err.message || 'The server refused this save.' : null)
+
+// Published, or published in another app while this tab saved (#911): the editor is read-only from then on.
+const publishedOf = (draft, refusedMessage) => Boolean(draft.is_published) || refusedMessage === PUBLISHED_TEXT
+
+// A failed save keeps this text in this browser, except after a 409: the draft is published and the text is not kept (#911).
+const keepCopyAfter = (err, keep) => (err.status === 409 ? Promise.resolve() : keep())
+const notSavedOf = (signedOut, conflict, refusedMessage) => Boolean(signedOut || conflict || refusedMessage)
+
+function RefusedBanner({ message }) {
+  if (message === null) return null
+  return (
+    <Banner tone="danger" role="alert">
+      This change was not saved: {message} Your text is still here.
+    </Banner>
+  )
+}
+
 // The save status word and its tone: the same texts as before, announced when they change.
 const saveStatusOf = (notSaved, pending) =>
   notSaved ? { tone: 'danger', text: 'Not saved' } : pending ? { tone: 'warning', text: 'Saving…' } : { tone: 'success', text: 'Saved' }
+
+// Where the save badge and the title go: with the flag `slim_header` on (#1022) the badge is in the bar, and in mark mode the title is too.
+const headerOf = (user, markMode, badge) =>
+  user?.flags?.slim_header === 'on' ? { slim: true, compact: markMode, barStatus: badge, status: null } : { slim: false, compact: false, barStatus: null, status: badge }
 
 // A locked draft's text is never kept in this browser (#398), so leaving it during a conflict loses the unsaved text.
 const leaveText = locked =>
@@ -777,16 +873,50 @@ function lockedViewOf(draft) {
   return { locked, lockedId: locked ? draft.id : false }
 }
 
-// The title takes no edit while viewing as someone or while a lock or unlock runs (#400).
-const frozenOf = (viewAs, swapping) => Boolean(viewAs) || swapping
+// The editor takes no edit on a published draft (#911), while viewing as someone, while a lock or unlock runs (#400), or on a copy opened with no session (#917).
+const frozenOf = (viewAs, swapping, fromCache, user, published) => [viewAs, swapping, fromCache && !user, published].some(Boolean)
 
 // What a failed save logs: a code or a short message, never the error object (a 412 one carries the draft).
 const errorCodeOf = err => err?.status ?? err?.message
 
 // A locked draft (#398) that is not open yet: the unlock screen until the key is unlocked, then a moment while it opens.
-function lockedGate(sealedDraft, draft, unlocked) {
-  if (!sealedDraft || draft) return null
-  return unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
+const lockedGate = unlocked => (
+  unlocked ? <Page width="narrow"><Skeleton lines={4} /></Page> : <UnlockDraft />
+)
+
+// The banner after a save or check got 401: GitHub always, and X when the providers answer says x:true (#908).
+function SignedOutBanner() {
+  const xEnabled = useXEnabled()
+  return (
+    <Banner
+      tone="danger"
+      role="alert"
+      actions={
+        <>
+          <Button variant="secondary" onClick={() => authApi.login()}>
+            Sign in with GitHub
+          </Button>
+          {xEnabled === true && (
+            <Button variant="secondary" onClick={() => authApi.loginWithX()}>
+              Sign in with X
+            </Button>
+          )}
+        </>
+      }
+    >
+      You are signed out. Your text is still here: copy it, then sign in again.
+    </Banner>
+  )
+}
+
+// The note above a draft opened from this browser's copy (#917); read-only when nobody is signed in.
+function CachedCopyBanner({ show, readOnly }) {
+  if (!show) return null
+  return (
+    <Banner tone="warning" role="status">
+      Could not reach the server. This is this browser&apos;s copy of the draft, from the last time it loaded or saved here.{readOnly ? ' You are not signed in, so you can read it but not change it.' : ''}
+    </Banner>
+  )
 }
 
 // A screen for a draft that did not open: a title, a line, and one action. Signed-out screens have no bar (no sign-out).
@@ -794,6 +924,7 @@ function LoadScreen({ title, description, action, signedOut = false }) {
   return (
     <Page width="narrow">
       <Stack gap={4}>
+        {signedOut && <BrandLink />}
         <PageHeader title={title} subtitle={description} menu={false} bar={!signedOut} />
         {action}
       </Stack>

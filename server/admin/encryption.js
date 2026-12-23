@@ -4,6 +4,7 @@ import { transaction } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
 import { ENCRYPTION_MODES, adminEncryptionStats } from '../encryption-stats.js'
 import { recordAdminAction } from './audit.js'
+import { roleOf } from './role.js'
 import { ADMIN_LIMITS, withinAdminLimit } from './limits.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -30,6 +31,8 @@ export async function setUserEncryption({ admin, request, params }) {
     const user = rows[0]
     if (!user) return null
     if (user.login !== body.confirm_login) return { mismatch: true }
+    // An admin account gets the value of the flag itself (#956); a value kept on the account would never be read.
+    if (roleOf(user.github_id) === 'admin') return { admin: true }
     const from = modeOf(user.ui_flags)
     await q('update users set ui_flags = $2::jsonb where id = $1', [user.id, JSON.stringify({ ...user.ui_flags, encryption: body.value })])
     await recordAdminAction(q, {
@@ -42,6 +45,7 @@ export async function setUserEncryption({ admin, request, params }) {
     return { id: user.id, login: user.login, mode: body.value, changed: from !== body.value }
   })
   if (!result) throw new HttpError(404, 'User not found')
+  if (result.admin) throw new HttpError(400, 'The admin account follows the encryption flag (admin_set_flag): set the flag, not the account.')
   if (result.mismatch) throw new HttpError(400, "confirm_login does not match this user's login")
   return json({ user: result })
 }

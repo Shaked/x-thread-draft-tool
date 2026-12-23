@@ -1,0 +1,25 @@
+{
+  "accounts": {"ana": "admin", "ben": "user", "cy": "user", "dee": "user"},
+  "flags": [
+    {"name":"search-box","meaning":"new search box","values":["off","on"],"audience":"admin","value":"on","chooser":"admin"},
+    {"name":"accent","meaning":"accent colour","values":["purple","orange","green"],"audience":"all","value":"orange","chooser":"user","choosable":["purple","orange"]},
+    {"name":"reading-side","meaning":"side of the reading pane","values":["right","left"],"audience":"all","value":"left","chooser":"admin"},
+    {"name":"beta-menu","meaning":"beta menu","values":["off","on"],"audience":"none","value":"on","chooser":"user"},
+    {"name":"density","meaning":"list density","values":["compact","normal","roomy"],"audience":"admin","value":"roomy","chooser":"user"}
+  ],
+  "overrides": [
+    ["search-box","cy","on"], ["accent","cy","green"], ["reading-side","cy","right"], ["beta-menu","ben","on"]
+  ],
+  "choices": [
+    ["accent","ana","purple"], ["accent","ben","green"], ["accent","cy","purple"],
+    ["reading-side","ben","right"], ["beta-menu","ana","on"], ["density","ana","normal"], ["density","ben","normal"]
+  ],
+  "cases": [
+    ["search-box","ana","on"], ["search-box","ben","off"], ["search-box","cy","on"],
+    ["accent","ana","purple"], ["accent","ben","orange"], ["accent","cy","green"],
+    ["reading-side","ana","left"], ["reading-side","ben","left"], ["reading-side","cy","right"],
+    ["beta-menu","ana","off"], ["beta-menu","ben","off"], ["beta-menu","cy","off"],
+    ["density","ana","normal"], ["density","ben","compact"], ["density","cy","compact"],
+    ["search-box","dee","off"], ["accent","dee","orange"], ["reading-side","dee","left"], ["beta-menu","dee","off"], ["density","dee","compact"]
+  ]
+}

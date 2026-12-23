@@ -2,6 +2,8 @@
 // A request that used no SQL (q = 0) is held in memory and written with the next request on this
 // instance that does use the database, so a health check does not wake Neon. Best effort: pending
 // rows are lost when the instance stops. Nothing here changes the answer of a request.
+// The write of a request that used the database starts one event-loop turn after the answer (#893): the rows of every
+// request that ends in that turn go in the same statement, with the same sums, instead of one insert per request.
 import { randomUUID } from 'node:crypto'
 import { waitUntil } from '@vercel/functions'
 import { query } from '../db.js'
@@ -19,6 +21,24 @@ const SUMMED = ['n', 'n_3xx', 'n_4xx', 'n_429', 'n_5xx', 'n_tool_error', 'sum_ms
 
 const pending = new Map()
 const inflight = new Set()
+// Rows waiting for the next write, and that write (null when none is scheduled).
+let queued = new Map()
+let queuedPromise = null
+
+/** The write that carries the rows queued now. It starts on the next turn of the event loop; it never rejects. */
+function queuedWrite() {
+  if (queuedPromise) return queuedPromise
+  queuedPromise = new Promise((resolve) => setImmediate(resolve)).then(() => {
+    const rows = [...queued.values()]
+    queued = new Map()
+    queuedPromise = null
+    return writeRows(rows).catch(() => {
+      // Logged without the error: a message could hold request data. The answer is already sent.
+      console.warn('[metrics] write failed')
+    })
+  })
+  return queuedPromise
+}
 
 // Central metrics plan M4 (#450): one prod/error event per 5xx answer, with the detail of that error only.
 // Every 5xx count is metrics_hourly.n_5xx (decision D2). Production only, and only with the request's own
@@ -180,8 +200,8 @@ async function writeRows(rows) {
 
 /**
  * Records one request. A request with no SQL (store.q = 0) only goes to the pending rows. A request
- * that used the database writes its own row with the pending rows, in one statement. Resolves when
- * the write is done; it never rejects.
+ * that used the database queues its own row with the pending rows; one statement writes every row
+ * queued until the next turn of the event loop. Resolves when that write is done; it never rejects.
  */
 function recordRequest(store, status, ms, now = Date.now()) {
   if (!metricsEnabled()) return Promise.resolve()
@@ -190,16 +210,10 @@ function recordRequest(store, status, ms, now = Date.now()) {
     addInto(pending, row)
     return Promise.resolve()
   }
-  const batch = new Map()
-  for (const held of pending.values()) addInto(batch, held)
+  for (const held of pending.values()) addInto(queued, held)
   pending.clear()
-  addInto(batch, row)
-  const writes = [
-    writeRows([...batch.values()]).catch(() => {
-      // Logged without the error: a message could hold request data. The answer is already sent.
-      console.warn('[metrics] write failed')
-    })
-  ]
+  addInto(queued, row)
+  const writes = [queuedWrite()]
   const event = errorEventOf(store, status, ms, now)
   if (event) {
     writes.push(writeError(event).catch(() => {

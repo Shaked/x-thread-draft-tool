@@ -127,8 +127,9 @@ export const adminApi = {
   flags() {
     return request('/admin/flags', { headers: { 'x-xt-admin': '1' } }).then((data) => data.flags)
   },
-  setFlag(name, value) {
-    return adminWrite('/admin/flags', { name, value }).then((data) => data.flags)
+  // `change` is `{ value }`, `{ audience }` or both (none, admin or all, #956).
+  setFlag(name, change) {
+    return adminWrite('/admin/flags', { name, ...change }).then((data) => data.flags)
   },
 
   // The metrics views (#337): `by` is route, op or total; a series is requests, p95 or a product column.
@@ -233,13 +234,21 @@ export const draftsApi = {
     return data.draft
   },
 
-  async publish(id) {
-    const data = await request(`/drafts/${encodeURIComponent(id)}/publish`, { method: 'POST' })
-    return data.draft
+  /**
+   * `version` goes as If-Match: a stale one is a 412 (`err.draft` is the current draft) and nothing is published.
+   * Answers `{ draft, images_not_deleted }`; `images_not_deleted` is true when the draft is published but some image file stayed.
+   */
+  async publish(id, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    const data = await request(`/drafts/${encodeURIComponent(id)}/publish`, { method: 'POST', headers })
+    return { draft: data.draft, images_not_deleted: data.images_not_deleted === true }
   },
 
-  remove(id) {
-    return request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  /** `version` goes as If-Match: a stale one is a 412 and nothing is deleted. Answers `{ ok, images_not_deleted }`. */
+  async remove(id, version) {
+    const headers = version === undefined ? {} : { 'if-match': `"${version}"` }
+    const data = await request(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE', headers })
+    return { ok: true, images_not_deleted: data.images_not_deleted === true }
   },
 
   /** The history (H9): `{ revisions, next_before }`, newest first. Pass `next_before` as `before` for older ones. */
@@ -274,6 +283,49 @@ export const draftsApi = {
   /** Clears the share-link views of a draft (owner only): `{ ok, cleared }`. */
   clearShareViews(id) {
     return request(`/drafts/${encodeURIComponent(id)}/share-views`, { method: 'DELETE' })
+  }
+}
+
+/**
+ * The marks of a draft (docs/plans/draft-marks.md section 5). Marks are never part of the draft: a write here changes no draft version.
+ * `err.code` is the server's code (`marks_off`, `locked`, `too_many`, `stale_text`), `err.status` the HTTP status (404 is "already cleared").
+ */
+export const marksApi = {
+  /**
+   * `etag` is the tag of the last answer: the server answers 304 with no body when nothing changed, so `{ changed: false }`.
+   * Otherwise `{ changed: true, marks, etag }`.
+   */
+  async list(id, etag) {
+    const response = await fetch(`/api/drafts/${encodeURIComponent(id)}/marks`, {
+      credentials: 'same-origin',
+      headers: etag ? { 'if-none-match': etag } : {}
+    })
+    if (response.status === 304) return { changed: false }
+    const data = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      const error = new Error(data.error || `HTTP ${response.status}`)
+      error.status = response.status
+      error.code = data.code
+      throw error
+    }
+    return { changed: true, marks: data.marks, etag: response.headers.get('etag') }
+  },
+
+  /** `{ post_id, start, end, quote, kind, note? }`. Answers the new mark. */
+  async create(id, mark) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/marks`, { method: 'POST', body: mark })
+    return data.mark
+  },
+
+  /** Any of `{ kind, note }`, and `{ start, end, quote }` together. Answers the changed mark. */
+  async update(id, markId, patch) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}`, { method: 'PATCH', body: patch })
+    return data.mark
+  },
+
+  /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */
+  resolve(id, ids) {
+    return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids } })
   }
 }
 

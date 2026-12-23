@@ -49,7 +49,7 @@ The admin connection sees the fifteen admin tools below. Nobody else sees any of
 | `admin_metrics_summary` | `window` (`24h` or `7d`; default `24h`), `repo` (a listed repo; default the app repo) | `GET /api/admin/metrics/summary` |
 | `admin_metrics_events` | `source`, `kind`, `status`, `name`, `since` (ISO time), `limit` (1 to 100, default 50) | `GET /api/admin/metrics/events` |
 | `admin_list_flags` | none | `GET /api/admin/flags` |
-| `admin_set_flag` | `flag` (`look`, `components`, `share_views` or `encryption`), `value` (one the flag allows); this account only, audited, no confirm token | `POST /api/admin/flags` |
+| `admin_set_flag` | `flag` (`look`, `components`, `share_views`, `encryption`, `header`, `marks`, `mark_brush` or `slim_header`), `value` (one the flag allows); this account only, audited, no confirm token | `POST /api/admin/flags` |
 | `admin_encryption_stats` | none; counts only (per table: plain, sealed with the current key, sealed with an older key, with a plain backup, with a restored backup that still holds plain text; per user and in total, with each account's mode) | `GET /api/admin/encryption` |
 | `admin_set_user_encryption` | `id` (user UUID), `value` (`shadow`, `no` or `yes`), `confirm_login` (the exact login, typed by you); at most 30 an hour; audited (`set_user_encryption`, with the old and the new value); marked destructive because `yes` deletes plain copies for good | `POST /api/admin/users/:id/encryption` |
 | `admin_encrypt_drafts` | `mode` (`dry-run` default, `verify`, `apply`, `restore-plain`), `batch` (1 to 100), `offset` (0, then `next_offset`), `confirm_login` (your own login, typed by you; `apply` and `restore-plain` only); one bounded step per call; at most 120 writes an hour; audited (`encrypt_drafts`, counts only); marked destructive | `POST /api/admin/encryption/job` |
@@ -171,6 +171,8 @@ caller (`web`, `token`, `ci` or `anon`; MCP calls by app family: `mcp:claude`, `
 
 - A request that used no SQL (health, version, changelog, openapi) is held in memory and written with the next
   request on the same instance that does use the database. Pending counts are lost when the instance stops.
+- The write starts one event-loop turn after the answer: the rows of requests that end in the same turn go in one
+  insert, with the same sums (#893).
 - `METRICS_DISABLED=1` turns the write off. A failed write logs `[metrics] write failed` and never changes the answer.
 - Nothing reads these rows yet. The reading routes and the admin page come in later tasks of
   `docs/plans/observability.md`.

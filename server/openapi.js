@@ -1,5 +1,6 @@
 // OpenAPI 3.1 description of the public API, served at GET /api/openapi.json.
 // tests/api/openapi.test.js fails if this document and server/router.js ROUTES disagree.
+import { MARK_KINDS, MARK_KIND_IDS } from '../src/utils/markKinds.js'
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
 const TOKEN_PARAM = { name: 'token', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -32,6 +33,9 @@ const PRECONDITION_FAILED = {
 const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
 const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
+const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
+const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); or the draft already has 100 marks (code too_many).', content: errorContent() }
+const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')}`
 
 function errorContent() {
   return { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } }
@@ -107,6 +111,23 @@ export const OPENAPI = {
           version: { type: 'integer', minimum: 1, description: 'Goes up by one on every write. Send it as the If-Match entity tag on a write.' },
           post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' },
           locked: { type: 'boolean', description: 'A locked draft (#394): the browser gets a sealed title and LockedPost posts; any other caller gets only { id, locked, message, version, times, post_count, posts: [{ id, index, x_length, image_count }] }.' }
+        }
+      },
+      Mark: {
+        type: 'object',
+        description: 'A mark: words of one post that the owner marked for an AI app to fix, with a kind and an optional note. start and end are UTF-16 code units of the post text as it is now (the server re-anchors the stored quote on every read).',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          post_id: { type: 'string' },
+          post_index: { type: ['integer', 'null'], minimum: 1, description: 'The 1-based place of the post in the draft; null when status is gone.' },
+          kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT },
+          quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'The marked text.' },
+          note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
+          start: { type: 'integer', minimum: 0 },
+          end: { type: 'integer', minimum: 1 },
+          status: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone'], description: 'ok: the quote is at start..end. moved: the text changed and the quote is now at start..end. stale: the quote is not in the post any more (decide from the note, then clear the mark). gone: the post was removed.' },
+          created_at: { type: 'string', format: 'date-time' },
+          updated_at: { type: 'string', format: 'date-time' }
         }
       },
       UserKeys: {
@@ -281,9 +302,9 @@ export const OPENAPI = {
       }
     },
     '/auth/login': { get: { summary: 'Start GitHub OAuth sign-in (browser redirect)', responses: { 302: { description: 'Redirect to GitHub' } } } },
-    '/auth/callback': { get: { summary: 'GitHub OAuth callback (browser)', responses: { 302: { description: 'Redirect to the app' }, 400: BAD_REQUEST } } },
+    '/auth/callback': { get: { summary: 'GitHub OAuth callback (browser)', responses: { 302: { description: 'Redirect to the app; a denied or invalid sign-in redirects to /?signin_error=1' } } } },
     '/auth/x/login': { get: { summary: 'Start X OAuth 2.0 sign-in with PKCE (browser redirect). 404 when the X keys are not set', responses: { 302: { description: 'Redirect to X' }, 404: { description: 'Sign in with X is not set up' } } } },
-    '/auth/x/callback': { get: { summary: 'X OAuth 2.0 callback (browser). Signs in, or links to the one account with the same verified email', responses: { 302: { description: 'Redirect to the app' }, 400: BAD_REQUEST, 404: { description: 'Sign in with X is not set up' } } } },
+    '/auth/x/callback': { get: { summary: 'X OAuth 2.0 callback (browser). Signs in, or links to the one account with the same verified email', responses: { 302: { description: 'Redirect to the app; a denied or invalid sign-in redirects to /?signin_error=1' }, 404: { description: 'Sign in with X is not set up' } } } },
     '/auth/providers': { get: { summary: 'Sign-in providers the page shows', responses: { ...json({ type: 'object', properties: { github: { type: 'boolean' }, x: { type: 'boolean' } } }) } } },
     '/auth/me': {
       get: {
@@ -296,6 +317,8 @@ export const OPENAPI = {
               user: {
                 type: ['object', 'null'],
                 properties: {
+                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush and slim_header. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  flags_covered: { type: 'object', description: 'For each flag, whether its audience includes this account (#956).', additionalProperties: { type: 'boolean' } },
                   role: { type: 'string', description: 'Browser session only (#282). Absent for API token callers. While viewing as a user it stays the real session role.' },
                   view_as: {
                     type: 'object',
@@ -434,7 +457,7 @@ export const OPENAPI = {
         parameters: [
           { name: 'published', in: 'query', required: true, schema: { type: 'string', enum: ['true', 'false'] } },
           { name: 'limit', in: 'query', required: false, schema: { type: 'integer', minimum: 1, maximum: 200, default: 100 } },
-          { name: 'view', in: 'query', required: false, description: 'summary: counts per draft (id, title, state, post_count, total_chars, over_limit_count, image_count, version) without the posts. Omit for full drafts.', schema: { type: 'string', enum: ['summary'] } }
+          { name: 'view', in: 'query', required: false, description: 'summary: counts per draft (id, title, state, post_count, total_chars, over_limit_count, image_count, version) without the posts. Omit for full drafts. In both, while the marks flag is on for the account, each draft also has mark_count: its open marks (0 for none; then read them with GET /drafts/{id}/marks). The key is absent with the flag off.', schema: { type: 'string', enum: ['summary'] } }
         ],
         responses: { ...json({ type: 'object', properties: { drafts: { type: 'array', items: draftRef } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED }
       },
@@ -450,7 +473,7 @@ export const OPENAPI = {
         summary: 'Read a draft by id (owner only: another user gets 404, a signed-out caller 401). The ETag header is the draft version, for example "3". With If-None-Match of that version the answer is 304 with no body (#360).',
         security: BEARER,
         parameters: [ID, IF_NONE_MATCH],
-        responses: { ...json({ type: 'object', properties: { draft: draftRef } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
+        responses: { ...json({ type: 'object', properties: { draft: draftRef, has_marks: { type: 'boolean', description: 'True when the owner has marks turned on, the draft is not locked and it has at least one open mark: then GET /drafts/{id}/marks lists them. Not sent for a locked draft.' } } }), 304: NOT_MODIFIED, 401: UNAUTHORIZED, 404: NOT_FOUND }
       },
       patch: {
         summary: 'Update title and/or posts (owner only). A sent post with the id of a stored post keeps every field it leaves out (text, images, embeddedTweet; send images [] or embeddedTweet null to clear); a post with a new id is added with empty defaults; stored posts not sent are removed; the sent order is the saved order. A locked draft takes only a sealed title and LockedPost posts from the browser, and a draft that is not locked only plain ones (else 400; #394). From an API token or AI app a locked draft takes a plain title only, sealed by the server to the user\'s public key (posts are 400: use the post routes); anyone with database access can replace that key, so this title is not covered by cannot read. One transaction; sending what the draft already holds is a 200 with no write; a stale If-Match is 412. Every write bumps version and returns an ETag.',
@@ -552,6 +575,60 @@ export const OPENAPI = {
           409: { description: 'The draft is published. Duplicate it to edit.', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           412: PRECONDITION_FAILED,
           503: { description: 'The image files could not be checked (the Blob listing failed). Nothing was written; try again.', content: errorContent() }
+        }
+      }
+    },
+    '/drafts/{id}/marks': {
+      get: {
+        summary: 'The open marks of a draft (owner only): words the owner marked for you to fix, with what each kind asks for. Sorted by post order, then start. kinds has one entry for each kind present: { label, label_he, en, he }, so a client that reads only this route knows what each mark asks for. Fix the text with PATCH /drafts/{id}/posts/{postId}, then clear the marks with POST /drafts/{id}/marks/resolve. The ETag header changes when the version or any mark changes; with If-None-Match of it the answer is 304 with no body. Marks do not change the draft version and are not part of its history, share links or exports.',
+        security: BEARER,
+        parameters: [ID, { ...IF_NONE_MATCH, description: 'The ETag of the last answer of this route. If it is still current the answer is 304 with no body.' }],
+        responses: {
+          ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, marks: { type: 'array', items: { $ref: '#/components/schemas/Mark' } }, kinds: { type: 'object', description: 'For each kind present: { label, label_he, en, he }.' } } }),
+          304: NOT_MODIFIED,
+          401: UNAUTHORIZED,
+          403: MARKS_OFF_RESPONSE,
+          404: NOT_FOUND,
+          409: { description: 'The draft is locked (code locked): marks work only on drafts that are not locked.', content: errorContent() }
+        }
+      },
+      post: {
+        summary: 'Add a mark (owner only; the owner usually does this in the browser). The quote must be in the post: if the offsets point at other text, the nearest place where the quote is found is stored. Up to 100 marks per draft. Never changes the draft version.',
+        security: BEARER,
+        parameters: [ID],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'start', 'end', 'quote', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, start: { type: 'integer', minimum: 0 }, end: { type: 'integer', description: 'After start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000 }, kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT }, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' } } } } } },
+        responses: {
+          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }, '201'),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: MARKS_OFF_RESPONSE,
+          404: { description: 'Draft not found (also another user\'s draft), or the post is not in the draft.', content: errorContent() },
+          409: MARK_CONFLICT
+        }
+      }
+    },
+    '/drafts/{id}/marks/resolve': {
+      post: {
+        summary: 'Clear marks by id after you fixed the text (owner only). Idempotent: ids that are already cleared come back in not_found. Works with marks turned off and on a locked or published draft. cleared and not_found hold the ids as sent (lower case); open is the number of marks left on the draft.',
+        security: BEARER,
+        parameters: [ID],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', format: 'uuid' } } } } } } },
+        responses: { ...json({ type: 'object', properties: { cleared: { type: 'array', items: { type: 'string', format: 'uuid' } }, not_found: { type: 'array', items: { type: 'string', format: 'uuid' } }, open: { type: 'integer', minimum: 0 } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND }
+      }
+    },
+    '/drafts/{id}/marks/{markId}': {
+      patch: {
+        summary: 'Change a mark (owner only): the kind and/or the note, and/or the range with its quote (start, end and quote together; the quote is anchored as on POST). Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
+        security: BEARER,
+        parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: { type: 'string', enum: MARK_KIND_IDS }, note: { type: 'string', maxLength: 1000 }, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        responses: {
+          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: MARKS_OFF_RESPONSE,
+          404: { description: 'Draft not found, the post of a new range is not in the draft, or the mark was already cleared ("This mark was already cleared.").', content: errorContent() },
+          409: MARK_CONFLICT
         }
       }
     },

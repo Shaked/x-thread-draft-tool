@@ -1,8 +1,24 @@
-/* The shared thread fills the screen. Its size is the only style; the sandbox is set in PreviewFrame.jsx. */
+/* The logo strip: one fixed row above the thread, with at least --space-2 of clear space on every side. */
+.preview-frame__brand {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  block-size: calc(var(--hit-min) + var(--space-2) * 2);
+  padding-inline: var(--page-gutter);
+  background-color: var(--color-bg);
+  border-block-end: var(--border-width) solid var(--color-border-soft);
+}
+
+/* The shared thread fills the screen below the logo strip. Its size is the only style; the sandbox is set in PreviewFrame.jsx. */
 .preview-frame {
   position: fixed;
-  inset: 0;
+  inset-block: calc(var(--hit-min) + var(--space-2) * 2) 0;
+  inset-inline: 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--hit-min) - var(--space-2) * 2);
   border: 0;
 }

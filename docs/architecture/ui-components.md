@@ -46,8 +46,20 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `size` | `md` \| `lg` | `md` | 24 px or 48 px square. |
 
-- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen. Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
+- States: none. Inline SVG drawn from the same artwork as `public/logo.svg`; decorative (`aria-hidden`), so the app name must sit next to it. Shown in the page header of a page without a Back link (name hidden under 360 px), above the sign-in heading and on the loading screen, and on the signed-out shared preview and sign-in draft screens (`BrandLink`). Where it goes on each kind of screen, and where it never goes: the style guide, "Logo".
 - Example: `<Logo size="lg" />`
+
+## BrandLink
+- File: `src/ui/BrandLink.jsx` (+ `BrandLink.css`)
+- Status: built (#871)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| none | | | The `md` `Logo` and the app name as one link to `/`. |
+
+- States: none. The name shows from 360 px; under 360 px it stays for screen readers only. Used on the signed-out shared preview and the draft screen that asks for sign-in. The header bar has its own link (`PageHeader`).
+- Example: `<BrandLink />`
 
 ## Hero
 - File: `src/ui/Hero.jsx` (+ `Hero.css`)
@@ -60,7 +72,7 @@ Some components have a second implementation behind the Components feature flag 
 | `tagline` | string | | One short sentence under the title. |
 | `points` | `[{ icon, text }]` | `[]` | At most 3; `icon` is an `Icon` name, `text` at most 40 characters. |
 
-- States: none. Centred column with the `Logo` (48 px) on top; text has `dir="auto"`. Used only on a signed-out screen.
+- States: none. Centred column. The `Logo` (48 px) and the title share one line (`ui-hero__brand`, no wrap; it mirrors in right-to-left); the tagline and points sit below; text has `dir="auto"`. Used only on a signed-out screen.
 - Example: `<Hero title="X Thread Draft Tool" tagline="Draft X threads. Nothing is posted to X." points={[{ icon: 'lock', text: 'Lock a draft: your browser encrypts it' }]} />`
 
 ## BrandMark
@@ -91,8 +103,12 @@ Some components have a second implementation behind the Components feature flag 
 | `sticky` | boolean | `false` | Stays at the top while the page scrolls, with a bottom border. |
 | `titleSlot` | node | | Replaces the `h1` (for example the editor's title input). |
 | `status` | node | | Shown below the title (for example the editor's save status). |
+| `barStatus` | node | | A badge drawn in the bar, after the Back link (the editor's save status with the flag `slim_header` on). |
+| `compact` | boolean | `false` | The title (or `titleSlot`) sits in the bar after the Back link, cut with an ellipsis; a title input that is switched off there has no box. The editor's mark mode with the flag `slim_header` on. |
+| `below` | node | | Rendered last inside the header, under the status, so it stays with a `sticky` header (the editor's mark mode toolbar). |
+| `layout` | `right` \| `left` | the flag | Overrides the feature flag `header` (`user.flags.header` of `/api/auth/me`, #961), which chooses the bar's order; with neither, `right`. `right`: logo and name (or Back), actions, the menu button last; the drawer opens on the inline end edge. `left` (#961): the menu button first, its glyph on the content's start edge, then the logo on a soft mount with the name on two lines and a running stitch under it (or Back), then the actions; the drawer opens on the inline start edge. Any other value is `right`. A page does not pass it. |
 
-- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge (admin only) is drawn here, after the logo or Back link. Order of the bar and what never goes in it: the style guide, "Header bar".
+- States: `sticky` keeps the header at `--z-sticky`. Title 24 px, 28 px from 768 px. Minimum height 64 px. The Admin badge is in the menu drawer, never in the bar, in both layouts. `left` brand states: hover (a `--space-1` ring of `--color-accent-soft` around the mount), pressed, focus-visible (a solid focus ring around the link; the stitch hides); under 360 px only the mount and logo show. Order of the bar and what never goes in it: the style guide, "Header bar".
 - Example: `<PageHeader title="Changelog" subtitle="Version 1.2, deployed today" back={{ to: '/', label: '← Back to drafts' }} />`
 
 ## Section
@@ -396,10 +412,10 @@ Some components have a second implementation behind the Components feature flag 
 | `title` | string | required | The `h2`; names the dialog. |
 | `description` | string | | Soft text under the title; linked as the description. |
 | `children` | node | | More content between the text and the buttons. |
-| `actions` | `[{ label, variant, onClick, autoFocus }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. Under 600 px they stack, the last one on top. |
+| `actions` | `[{ label, variant, onClick, autoFocus, disabledReason, loading, disabled, ariaLabel }]` | `[]` | Buttons; the one with `autoFocus` gets focus first. `ariaLabel` is the button's accessible name when it must say more than the label ("Remove word: <the word>"); it starts with the visible label (WCAG 2.5.3). Under 600 px they stack, the last one on top. |
 | `dismissible` | boolean | `true` | `false` ignores Escape and the scrim. |
 | `returnTo` | ref | | Where focus goes on close. Default: the element that had focus when it opened. |
-| `placement` | `center` \| `sheet-start` | `center` | `sheet-start` is the menu drawer: a full-height panel on the inline start edge, `--drawer-w` wide, mirrored under RTL. |
+| `placement` | `center` \| `sheet-start` \| `sheet-end` | `center` | `sheet-end` is the menu drawer: a full-height panel on the inline end edge, `--drawer-w` wide, mirrored under RTL. `sheet-start` is the same on the inline start edge (History). |
 | `id` | string | | Set on the panel (the menu uses it for `aria-controls`). |
 
 - States: rendered in a portal on `document.body`; `#root` is `inert` and the page does not scroll while open; Tab stays inside; Escape and the scrim close it; focus returns to the opener. Centred from 600 px, a bottom sheet below. `useConfirm()` returns `confirm({ title, body, confirmLabel, tone })`, which resolves `true` for the confirm button and `false` for Cancel, Escape or the scrim; a `danger` tone focuses Cancel. `ConfirmProvider` sits above the routes in `App.jsx`.
@@ -432,9 +448,25 @@ Some components have a second implementation behind the Components feature flag 
 | `options` | `[{ value, label }]` | required | One segment each. |
 | `onChange` | function | required | Called with the new value. |
 | `orientation` | `row` \| `column` | `row` | `column` stacks the segments (inside the drawer). |
+| `help` | string | | One soft line under the segments, linked as the fieldset's description. The admin flags page uses it for a flag listed for removal (#975a). |
 
 - States: a radio group with native radios, so the arrow keys move between segments; each segment is at least 44 px high; the focus ring shows on the segment; the checked segment has the accent soft background.
 - Example: `<SegmentedControl legend="Theme" orientation="column" value={value} onChange={setValue} options={[{ value: 'light', label: 'Light' }]} />`
+
+## SwatchPicker
+- File: `src/ui/SwatchPicker.jsx` (+ `SwatchPicker.css`)
+- Status: built (the mark mode toolbar)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `legend` | string | required | The fieldset legend, visually hidden, read by screen readers. |
+| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. |
+| `options` | `[{ value, label }]` | required | One swatch each. The label names the radio and is not drawn. |
+| `onChange` | function | required | Called with the new value. |
+
+- States: a radio group with native radios, so the arrow keys move between swatches. A swatch is a 44 x 44 cell with no gap to the next; inside it is "Aa" (`aria-hidden`) on the kind's background with the kind's underline style, so colour is not the only signal. Hover (inside `@media (hover: hover)`) draws a `--color-border` ring; checked draws a `--border-width-strong` `--color-accent` ring around the sample; focus-visible draws the base focus ring on the cell. No disabled or loading state: the picker is always usable.
+- Example: `<SwatchPicker legend="Mark colour" value="hebrew" onChange={setKind} options={[{ value: 'hebrew', label: 'Fix the Hebrew' }]} />`
 
 ## Toast
 - File: `src/ui/Toast.jsx` (exports `ToastProvider` and `useToast`)
@@ -573,7 +605,23 @@ Some components have a second implementation behind the Components feature flag 
 
 - Why (#551): after a deploy, an open tab asks for a file of the build before. Vercel answers it with `index.html`,
   the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
-- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on:
-  a reload cannot fix a bug.
+- Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on to
+  `RootBoundary`: a reload cannot fix a bug, but the notice still replaces the blank page.
 - `ReloadNotice`: a warning `Banner` (role alert) with a Reload button; Reload waits for the new service worker (`reloadToNewest`).
 - Example: `<LoadBoundary fallback={current}><Suspense fallback={current}><RareThemeSelector /></Suspense></LoadBoundary>`
+
+## RootBoundary
+- File: `src/ui/RootBoundary.jsx`
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `children` | node | required | The whole app, wrapped once in `src/main.jsx`. |
+
+- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here it
+  shows `ReloadNotice` (the same notice as `LoadBoundary`, Reload waits for the new service worker) and nothing is reported.
+- The `index.html` script is the other half: a main script that fails to load reloads the page once by itself (a new
+  service worker can remove the old build's files while a page opens). If it fails twice in a row, or no screen is
+  drawn a few seconds after load, the same notice is written into `#root` as static markup. React replaces it when it draws.
+- Example: `<RootBoundary><App /></RootBoundary>`

@@ -31,7 +31,7 @@ Source of the owner's rules: the dispatcher board (`#653`, section "Never"), rea
 - Running npm scripts: install, lint, build, tests and `npm run precommit:checks`.
 - Pushing to the session's own branch with `git push -u origin <branch>`. Retry network errors; never force-push.
 - Merging the latest `main` into the session's own branch. Never rebase a shared branch.
-- A comment on the session's own task issue, written under the reply-style skill and ending with the Claude Code footer.
+- A comment on the session's own task issue, written under the templated-responses skill and ending with the Claude Code footer.
 
 ## 2. Ask the owner first
 
@@ -77,16 +77,19 @@ not count.
 
 ## 5. The hook that enforces part of the never-list
 
-`scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json` beside the Stop hook
+`scripts/permission-policy-hook.mjs` is a PreToolUse hook for the Bash tool, wired in `.claude/settings.json`
 (issue `#696`, task N5 of `#407`). It uses no model, no network and no secret. Before a Bash command runs, it reads the command
 as parsed (quotes, `$'...'`, `$(...)`, backticks, `bash -c`, `eval`, heredocs and the wrappers `env`, `sudo`, `timeout`, `xargs` are opened), so
 the usual quoting does not hide an argument. Forms it cannot see through are listed under `notEnforced`. A match
 with a rule below is denied with the reason written in the block. Everything else is silent and the normal permission flow
-decides. The hook never allows anything.
+decides. The hook allows one command alone: a merge of a pull request in `allowedRepo` pinned to a full 40-character
+sha, exactly `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge -f sha=<sha>`, optionally with
+`--jq '.merged,.sha'`. The owner wants a merge after review to run without a prompt (2026-12-19). Any other text, a
+space, quote or operator more, is not allowed by the hook. GitHub refuses the merge when the head is no longer that sha.
 
 - Fail-safe: if this file or its block cannot be read, or the input is empty or not JSON, the hook warns on stderr, stays
   silent and exits 0. A bug in the hook never denies work.
-- Every decision is one JSON line on stderr: tool, `deny` or `silent`, rule id. The command text is never logged.
+- Every decision is one JSON line on stderr: tool, `deny`, `allow` or `silent`, rule id. The command text is never logged.
 - Check one command without side effects: `node scripts/permission-policy-hook.mjs --dry-run call.json` (or the JSON on stdin).
 - A rule changes only here, by the owner, in a pull request. Removing a rule from the block turns it off; the hook cannot
   widen the policy by itself.
@@ -144,3 +147,15 @@ does not deny and why; those items stay in sections 2 and 3 as rules for the ses
 }
 ```
 <!-- permission-policy:end -->
+
+## 6. The read-only allow hook (stack member `permissions`)
+
+The plugin `permissions@shaked-plugins` adds a PreToolUse hook that lets a call run without a prompt only when it is
+read-only: one plain git read, a `gh api` GET, a file read inside the repository (`ls`, `cat`, `head`, `tail`, `wc`, `stat`,
+`du`, `find`, `grep`). It never allows a database call: Claude never connects to or queries a project database (no SQL or
+database connector tool, no database client, no connection string). A database read or write is a checked-in script that runs
+in CI/CD or a job, and Claude reads that run's output. `.claude/settings.json` denies the Neon tools and the database clients
+(`permissions.deny`), and `.claude/permissions.json` has no `sql` key (removed 2026-12-19; it replaced the database reads
+allowed on 2026-12-18). The hook never denies and never allows a never-list case. On Bash calls the hook in section 5 still
+runs and its deny wins. `.claude/permissions.json` changes only by the
+owner's pull request. Turn it off: set `permissions@shaked-plugins` to `false` in `.claude/settings.json`.

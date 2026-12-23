@@ -1,105 +1,82 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { allowFlags, forgetFlags, applySkin, getKit, getSkin, KIT_KEY, setKit, setSkin, SKIN_KEY } from '../../src/utils/skin.js'
+import { applyFlags, applySkin, forgetFlags, getKit, getSkin, KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
 
-describe('skin (look feature flag)', () => {
+// The server decides who gets a flag (#956): GET /api/auth/me answers the value of each flag for the signed-in account after the
+// audience (none, admin or all) is applied. A value stored on the device never decides anything.
+describe('skin (look and components feature flags)', () => {
   beforeEach(() => {
     localStorage.clear()
-    allowFlags(true)
+    applyFlags(null)
     delete document.documentElement.dataset.skin
   })
   afterEach(() => {
     localStorage.clear()
   })
 
-  it('ignores every stored value for a user who is not the admin (#483)', () => {
+  it('a stored value is ignored when the server gives the default (audience none, or admin for an account that is not the admin)', () => {
     localStorage.setItem(SKIN_KEY, 'rare')
     localStorage.setItem(KIT_KEY, 'rare')
-    expect(allowFlags(false)).toBe('default')
-    expect(document.documentElement.dataset.skin).toBe('default')
-    expect(getSkin()).toBe('default')
+    expect(getSkin()).toBe('default') // before the answer of the server
     expect(getKit()).toBe('default')
-    expect(setSkin('rare')).toBe('default')
-    expect(setKit('rare')).toBe('default')
-    expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
-    expect(allowFlags(true)).toBe('rare')
+    expect(applyFlags({ look: 'default', components: 'default' })).toBe('default')
+    expect(document.documentElement.dataset.skin).toBe('default')
+    expect([getSkin(), getKit()]).toEqual(['default', 'default'])
+    // The device copy now says what the server said, so the next first paint is right too.
+    expect([localStorage.getItem(SKIN_KEY), localStorage.getItem(KIT_KEY)]).toEqual(['default', 'default'])
   })
 
-  it('defaults to the current look', () => {
-    expect(getSkin()).toBe('default')
-  })
-
-  it('saves the choice and puts it on <html>', () => {
-    expect(setSkin('rare')).toBe('rare')
-    expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
+  it('gives the Rare UI look and components to an account whose audience is all, whatever was stored before', () => {
+    localStorage.setItem(SKIN_KEY, 'default')
+    expect(applyFlags({ look: 'rare', components: 'rare' })).toBe('rare')
     expect(document.documentElement.dataset.skin).toBe('rare')
-    expect(getSkin()).toBe('rare')
+    expect([getSkin(), getKit()]).toEqual(['rare', 'rare'])
+    expect([localStorage.getItem(SKIN_KEY), localStorage.getItem(KIT_KEY)]).toEqual(['rare', 'rare'])
   })
 
-  it('ignores a stored value it does not know', () => {
-    localStorage.setItem(SKIN_KEY, 'neon')
-    expect(getSkin()).toBe('default')
+  it('keeps the look and the components apart', () => {
+    applyFlags({ look: 'default', components: 'rare' })
+    expect([getSkin(), getKit()]).toEqual(['default', 'rare'])
+    expect(document.documentElement.dataset.skin).toBe('default')
+  })
+
+  it('reads a value it does not know, or no answer, as the default', () => {
+    applyFlags({ look: 'neon', components: 42 })
+    expect([getSkin(), getKit()]).toEqual(['default', 'default'])
+    applyFlags(undefined)
     expect(applySkin()).toBe('default')
+    expect(applySkin('neon')).toBe('default')
     expect(document.documentElement.dataset.skin).toBe('default')
   })
 
-  it('goes back to the current look', () => {
-    setSkin('rare')
-    setSkin('default')
-    expect(getSkin()).toBe('default')
-    expect(document.documentElement.dataset.skin).toBe('default')
-  })
-
-  it('keeps the choice for the page when storage is blocked, even over an older stored value', () => {
-    localStorage.setItem(SKIN_KEY, 'rare')
+  it('still applies the answer of the server for this page when storage is blocked', () => {
+    localStorage.clear()
     const real = Storage.prototype.setItem
     Storage.prototype.setItem = () => {
       throw new Error('blocked')
     }
     try {
-      expect(setSkin('default')).toBe('default')
-      expect(getSkin()).toBe('default')
+      expect(applyFlags({ look: 'rare', components: 'rare' })).toBe('rare')
+      expect([getSkin(), getKit()]).toEqual(['rare', 'rare'])
     } finally {
       Storage.prototype.setItem = real
-      // The next write that works clears the page-only choice, so later tests start clean even if an assertion failed.
-      setSkin('default')
     }
-    expect(document.documentElement.dataset.skin).toBe('default')
-    expect(getSkin()).toBe('default')
+    expect(localStorage.getItem(SKIN_KEY)).toBeNull()
   })
 
-  it('keeps the components choice apart from the look: default, saved, unknown ignored, blocked storage', () => {
-    expect(getKit()).toBe('default')
-    expect(setKit('rare')).toBe('rare')
-    expect(localStorage.getItem(KIT_KEY)).toBe('rare')
-    expect(getSkin()).toBe('default')
-    expect(document.documentElement.dataset.skin).toBeUndefined()
-    localStorage.setItem(KIT_KEY, 'neon')
-    expect(getKit()).toBe('default')
-    const real = Storage.prototype.setItem
-    Storage.prototype.setItem = () => {
-      throw new Error('blocked')
-    }
-    try {
-      expect(setKit('rare')).toBe('rare')
-      expect(getKit()).toBe('rare')
-    } finally {
-      Storage.prototype.setItem = real
-      setKit('default')
-    }
-    expect(getKit()).toBe('default')
-  })
-
-  it('forgets the stored look, components and admin mark for a device whose user is not the admin (#483)', () => {
-    setSkin('rare')
-    setKit('rare')
-    expect(localStorage.getItem('xt-admin')).toBe('1')
-    forgetFlags()
+  it('forgets the device copy and goes back to the default when nobody is signed in', () => {
+    applyFlags({ look: 'rare', components: 'rare' })
+    localStorage.setItem('xt-admin', '1') // a mark of the older build
+    expect(forgetFlags()).toBe('default')
     expect([SKIN_KEY, KIT_KEY, 'xt-admin'].map((key) => localStorage.getItem(key))).toEqual([null, null, null])
+    expect([getSkin(), getKit()]).toEqual(['default', 'default'])
+    expect(document.documentElement.dataset.skin).toBe('default')
   })
 
-  it('index.html paints the stored look only on a device that last saw the admin (#483)', () => {
+  it('index.html paints the stored look only with the mark that an answer of the server writes, and applyFlags writes it', () => {
     const html = readFileSync('index.html', 'utf8')
     expect(html).toContain("localStorage.getItem('xt-admin') === '1' && localStorage.getItem('xt-skin') === 'rare'")
+    applyFlags({ look: 'rare' })
+    expect(localStorage.getItem('xt-admin')).toBe('1')
   })
 })

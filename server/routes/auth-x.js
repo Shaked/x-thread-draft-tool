@@ -4,7 +4,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { signInWithX } from '../account-link.js'
 import { HttpError, cookie, json, parseCookies } from '../http.js'
 import { X_AUTHORIZE_URL, X_SCOPES, exchangeXCode, fetchXUser, xConfigured } from '../x-user.js'
-import { appOrigin, finishSignIn, redirect, startCookies } from './auth.js'
+import { appOrigin, finishSignIn, redirect, signInFailed, startCookies } from './auth.js'
 
 const X_STATE_COOKIE = 'xt_x_state'
 const X_VERIFIER_COOKIE = 'xt_x_pkce'
@@ -52,8 +52,8 @@ async function xCallback({ request, url }) {
   const state = url.searchParams.get('state')
   const cookies = parseCookies(request)
   const verifier = cookies[X_VERIFIER_COOKIE]
-  if (!code || !state || !verifier || !sameSecret(state, cookies[X_STATE_COOKIE])) {
-    throw new HttpError(400, 'Invalid OAuth state')
+  if (url.searchParams.get('error') || !code || !state || !verifier || !sameSecret(state, cookies[X_STATE_COOKIE])) {
+    return signInFailed([X_STATE_COOKIE, X_VERIFIER_COOKIE])
   }
   const accessToken = await exchangeXCode(code, verifier, xCallbackUrl())
   const x = await fetchXUser(accessToken)

@@ -7,7 +7,7 @@ vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn
 import { route } from '../../server/router.js'
 import { authenticate } from '../../server/session.js'
 import { setQueryImpl } from '../../server/db.js'
-import { issuePair, resolveAccess, rotate, OAuthError } from '../../server/oauth/tokens.js'
+import { cleanupExpired, issuePair, resolveAccess, rotate, OAuthError } from '../../server/oauth/tokens.js'
 import { apiRequest, setupTestDb, APP_URL } from './helpers/db.js'
 
 const API = `${APP_URL}/api`
@@ -48,6 +48,11 @@ beforeEach(async () => {
 afterEach(() => {
   vi.clearAllMocks()
 })
+
+/** Moves a spent refresh token's rotation past the retry window (#907), so a reuse is no longer a retry. */
+async function pastRetryWindow(refreshToken) {
+  await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where token_hash = $1", [sha256(refreshToken)])
+}
 
 async function newGrant({ resource = API, clientId = CLIENT } = {}) {
   const { rows } = await db.pg.query(
@@ -210,10 +215,11 @@ describe('rotating a refresh token', () => {
     expect(rows[0].last_used_at).not.toBeNull()
   })
 
-  it('reusing a spent refresh token is invalid_grant and revokes the whole grant', async () => {
+  it('reusing a spent refresh token after the retry window is invalid_grant and revokes the whole grant', async () => {
     const grantId = await newGrant()
     const first = await issuePair(grantId)
     const second = await rotate(first.refresh_token, CLIENT)
+    await pastRetryWindow(first.refresh_token)
 
     await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
 
@@ -335,9 +341,88 @@ describe('rotating a refresh token', () => {
     const second = await rotate(first.refresh_token, CLIENT)
     setQueryImpl(passthrough)
     errorLog.mockRestore()
+    await pastRetryWindow(first.refresh_token)
 
     await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
     expect(await resolveAccess(second.access_token, API)).toBeNull()
+  })
+
+  // #907: the client sent a refresh, the server rotated, the response was lost. The retry gets the same pair, once.
+  it('a retry within the window returns the pair from the first rotation, once; a third use revokes', async () => {
+    const grantId = await newGrant()
+    const first = await issuePair(grantId)
+    const second = await rotate(first.refresh_token, CLIENT)
+
+    const retried = await rotate(first.refresh_token, CLIENT)
+    expect(retried).toMatchObject({ access_token: second.access_token, refresh_token: second.refresh_token, token_type: 'Bearer', scope: 'drafts' })
+    expect(retried.expires_in).toBeGreaterThan(3500)
+    expect(retried.expires_in).toBeLessThanOrEqual(3600)
+    expect((await db.pg.query("select count(*)::int as n from oauth_tokens where kind = 'refresh'")).rows[0].n).toBe(2)
+    expect(await resolveAccess(second.access_token, API)).toMatchObject({ uid: alice.id })
+
+    await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
+    const { rows } = await db.pg.query('select revoked_at from oauth_grants where id = $1', [grantId])
+    expect(rows[0].revoked_at).not.toBeNull()
+    expect(await resolveAccess(second.access_token, API)).toBeNull()
+  })
+
+  it('the stored retry pair holds no token in plain text', async () => {
+    const first = await issuePair(await newGrant())
+    const second = await rotate(first.refresh_token, CLIENT)
+    const dump = JSON.stringify((await db.pg.query('select * from oauth_tokens')).rows)
+    for (const token of [first.refresh_token, second.access_token, second.refresh_token]) {
+      expect(dump).not.toContain(token)
+      expect(dump).not.toContain(token.slice(4))
+    }
+  })
+
+  it('a retry after the new refresh token was used revokes instead of returning the old pair', async () => {
+    const grantId = await newGrant()
+    const first = await issuePair(grantId)
+    const second = await rotate(first.refresh_token, CLIENT)
+    const third = await rotate(second.refresh_token, CLIENT)
+
+    await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
+    expect(await resolveAccess(third.access_token, API)).toBeNull()
+  })
+
+  it('a retry from another client gets no pair and revokes the grant', async () => {
+    const grantId = await newGrant()
+    const first = await issuePair(grantId)
+    const second = await rotate(first.refresh_token, CLIENT)
+
+    await expectInvalidGrant(rotate(first.refresh_token, OTHER_CLIENT))
+    expect(await resolveAccess(second.access_token, API)).toBeNull()
+    await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
+  })
+
+  it('clears the sealed retry pair once its 60-second window has passed (#930)', async () => {
+    const grantId = await newGrant()
+    const first = await issuePair(grantId)
+    await rotate(first.refresh_token, CLIENT)
+    const sealed = () => db.pg.query('select retry_pair from oauth_tokens where token_hash = $1', [sha256(first.refresh_token)])
+    expect((await sealed()).rows[0].retry_pair).not.toBeNull()
+    await cleanupExpired()
+    expect((await sealed()).rows[0].retry_pair).not.toBeNull() // inside the window
+    await db.pg.query("update oauth_tokens set used_at = now() - interval '61 seconds' where token_hash = $1", [sha256(first.refresh_token)])
+    await cleanupExpired()
+    expect((await sealed()).rows[0].retry_pair).toBeNull()
+    await expectInvalidGrant(rotate(first.refresh_token, CLIENT))
+  })
+
+  it('a pair sealed for one refresh token cannot be opened with another', async () => {
+    const grantId = await newGrant()
+    const a = await issuePair(grantId)
+    const b = await issuePair(grantId)
+    const fromA = await rotate(a.refresh_token, CLIENT)
+    await rotate(b.refresh_token, CLIENT)
+    // Move A's sealed pair onto B's spent row: B's holder must not be able to open it.
+    await db.pg.query('update oauth_tokens set retry_pair = (select retry_pair from oauth_tokens where token_hash = $1) where token_hash = $2', [
+      sha256(a.refresh_token),
+      sha256(b.refresh_token)
+    ])
+    await expectInvalidGrant(rotate(b.refresh_token, CLIENT))
+    expect(await resolveAccess(fromA.access_token, API)).toBeNull()
   })
 
   it('two concurrent rotations: exactly one succeeds', async () => {

@@ -10,7 +10,8 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
 ## How a run starts
 
 - Label `weekly`, executor Opus, at most one open `weekly` issue per week. The issue body is
-  `.github/weekly-review-issue.md` plus the commit list since the last run.
+  `.github/weekly-review-issue.md` plus the commit list since the last run. The template follows the task layout
+  (Goal, Done when, Files), so the dispatcher can start the issue by itself; a unit test fails if a section is lost.
 - Schedule: on, Mondays 05:23 UTC (owner default, 2026-11-20, epic plan O3). To make it on demand only, Shaked changes the workflow file.
 - Before any run, the check (no model, no tokens) collects the signals: `npm outdated`, `npm audit`, the MCP and
   Vercel pins against npm, the Telegram Bot API version, the Node LTS against the workflow Node versions, and the
@@ -42,15 +43,14 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
 3. **Dependencies and advisories.** `npm audit` and dependency versions (`npm outdated`).
 4. **Speed.** The speed check of task #306: it opens an issue only when something got slower. Speed fixes go through
    the speed rules of #306, not these.
-5. **Reply style.** `plugins/reply-style/` (the skill, its templates and rules; `.claude/skills/reply-style` is a symlink to it) is updated in the same "skill" PR, as the
-   skill itself says.
+5. **Reply style.** The templated-responses skill is the stack's (Shaked/ai, pinned in `.github/workflows/`). A change to it is a change in Shaked/ai, not in this repository; this repository's pin moves in the same "skill" PR, as the skill itself says.
 6. **pstack.** The writing skills come from the pstack plugin of the `cursor/plugins` marketplace (no copies in this repo).
    Check that `claude plugin list` shows `pstack@cursor-plugins` enabled; if it does not, open an issue. Never copy plugin files into the repo.
 
 ## What the agent may decide and merge
 
 - At most **3 PRs per run**, one theme each.
-- The **skill PR** (theme `skill`) updates `.claude/skills/product-care.md` and `plugins/reply-style/` (with a version bump and a `CHANGELOG.md` section), with
+- The **skill PR** (theme `skill`) updates `.claude/skills/product-care.md` and the pinned tag of the templated-responses skill (`.github/workflows/`, `stack.json`), with
   the findings of the run. It is the only place the skill changes.
 - The agent may merge, under the standing permission, after the Opus judgement passes on the final head:
   - skill text, docs, and test fixtures that follow a published spec.
@@ -67,7 +67,7 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
 - Merge commits only. Update a branch by merging `main`, never by rebasing.
 - Every PR adds a changelog file `docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md` (1 to 5 lines).
 - The Codex review is optional (#154). Opus judges the final head before a merge.
-- The Handoff goes on the `weekly` issue (template: `.claude/skills/reply-style/templates/handoff.md`), then the
+- The Handoff goes on the `weekly` issue (template: the templated-responses skill), then the
   issue is closed as completed.
 
 ## Who decides what

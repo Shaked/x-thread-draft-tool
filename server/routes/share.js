@@ -7,6 +7,7 @@ import { scheduleShareViewCleanup } from '../share/retention.js'
 import { recordShareView } from '../share/views.js'
 import { linkOrigin, signPosts } from '../image-links.js'
 import { PRIVATE_LINK } from '../locked-drafts.js'
+import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { extractTokenAndFormat, htmlResponse, jsonResponse, renderHtml, renderMarkdown, textResponse } from '../share/render.js'
 
 const EXPIRED_TEXT = 'This link has expired or was already used.'
@@ -84,9 +85,10 @@ async function getShare({ request, url, path }) {
             coalesce(u.name, u.login) as author_name,
             u.login as author_handle,
             u.avatar_url as author_avatar,
-            coalesce(u.ui_flags ->> 'share_views', 'off') as share_views
+            ${flagValueSql('off')} as share_views
        from drafts d
        left join users u on u.id = d.user_id
+       ${flagJoin('share_views')}
       where d.id = $1 and d.locked = $2`,
     [consumed.rows[0].draft_id, sealed]
   )
@@ -113,14 +115,14 @@ async function getShare({ request, url, path }) {
       : textResponse(renderMarkdown(payload.title, payload.posts), 200)
   // After the answer is built, like the recording: the cleanup must not queue ahead of the foreground queries.
   scheduleShareViewCleanup()
-  if (row.share_views === 'on') await recordView({ request, draftId: consumed.rows[0].draft_id, ownerId: row.user_id, token, format })
+  if (row.share_views === 'on') await recordView({ request, draftId: consumed.rows[0].draft_id, ownerId: row.user_id, token, format, refresh: new URL(request.url).searchParams.get('refresh') === '1' })
   return response
 }
 
 // Only after the answer is built and only for an owner who switched views on. The viewer is read from the cookie's
 // signature alone (no database, never authenticate), so a bad cookie, a suspended viewer or a view-as claim cannot
 // change the answer. Nothing here throws.
-async function recordView({ request, draftId, ownerId, token, format }) {
+async function recordView({ request, draftId, ownerId, token, format, refresh = false }) {
   try {
     const viewer = await verifiedPayload(request)
     recordShareView({
@@ -128,6 +130,7 @@ async function recordView({ request, draftId, ownerId, token, format }) {
       ownerId,
       token,
       format,
+      refresh,
       viewerUserId: typeof viewer?.uid === 'string' ? viewer.uid : null,
       ip: ipAddress(request) ?? null,
       country: request.headers.get('x-vercel-ip-country'),

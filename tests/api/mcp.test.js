@@ -723,19 +723,23 @@ describe('summaries and outline over MCP', () => {
 describe('T5 short results from post edit tools', () => {
   const versionOf = async (id) => (await db.pg.query('select version from drafts where id = $1', [id])).rows[0].version
 
-  it('update_post on a 25-post draft answers under 4000 bytes, with the outline and the version', async () => {
+  it('update_post on a 25-post draft answers under 1000 bytes, with the changed post, the totals and the version', async () => {
     const token = await accessToken(alice)
     const draft = await db.insertDraft(alice.id, { title: 'Long thread', posts: fullPosts() })
     const res = await route(modernPost('tools/call', { name: 'update_post', arguments: { id: draft.id, post_id: 'p3', text: 'Edited' } }, { token }))
     const { result } = await res.json()
     expect(result.isError).toBe(false)
     // #405 adds a short text part after the JSON: the whole text stays under the limit, and it quotes no other post.
-    expect(bytes(result.content.map((part) => part.text).join(''))).toBeLessThan(4000)
+    expect(bytes(result.content.map((part) => part.text).join(''))).toBeLessThan(1000)
     expect(result.content).toHaveLength(3) // the JSON, what changed, the state line (#390)
     expect(result.content[1].text).not.toContain('x'.repeat(280))
     const { draft: outlined, url } = result.structuredContent
     expect(outlined).toMatchObject({ id: draft.id, post_count: 25, version: await versionOf(draft.id) })
-    expect(outlined.posts[2]).toMatchObject({ id: 'p3', index: 3, chars: 6, preview: 'Edited' })
+    expect(outlined.posts_listed).toBe('changed')
+    expect(outlined.posts).toHaveLength(25)
+    expect(outlined.posts.filter((post) => post.id)).toEqual([expect.objectContaining({ id: 'p3', index: 3, chars: 6, preview: 'Edited' })])
+    expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent)
+    expect(result._meta['x-thread/outline'].posts).toHaveLength(25) // the view still counts every post
     expect(url).toBe(`${APP_URL}/draft/${draft.id}`)
     expect(result.content[0].text).not.toContain('x'.repeat(280))
     const read = await call(modernPost('tools/call', { name: 'get_draft', arguments: { id: draft.id } }, { token }))
@@ -748,9 +752,10 @@ describe('T5 short results from post edit tools', () => {
     const added = await call(modernPost('tools/call', { name: 'add_post', arguments: { id: draft.id, text: 'new', post_id: 'n1' } }, { token }))
     expect(added.body.result.structuredContent.draft).toMatchObject({ post_count: 4, version: await versionOf(draft.id) })
     const moved = await call(modernPost('tools/call', { name: 'move_post', arguments: { id: draft.id, post_id: 'p1', position: 4 } }, { token }))
-    expect(moved.body.result.structuredContent.draft.posts.map((post) => post.id)).toEqual(['p2', 'p3', 'n1', 'p1'])
+    expect(moved.body.result.structuredContent.draft.posts).toEqual([{}, {}, {}, expect.objectContaining({ id: 'p1', index: 4 })])
     const removed = await call(modernPost('tools/call', { name: 'remove_post', arguments: { id: draft.id, post_id: 'p2' } }, { token }))
     expect(removed.body.result.structuredContent.draft).toMatchObject({ post_count: 3, version: await versionOf(draft.id) })
+    expect(removed.body.result.structuredContent.draft.posts).toHaveLength(3) // fewer than 4 posts: the whole draft
     expect(removed.body.result.structuredContent.url).toBe(`${APP_URL}/draft/${draft.id}`)
   })
 })

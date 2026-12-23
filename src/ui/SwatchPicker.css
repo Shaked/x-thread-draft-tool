@@ -1,0 +1,108 @@
+/* Swatch picker: a radio group of 44 px cells with no gap. Each holds a sample of marked text; the checked one has an accent ring. */
+.ui-swatch {
+  min-inline-size: var(--space-0);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border: var(--space-0);
+}
+
+.ui-swatch__legend,
+.ui-swatch__label {
+  position: absolute;
+  inline-size: var(--border-width);
+  block-size: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ui-swatch__options {
+  display: flex;
+}
+
+.ui-swatch__option {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--hit-min);
+  block-size: var(--hit-min);
+  cursor: pointer;
+}
+
+/* The radio stays in the tab order and the arrow keys work, but it is drawn by its sample. */
+.ui-swatch__input {
+  position: absolute;
+  appearance: none;
+  inset-block-start: var(--space-0);
+  inset-inline-start: var(--space-0);
+  inline-size: var(--space-0);
+  block-size: var(--space-0);
+  margin: var(--space-0);
+  opacity: 0;
+}
+
+.ui-swatch__sample {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: calc(var(--hit-min) - var(--space-3));
+  block-size: calc(var(--hit-min) - var(--space-3));
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--border-width-strong);
+  text-decoration-skip-ink: none;
+}
+
+@media (hover: hover) {
+  .ui-swatch__option:hover .ui-swatch__sample {
+    outline: var(--border-width-strong) solid var(--color-border);
+    outline-offset: var(--border-width-strong);
+  }
+}
+
+.ui-swatch__input:checked + .ui-swatch__sample {
+  outline: var(--border-width-strong) solid var(--color-accent);
+  outline-offset: var(--border-width-strong);
+}
+
+.ui-swatch__option:has(.ui-swatch__input:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+  border-radius: var(--radius-sm);
+}
+
+.ui-swatch__sample--hebrew {
+  background-color: var(--color-mark-hebrew);
+  text-decoration-color: var(--color-mark-hebrew-line);
+  text-decoration-style: solid;
+}
+
+.ui-swatch__sample--voice {
+  background-color: var(--color-mark-voice);
+  text-decoration-color: var(--color-mark-voice-line);
+  text-decoration-style: wavy;
+}
+
+.ui-swatch__sample--shorter {
+  background-color: var(--color-mark-shorter);
+  text-decoration-color: var(--color-mark-shorter-line);
+  text-decoration-style: dashed;
+}
+
+.ui-swatch__sample--clearer {
+  background-color: var(--color-mark-clearer);
+  text-decoration-color: var(--color-mark-clearer-line);
+  text-decoration-style: dotted;
+}
+
+.ui-swatch__sample--note {
+  background-color: var(--color-mark-note);
+  text-decoration-color: var(--color-mark-note-line);
+  text-decoration-style: double;
+}

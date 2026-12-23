@@ -4,7 +4,7 @@ import { setupTestDb, apiRequest, APP_URL } from './helpers/db.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { route } from '../../server/router.js'
 import { setQueryImpl } from '../../server/db.js'
-import { flushMetrics, rowOf } from '../../server/metrics/record.js'
+import { afterRequest, flushMetrics, rowOf } from '../../server/metrics/record.js'
 
 // Observability plan O2 (#333): one row per request in metrics_hourly, written after the answer.
 // The API suite turns writes off by default (tests/api/helpers/metrics-off.js); this file turns them on.
@@ -90,6 +90,31 @@ describe('recording one request', () => {
     const all = await rows()
     expect(all).toHaveLength(1)
     expect(count(all[0])).toBe(2)
+  })
+
+  it('two requests that end in the same turn are written by one insert, with the same sums (#893)', async () => {
+    const original = async (text, params = []) => {
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    }
+    let inserts = 0
+    setQueryImpl(async (text, params = []) => {
+      if (text.includes('insert into metrics_hourly')) inserts++
+      return original(text, params)
+    })
+    const store = (ms) => ({ method: 'GET', route: '/auth/me', caller: 'web', q: 2, dbMs: ms, conn: 0, cold: false })
+    try {
+      afterRequest(store(1), 200, 5)
+      afterRequest(store(2), 404, 7)
+      await flushMetrics()
+    } finally {
+      setQueryImpl(original)
+    }
+    const all = await rows()
+    expect(all).toHaveLength(1)
+    expect([count(all[0]), Number(all[0].n_4xx), Number(all[0].sum_ms), Number(all[0].max_ms), Number(all[0].sum_db_ms), Number(all[0].sum_q)]).toEqual([2, 1, 12, 7, 3, 4])
+    expect(all[0].buckets.reduce((a, b) => a + b, 0)).toBe(2)
+    expect(inserts).toBe(1)
   })
 
   it('stores the route template and never an id or xt_ value', async () => {

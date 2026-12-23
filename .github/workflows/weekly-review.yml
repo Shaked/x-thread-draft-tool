@@ -59,6 +59,15 @@ jobs:
         with:
           node-version: 24
 
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
       - name: Install dependencies (no scripts) for npm outdated and npm audit
         run: npm ci --ignore-scripts --no-audit --no-fund
 
@@ -150,6 +159,11 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: weekly-review.yml
           ISSUE_TITLE: ${{ steps.plan.outputs.title }}
           ISSUE_URL: ${{ steps.issue.outputs.url }}
-        run: node scripts/weekly-review-check.mjs notify
+        run: |
+          set -eu
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          python3 -I "$N" --kind status --headline-key weekly-started --item "${ISSUE_URL##*/}" --title "$ISSUE_TITLE" --url "$ISSUE_URL" --comment-id "$GITHUB_RUN_ID"

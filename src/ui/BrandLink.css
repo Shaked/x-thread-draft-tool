@@ -1,0 +1,27 @@
+/* The logo and app name, one link to the home page (style guide, "Logo"). Under 360 px only the logo shows; the name stays for screen readers. */
+.ui-brand-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--hit-min);
+  /* Not the body colour, so the link does not look like plain text (WCAG 1.4.1). */
+  color: var(--color-accent-pressed);
+  font-weight: var(--font-weight-bold);
+  text-decoration: none;
+}
+
+@media (width < 360px) {
+  .ui-brand-link {
+    min-inline-size: var(--hit-min);
+    justify-content: center;
+  }
+
+  .ui-brand-link__name {
+    position: absolute;
+    inline-size: 0;
+    block-size: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

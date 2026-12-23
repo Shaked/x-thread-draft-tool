@@ -18,6 +18,7 @@ const HELP = `Usage: node scripts/ui-shot.mjs --routes <a,b,c> [options]
   --routes   comma list of paths, e.g. /,/admin (required)
   --user     admin | user | out (default user). Signs in through the dev API; "out" stays signed out
   --widths   comma list of px widths (default 390,1280)
+  --height   px height of the screen for this run (default 664 under 800 px wide, the iPhone Safari size; 800 on a wider screen)
   --themes   light,dark (default light)
   --langs    en,he (default en); he sets dir=rtl and lang=he on the page root
   --base     app address (default XT_BASE_URL or http://127.0.0.1:4173)
@@ -40,6 +41,11 @@ const parseWidths = (value) => {
   if (widths.length === 0 || widths.some((w) => !Number.isInteger(w) || w < 200 || w > 4000)) throw new Error('--widths takes whole numbers from 200 to 4000')
   return widths
 }
+const parseHeight = (value) => {
+  const height = Number(value)
+  if (!Number.isInteger(height) || height < 200 || height > 4000) throw new Error('--height takes whole numbers from 200 to 4000')
+  return height
+}
 const parseScale = (value) => {
   if (![1, 2, 3].includes(Number(value))) throw new Error('--scale takes 1, 2 or 3')
   return Number(value)
@@ -54,6 +60,7 @@ const VALUE_OPTIONS = {
   '--routes': ['routes', list],
   '--user': ['user', (v) => oneOf('user', [v], USERS)[0]],
   '--widths': ['widths', parseWidths],
+  '--height': ['height', parseHeight],
   '--themes': ['themes', (v) => oneOf('themes', list(v), THEMES)],
   '--langs': ['langs', (v) => oneOf('langs', list(v), LANGS)],
   '--base': ['base', (v) => v.replace(/\/$/, '')],
@@ -67,7 +74,7 @@ const FLAGS = { '--help': ['help', true], '-h': ['help', true], '--stale-chunk':
 
 export function parseArgs(argv) {
   const opts = {
-    user: 'user', widths: [390, 1280], themes: ['light'], langs: ['en'], routes: [],
+    user: 'user', widths: [390, 1280], height: null, themes: ['light'], langs: ['en'], routes: [],
     base: process.env.XT_BASE_URL || 'http://127.0.0.1:4173', out: path.join('test-results', 'ui-shot'),
     scale: 1, inspect: null, allow: [], staleChunk: false, trace: false, fail: true, help: false
   }
@@ -88,6 +95,11 @@ export function parseArgs(argv) {
 export function slug(route) {
   const clean = route.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   return clean || 'home'
+}
+
+// The screen for one case: a phone (under 800 px wide) is 390 x 664 unless --height says otherwise; a wider screen is 800 high.
+export function viewportFor(width, height = null) {
+  return { width, height: height ?? (width < 800 ? 664 : 800) }
 }
 
 export function shotName(route, width, theme, lang) {
@@ -221,7 +233,7 @@ async function launchBrowser(chromium) {
 
 async function runCase(browser, c, opts, origin, apiOrigin) {
   const context = await browser.newContext({
-    viewport: { width: c.width, height: c.width < 800 ? 844 : 800 }, deviceScaleFactor: opts.scale,
+    viewport: viewportFor(c.width, opts.height), deviceScaleFactor: opts.scale,
     hasTouch: c.width < 800, serviceWorkers: 'block', colorScheme: c.theme
   })
   try {

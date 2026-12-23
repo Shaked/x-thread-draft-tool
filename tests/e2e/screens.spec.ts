@@ -6,7 +6,7 @@
 // Use the built app, not `npm run dev`: in development React StrictMode runs the preview effect
 // twice, and the second request hits the one-use share link and gets 410.
 // Writes test-results/screens/<width>/<name>.png for 390 px and 1280 px wide:
-// login, login-suspended, drafts-empty, drafts-three, editor, editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, changelog,
+// login, login-suspended, drafts-empty, drafts-three, editor, editor-mark-mode (flag marks), editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, changelog,
 // dialog-delete, dialog-revoke, toast-copied (plan U5), consent-signed-out and consent (the OAuth approval pages, plan T3).
 // Under 800 px wide, each shot also writes <name>-viewport.png: what is on the screen, with the fixed bar.
 //
@@ -65,7 +65,7 @@ async function shoot(
   width: number,
   name: string,
   pagePath: string,
-  options: { token?: string; cookie?: string; theme?: 'dark'; ready?: (page: Page) => Locator; before?: (page: Page) => Promise<void>; viewportOnly?: boolean; viewAs?: boolean } = {}
+  options: { token?: string; cookie?: string; theme?: 'dark'; ready?: (page: Page) => Locator; before?: (page: Page) => Promise<void>; viewportOnly?: boolean; viewAs?: boolean; marks?: boolean } = {}
 ) {
   const context = await browser.newContext({
     viewport: { width, height: width < 800 ? 844 : 800 },
@@ -95,11 +95,19 @@ async function shoot(
     await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
       const res = await route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${options.token}` } })
       const body = await res.json()
-      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, role: 'admin' } } })
+      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, role: 'admin', flags: { look: SKIN, components: 'default' } } } })
     })
     await context.route(`${ORIGIN}/api/admin/flags`, (route) =>
       route.fulfill({ json: { flags: [{ name: 'look', value: SKIN }, { name: 'components', value: 'default' }] } })
     )
+  }
+  if (options.token && options.marks) {
+    // Mark mode is behind the flag `marks` (admin audience, off): answer as an account that has it on, and open the draft in mark mode.
+    await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
+      const res = await route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${options.token}` } })
+      const body = await res.json()
+      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, flags: { ...body.user.flags, marks: 'on' } } } })
+    })
   }
   if (options.cookie) {
     // Creating a token needs a browser session (cookie), so POSTs go out with the API origin.
@@ -113,6 +121,7 @@ async function shoot(
   const page = await context.newPage()
   if (options.theme) await page.addInitScript((value) => localStorage.setItem('xt-theme', value), options.theme)
   if (SKIN) await page.addInitScript((value) => localStorage.setItem('xt-skin', value), SKIN)
+  if (options.marks) await page.addInitScript(() => localStorage.setItem('xt-draft-mode', 'mark'))
   await page.goto(`${BASE}${pagePath}`, { waitUntil: 'networkidle' })
   if (options.ready) await options.ready(page).first().waitFor({ timeout: 15_000 })
   if (options.before) await options.before(page)
@@ -178,6 +187,20 @@ test.describe('screens', () => {
       await shoot(browser, width, 'drafts-hebrew-dark', '/', { token: hebrew, theme: 'dark', ready: (p) => p.getByText('טיוטה חדשה') })
       await shoot(browser, width, 'drafts-published', '/', { token: hebrew, ready: (p) => p.getByText('טיוטה חדשה'), before: showPublished })
       await shoot(browser, width, 'drafts-published-dark', '/', { token: hebrew, theme: 'dark', ready: (p) => p.getByText('טיוטה חדשה'), before: showPublished })
+      // Mark mode (flag marks, docs/plans/draft-marks.md Task 4): the read-only posts and the colour toolbar, light, dark and in Hebrew.
+      const markUser = await devToken(request, `screens-marks-${run}`)
+      const markHebrew = await apiJson<{ draft: { id: string } }>(request, markUser, 'POST', '/api/drafts', {
+        title: 'שרשור בעברית',
+        posts: [
+          { id: 'mk1', text: 'GitHub הוא מקום טוב לשמור קוד, ואני כותב שם כל יום.', images: [], embeddedTweet: null },
+          { id: 'mk2', text: 'המשך השרשור בעברית, עם (סוגריים) וצה"ל.', images: [], embeddedTweet: null }
+        ]
+      })
+      const markReady = (p: Page) => p.getByRole('group', { name: 'Mark colour' })
+      await shoot(browser, width, 'editor-mark-mode', `/draft/${editorId}`, { token: owner, marks: true, ready: markReady })
+      await shoot(browser, width, 'editor-mark-mode-dark', `/draft/${editorId}`, { token: owner, marks: true, theme: 'dark', ready: markReady })
+      await shoot(browser, width, 'editor-mark-mode-hebrew', `/draft/${markHebrew.draft.id}`, { token: markUser, marks: true, ready: markReady })
+
       // The editor's posts over the limit and in Hebrew (plan T9). Their own user, so no other scene's list changes.
       const editorUser = await devToken(request, `screens-editor-${run}`)
       const overLimit = await apiJson<{ draft: { id: string } }>(request, editorUser, 'POST', '/api/drafts', {

@@ -152,6 +152,21 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(await roundTrips(spy, toolCall('get_draft', { id: draft.id }))).toBe(2)
   })
 
+  // docs/plans/draft-marks.md Task 3. The existing cases stay as they are: a draft with no marks costs what it did (get_draft 2, update_post 2).
+  it('MCP get_draft on a draft with marks: 3 (the token check, the draft, and the marks route)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post')", [draft.id, alice.id])
+    const spy = spyPerf()
+    expect(await roundTrips(spy, toolCall('get_draft', { id: draft.id }))).toBe(3)
+  })
+
+  it('MCP update_post with resolve_marks: 3 (the token check, the write, and the resolve); with only resolve_marks: 2', async () => {
+    const { rows } = await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post'), ($1, $2, 'p2', 'hebrew', 0, 4, 'Post') returning id", [draft.id, alice.id])
+    const spy = spyPerf()
+    expect(await roundTrips(spy, toolCall('update_post', { id: draft.id, post_id: 'p1', text: 'Edited', resolve_marks: [rows[0].id] }))).toBe(3)
+    expect(await roundTrips(spy, toolCall('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [rows[1].id] }))).toBe(2)
+  })
+
   it('MCP add_post: 3', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, toolCall('add_post', { id: draft.id, text: 'A new post' }))).toBe(3)
@@ -212,13 +227,48 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/revisions/1?against=current`, { cookie }))).toBe(2)
   })
 
+  it('REST GET /api/drafts/:id/marks and POST /api/drafts/:id/marks/resolve: 2 each, the session check and one statement (docs/plans/draft-marks.md Task 2)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post')", [draft.id, alice.id])
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/marks`, { cookie }))).toBe(2)
+    const { id } = (await db.pg.query('select id from draft_marks where draft_id = $1', [draft.id])).rows[0]
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/marks/resolve`, { method: 'POST', cookie, body: { ids: [id] } }))).toBe(2)
+  })
+
   it('REST GET /api/drafts with the session cookie: 2', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie }))).toBe(2)
   })
 
+  // docs/plans/draft-marks.md Task 8: the mark counts of the list are one more column of the same statement, so the numbers do not move.
+  it('REST GET /api/drafts and MCP list_drafts with the marks flag on and marked drafts: 2 each, as without marks', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const other = await db.insertDraft(alice.id, { title: 'Second', posts: [{ id: 'q1', text: 'Post one', images: [], embeddedTweet: null }] })
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post'), ($1, $2, 'p2', 'hebrew', 0, 4, 'Post'), ($3, $2, 'q1', 'shorter', 0, 4, 'Post')", [draft.id, alice.id, other.id])
+    const seen = []
+    useDbQueries(seen)
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie }))).toBe(2)
+    expect(seen.at(-1).map((row) => row.mark_count).sort()).toEqual([1, 2])
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false&view=summary', { cookie }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('list_drafts', { published: false }))).toBe(2)
+    expect(await roundTrips(spy, toolCall('list_drafts', { published: false, detail: 'full' }))).toBe(2)
+  })
+
   // Admin plan A6: suspension is read by the statement each path already runs, so a refused request costs the same.
   it('view as (#289), REST GET /api/drafts with the admin cookie and a claim: 2 (the session check loads the target; normal numbers unchanged)', async () => {
+    const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
+    const adminCookie = await db.cookieFor(admin)
+    const claim = await sealViewAs({ adminUid: admin.id, adminJti: decodeJwt(adminCookie.split('=')[1]).jti, targetUid: alice.id, targetGh: '1', targetLogin: 'alice', reason: 't', vid: 'v' })
+    const spy = spyPerf()
+    useDbQueries()
+    expect(await roundTrips(spy, apiRequest('/api/drafts?published=false', { cookie: `${adminCookie}; xt_view_as=${claim}` }))).toBe(2)
+  })
+
+  it('view as, REST GET /api/drafts with the marks flag on and a marked draft: still 2 (docs/plans/draft-marks.md Task 8)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 4, 'Post')", [draft.id, alice.id])
     const admin = await db.insertUser({ github_id: 960015, login: 'shaked' })
     const adminCookie = await db.cookieFor(admin)
     const claim = await sealViewAs({ adminUid: admin.id, adminJti: decodeJwt(adminCookie.split('=')[1]).jti, targetUid: alice.id, targetGh: '1', targetLogin: 'alice', reason: 't', vid: 'v' })
@@ -254,7 +304,7 @@ describe('query budget per flow (plan section 3.2)', () => {
 
 describe('share link view recording', () => {
   it('GET /share/:token: 2 before the answer, with the owner flag on', async () => {
-    await db.pg.query('update users set ui_flags = $2::jsonb where id = $1', [alice.id, JSON.stringify({ share_views: 'on' })])
+    await db.setFlagConfig('share_views', 'all', 'on')
     const created = await route(apiRequest(`/api/drafts/${draft.id}/share-tokens`, { method: 'POST', cookie, body: { one_time: false } }))
     const { token: shareToken } = await created.json()
     const spy = spyPerf()

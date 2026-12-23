@@ -45,6 +45,19 @@
   --color-warning: light-dark(#955207, #f5b94a);
   --color-warning-soft: light-dark(#fdf3e2, #33250c);
 
+  /* Colour: marks (draft marks, docs/plans/draft-marks.md section 2). -<id> is the soft background behind marked text and the
+     swatch fill, -<id>-line the underline. Each kind has its own underline style too: colour is never the only signal. */
+  --color-mark-hebrew: light-dark(#fef08a, #4a3c00);
+  --color-mark-hebrew-line: light-dark(#a16207, #facc15);
+  --color-mark-voice: light-dark(#bfdbfe, #13315c);
+  --color-mark-voice-line: light-dark(#1d4ed8, #7cb3ff);
+  --color-mark-shorter: light-dark(#bbf7d0, #0d3b24);
+  --color-mark-shorter-line: light-dark(#15803d, #4ade80);
+  --color-mark-clearer: light-dark(#fed7aa, #4a2508);
+  --color-mark-clearer-line: light-dark(#c2410c, #fb923c);
+  --color-mark-note: light-dark(#fbcfe8, #4a1035);
+  --color-mark-note-line: light-dark(#be185d, #f472b6);
+
   /* Colour: on dark photo overlays (image carousel). Same in both themes. */
   --color-overlay: #000000b3;
   --color-overlay-strong: #000000e0;
@@ -74,6 +87,7 @@
   --line-height-tight: 1.25;
   --line-height-normal: 1.5;
   --line-height-relaxed: 1.6;
+  --line-height-loose: 2;    /* the text in mark mode, so each word is a bigger tap target */
   --measure: 70ch;           /* longest line of post text */
 
   /* Space: a 4 px grid */
@@ -215,7 +229,7 @@
 /* Breakpoints (media queries cannot read custom properties): 360 px, 600 px and 768 px only, always in range
    syntax, (width < 768px) or (width >= 768px), so no width matches both sides. */
 @media (width >= 768px) {
-  :root { --page-gutter: var(--space-6); --card-pad: var(--space-5); }
+  :root { --page-gutter: var(--space-6); --card-pad: var(--space-4); }
 }
 
 /* Touch screens and phones (under 768 px): every control is at least 44 px. */

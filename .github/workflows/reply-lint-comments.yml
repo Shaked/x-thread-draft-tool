@@ -1,9 +1,10 @@
-name: Reply lint (agent comments)
+name: Reply check (agent comments)
 
-# Lints each new or edited issue or PR comment that ends with the Claude Code footer and starts with
-# HANDOFF, Decision or a question (#486). A failing comment turns this run red and adds the label
-# `reply-style-fail` to the issue or PR; the task janitor reports the label. A check run cannot sit on an
-# issue (checks attach to commits), so the label is the visible mark on the tracker.
+# Checks each new or edited issue or PR comment that ends with the Claude Code footer, from the cutover in
+# docs/operations/requirements.md (R5) on: the stack's templated-responses rules, run from a pinned checkout of Shaked/ai
+# (scripts/stack-reply-check.mjs). A failing comment turns this run red and adds the label `reply-style-fail` to the
+# issue or PR; the task janitor reports the label. A check run cannot sit on an issue (checks attach to commits), so
+# the label is the visible mark on the tracker. Older comments are not checked.
 on:
   issue_comment:
     types: [created, edited]
@@ -14,27 +15,40 @@ permissions:
 
 jobs:
   reply-lint-comment:
-    name: Reply lint (agent comment)
+    name: Reply check (agent comment)
     # Only the owner, members and collaborators (the janitor's trusted set); an outside commenter cannot set the label.
     if: contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      TEMPLATED_RESPONSES_DIR: .templated-responses/plugins/templated-responses/skills/templated-responses
     steps:
       - name: Check out the default branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
-      - name: Lint the comment
+      # The reply rules come from the stack (Shaked/ai) at a pinned tag; only the skill folder is fetched.
+      - name: Check out the templated-responses skill (Shaked/ai, pinned)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: Shaked/ai
+          ref: templated-responses-v0.1.6
+          path: .templated-responses
+          sparse-checkout: plugins/templated-responses/skills/templated-responses
+          persist-credentials: false
+
+      - name: Check the comment
         env:
           COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_CREATED_AT: ${{ github.event.comment.created_at }}
           GH_TOKEN: ${{ github.token }}
           ISSUE: ${{ github.event.issue.number }}
           REPO: ${{ github.repository }}
         run: |
-          if node scripts/reply-lint-comment.mjs; then
+          if node scripts/stack-reply-check.mjs comment; then
             exit 0
           fi
           gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=reply-style-fail' > /dev/null || echo "::warning::could not add the label reply-style-fail"
-          echo "::error title=reply-lint::An agent comment breaks the reply-style rules (see the log above)."
+          echo "::error title=reply-lint::An agent comment breaks the templated-responses rules (see the log above)."
           exit 1

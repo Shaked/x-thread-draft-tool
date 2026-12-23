@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { pictureProblem, PICTURE_MAX, screenPlan } from '../../scripts/changelog-screens.mjs'
 import { safePictureName } from '../../scripts/changelog-pictures.mjs'
-import { findScreenshot } from '../../scripts/notify-telegram.mjs'
+import { findScreenshot } from '../../scripts/deploy-message.mjs'
 import { parseScreens, SCREENS_ROUTE } from '../../scripts/screens-route.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
@@ -71,9 +71,13 @@ describe('parseScreens (#805, #814 review): a route, and an optional signed-out 
 
 describe('pictureProblem (#805 task 2): the picture limit is the same as the notice', () => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47])
-  it('passes a PNG of exactly 200 KB and refuses one byte more', () => {
+  it('passes a PNG of exactly 200,000 bytes and refuses one byte more', () => {
     expect(pictureProblem(PICTURE_MAX, png)).toBe('')
-    expect(pictureProblem(PICTURE_MAX + 1, png)).toBe(`the picture is ${PICTURE_MAX + 1} bytes, over 200 KB`)
+    expect(pictureProblem(PICTURE_MAX + 1, png)).toBe(`the picture is ${PICTURE_MAX + 1} bytes, over 200,000 bytes`)
+  })
+
+  it('is the owner-updates notice limit, pictureBytes 200000, so a picture the check passes is one the notice sends', () => {
+    expect(PICTURE_MAX).toBe(200000)
   })
 
   it('refuses a file that is not a PNG', () => {
@@ -144,18 +148,25 @@ describe('the picture job and the notice are wired without a secret and off the 
   })
 
   it('downloads the pictures before the live notice, and a failing download never fails the job', () => {
-    const fetchAt = smoke.indexOf('name: "Changelog pictures from the pull request\'s run"')
+    // #885 round 2: the download runs inside the smoke step, beside the smoke test, instead of as a step of its own.
+    const smokeAt = smoke.indexOf('id: smoke')
+    const fetchAt = smoke.indexOf('node scripts/changelog-pictures.mjs >')
+    const waitAt = smoke.indexOf('wait "$pictures_pid" || true')
     const liveAt = smoke.indexOf('name: "Telegram: production is live and tested"')
-    expect(fetchAt).toBeGreaterThan(-1)
-    expect(fetchAt).toBeLessThan(liveAt)
-    expect(smoke.slice(fetchAt, liveAt)).toMatch(/continue-on-error: true/)
+    expect(smokeAt).toBeGreaterThan(-1)
+    expect(fetchAt).toBeGreaterThan(smokeAt)
+    expect(waitAt).toBeGreaterThan(fetchAt)
+    expect(waitAt).toBeLessThan(liveAt)
+    expect(smoke.slice(smokeAt, liveAt)).toMatch(/DEPLOY_ENV" = "Production"/)
     expect(smoke).toMatch(/^ {6}actions: read$/m)
     expect(smoke).toMatch(/^ {6}pull-requests: read$/m)
   })
 })
 
 describe('fetchPictures (#805 task 2): the notice takes only new, safe pictures from the pull request run', async () => {
-  const { fetchPictures } = await import('../../scripts/changelog-pictures.mjs')
+  const { fetchPictures: fetchPicturesFor } = await import('../../scripts/changelog-pictures.mjs')
+  // The entry of the commit names a picture unless a test says otherwise (#885).
+  const fetchPictures = (opts) => fetchPicturesFor({ picture: () => 'docs/changelogs/img/entry.png', ...opts })
   const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
@@ -186,6 +197,16 @@ describe('fetchPictures (#805 task 2): the notice takes only new, safe pictures 
     const { img, cleanup, root } = setup()
     try {
       expect(fetchPictures({ repo: 'o/r', sha: SHA, dir: root, img, gh: fakeGh({ pulls: [] }) })).toEqual({ picked: 0, why: 'the commit has no pull request' })
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('makes no GitHub call when no entry of the commit names a picture (#885)', () => {
+    const { img, cleanup, root } = setup()
+    try {
+      const gh = () => { throw new Error('gh must not run') }
+      expect(fetchPicturesFor({ repo: 'o/r', sha: SHA, dir: root, img, gh, picture: () => '' })).toEqual({ picked: 0, why: 'no changelog entry of the commit names a picture' })
     } finally {
       cleanup()
     }

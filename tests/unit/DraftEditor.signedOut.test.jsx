@@ -10,7 +10,7 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: { get: vi.fn(), update: vi.fn() },
-  authApi: { login: vi.fn() }
+  authApi: { login: vi.fn(), loginWithX: vi.fn(), providers: vi.fn().mockResolvedValue({ github: true, x: false }) }
 }))
 vi.mock('idb-keyval', () => ({ set: vi.fn(() => Promise.resolve()), del: vi.fn(() => Promise.resolve()) }))
 vi.mock('../../src/components/ThreadComposer', () => ({ default: () => null }))
@@ -105,5 +105,15 @@ describe('DraftEditor when the session has ended', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Saving…')
     expect(idbSet).toHaveBeenCalledWith('draft-d1', expect.objectContaining({ title: 'Draft one!' }))
+  })
+})
+
+describe('DraftEditor when the draft needs sign-in', () => {
+  it('shows the logo as a link home on the sign-in screen', async () => {
+    draftsApi.get.mockRejectedValue(httpError(401, 'Unauthorized'))
+    const { container } = renderEditor()
+    await screen.findByRole('heading', { name: 'Sign in to open this draft' })
+    expect(screen.getByRole('link', { name: 'X Thread Draft Tool' }).getAttribute('href')).toBe('/')
+    expect(container.querySelectorAll('svg.ui-logo')).toHaveLength(1)
   })
 })

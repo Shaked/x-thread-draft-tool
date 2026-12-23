@@ -31,6 +31,20 @@ function Stacked() {
   )
 }
 
+describe('Dialog actions', () => {
+  it('an action’s ariaLabel is the button’s accessible name, and an action without one is named by its label', () => {
+    render(
+      <div id="root">
+        <Dialog open title="Mark" onClose={() => {}} actions={[{ label: 'Remove word', ariaLabel: 'Remove word: שלום' }, { label: 'Cancel' }]} />
+      </div>
+    )
+    const named = screen.getByRole('button', { name: 'Remove word: שלום' })
+    expect(named).toHaveTextContent('Remove word')
+    expect(named).toHaveAttribute('aria-label', 'Remove word: שלום')
+    expect(screen.getByRole('button', { name: 'Cancel' })).not.toHaveAttribute('aria-label')
+  })
+})
+
 describe('Dialog and useConfirm', () => {
   it('stacked dialogs: only the top one handles Tab, and the page stays locked until the last one closes', async () => {
     const user = userEvent.setup()

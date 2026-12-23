@@ -77,7 +77,7 @@ describe('task-facing docs', () => {
   })
 
   it('give the dispatcher child prompt the exact last-line formats', () => {
-    const prompt = readFileSync(join(ROOT, 'docs/operations/dispatcher-child-prompt.md'), 'utf8')
+    const prompt = readFileSync(join(ROOT, 'docs/operations/dispatcher-host-rules.md'), 'utf8')
     expect(prompt).toContain('PUSHED <sha> PR <n>')
     expect(prompt).toContain('BLOCKED <reason>')
     expect(prompt).toContain('Never add the label owner')
@@ -93,43 +93,52 @@ describe('task-facing docs', () => {
   const LOOPHOLE = /\b(unless|except when|if possible|when possible|should|may skip|skip|if he is|when he is|optional|usually|ask where it fits|ask if needed|ask at a good time)\b/i
   const EXCLUDED = 'an issue labelled `owner`, `held` or `parked`'
   const NO_GATE = 'never raises a limit and never skips a test'
-  // One `## ` section of docs/operations/dispatcher.md, with its whitespace collapsed.
+  // One `## ` section of docs/operations/dispatcher-host-rules.md, with its whitespace collapsed.
   const dispatcherSection = (heading) => {
-    const text = readFileSync(join(ROOT, 'docs/operations/dispatcher.md'), 'utf8')
+    const text = readFileSync(join(ROOT, 'docs/operations/dispatcher-host-rules.md'), 'utf8')
     const start = text.indexOf(`## ${heading}\n`)
-    if (start === -1) throw new Error(`no "## ${heading}" section in docs/operations/dispatcher.md`)
+    if (start === -1) throw new Error(`no "## ${heading}" section in docs/operations/dispatcher-host-rules.md`)
     const end = text.indexOf('\n## ', start + 1)
     return text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ')
   }
 
+  // The owner-question note of dispatcher-host-rules.md (moved from the AGENTS.md "Talking to Shaked" and "Models" rules, 971b).
+  const askNote = () => {
+    const text = readFileSync(join(ROOT, 'docs/operations/dispatcher-host-rules.md'), 'utf8')
+    const start = text.indexOf('- Owner questions (Shaked, 2026-12-03)')
+    if (start === -1) throw new Error('no "Owner questions" note in docs/operations/dispatcher-host-rules.md')
+    const end = text.indexOf('\n- ', start + 1)
+    return text.slice(start, end === -1 ? undefined : end).replace(/\s+/g, ' ')
+  }
+
   it('keep the rule that whatever waits for the owner is asked as a question in chat', () => {
-    const ask = rule('Whatever waits for Shaked is asked as a question in chat')
+    const ask = askNote()
     expect(ask).toContain('"If something waits for me, it should pop up an ask tool question, otherwise I don\'t know about it."')
     expect(ask).toContain('`AskUserQuestion`')
     expect(ask).toContain('in the turn the item starts to wait, one question per call')
     expect(ask).toContain('If the tool is missing, the question opens the chat reply.')
-    expect(ask).toContain('his answer is needed and what happens if he does not answer')
     expect(ask).toContain('posts `## Blocked on you` on its task issue and ends with `BLOCKED <reason>`')
-    expect(ask).toContain('in its next turn, not on its next poll')
     expect(ask).toContain('is a record, not the ask. There is no exception.')
     expect(ask).toContain('This rule adds no questions: what a session may decide alone, it still decides alone.')
+    expect(ask).toContain('Note it in the Handoff, keep working; the dispatcher then asks Shaked')
+    expect(ask).toContain('say so in the Handoff; the dispatcher then asks him')
+    // Already in the child prompt's BLOCKED note: the answer line and the next-turn rule.
+    expect(read('docs/operations/dispatcher-host-rules.md')).toContain('his answer is needed and what happens if he does not answer')
+    expect(read('docs/operations/dispatcher-host-rules.md')).toContain('in its next turn, not on its next poll')
     const handoff = 'The dispatcher also asks, in its next turn, about any item a Handoff says only Shaked can do.'
-    expect(ask).toContain(handoff)
-    expect(read('docs/operations/dispatcher-child-prompt.md')).toContain(handoff)
-    expect(read('AGENTS.md')).toContain('Note it in the Handoff, keep working; the dispatcher then asks Shaked')
-    expect(read('AGENTS.md')).toContain('say so in the Handoff; the dispatcher then asks him')
+    expect(read('docs/operations/dispatcher-host-rules.md')).toContain(handoff)
     expect('Skip it if he is away.').toMatch(LOOPHOLE)
     for (const soft of ['ask where it fits', 'ask if needed', 'ask at a good time', 'unless he is busy']) {
       expect(`We ${soft}.`).toMatch(LOOPHOLE)
     }
     expect(ask.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
-    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-host-rules.md']) {
       expect(read(name)).toContain('with the question tool (`AskUserQuestion`) in its next turn, not on its next poll')
     }
   })
 
   it('pin the two child-prompt sentences that the owner rules depend on', () => {
-    const prompt = read('docs/operations/dispatcher-child-prompt.md')
+    const prompt = read('docs/operations/dispatcher-host-rules.md')
     expect(prompt).toContain('A slot stays empty only when none of that work exists, and the board health line says why.')
     expect(prompt).toContain('the first line says his answer is needed and what happens if he does not answer')
   })
@@ -154,7 +163,7 @@ describe('task-facing docs', () => {
     expect(policy).toContain(`never fills a slot with \`#391\`, with \`#165\` before 2026-12-17, with ${EXCLUDED}, or with anything in section 3`)
     expect(policy).toContain(NO_GATE)
     expect(slots.replace(/"[^"]*"/g, '')).not.toMatch(LOOPHOLE)
-    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-child-prompt.md']) {
+    for (const name of ['docs/operations/permission-policy.md', 'docs/operations/dispatcher-host-rules.md']) {
       expect(read(name)).toContain('keeps `MAX_SESSIONS` sessions busy')
     }
   })
@@ -188,9 +197,9 @@ describe('the dispatcher docs agree', () => {
   })
 
   it('name Haiku as the executor of every task, and no other executor except in the cleanup and weekly epics', () => {
-    for (const name of ['AGENTS.md', 'docs/operations/dispatcher.md']) {
-      expect(flat(name), name).toContain('Haiku executes every task')
-    }
+    // The AGENTS.md "Models" sentence moved to the stack's model rule (child: haiku, 971b); dispatcher.md keeps its own.
+    expect(flat('.claude/rules/stack-models.md')).toContain('child: haiku')
+    expect(flat('docs/operations/dispatcher.md')).toContain('Haiku executes every task')
     for (const name of DISPATCH_DOCS) {
       for (const line of readFileSync(join(ROOT, name), 'utf8').split('\n')) {
         if (/\bexecutor\b[^.\n]{0,20}\b(Opus|Sonnet)\b/i.test(line)) expect(line, name).toMatch(/cleanup|weekly/i)
@@ -199,9 +208,9 @@ describe('the dispatcher docs agree', () => {
   })
 })
 
-// The dispatcher asks Shaked only about the kinds of choice listed in docs/operations/dispatcher.md (#817). A test pins them.
+// The dispatcher asks Shaked only about the kinds of choice listed in docs/operations/dispatcher-host-rules.md (#817). A test pins them.
 describe('the dispatcher asks Shaked only about the listed kinds (#817)', () => {
-  const text = readFileSync(join(ROOT, 'docs/operations/dispatcher.md'), 'utf8')
+  const text = readFileSync(join(ROOT, 'docs/operations/dispatcher-host-rules.md'), 'utf8')
   const start = text.indexOf('### What goes to Shaked\n')
   const rest = text.slice(start + 1)
   const block = start === -1 ? '' : text.slice(start, start + 1 + rest.search(/\n#{2,3} /))

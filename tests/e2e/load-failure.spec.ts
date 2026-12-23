@@ -87,12 +87,13 @@ for (const size of SIZES) {
   test(`menu at ${size.name} px: a missing Rare UI theme selector file shows the plain theme choice`, async ({ browser }) => {
     const { context, page, answered } = await openAsAdmin(browser, size, RARE_FILES)
     try {
-      // The admin's account has the Rare UI components on (the flag is the admin's, #483). Only this answer is fixed,
-      // so this test does not change the shared admin account that other tests read.
-      await context.route(`${ORIGIN}/api/admin/flags`, (route) => {
-        if (route.request().method() !== 'GET') return route.continue()
-        const flag = (name: string, value: string) => ({ name, value, values: ['default', 'rare'], default: 'default', meaning: '' })
-        return route.fulfill({ json: { flags: [flag('look', 'default'), flag('components', 'rare')] } })
+      // The account gets the Rare UI components (the server says so in /api/auth/me, #956). Only this answer is changed,
+      // so this test does not change the flags that other tests read.
+      await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        if (body.user) body.user.flags = { ...body.user.flags, components: 'rare' }
+        return route.fulfill({ response, json: body })
       })
       await page.goto(`${BASE}/`)
       await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
@@ -109,3 +110,114 @@ for (const size of SIZES) {
     }
   })
 }
+
+// An error the app does not catch, or a main script that does not start, shows the Reload notice and never a blank page.
+// The notice is the same text as the admin one; the main script's case is the notice written in index.html.
+const NOTICE = /This part of the app could not load\. A new version may be out: reload to get it\./
+const MAIN_FILE = /\/assets\/index-[^/]+\.js$/
+const DRAFTS = /\/api\/drafts\?/
+
+test.describe('an error the app does not catch', () => {
+  test.beforeAll(async () => {
+    // One draft of the admin, so the drafts list has a row to draw. Through the browser session, as admin-area does.
+    const draft = await api.post('/api/drafts', {
+      headers: { cookie: `xt_session=${adminCookie}`, origin: APP_ORIGIN },
+      data: { title: 'Render error check', posts: [{ id: 'p1', text: 'One post.', images: [], embeddedTweet: null }] }
+    })
+    expect(draft.ok()).toBeTruthy()
+  })
+
+  for (const size of SIZES) {
+    test(`a render error at ${size.name} px shows the Reload notice, and Reload draws the app`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+      await context.addCookies([{ name: 'xt_session', value: adminCookie, url: BASE }])
+      let broken = 0
+      // The drafts list gets a title of the wrong type (an object): React cannot draw it, so the app throws while it renders.
+      await context.route(DRAFTS, async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        for (const draft of body.drafts) draft.title = { not: 'text' }
+        broken += 1
+        return route.fulfill({ response, json: body })
+      })
+      const page = await context.newPage()
+      try {
+        await page.goto(`${BASE}/`)
+        await expect(page.getByRole('alert')).toHaveText(NOTICE, { timeout: 15_000 })
+        await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+        expect(broken, 'the drafts list was answered with the bad title').toBeGreaterThan(0)
+
+        // Reload asks again; the list answers properly now, so the app draws.
+        await context.unroute(DRAFTS)
+        await page.getByRole('button', { name: 'Reload' }).click()
+        await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
+      } finally {
+        await context.close()
+      }
+    })
+
+    // A deploy removes the main file; the host answers index.html, which a module script cannot run. The notice comes from index.html.
+    test(`a main script that fails to load at ${size.name} px shows the Reload notice, and Reload draws the app`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+      let answered = 0
+      await context.route(MAIN_FILE, async (route) => {
+        answered += 1
+        const html = await (await api.get('/')).text()
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
+      })
+      const page = await context.newPage()
+      try {
+        await page.goto(`${BASE}/`)
+        await expect(page.getByRole('alert')).toHaveText(NOTICE, { timeout: 15_000 })
+        await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+        expect(answered, 'the page reloaded once by itself, then showed the notice').toBe(2)
+
+        // The file is there again (the new build): the sign-in page draws.
+        await context.unroute(MAIN_FILE)
+        await page.getByRole('button', { name: 'Reload' }).click()
+        await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
+      } finally {
+        await context.close()
+      }
+    })
+
+    // A new version can remove the main file while the page opens: one failure must heal without a click.
+    test(`a main script that fails to load once at ${size.name} px draws the app with no click`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+      let answered = 0
+      await context.route(MAIN_FILE, async (route) => {
+        answered += 1
+        if (answered > 1) return route.continue()
+        const html = await (await api.get('/')).text()
+        return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html })
+      })
+      const page = await context.newPage()
+      try {
+        await page.goto(`${BASE}/`)
+        await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible()
+        await expect(page.getByText(NOTICE)).toHaveCount(0)
+        expect(answered, 'the main file failed once and was asked for again').toBe(2)
+        // Once the app has drawn, a later failure may reload by itself again.
+        await expect.poll(() => page.evaluate(() => sessionStorage.getItem('xt-start-reload')), { timeout: 10_000 }).toBeNull()
+      } finally {
+        await context.close()
+      }
+    })
+
+    // The main script loads but throws before it draws anything: no failed file to report, so the notice comes a few seconds after load.
+    test(`a main script that throws before the first screen at ${size.name} px shows the Reload notice`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+      await context.route(MAIN_FILE, (route) =>
+        route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: "throw new Error('does not start');" })
+      )
+      const page = await context.newPage()
+      try {
+        await page.goto(`${BASE}/`)
+        await expect(page.getByRole('alert')).toHaveText(NOTICE, { timeout: 15_000 })
+        await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible()
+      } finally {
+        await context.close()
+      }
+    })
+  }
+})

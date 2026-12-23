@@ -45,12 +45,21 @@ export function tweetLink(url) {
   return isTweetUrl(url) ? url : null
 }
 
+/**
+ * The open marks of a list row after its state (docs/plans/draft-marks.md Task 8), in English and Hebrew, so every client reads it in the
+ * table: " · 3 marks to fix (3 סימונים לתיקון)", " · 1 mark to fix (סימון אחד לתיקון)". Nothing for 0 or no count (the marks flag is off).
+ */
+function markCountText(count) {
+  if (!Number.isInteger(count) || count < 1) return ''
+  return count === 1 ? ' · 1 mark to fix (סימון אחד לתיקון)' : ` · ${count} marks to fix (${count} סימונים לתיקון)`
+}
+
 /** The drafts as a table (summaries or full drafts), with the editor link of each. */
 export function draftsTable(drafts, origin) {
   if (!Array.isArray(drafts) || drafts.length === 0) return 'No drafts.'
   const rows = drafts.map((d) => {
     const posts = d.post_count ?? (Array.isArray(d.posts) ? d.posts.length : 0)
-    const state = d.is_published ? 'published' : 'draft'
+    const state = `${d.is_published ? 'published' : 'draft'}${markCountText(d.mark_count)}`
     const link = typeof d.id === 'string' && /^[0-9a-f-]+$/i.test(d.id) ? `${origin}/draft/${d.id}` : ''
     // A locked draft has no title for the server to show (#397).
     const title = d.locked === true ? lockedRow(posts) : escapeCell(d.title)

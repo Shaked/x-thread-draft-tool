@@ -13,11 +13,12 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 - **Tweet embeds** - Embed existing tweets in your thread
 - **Character counter** - Real-time 280-character limit tracking. A post over 280 is yours to keep (X shows it with Show more; posting it needs Premium): the editor asks once and never blocks Save
 - **Thread numbering** - Automatic post numbering (1/n format)
+- **Marks for the AI** - Point at words and say what should change, without editing: in mark mode a tap marks a word in one of five colours (fix the Hebrew, rephrase like me, shorter, clearer, my note), and in edit mode "Mark text" marks the selected characters; any mark can carry a note. Each post lists its marks, and the draft list shows how many are open. AI apps read the marks with `get_draft` (English and Hebrew, as text and JSON) and clear them with the edit that fixes the text. In mark mode a finger (or the mouse) swiped across words marks them in one stroke, and "Remove word" in the mark dialog takes one word out of a mark. Behind the `marks` flag and, for the swipe and "Remove word", the `mark_brush` flag, both off until the admin turns them on (`docs/features/draft-marks.md`)
 
 ### Storage & Sync
 - **Cloud sync** - Auto-save drafts to Neon Postgres via the app's API
-- **Offline editing** - Continue editing without internet (IndexedDB)
-- **Conflict resolution** - Latest timestamp wins on sync
+- **Version check on save** - Every save sends the version the editor last read (`If-Match`); a draft changed by another app is not overwritten
+- **Conflict resolution** - A save on an older version gets 412 and a banner offers Show their changes / Keep mine
 - **Published archive** - Mark drafts as published to archive them
 
 ### Sharing & Export
@@ -80,7 +81,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 5. Open http://localhost:5173
 
 Tests run without any external service: `npm run test:unit` (React and helper tests) and `npm run test:api` (API routes against an in-process Postgres, PGlite).
-The UI style guide is `.claude/skills/ui-design.md`. After a change to it, an agent runs `npm run eval:style` (promptfoo through Claude Code, on the Claude subscription; never in CI).
+The UI style guide is `.claude/skills/ui-design.md`. After a change to it, an agent runs `npm run eval:style` (promptfoo through Claude Code, on the Claude subscription; never in CI; `npx` fetches promptfoo on first use, it is not installed with `npm ci`).
 
 ## API & agents
 
@@ -93,19 +94,6 @@ with GitHub's device flow via `npm run agent:login`, which keeps a short-lived a
 - Local API for development and tests: `npm run dev:api` (http://127.0.0.1:8787), then `npm run smoke`
 
 Connect an AI app over MCP (Claude, Claude Code, Codex, ChatGPT): [docs/agents/mcp.md](./docs/agents/mcp.md), Hebrew: [docs/agents/mcp.he.md](./docs/agents/mcp.he.md).
-
-## Plugin marketplace
-
-This repository is also a Claude Code plugin marketplace, `agent-kit`, with generic skills, hooks and scripts for agents:
-`reply-style`, `metrics`, `task-janitor`, `contract-tests` and `pr-workflow`. Any project can install them:
-
-```
-/plugin marketplace add Shaked/x-thread-draft-tool
-/plugin install reply-style@agent-kit
-```
-
-Install commands for a team, the settings file (`.claude/agent-kit.json`), upgrades and how to contribute:
-[docs/marketplace.md](./docs/marketplace.md). Do not install them in this repository: it uses the plugin folders in place.
 
 ## Project Structure
 
@@ -218,10 +206,10 @@ Mark a draft as "published" to:
 
 ### Offline Support
 
-The app works offline using:
-- Service Worker (PWA)
-- IndexedDB for draft caching
-- Auto-sync when back online
+The editor loads a draft from the server. When that fails for a reason other than signed out (401) or not found (404), it opens this browser's copy of the draft with a banner that says so.
+- Service Worker (PWA) for the app shell
+- IndexedDB keeps a copy of the last saved draft and, after a conflict, your text from a conflict; the editor opens the draft copy when a load fails (not on 401 or 404, which delete it)
+- Every save sends `If-Match` with the draft version; a 412 means another app changed the draft, and the editor shows a banner instead of overwriting
 
 ### Image Upload
 

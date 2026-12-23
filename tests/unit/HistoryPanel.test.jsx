@@ -174,6 +174,19 @@ describe('compare texts and labels', () => {
     await waitFor(() => expect(onRestore).toHaveBeenCalledTimes(2))
     expect(draftsApi.revision.mock.calls.length).toBe(reads)
   })
+
+  it('#911: on a published draft (readOnly) the restore button is disabled', async () => {
+    draftsApi.get.mockResolvedValue({ title: '', posts: [] })
+    draftsApi.revision.mockResolvedValue({ revision: rev2, against: 'current', state: { posts: [] }, diff: emptyDiff })
+    draftsApi.revisions.mockResolvedValue({ revisions: [rev2], next_before: null })
+    const onRestore = vi.fn()
+    renderPanel({ onRestore, readOnly: true })
+    await userEvent.click(await screen.findByText('Open'))
+    const button = await screen.findByRole('button', { name: 'Restore this version' })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(button)
+    expect(onRestore).not.toHaveBeenCalled()
+  })
 })
 
 describe('a locked draft (#398)', () => {

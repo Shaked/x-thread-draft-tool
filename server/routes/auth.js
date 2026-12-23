@@ -6,6 +6,7 @@ import { fetchGithubEmailHash, fetchGithubUser } from '../github-user.js'
 import { HttpError, cookie, json, parseCookies } from '../http.js'
 import { SUSPENDED_MESSAGE } from '../suspension.js'
 import { clearViewAsCookie } from '../admin/view-as.js'
+import { coveredFlags, effectiveFlags, loadFlagConfig } from '../admin/flags.js'
 import { authenticate, clearSessionCookie, createSession, readSession, revokeSession, sessionCookie } from '../session.js'
 
 const STATE_COOKIE = 'xt_oauth_state'
@@ -75,6 +76,15 @@ async function exchangeCode(code) {
 }
 
 /**
+ * A denied or invalid sign-in (access_denied, a missing code, a bad state) returns the person to the sign-in page, which shows
+ * a sentence for /?signin_error=1 (#904). Every one-time sign-in cookie is cleared; no session is issued.
+ */
+export function signInFailed(clear = []) {
+  const cleared = [STATE_COOKIE, RETURN_COOKIE, POPUP_COOKIE, ...clear].map((name) => cookie(name, '', { maxAge: 0 }))
+  return redirect(`${appOrigin()}/?signin_error=1`, cleared)
+}
+
+/**
  * GET /api/auth/callback: verifies state, upserts the user, issues the session cookie.
  * The GitHub access token is used once and never stored.
  */
@@ -82,8 +92,8 @@ async function callback({ request, url }) {
   const code = url.searchParams.get('code')
   const state = url.searchParams.get('state')
   const expected = parseCookies(request)[STATE_COOKIE]
-  if (!code || !state || !expected || state !== expected) {
-    throw new HttpError(400, 'Invalid OAuth state')
+  if (url.searchParams.get('error') || !code || !state || !expected || state !== expected) {
+    return signInFailed()
   }
 
   const accessToken = await exchangeCode(code)
@@ -151,7 +161,13 @@ async function me({ request }) {
     throw err
   }
   if (!caller) return json({ user: null, auth: null })
-  const { rows } = await query('select id, login, name, avatar_url from users where id = $1', [caller.uid])
+  const { rows } = await query("select id, login, name, avatar_url, github_id, ui_flags->>'encryption' as own_encryption from users where id = $1", [caller.uid])
+  const { github_id: githubId, own_encryption: ownEncryption, ...profile } = rows[0] ?? {}
+  // What each feature flag gives this account (#956): the audience is decided here, never by the browser.
+  const config = rows[0] ? await loadFlagConfig() : undefined
+  const flags = config && effectiveFlags(config, { githubId, ownEncryption })
+  // `flags_covered` says whether the audience of each flag includes this account (the editor shows the Viewers panel from it).
+  const flagsCovered = config && coveredFlags(config, { githubId })
   // `admin: true` only for the admin (adminField, #368): the UI shows the changelog link from it.
   // `role` (#282) only for a browser session: the app bar badge and the Admin menu section read it. Bearer callers get no role.
   // While viewing as a user (#290) `user` is the target, but `role` stays the real session's, so the admin UI stays; `actor` is the admin.
@@ -164,7 +180,7 @@ async function me({ request }) {
     : null
   const role = viewing ? { role: viewing.role } : caller.via === 'session' ? { role: roleOf(caller.gh) } : {}
   const extra = viewing ? { view_as: viewing.view_as, actor: viewing.actor } : {}
-  return json({ user: rows[0] ? { ...rows[0], ...adminField(caller), ...role, ...extra } : null, auth: rows[0] ? caller.via : null })
+  return json({ user: rows[0] ? { ...profile, flags, flags_covered: flagsCovered, ...adminField(caller), ...role, ...extra } : null, auth: rows[0] ? caller.via : null })
 }
 
 /** POST /api/auth/logout: ends this browser's session on the server (not API tokens or AI apps), then clears the cookie. */

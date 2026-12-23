@@ -43,10 +43,11 @@ describe('style graders', () => {
   const header = (parts) => fence('jsx', parts.join('\n'))
   const brand = '<Link to="/"><Logo /><span>X Thread Draft Tool</span></Link>'
 
-  it('logoHeader wants menu, then logo and name, then the badge', () => {
-    expect(asserts.logoHeader(header(['<AppMenu />', brand, '<Badge tone="accent">Admin</Badge>'])).pass).toBe(true)
-    expect(asserts.logoHeader(header(['<AppMenu />', '<Badge tone="accent">Admin</Badge>', brand])).pass).toBe(false)
-    expect(asserts.logoHeader(header(['<AppMenu />', brand.replace('<Logo />', '<Logo size="lg" />'), '<Badge>Admin</Badge>'])).pass).toBe(false)
+  it('logoHeader wants the logo and name first, the menu button last and no badge', () => {
+    expect(asserts.logoHeader(header([brand, '<AppMenu />'])).pass).toBe(true)
+    expect(asserts.logoHeader(header(['<AppMenu />', brand])).pass).toBe(false)
+    expect(asserts.logoHeader(header([brand, '<Badge tone="accent">Admin</Badge>', '<AppMenu />'])).pass).toBe(false)
+    expect(asserts.logoHeader(header([brand.replace('<Logo />', '<Logo size="lg" />'), '<AppMenu />'])).pass).toBe(false)
   })
 
   it('logoSizes and spacingTokens compare a JSON answer', () => {

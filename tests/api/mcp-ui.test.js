@@ -294,12 +294,13 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
     expect(got._meta['x-thread/imageOrigin']).toBe(blobOrigin() ?? undefined)
   })
 
-  it('create_draft and create_thread_from_text: _meta carries the same outline as structuredContent.draft', async () => {
+  it('create_draft and create_thread_from_text: _meta carries the outline of structuredContent.draft with every per-post field', async () => {
     const made = await call('create_draft', { title: 'Two', posts: [{ text: 'One' }] })
-    expect(made._meta['x-thread/outline']).toEqual(made.structuredContent.draft)
+    expect(made._meta['x-thread/outline']).toMatchObject(made.structuredContent.draft)
+    expect(made._meta['x-thread/outline'].posts[0]).toMatchObject({ remaining: 277, over_limit: false, image_count: 0 })
     const thread = await call('create_thread_from_text', { text: 'One. Two.' })
     expect(thread.isError).not.toBe(true)
-    expect(thread._meta['x-thread/outline']).toEqual(thread.structuredContent.draft)
+    expect(thread._meta['x-thread/outline']).toMatchObject(thread.structuredContent.draft)
   })
 
   it('create_share_link: the share card is linked, and the result has no _meta (the two URLs are in structuredContent)', async () => {

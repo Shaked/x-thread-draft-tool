@@ -20,7 +20,9 @@ token is always `401`, never a fallback to the cookie.
 An access token (`xta_`) lasts 1 hour and is bound to one resource: a token for the REST API
 is refused on `/api/mcp`, and the reverse. It refreshes with a rotating refresh token (`xtr_`,
 90 days unused), at `POST /api/oauth/token` with `grant_type=refresh_token`. Reusing a spent
-refresh token revokes its whole connected app. A loopback redirect URI (`localhost` or `127.0.0.1`, http) matches a registered one with any port, so a CLI can pick a free port. At the token endpoint `resource` is optional: when it is absent, the resource the code was issued for is used. The MCP connector's tools are listed in `server/mcp/tools.js`; `tests/api/mcp-coverage.test.js` fails when a REST route has neither a tool nor a documented exclusion.
+refresh token revokes its whole connected app, with one exception for a lost answer (#907): the same refresh
+token sent again within 60 seconds of its rotation gets the same new pair back, once, as long as that new refresh
+token has not been used. A third use, a use after 60 seconds, or a use from another client still revokes. A loopback redirect URI (`localhost` or `127.0.0.1`, http) matches a registered one with any port, so a CLI can pick a free port. At the token endpoint `resource` is optional: when it is absent, the resource the code was issued for is used. The MCP connector's tools are listed in `server/mcp/tools.js`; `tests/api/mcp-coverage.test.js` fails when a REST route has neither a tool nor a documented exclusion.
 
 Hand-made `xt_` tokens are personal (they act as the GitHub user who created them), expire after
 7 days at most, and can be revoked at any time. At most 20 are active per user. The plaintext is
@@ -56,6 +58,9 @@ curl -s -X POST $BASE/api/auth/device/poll -H 'content-type: application/json' \
 The device name is a connected app: signing in again with the same name reuses it, and a revoked
 one is replaced by a new one. Device flow needs "Enable Device Flow" on the GitHub OAuth App
 (one-time, done by the app owner).
+Device sign-in asks GitHub for `read:user user:email` and follows the web sign-in email rules: a verified
+email held by a suspended account answers `403`, and an X-only account with the same verified email
+gains the GitHub id.
 
 ### Or from the browser
 
@@ -72,7 +77,7 @@ XT_TOKEN=$(node scripts/xt-token.mjs) npm run smoke              # prints a fres
 client id, the refresh token and the current access token. `xt-token` returns the stored access
 token while it is valid, otherwise it refreshes, saves the rotated refresh token and prints the new
 access token. If it fails, it says to run `npm run agent:login` again. Set `XT_CREDENTIALS_FILE` to
-use another file. Do not run two refreshes at once: the second would reuse the first's spent token and
+use another file. Do not run two refreshes at once: two at the same moment, or a third send of the same token, still
 revoke the connected app. `xt-token` guards this twice. A lock file next to the credentials file
 (`credentials.json.lock`) makes several commands started together refresh once. A lock older than 60 seconds is
 treated as left by a crashed command; one waiter at a time removes it (guard file `credentials.json.lock.break`).
@@ -114,7 +119,7 @@ Set `BASE` and `TOKEN` first. "Owner" means the draft must belong to the token's
 ### Identity
 
 ```bash
-curl -s $BASE/api/auth/me -H "Authorization: Bearer $TOKEN"        # { user, auth: "token" }
+curl -s $BASE/api/auth/me -H "Authorization: Bearer $TOKEN"        # { user, auth: "token" }; user.flags is what each feature flag gives you
 curl -s -X POST $BASE/api/auth/logout                               # browser sessions only
 ```
 
@@ -172,6 +177,7 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/revisions/7/restore -H "Authorization:
 
 # Read by id (owner only: another user gets 404, no token or session gets 401). Each post has embeddedTweet: the tweet url or null, never "" or a missing key (#657)
 # MCP get_draft: the JSON part has every post; its markdown part is cut at about 8,000 characters, so a late post's embed can be missing there.
+# The answer is { draft, has_marks }: has_marks is true when the owner has marks on and the draft is not locked and has an open mark (see Marks below); a locked draft's answer has no has_marks.
 curl -s $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 
 # Did it change? Send the ETag you hold as If-None-Match: 304 with no body when the version is unchanged (#360). A weak tag, * or a malformed value gets the draft.
@@ -180,6 +186,7 @@ curl -s -o /dev/null -w '%{http_code}\n' $BASE/api/drafts/DRAFT_ID -H "Authoriza
 # Update title and/or posts (owner). Atomic; sending what the draft already holds is a 200 with no write.
 # Each sent post is merged into the stored post with the same id: a key you leave out (text, images, embeddedTweet) keeps its stored value; send images [] or embeddedTweet null to clear. A post with an id the draft lacks is added with text "", images [] and embeddedTweet null. Stored posts you do not send are removed. The sent order is the saved order.
 # Same If-Match rules as the per-post PATCH below (see "Concurrent edits").
+# A published draft is read-only (#952): 409 "This draft is published. Duplicate it to edit." with no write, with the current tag, no tag or an old tag, and for a replay too. This holds for a locked draft's title (apps and tokens) as well.
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"posts":[{"id":"p1","text":"Edited"},{"id":"p2"}]}'
 
@@ -218,9 +225,14 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/duplicate -H "Authorization: Bearer $T
 curl -s "$BASE/api/drafts/DRAFT_ID/export?format=text" -H "Authorization: Bearer $TOKEN"
 
 # Publish (owner): deletes the draft's images and clears them from posts. Atomic; publishing again is a 200 with no write.
+# If-Match is optional ("No header means no check"); a stale one is 412 and nothing is published (see "Concurrent edits").
+# The files go after the commit. If one cannot be deleted the draft is still published and the answer has `"images_not_deleted": true`
+# (the key is absent otherwise): the file may stay in storage.
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/publish -H "Authorization: Bearer $TOKEN"
 
 # Delete (owner): deletes the draft and its images
+# Same If-Match rules: optional, a stale one is 412 with the current draft and the draft stays. The row is deleted and committed
+# first, its files after; if a file cannot be deleted the answer is still 200 `{ "ok": true, "images_not_deleted": true }`.
 curl -s -X DELETE $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -246,6 +258,44 @@ curl -s -X PATCH $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN" -H 
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"url":"https://example.com/a.png","post_id":"p1"}'
 ```
+
+### Marks: words the owner marked for you to fix (docs/features/draft-marks.md)
+
+The owner marks words of a draft (mostly in the browser) to say what an AI app should fix, with a kind and an optional note. Read the marks, fix the text, clear the marks. Marks are owner only, are not part of the draft (no version change, no revision, never in a share link, export or duplicate), and work only while the `marks` feature flag is on for the account and the draft is not locked. `GET /api/drafts/:id` answers `has_marks: true` beside `draft` when the draft has open marks, and while the flag is on every draft of `GET /api/drafts` (full and `view=summary`) has `mark_count`, its open marks (0 for none; absent with the flag off). Over MCP, `get_draft` reads them for you (an extra text part in English and Hebrew, and the keys `marks` and `mark_kinds`) and `update_post` and `update_draft` clear them with `resolve_marks` ([mcp.md](./mcp.md#marks-what-the-user-marked-for-you-to-fix)).
+
+```bash
+# Read the marks (owner only). Sorted by post order, then start. 403 {"code":"marks_off"} with marks off; 409 {"code":"locked"} on a locked draft.
+# The ETag is the version and a hash of the marks: send it as If-None-Match to get 304 with no body when nothing changed.
+curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
+# → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
+# Mark: { id, post_id, post_index, kind, quote, note, start, end, status, created_at, updated_at }
+
+# Add a mark (the browser does this for the owner; a client may too). 201 { mark }. The quote must be in the post.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"post_id":"p1","start":6,"end":11,"quote":"brave","kind":"hebrew","note":"optional"}'
+
+# Change a mark: kind and/or note, or start, end and quote together. 200 { mark }; 404 "This mark was already cleared."
+curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/marks/MARK_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"kind":"note","note":"say it twice"}'
+
+# Clear marks after you fixed the text: 1 to 100 ids. Idempotent. Works with marks off and on a locked or published draft.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ids":["MARK_ID"]}'
+# → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
+```
+
+`kind` is one of five. A mark's note is the owner's own request for that text; a `note` mark always has one.
+
+| Kind | Underline | What it asks for (English) | מה זה מבקש (עברית) |
+|---|---|---|---|
+| `hebrew` | solid | Fix the Hebrew: grammar, spelling, gender and number agreement and natural word order. Keep the meaning and every word that is already right. | לתקן את העברית: דקדוק, כתיב, התאמה במין ובמספר וסדר מילים טבעי. לשמור על המשמעות ועל כל מילה שכבר נכונה. |
+| `voice` | wavy | Rephrase in the author's voice: think like the author and match the tone and words of the rest of the draft. Same idea, new wording. | לנסח מחדש בקול של הכותב: לחשוב כמוהו ולהתאים לטון ולמילים של שאר הטיוטה. אותו רעיון, ניסוח חדש. |
+| `shorter` | dashed | Make it shorter: fewer words, the same meaning. | לקצר: פחות מילים, אותה משמעות. |
+| `clearer` | dotted | Make it clearer: a reader should get it on the first read. | להבהיר: שקורא יבין את זה בקריאה הראשונה. |
+| `note` | double | Do what the user's note says for this text. | לעשות מה שכתוב בהערה של המשתמש לגבי הטקסט הזה. |
+
+- `start` and `end` are UTF-16 code units of the post text as it is now (a JavaScript string index; an emoji counts as 2). `quote` is the marked text. The server stores the offsets it was sent and re-anchors on every read, so `status` says what the text looks like now: `ok` (the quote is at `start`..`end`), `moved` (the text changed and the quote is now at `start`..`end`, the occurrence nearest the old place), `stale` (the quote is not in the post any more: decide from the note, then clear the mark) or `gone` (the post was removed; `post_index` is `null`).
+- On a write, `start`, `end` and `quote` that do not match the post text are moved to where the quote is found, and a quote that is not in the post is `409` with `{"code":"stale_text"}`. Other errors: `400` (shape, kind, lengths, a `note` mark with no note, a text that looks sealed), `404` (draft, post, mark), `409` for a locked draft (`locked`), a published draft, or a draft with 100 marks (`too_many`).
+- The quote and the note are draft text: sealed with the user's key when sealing is on, and plain in every answer. Locking a draft deletes its marks.
+- After a fix, send the ids of the marks you fixed to `resolve`. A mark whose text changed under it stays open until someone clears it.
 
 ### Split text into posts (no auth)
 
@@ -352,7 +402,7 @@ permitted. Use the two stable domains.
 **Databases behind previews:** each Preview deployment can get its own Neon branch. If a new
 preview answers 401 to a token that worked before, create a new token on that preview.
 
-Only `main` and the stable branch `claude/lucid-sagan-bbciuo` deploy (`vercel.json` `git.deploymentEnabled`). A PR is put on the stable preview by the runbook's P-PREVIEW (`docs/plans/hardening-finish.md`).
+Only `main` and the stable branch `claude/lucid-sagan-bbciuo` deploy (`vercel.json` `git.deploymentEnabled`). The preview domain belongs to that branch. `.github/workflows/stable-preview.yml` fast-forwards it to `main` after each push, unless it holds a pull request's head; run that workflow by hand with a sha to show a pull request there, or with `main` to put `main` back. Deploys come only from GitHub: never deploy or move the alias with the Vercel tools.
 
 **Neon preview branches:** `.github/workflows/neon-preview-cleanup.yml` runs `scripts/neon-preview-cleanup.mjs`. On each PR push it runs `preflight`: reuse the PR's `preview/<branch>`, or make room when the project is at its branch limit (`branches_limit`, 10 on the free plan), or stop with exit 2. On close it deletes that PR's branch. A daily run deletes merged and closed-unmerged previews after 24 hours. `main`, the default, primary, delete-restricted or protected branches are never deleted by the cleanup. The cleanup script skips the stable preview only: `STABLE_PREVIEW` in `scripts/neon-preview-cleanup.mjs` (`preview/claude/lucid-sagan-bbciuo`) is a skip rule for the cleanup, not a protection against deletion. The Neon copy of the stable preview made on 2026-11-08 was deleted on 2026-12-03 (#752). A new preview deploy can still make a copy of production data.
 
@@ -373,14 +423,17 @@ The caller is the `ci-smoke` user, and it sees only its own drafts. CI tokens wo
 
 ## Concurrent edits: ETag and If-Match
 
-Every write (PATCH a draft, PATCH one post, publish) runs in one transaction on a locked row and
+Every write (PATCH a draft, PATCH one post, publish, delete) runs in one transaction on a locked row and
 adds 1 to the draft `version`. `GET /api/drafts/:id` and every write response carry `ETag: "<version>"`.
 The full picture (who sends which version, the editor, the 304 check): [docs/architecture/draft-sync.md](../architecture/draft-sync.md).
 
 - Send `If-Match: "<version>"` with a write to refuse it when the draft changed since you read it.
   A stale tag is `412` with `{ "error": "...", "version": <current>, "draft": <current draft> }` (and the `ETag` header); nothing is written.
   Re-read, then decide whether to repeat the change. Do not retry blindly.
-- `If-Match: *` matches any current version. No header means no check.
+- `If-Match: *` matches any current version. No header means no check. This holds for publish and delete too: the
+  editor and the draft list send the version on screen, while API clients and AI apps (MCP `publish_draft`, `delete_draft`) may leave it out.
+- Publish and delete remove image files after the database change commits. When a file or its ledger row cannot be
+  removed, the answer is still a success and carries `images_not_deleted: true`; nothing is rolled back.
 - A weak tag (`W/"3"`) never matches on a write (RFC 9110 strong comparison): `412`.
 - Anything else (`3` without quotes, a list, text) is `400`.
 - A replay is `200` with no write and no version change: the same text on a post, the same title and posts on
@@ -395,3 +448,7 @@ The full picture (who sends which version, the editor, the 304 check): [docs/arc
   `update_draft` and `update_post` (from `get_draft`). A conflict is a tool error
   (`isError`) with the current `version`, telling you to call `get_draft` again. `add_post` takes an optional `post_id`: the same id and text
   again changes nothing; the same id with other text is a 409 tool error.
+
+## Feature flags (#956)
+
+Eight feature flags (`look`, `components`, `share_views`, `encryption`, `header`, `marks`, `mark_brush`, `slim_header`) each have one audience, `none`, the owner's account only, or `all`, and one on-value, stored once on the server. Your account gets the on-value only when the audience covers it; otherwise it gets the flag's default. `GET /api/auth/me` returns `user.flags_covered` (whether the audience includes you) and `user.flags`, for example `{ "look": "default", "components": "default", "share_views": "off", "encryption": "shadow", "header": "right", "marks": "off", "mark_brush": "off", "slim_header": "off" }`: those are the values you get, with the audience already applied. A client never decides the audience. The owner sets the audience and the value; every change is audited. No agent sets an audience to `all` on Production. Test with `tests/api/flag-audience.test.js`.

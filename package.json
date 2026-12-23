@@ -22,7 +22,7 @@
     "eval:contract": "node tests/eval/discovery/score.mjs && node tests/eval/contract/format.mjs",
     "screens": "playwright test --project=screens",
     "slop": "node scripts/slop-scan.mjs",
-    "reply-lint": "node scripts/reply-lint.mjs",
+    "reply-lint": "node scripts/stack-reply-check.mjs lint",
     "dup": "jscpd",
     "precommit:checks": "npm run docs:refresh && npm run lint && npm run build && npm run test:unit",
     "prepare": "git config core.hooksPath .githooks || true",
@@ -74,7 +74,6 @@
     "jscpd": "^5.4.3",
     "jsdom": "29.1.1",
     "knip": "^6.44.2",
-    "promptfoo": "0.126.0",
     "vite": "8.3.6",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "4.1.12"
@@ -82,12 +81,6 @@
   "overrides": {
     "zod": "^4.6.6",
     "enhanced-resolve": "5.26.1",
-    "tapable": "2.3.3",
-    "@opencode-ai/sdk": {
-      "cross-spawn": "7.1.2"
-    },
-    "engine.io-client": {
-      "ws": "8.23.1"
-    }
+    "tapable": "2.3.3"
   }
 }

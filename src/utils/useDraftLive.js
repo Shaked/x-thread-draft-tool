@@ -4,10 +4,10 @@ import { draftsApi } from './api'
 // Live updates for the open editor (#363). While the page is visible, the editor asks the server whether the draft
 // changed (`GET /drafts/:id` with If-None-Match, a 304 when it did not). Rate: every 4 s; every 15 s after 2 min with
 // no change and no input; paused after 10 min. Hidden page: no checks. Input or a visibility change resumes.
-const FAST_MS = 4000
-const SLOW_MS = 15000
-const SLOW_AFTER_MS = 2 * 60 * 1000
-const STOP_AFTER_MS = 10 * 60 * 1000
+export const FAST_MS = 4000
+export const SLOW_MS = 15000
+export const SLOW_AFTER_MS = 2 * 60 * 1000
+export const STOP_AFTER_MS = 10 * 60 * 1000
 
 // The "Updated ..." line: "just now" under a minute, then whole minutes.
 export function updatedLabel(ms) {
@@ -22,6 +22,8 @@ export function updatedLabel(ms) {
  * - canCheck(): false while there are unsaved edits or a save is in flight; the check is skipped, not queued
  * - getVersion(): the version the editor holds; no check without one
  * - onNewer(draft): called with the server's newer draft
+ * - onSignedOut(): called once when a check answers 401 (the session ended); the checks stop
+ * - signedOut: the editor's signed-out state; when it goes back to false (a save worked), the checks start again
  * Returns `{ paused, resume }`. `resume` restarts checks after a pause.
  */
 export function useDraftLive(id, options) {
@@ -37,7 +39,9 @@ export function useDraftLive(id, options) {
   const checkNowRef = useRef(false)
   const [paused, setPaused] = useState(false)
   const [epoch, setEpoch] = useState(0)
-  const enabled = Boolean(options.enabled)
+  // Set by a 401 answer: the checks stay off until the editor reports it is signed in again.
+  const [authStop, setAuthStop] = useState(false)
+  const enabled = Boolean(options.enabled) && !(authStop && options.signedOut)
 
   // Input or a visibility change: count it as activity, and restart checks if they were paused.
   const resume = () => {
@@ -93,8 +97,14 @@ export function useDraftLive(id, options) {
             activityRef.current = Date.now()
             latest.onNewer(result.draft)
           }
-        } catch {
-          // A failed check is simply tried again on the next tick.
+        } catch (err) {
+          // 401: the session ended. Stop the checks and tell the editor. Any other failure is tried again on the next tick.
+          if (err?.status === 401 && !stopped) {
+            stopped = true
+            clear()
+            setAuthStop(true)
+            optionsRef.current.onSignedOut?.()
+          }
         } finally {
           inFlight = false
         }

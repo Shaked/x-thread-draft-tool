@@ -23,7 +23,7 @@ describe('ui-debug skill', () => {
     const text = read(SKILL)
     for (const part of [
       'npm run dev:api', 'vite preview', '/api/dev/session', 'playwright install', '--trace off', '--scale', '390', '1280', 'light', 'dark', 'rtl',
-      'console errors', 'axe', 'design-tokens.test.js', '44 px', '--inspect', '--stale-chunk', 'docs/screenshots/', 'reply-style'
+      'console errors', 'axe', 'design-tokens.test.js', '44 px', '--inspect', '--stale-chunk', 'docs/screenshots/', 'templated-responses'
     ]) expect(text, part).toContain(part)
   })
   it('stays generic: no app name, owner name or issue numbers', () => {

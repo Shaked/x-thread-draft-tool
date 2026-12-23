@@ -38,11 +38,10 @@ function writeKnownX(on) {
 // The longest the page holds both buttons back while it waits for the providers answer (nothing remembered yet).
 export const PROVIDERS_WAIT_MS = 1500
 
-export default function LoginPage({ suspended = false }) {
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(null)
-  // Sign in with X (#830). true: show the button, false: hide it, null: not known yet. The remembered answer paints
-  // first; the server's answer then wins, and the button is never left showing once the server says x:false (#847).
+// Whether the providers answer says X sign-in is on (#830). true: show the button, false: hide it, null: not known yet.
+// The remembered answer paints first; the server's answer then wins, and the button is never left showing once the
+// server says x:false (#847).
+export function useXEnabled() {
   const [xEnabled, setXEnabled] = useState(readKnownX)
 
   useEffect(() => {
@@ -62,23 +61,31 @@ export default function LoginPage({ suspended = false }) {
       clearTimeout(cap)
     }
   }, [])
+  return xEnabled
+}
+
+export default function LoginPage({ suspended = false, signInError = false }) {
+  // Which sign-in was clicked ('github' or 'x'): only that button shows its loading label, the other is disabled (#965).
+  const [provider, setProvider] = useState(null)
+  const [error, setError] = useState(null)
+  const xEnabled = useXEnabled()
 
   const handleXLogin = () => {
-    setLoading(true)
+    setProvider('x')
     setError(null)
     authApi.loginWithX()
   }
 
   const handleGitHubLogin = () => {
     try {
-      setLoading(true)
+      setProvider('github')
       setError(null)
       // Redirects to /api/auth/login, which starts the GitHub OAuth flow.
       authApi.login()
     } catch (err) {
       console.error('Login error:', err)
       setError(err.message || 'Failed to sign in')
-      setLoading(false)
+      setProvider(null)
     }
   }
 
@@ -87,13 +94,15 @@ export default function LoginPage({ suspended = false }) {
       <Stack gap={4}>
         <Hero title="X Thread Draft Tool" tagline={TAGLINE} points={POINTS} />
         {suspended && <Banner tone="danger" role="alert">This account is suspended.</Banner>}
+        {signInError && !suspended && <Banner tone="danger" role="alert">Sign-in did not finish. Please try again.</Banner>}
         <Stack gap={2}>
           <Button
             variant="primary"
             size="lg"
             fullWidth
             brand="github"
-            loading={loading}
+            loading={provider === 'github'}
+            disabled={provider === 'x'}
             reserve={xEnabled === null}
             loadingLabel="Redirecting to GitHub…"
             onClick={handleGitHubLogin}
@@ -101,7 +110,12 @@ export default function LoginPage({ suspended = false }) {
             Sign in with GitHub
           </Button>
           {xEnabled === true && (
-            <Button variant="secondary" size="lg" fullWidth brand="x" disabled={loading} onClick={handleXLogin}>
+            <Button variant="secondary" size="lg" fullWidth brand="x"
+              loading={provider === 'x'}
+              loadingLabel="Redirecting to X…"
+              disabled={provider === 'github'}
+              onClick={handleXLogin}
+            >
               Sign in with X
             </Button>
           )}

@@ -9,12 +9,12 @@ import { HttpError, json } from '../http.js'
 import { requireUser } from '../session.js'
 import { canonicalId, openDraft, openState, sealDraft, sealerFor } from '../data-keys.js'
 import { redactForViewAs } from '../view-as-redact.js'
-import { isBrowser, isLockedState, shownDraft, structureOf } from '../locked-drafts.js'
+import { isBrowser, isLockedState, lockedPosts, shownDraft, structureOf } from '../locked-drafts.js'
 import { listBlobPrefix } from '../blob.js'
 import { imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { logError } from '../log-error.js'
 import { diffDrafts, summaryLine } from '../../src/utils/revisionDiff.js'
-import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf } from './drafts.js'
+import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, validPosts } from './drafts.js'
 
 const DEFAULT_LIMIT = 30
 const MAX_LIMIT = 100
@@ -303,7 +303,9 @@ async function restoreRevision({ request, params }) {
   const state = stateOf(stateTitle, row.post_order, bodies)
   // #394: a restore copies ciphertext and opens nothing. A locked draft takes only a state in the locked format.
   if (row.draft.locked && !isLockedState(state.title, state.posts)) throw new HttpError(409, 'This revision is not locked, so it cannot be restored into a locked draft.')
-  const { posts: kept, dropped } = await postsWithImagesThatExist(session.uid, state.posts)
+  // #942: the posts of the revision pass the parser a save uses (400 and nothing written when it refuses them).
+  const parsed = row.draft.locked ? lockedPosts(state.posts) : validPosts(state.posts)
+  const { posts: kept, dropped } = await postsWithImagesThatExist(session.uid, parsed)
   // H13b: the restored text is sealed. A field whose text is the same as in the draft now, or as stored in the revision,
   // keeps that string (the associated data has no seq, so a revision's sealed value still opens: plan 3.6).
   const { title: restoredTitle, posts } = row.draft.locked
