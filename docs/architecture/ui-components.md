@@ -635,8 +635,10 @@ Some components have a second implementation behind the Components feature flag 
 
 - Also exports `Recovering`: renders nothing and calls `window.xtRecover(true)`. The admin area uses it as its `LoadBoundary` fallback.
 - Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here the
-  page loads again by itself. The person is never asked to reload, and nothing is reported.
+  page loads again by itself. The person is never asked to reload. It hands the error to `window.reportError`,
+  so the error reports see it (`docs/plans/front-end-monitoring.md`).
 - `xtRecover` is in the `index.html` script, which also calls it when the main script fails to load or nothing is drawn 5 s after
   load. Tries wait 0, 1, 3, 10, then 30 s each; the first waits for the new service worker, the second drops the saved copy of the app
-  once the server answers. Leaving the failed page (Back) calls the reload off. After 1 s it says "Opening the app…"; from the fourth try, that it keeps trying, with a link to the drafts.
+  once the server answers. Leaving the failed page (Back) calls the reload off.
+  Each try leaves its cause in sessionStorage (`xt-start-failed`), which `src/utils/monitoring.js` reports once the app opens. After 1 s it says "Opening the app…"; from the fourth try, that it keeps trying, with a link to the drafts.
 - Example: `<RootBoundary><App /></RootBoundary>`
