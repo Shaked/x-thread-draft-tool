@@ -196,7 +196,7 @@ jobs:
       # When one shard is the slowest on run after run, lower its number and raise the others.
       - name: Run E2E tests
         env:
-          PWTEST_SHARD_WEIGHTS: '126:97:120:86'
+          PWTEST_SHARD_WEIGHTS: '116:101:116:96'
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
       - name: Upload E2E artifacts
