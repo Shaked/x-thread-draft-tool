@@ -4,7 +4,7 @@
 - Every test still runs, and no limit moved.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/576
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1033
 Screenshot: not needed, only the checks changed
 
 ## Technical details
