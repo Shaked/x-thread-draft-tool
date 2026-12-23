@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 import userEvent from '@testing-library/user-event'
 
@@ -174,6 +174,21 @@ describe('ShareLinkButton', () => {
     resolveToken(TOKEN)
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
   })
+  it('ignores a second click in the same turn until the first request finishes', async () => {
+    const user = userEvent.setup()
+    mockClipboard()
+    let release
+    createShareTokenMock.mockReset().mockImplementation(() => new Promise((resolve) => { release = () => resolve(TOKEN) }))
+    renderWithToast(<ShareLinkButton draftId="draft-1" />)
+
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    const item = screen.getByRole('menuitem', { name: '1 day' })
+    // Two clicks in one turn: no render between them.
+    act(() => { item.click(); item.click() })
+    expect(createShareTokenMock).toHaveBeenCalledTimes(1)
+    release()
+    await waitFor(() => expect(screen.getByText(/Link copied/)).toBeInTheDocument())
+  })
 })
 
 // #397: a locked draft. The button opens the draft with the unlocked key, encrypts a snapshot with a new share key and uploads only
@@ -253,4 +268,5 @@ describe('ShareLinkButton for a locked draft', () => {
     const { decryptSnapshot } = await import('../../src/utils/lockedShare.js')
     expect(await decryptSnapshot(writeText.mock.calls[0][0].slice(-43), body.snapshot)).toEqual({ title: 'Typed title', posts: [{ id: 'p1', text: 'typed a second ago', embeddedTweet: null }] })
   })
+
 })

@@ -36,6 +36,7 @@
 
 import { DataCryptoError, loadMasters, looksSealed, open as openSealed, openUserKey, seal as sealValue } from './data-crypto.js'
 import { userKeyRow } from './data-keys.js'
+import { encryptionModeSql, flagJoin } from './admin/flag-sql.js'
 
 export { DataCryptoError }
 
@@ -93,8 +94,8 @@ const isLive = (backup) => Boolean(backup) && backup.restored !== true
 async function loadUsers(q, uids, masters) {
   const users = new Map(uids.map((uid) => [uid, { currentNo: 0, keys: new Map(), current: undefined, rows: [], mode: 'shadow' }]))
   if (uids.length === 0) return users
-  // The account's `encryption` flag (server/admin/flags.js): no, shadow (default) or yes. Any other stored value reads as shadow.
-  const { rows: flags } = await q("select id, ui_flags->>'encryption' as mode from users where id = any($1::uuid[])", [uids])
+  // The account's `encryption` mode (server/admin/flag-sql.js, #956): the flag's audience and value, or the value the admin set for the account.
+  const { rows: flags } = await q(`select u.id, ${encryptionModeSql()} as mode from users u ${flagJoin('encryption')} where u.id = any($1::uuid[])`, [uids])
   for (const row of flags) if (ENCRYPTION_MODES.includes(row.mode)) users.get(id(row.id)).mode = row.mode
   const { rows } = await q('select user_id, key_no, master_no, wrapped from user_data_keys where user_id = any($1::uuid[]) order by user_id, key_no', [uids])
   for (const row of rows) {
@@ -513,7 +514,7 @@ function sealedEverywhere(now, item) {
  * deletes a small number of copies.
  */
 async function clearLockedBackups(db, options, report) {
-  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  const yes = `d.locked and exists (select 1 from users u ${flagJoin('encryption')} where u.id = d.user_id and ${encryptionModeSql()} = 'yes')`
   for (let n = report.batches; n < options.maxBatches; n++) {
     const { rows } = await db.query(
       `select d.id from drafts d where ${yes}
@@ -554,7 +555,7 @@ async function clearLockedBackups(db, options, report) {
  * taken in the same id order the pass uses; null counts all of them.
  */
 async function countLockedBackups(db, limit) {
-  const yes = "d.locked and exists (select 1 from users u where u.id = d.user_id and u.ui_flags->>'encryption' = 'yes')"
+  const yes = `d.locked and exists (select 1 from users u ${flagJoin('encryption')} where u.id = d.user_id and ${encryptionModeSql()} = 'yes')`
   const picked = `select d.id from drafts d where ${yes}
       and (d.plain_backup is not null
            or exists (select 1 from draft_revisions r where r.draft_id = d.id and r.plain_backup is not null)
@@ -680,7 +681,8 @@ async function restore(db, options, report) {
 
 // ---- Other columns -----------------------------------------------------------------------------------------------
 
-const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body'])
+// draft_marks.quote and draft_marks.note: sealed on write by server/routes/marks.js; the job does not seal old plain marks, which are short-lived.
+const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note'])
 // Columns that hold text a person typed (not draft text) and are stored plain. A follow-up task decides what to seal.
 const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name'])
 // Text an admin wrote about an account or an action (not text of the account's owner).
@@ -693,12 +695,13 @@ const NOT_USER_TEXT = new Set([
   'image_upload_links.token_hash', 'metrics_alert_state.kind', 'metrics_daily.buckets', 'metrics_daily.caller', 'metrics_daily.op', 'metrics_daily.route',
   'metrics_hourly.buckets', 'metrics_hourly.caller', 'metrics_hourly.op', 'metrics_hourly.route', 'oauth_clients.client_id', 'oauth_clients.kind',
   'oauth_clients.redirect_uris', 'oauth_codes.code_challenge', 'oauth_codes.code_hash', 'oauth_codes.redirect_uri', 'oauth_grants.admin_pending_hash',
-  'oauth_grants.client_id', 'oauth_grants.resource', 'oauth_grants.scope', 'oauth_tokens.kind', 'oauth_tokens.token_hash', 'ops_daily.kind', 'ops_daily.name',
+  'oauth_grants.client_id', 'oauth_grants.resource', 'oauth_grants.scope', 'oauth_tokens.kind', 'oauth_tokens.retry_pair', 'oauth_tokens.token_hash', 'ops_daily.kind', 'ops_daily.name',
   'ops_daily.source', 'ops_daily.status', 'ops_events.attrs', 'ops_events.id', 'ops_events.kind', 'ops_events.link', 'ops_events.name', 'ops_events.source',
   'ops_events.status', 'revoked_sessions.jti', 'schema_migrations.name', 'share_link_views.country', 'share_link_views.dedupe_key', 'share_link_views.format',
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
-  'users.ui_flags'
+  'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value',
+  'draft_marks.post_id', 'draft_marks.kind'
 ])
 
 // The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list

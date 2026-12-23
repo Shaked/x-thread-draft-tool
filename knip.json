@@ -1,9 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreBinaries": ["jq"],
   "entry": [
     "api/handler.js",
     "scripts/*.{mjs,js}",
-    "plugins/*/scripts/*.mjs",
     "tests/**/*.{test,spec}.{js,jsx,ts}",
     "tests/e2e/ui-audit-cases.ts",
     "tests/eval/*.eval.mjs"
@@ -12,7 +12,6 @@
     "src/**",
     "server/**",
     "api/**",
-    "scripts/**",
-    "plugins/**"
+    "scripts/**"
   ]
 }

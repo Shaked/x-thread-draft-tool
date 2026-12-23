@@ -36,26 +36,26 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.204
+            "margin": 0.561
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.358
+            "margin": -4.353
           }
         },
         "edit_post": {
           "en": {
-            "top1": 2,
-            "top3": 6,
-            "total": 8,
+            "top1": 6,
+            "top3": 10,
+            "total": 12,
             "margin": -2.964
           },
           "he": {
-            "top1": 2,
-            "top3": 5,
-            "total": 8,
+            "top1": 6,
+            "top3": 9,
+            "total": 12,
             "margin": -2.451
           }
         },
@@ -398,26 +398,26 @@
             "top1": 4,
             "top3": 4,
             "total": 4,
-            "margin": 0.231
+            "margin": 0.517
           },
           "he": {
             "top1": 0,
             "top3": 0,
             "total": 4,
-            "margin": -4.266
+            "margin": -4.261
           }
         },
         "edit_post": {
           "en": {
-            "top1": 2,
-            "top3": 6,
-            "total": 8,
+            "top1": 6,
+            "top3": 10,
+            "total": 12,
             "margin": -3.115
           },
           "he": {
-            "top1": 2,
-            "top3": 5,
-            "total": 8,
+            "top1": 6,
+            "top3": 9,
+            "total": 12,
             "margin": -2.396
           }
         },
@@ -909,7 +909,7 @@
       "intent": "delete_draft",
       "lang": "en",
       "text": "Remove this thread, I do not need it",
-      "reason": "top-3 miss at run: ranked 9, remove_image first"
+      "reason": "top-3 miss at run: ranked 8, remove_image first"
     },
     {
       "kind": "top3",
@@ -1141,7 +1141,7 @@
       "intent": "replace_image",
       "lang": "en",
       "text": "Use a different photo instead of the old one",
-      "reason": "top-3 miss at run: ranked 15, get_draft first"
+      "reason": "top-3 miss at run: ranked 15, duplicate_draft first"
     },
     {
       "kind": "top3",
@@ -1389,7 +1389,7 @@
       "intent": "delete_draft",
       "lang": "en",
       "text": "Remove this thread, I do not need it",
-      "reason": "top-3 miss at run: ranked 7, whoami first"
+      "reason": "top-3 miss at run: ranked 6, whoami first"
     },
     {
       "kind": "top3",
@@ -1621,7 +1621,7 @@
       "intent": "replace_image",
       "lang": "en",
       "text": "Use a different photo instead of the old one",
-      "reason": "top-3 miss at run: ranked 15, get_draft first"
+      "reason": "top-3 miss at run: ranked 15, duplicate_draft first"
     },
     {
       "kind": "top3",

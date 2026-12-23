@@ -1,0 +1,64 @@
+/* Marked text (mark mode): read-only post text. A long press starts no native selection, and a tap has no delay. */
+.marked-text {
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-loose);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* The finger brush is on (brush plan 3.2): the browser still pans up and down and pinch-zooms over the text, never sideways, so a finger that first
+   moves sideways belongs to the page and paints; a tap keeps no delay (no double-tap zoom). */
+.marked-text--brush {
+  touch-action: pan-y pinch-zoom;
+}
+
+/* A word, and each run of spaces, is a tap target: the padding adds to the hit area, not to the line. */
+.marked-text [data-start] {
+  padding-block: var(--space-1);
+  cursor: pointer; /* kept for iOS Safari, which may not fire a click on plain text; not checked on WebKit */
+}
+
+/* A marked range: the kind's background and an underline in its own style. The browser's own mark colours do not apply. */
+.mark {
+  color: inherit;
+  border-radius: var(--radius-sm);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--border-width-strong);
+  text-decoration-skip-ink: none;
+}
+
+.mark--hebrew {
+  background-color: var(--color-mark-hebrew);
+  text-decoration-color: var(--color-mark-hebrew-line);
+  text-decoration-style: solid;
+}
+
+.mark--voice {
+  background-color: var(--color-mark-voice);
+  text-decoration-color: var(--color-mark-voice-line);
+  text-decoration-style: wavy;
+}
+
+.mark--shorter {
+  background-color: var(--color-mark-shorter);
+  text-decoration-color: var(--color-mark-shorter-line);
+  text-decoration-style: dashed;
+}
+
+.mark--clearer {
+  background-color: var(--color-mark-clearer);
+  text-decoration-color: var(--color-mark-clearer-line);
+  text-decoration-style: dotted;
+}
+
+.mark--note {
+  background-color: var(--color-mark-note);
+  text-decoration-color: var(--color-mark-note-line);
+  text-decoration-style: double;
+}

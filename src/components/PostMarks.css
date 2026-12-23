@@ -1,0 +1,143 @@
+/* The marks list under a post (PostMarks.jsx, docs/plans/draft-marks.md 3.5): one row button per mark, at least 44 px high. Line 1 is the
+   colour sample, the short label and the quote cut with an ellipsis; line 2 is the note, one soft line. Tokens only. */
+.post-marks {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+}
+
+.post-marks__row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-1);
+  inline-size: 100%;
+  min-block-size: var(--hit-min);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .post-marks__row:hover {
+    background-color: var(--color-surface-2);
+  }
+}
+
+.post-marks__row:active {
+  background-color: var(--color-surface-2);
+}
+
+.post-marks__row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.post-marks__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+/* The sample of marked text, as in the swatches: the kind's background and its own underline, so colour is not the only signal. */
+.post-marks__sample {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-tight);
+  text-decoration-line: underline;
+  text-decoration-thickness: var(--border-width-strong);
+  text-decoration-skip-ink: none;
+}
+
+.post-marks__kind {
+  flex: none;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.post-marks__quote,
+.post-marks__note {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The quote sits right after the label, whatever its direction; the note sits at the row's start. */
+.post-marks__quote {
+  flex: 0 1 auto;
+}
+
+.post-marks__badge {
+  display: inline-flex;
+  flex: none;
+}
+
+.post-marks__note {
+  align-self: flex-start;
+  max-inline-size: 100%;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+
+/* The list of marks whose post was removed, after the last post. */
+.post-marks__removed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.post-marks__heading {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.post-marks__sample--hebrew {
+  background-color: var(--color-mark-hebrew);
+  text-decoration-color: var(--color-mark-hebrew-line);
+  text-decoration-style: solid;
+}
+
+.post-marks__sample--voice {
+  background-color: var(--color-mark-voice);
+  text-decoration-color: var(--color-mark-voice-line);
+  text-decoration-style: wavy;
+}
+
+.post-marks__sample--shorter {
+  background-color: var(--color-mark-shorter);
+  text-decoration-color: var(--color-mark-shorter-line);
+  text-decoration-style: dashed;
+}
+
+.post-marks__sample--clearer {
+  background-color: var(--color-mark-clearer);
+  text-decoration-color: var(--color-mark-clearer-line);
+  text-decoration-style: dotted;
+}
+
+.post-marks__sample--note {
+  background-color: var(--color-mark-note);
+  text-decoration-color: var(--color-mark-note-line);
+  text-decoration-style: double;
+}

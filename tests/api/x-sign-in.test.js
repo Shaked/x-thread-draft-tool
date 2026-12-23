@@ -128,10 +128,17 @@ describe('GET /api/auth/x/login', () => {
 describe('GET /api/auth/x/callback: state and PKCE', () => {
   it('refuses a state that does not match the cookie, a missing state cookie and a missing verifier, before any call to X', async () => {
     mockProviders()
-    expect((await xCallback('other')).status).toBe(400)
-    expect((await route(apiRequest('/api/auth/x/callback?code=c&state=st', { cookie: 'xt_x_pkce=v' }))).status).toBe(400)
-    expect((await route(apiRequest('/api/auth/x/callback?code=c&state=st', { cookie: 'xt_x_state=st' }))).status).toBe(400)
-    expect((await route(apiRequest('/api/auth/x/callback?state=st', { cookie: 'xt_x_state=st; xt_x_pkce=v' }))).status).toBe(400)
+    const failed = (res) => {
+      expect(res.status).toBe(302)
+      expect(res.headers.get('location')).toMatch(/\/\?signin_error=1$/)
+      const set = res.headers.getSetCookie()
+      for (const name of ['xt_x_state', 'xt_x_pkce', 'xt_oauth_state']) expect(set.some((c) => c.startsWith(`${name}=;`))).toBe(true)
+    }
+    failed(await xCallback('other'))
+    failed(await route(apiRequest('/api/auth/x/callback?code=c&state=st', { cookie: 'xt_x_pkce=v' })))
+    failed(await route(apiRequest('/api/auth/x/callback?code=c&state=st', { cookie: 'xt_x_state=st' })))
+    failed(await route(apiRequest('/api/auth/x/callback?state=st', { cookie: 'xt_x_state=st; xt_x_pkce=v' })))
+    failed(await route(apiRequest('/api/auth/x/callback?error=access_denied&state=st', { cookie: 'xt_x_state=st; xt_x_pkce=v' })))
     expect(globalThis.fetch).not.toHaveBeenCalled()
     expect(await users()).toEqual([])
   })

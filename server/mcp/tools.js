@@ -14,13 +14,14 @@ import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
-import { PREVIOUS_POST } from '../routes/drafts.js'
+import { PREVIOUS_POST, isUuid } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
 import { changeMeta, changesText } from './edit-result.js'
 import { stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
 import { sniffImageType } from '../image-safety.js'
 import { LOCKED_READ, LOCKED_SAVED, lockedOutlineText } from './locked-text.js'
+import { MARKS_ERROR, RESOLVE_FAILED, marksText, resolveText } from './marks-text.js'
 
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE_DATA_CHARS = 933_336 // 700,000 bytes as base64: about 66 KB of the 1,000,000-byte MCP body stay for the envelope
@@ -52,6 +53,13 @@ const LOCKED = {
   description: 'true only when the user asks for a locked (private) draft; they turn on private drafts in the browser first. Write-only for you.' + SEALED_NOTE + ' Images: add_image_from_url with url.'
 }
 const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description: 'The draft version from get_draft. The change is refused if the draft changed since.' }
+// docs/plans/draft-marks.md section 6: the marks an edit fixes, cleared after the save.
+const RESOLVE_MARKS = {
+  type: 'array',
+  items: UUID,
+  maxItems: 100,
+  description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.'
+}
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
 const FORMATS = { type: 'string', enum: ['json', 'text', 'formatted'], default: 'json' }
 
@@ -87,7 +95,7 @@ const TOOLS = [
   },
   {
     name: 'get_draft',
-    description: 'Read one of your drafts by id, with the text of every post. Use get_draft_outline to count posts and characters. Use get_draft only when you need the text.' + CONTENT_NOTE,
+    description: 'Read one of your drafts by id: the text of every post and its marks. Use get_draft_outline to count posts and characters.' + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
       properties: {
@@ -100,7 +108,13 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
     run: async (args, ctx) => {
       const owned = await fetchOwnedDraft(ctx, args.id)
-      return owned.failure ?? json({ draft: { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) } })
+      if (owned.failure) return owned.failure
+      // The marks (plan section 6): only when GET /drafts/:id says there are some, so a draft with none costs no more statements.
+      const found = owned.hasMarks && owned.draft.locked !== true ? await readMarks(ctx, args.id) : null
+      const draft = { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) }
+      if (found?.failed) return withText(json({ draft, marks_error: MARKS_ERROR }), MARKS_ERROR)
+      const res = json({ draft, ...(found ? { marks: found.marks, mark_kinds: found.kinds } : {}) })
+      return found ? withText(res, marksText(found.marks)) : res
     }
   },
   {
@@ -125,15 +139,20 @@ const TOOLS = [
     description: 'Change the title and/or posts of one of your drafts. Omitted fields stay as they are.' + RESULT_NOTE + CONTENT_NOTE,
     inputSchema: {
       type: 'object',
-      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION },
+      properties: { id: UUID, title: { ...TITLE, description: TITLE.description + ' A locked draft takes only a title here.' + SEALED_NOTE }, posts: POSTS, allow_long: ALLOW_LONG, version: VERSION, resolve_marks: RESOLVE_MARKS },
       required: ['id']
     },
-    run: async (args, { rest, origin }) => {
+    run: async (args, ctx) => {
+      const { rest, origin } = ctx
+      const ids = markIdsOf(args)
+      if (ids?.error) return ids.error
+      // With only id and resolve_marks: no read and no write, the marks are cleared (plan section 6).
+      if (ids && args.title === undefined && args.posts === undefined) return clearMarks(ctx, args.id, ids)
       // The draft before the write, so the result can show what changed (#405). Not a check: the PATCH checks.
       const read = await rest('GET', `/drafts/${enc(args.id)}`)
       const before = read.status === 200 ? (await read.json()).draft : null
       const res = await staleOr(await rest('PATCH', `/drafts/${enc(args.id)}`, pick(withPostIds(args), ['title', 'posts', 'allow_long']), ifMatch(args.version)))
-      return outlineResult(withBefore(res, before), origin)
+      return withResolved(ctx, await outlineResult(withBefore(res, before), origin), args.id, ids)
     }
   },
   {
@@ -380,13 +399,19 @@ const TOOLS = [
           type: ['string', 'null'],
           description: 'A tweet link such as https://x.com/name/status/123 to show under the post, or null to remove it.'
         },
-        version: VERSION
+        version: VERSION,
+        resolve_marks: RESOLVE_MARKS
       },
       required: ['id', 'post_id']
     },
-    run: (args, ctx) => {
-      if (args.text === undefined && args.embeddedTweet === undefined) return json({ error: 'Give text, embeddedTweet or both.' }, 400)
-      return updatePostText(ctx, args)
+    run: async (args, ctx) => {
+      const ids = markIdsOf(args)
+      if (ids?.error) return ids.error
+      const edits = args.text !== undefined || args.embeddedTweet !== undefined
+      if (!edits && !ids) return json({ error: 'Give text, embeddedTweet, resolve_marks or a mix.' }, 400)
+      // Only resolve_marks: no read and no write. post_id is not looked up, so a mark whose post was removed clears too.
+      if (!edits) return clearMarks(ctx, args.id, ids)
+      return withResolved(ctx, await updatePostText(ctx, args), args.id, ids)
     }
   },
   {
@@ -515,7 +540,7 @@ const TOOLS = [
 ]
 
 // The thread view (plan Task 4, D8): these tools show it. Each result gets the view's three x-thread/* keys in
-// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it). The outline is what the view counts from.
+// _meta; `structuredContent` and the first `content` part do not change (#352 adds a markdown part after it), except that a write's JSON is shortened (shortenWrite). The outline is what the view counts from.
 // The create and edit tools also carry the full posts in _meta (x-thread/posts): their structuredContent has the outline only.
 // #405 (B1 a): the edit tools show the view too, drawn from the draft as saved by the edit, never from an earlier read.
 const EDIT_TOOLS = ['update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
@@ -527,6 +552,7 @@ const VIEW_OUTLINE = {
   ...Object.fromEntries(EDIT_TOOLS.map((name) => [name, (body) => body.draft]))
 }
 const VIEW_POSTS = new Set(['create_draft', 'create_thread_from_text', ...EDIT_TOOLS])
+const WRITE_RESULTS = new Set([...VIEW_POSTS, 'duplicate_draft', 'restore_revision'])
 // Where outlineResult keeps the saved posts on its Response (a symbol, so it never reaches the JSON body).
 const VIEW_POSTS_OF = Symbol('view posts')
 // #405 (B1 b): the draft read before an edit's write, or a function of the saved draft that gives it. The edit's result
@@ -549,6 +575,7 @@ for (const tool of TOOLS) {
   }
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {
+      if (!body.draft) return undefined // only resolve_marks was given: the result is the resolve answer, with no view
       const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
       const before = typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF]
       return { ...threadMeta(ctx, body.draft, after.posts), ...(body.draft.locked === true ? {} : { 'x-thread/changes': changeMeta(before ?? null, after) }) }
@@ -604,98 +631,174 @@ export function hasTool(name, caller, origin) {
 }
 
 /** The tools/list entries (definitions only, no handlers). */
-// Title and the four hints for each tool. ChatGPT and Claude use them to decide what needs a
-// confirmation (plan M3). [title, readOnly, destructive, idempotent, openWorld]
-const META = {
-  list_drafts: ['List drafts', true, false, true, false],
-  get_draft: ['Get draft', true, false, true, false],
-  get_draft_outline: ['Get draft outline', true, false, true, false],
-  export_draft: ['Export draft', true, false, true, false],
-  split_text: ['Split text into posts', true, false, true, false],
-  create_draft: ['Create draft', false, false, false, false],
-  duplicate_draft: ['Duplicate draft', false, false, false, false],
-  create_share_link: ['Create share link', false, false, false, false],
-  revoke_share_link: ['Revoke share link', false, true, true, false],
-  update_draft: ['Update draft', false, false, true, false],
-  add_image_from_url: ['Add image from URL', false, false, false, true],
-  publish_draft: ['Publish draft', false, true, true, false],
-  delete_draft: ['Delete draft', false, true, true, false],
-  add_post: ['Add post', false, false, false, false],
-  update_post: ['Update post', false, false, true, false],
-  remove_post: ['Remove post', false, true, false, false],
-  move_post: ['Move post', false, false, true, false],
-  whoami: ['Who am I', true, false, true, false],
-  encryption_stats: ['Encryption statistics', true, false, true, false],
-  app_version: ['App version', true, false, true, false],
-  create_thread_from_text: ['Create thread from text', false, false, false, false],
-  remove_image: ['Remove image', false, true, true, false],
-  list_revisions: ['List revisions', true, false, true, false],
-  get_revision: ['Get revision', true, false, true, false],
-  restore_revision: ['Restore revision', false, false, true, false]
+// One row per tool (#915): its title and hints, the REST routes it calls and its trigger words.
+// META, REST_ROUTES and TRIGGERS below are derived from this table, so a tool is declared once.
+//  - title and hints [readOnly, destructive, idempotent, openWorld]: ChatGPT and Claude use them to decide
+//    what needs a confirmation (plan M3).
+//  - routes: "METHOD path", as in server/router.js. The coverage test (tests/api/mcp-coverage.test.js)
+//    checks that every REST route is listed here or excluded.
+//  - triggers: [English, Hebrew] words for tool selection (plan Task 13a, D-19, D-20). X and Twitter are
+//    the same service. Written for the model that reads the tool list; the tool names stay ASCII.
+const TOOL_TABLE = {
+  list_drafts: {
+    title: 'List drafts',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts'],
+    triggers: ['my tweet drafts, saved threads', 'להציג את הטיוטות שלי, רשימת שרשורים, טיוטות שפורסמו']
+  },
+  get_draft: {
+    title: 'Get draft',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts/:id', 'GET /drafts/:id/marks'],
+    triggers: ['open or show a thread, read marked words', 'לפתוח טיוטה, להציג שרשור, סימונים שסימנתי']
+  },
+  get_draft_outline: {
+    title: 'Get draft outline',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts/:id/outline'],
+    triggers: ['count posts and characters of a thread', 'לספור ציוצים ותווים בשרשור, לבדוק אורך פוסטים, הטמעות']
+  },
+  export_draft: {
+    title: 'Export draft',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts/:id/export'],
+    triggers: ['copy a thread as text', 'לייצא טיוטה, להעתיק שרשור כטקסט, מספור ציוצים']
+  },
+  split_text: {
+    title: 'Split text into posts',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /threads/split'],
+    triggers: ['break text into tweets', 'לפצל טקסט לציוצים או לפוסטים']
+  },
+  create_draft: {
+    title: 'Create draft',
+    hints: [false, false, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts'],
+    triggers: ['new thread, write tweets', 'לכתוב ציוצים, שרשור חדש, טיוטה']
+  },
+  duplicate_draft: {
+    title: 'Duplicate draft',
+    hints: [false, false, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/duplicate'],
+    triggers: ['copy a thread', 'לשכפל טיוטה, עותק של שרשור']
+  },
+  create_share_link: {
+    title: 'Create share link',
+    hints: [false, false, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/share-tokens'],
+    triggers: ['share or preview a thread', 'קישור שיתוף, לשתף טיוטה, תצוגה מקדימה']
+  },
+  revoke_share_link: {
+    title: 'Revoke share link',
+    hints: [false, true, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['DELETE /drafts/:id/share-tokens/:token', 'DELETE /drafts/:id/share-tokens'],
+    triggers: ['stop a share link', 'לבטל קישור שיתוף, לנטרל קישור']
+  },
+  update_draft: {
+    title: 'Update draft',
+    hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['PATCH /drafts/:id', 'POST /drafts/:id/marks/resolve'],
+    triggers: ['edit a thread or its title', 'לערוך טיוטה, לעדכן שרשור, לשנות כותרת']
+  },
+  add_image_from_url: {
+    title: 'Add image from URL',
+    hints: [false, false, false, true], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /images/from-url', 'GET /drafts/:id', 'POST /drafts/:id/images', 'POST /drafts/:id/posts/:postId/upload-links'],
+    triggers: ['attach a picture to a tweet', 'להוסיף תמונה מקישור לציוץ']
+  },
+  publish_draft: {
+    title: 'Publish draft',
+    hints: [false, true, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/publish'],
+    triggers: ['mark a thread published (posts nothing)', 'לסמן טיוטה כפורסמה; לא מפרסם בפועל']
+  },
+  delete_draft: {
+    title: 'Delete draft',
+    hints: [false, true, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['DELETE /drafts/:id'],
+    triggers: ['delete a thread', 'למחוק טיוטה או שרשור']
+  },
+  add_post: {
+    title: 'Add post',
+    hints: [false, false, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/posts'],
+    triggers: ['add a tweet', 'להוסיף ציוץ או פוסט לשרשור']
+  },
+  update_post: {
+    title: 'Update post',
+    hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['PATCH /drafts/:id/posts/:postId', 'POST /drafts/:id/marks/resolve'],
+    triggers: ['edit or shorten one tweet', 'לערוך ציוץ אחד, לקצר פוסט']
+  },
+  remove_post: {
+    title: 'Remove post',
+    hints: [false, true, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['DELETE /drafts/:id/posts/:postId'],
+    triggers: ['delete one tweet', 'למחוק ציוץ מהשרשור']
+  },
+  move_post: {
+    title: 'Move post',
+    hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/posts/:postId/move'],
+    triggers: ['reorder tweets', 'להזיז ציוץ, לשנות את סדר הציוצים']
+  },
+  whoami: {
+    title: 'Who am I',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /auth/me'],
+    triggers: ['which account is connected', 'מי אני, איזה חשבון מחובר']
+  },
+  encryption_stats: {
+    title: 'Encryption statistics',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /encryption'],
+    triggers: ['is my data encrypted', 'האם המידע שלי מוצפן']
+  },
+  app_version: {
+    title: 'App version',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /version', 'GET /changelog'],
+    triggers: ['which version of the app is live', 'איזו גרסה של האפליקציה פועלת, מתי עודכנה']
+  },
+  create_thread_from_text: {
+    title: 'Create thread from text',
+    hints: [false, false, false, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /threads/split', 'POST /drafts'],
+    triggers: ['write a tweetstorm', 'לכתוב שרשור, שרשור מטקסט']
+  },
+  remove_image: {
+    title: 'Remove image',
+    hints: [false, true, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['DELETE /drafts/:id/images'],
+    triggers: ['delete a picture from a tweet', 'להסיר תמונה מציוץ']
+  },
+  list_revisions: {
+    title: 'List revisions',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts/:id/revisions'],
+    triggers: ['the history of a thread, earlier revisions', 'היסטוריה של טיוטה, היסטוריית שינויים לשרשור, מי שינה (גם עוזר AI) ומתי, אילו פוסטים, גרסאות קודמות']
+  },
+  get_revision: {
+    title: 'Get revision',
+    hints: [true, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['GET /drafts/:id/revisions/:seq', 'GET /drafts/:id', 'GET /drafts/:id/outline'],
+    triggers: ['see the edits an assistant made, compare two revisions', 'להשוות לגרסה שלפני עריכה, להציג כל פוסט לפני ואחרי']
+  },
+  restore_revision: {
+    title: 'Restore revision',
+    hints: [false, false, true, false], // readOnly, destructive, idempotent, openWorld
+    routes: ['POST /drafts/:id/revisions/:seq/restore'],
+    triggers: ['undo changes, revert, go back to the version from before an assistant edited it', 'לבטל שינוי, לשחזר גרסה, לחזור לגרסה קודמת של טיוטה, לפני השינוי של עוזר AI']
+  }
 }
 
-// The REST routes each tool calls ("METHOD path", as in server/router.js). The coverage test
-// (tests/api/mcp-coverage.test.js) checks that every REST route is listed here or excluded.
-const REST_ROUTES = {
-  list_drafts: ['GET /drafts'],
-  get_draft: ['GET /drafts/:id'],
-  get_draft_outline: ['GET /drafts/:id/outline'],
-  create_draft: ['POST /drafts'],
-  update_draft: ['PATCH /drafts/:id'],
-  duplicate_draft: ['POST /drafts/:id/duplicate'],
-  export_draft: ['GET /drafts/:id/export'],
-  split_text: ['POST /threads/split'],
-  create_share_link: ['POST /drafts/:id/share-tokens'],
-  revoke_share_link: ['DELETE /drafts/:id/share-tokens/:token', 'DELETE /drafts/:id/share-tokens'],
-  add_image_from_url: ['POST /images/from-url', 'GET /drafts/:id', 'POST /drafts/:id/images', 'POST /drafts/:id/posts/:postId/upload-links'],
-  publish_draft: ['POST /drafts/:id/publish'],
-  delete_draft: ['DELETE /drafts/:id'],
-  add_post: ['POST /drafts/:id/posts'],
-  update_post: ['PATCH /drafts/:id/posts/:postId'],
-  remove_post: ['DELETE /drafts/:id/posts/:postId'],
-  move_post: ['POST /drafts/:id/posts/:postId/move'],
-  whoami: ['GET /auth/me'],
-  encryption_stats: ['GET /encryption'],
-  app_version: ['GET /version', 'GET /changelog'],
-  create_thread_from_text: ['POST /threads/split', 'POST /drafts'],
-  remove_image: ['DELETE /drafts/:id/images'],
-  list_revisions: ['GET /drafts/:id/revisions'],
-  get_revision: ['GET /drafts/:id/revisions/:seq', 'GET /drafts/:id', 'GET /drafts/:id/outline'],
-  restore_revision: ['POST /drafts/:id/revisions/:seq/restore']
-}
+const tableOf = (pick) => Object.fromEntries(Object.entries(TOOL_TABLE).map(([name, row]) => [name, pick(row)]))
+const META = tableOf((row) => [row.title, ...row.hints])
+const REST_ROUTES = tableOf((row) => row.routes)
+const TRIGGERS = tableOf((row) => row.triggers)
 
 /** Every REST route the MCP tools call. */
 export const TOOL_REST_ROUTES = [...new Set(Object.values(REST_ROUTES).flat())]
-
-// Trigger words for tool selection (plan Task 13a, D-19, D-20): [English, Hebrew]. X and Twitter are
-// the same service. Written for the model that reads the tool list; the tool names stay ASCII.
-const TRIGGERS = {
-  list_drafts: ['my tweet drafts, saved threads', 'להציג את הטיוטות שלי, רשימת שרשורים, טיוטות שפורסמו'],
-  get_draft: ['open or show a thread', 'לפתוח טיוטה, להציג שרשור'],
-  get_draft_outline: ['count posts and characters of a thread', 'לספור ציוצים ותווים בשרשור, לבדוק אורך פוסטים, הטמעות'],
-  create_draft: ['new thread, write tweets', 'לכתוב ציוצים, שרשור חדש, טיוטה'],
-  update_draft: ['edit a thread or its title', 'לערוך טיוטה, לעדכן שרשור, לשנות כותרת'],
-  duplicate_draft: ['copy a thread', 'לשכפל טיוטה, עותק של שרשור'],
-  export_draft: ['copy a thread as text', 'לייצא טיוטה, להעתיק שרשור כטקסט, מספור ציוצים'],
-  split_text: ['break text into tweets', 'לפצל טקסט לציוצים או לפוסטים'],
-  create_share_link: ['share or preview a thread', 'קישור שיתוף, לשתף טיוטה, תצוגה מקדימה'],
-  revoke_share_link: ['stop a share link', 'לבטל קישור שיתוף, לנטרל קישור'],
-  add_image_from_url: ['attach a picture to a tweet', 'להוסיף תמונה מקישור לציוץ'],
-  whoami: ['which account is connected', 'מי אני, איזה חשבון מחובר'],
-  encryption_stats: ['is my data encrypted', 'האם המידע שלי מוצפן'],
-  app_version: ['which version of the app is live', 'איזו גרסה של האפליקציה פועלת, מתי עודכנה'],
-  create_thread_from_text: ['write a tweetstorm', 'לכתוב שרשור, שרשור מטקסט'],
-  remove_image: ['delete a picture from a tweet', 'להסיר תמונה מציוץ'],
-  add_post: ['add a tweet', 'להוסיף ציוץ או פוסט לשרשור'],
-  update_post: ['edit or shorten one tweet', 'לערוך ציוץ אחד, לקצר פוסט'],
-  remove_post: ['delete one tweet', 'למחוק ציוץ מהשרשור'],
-  move_post: ['reorder tweets', 'להזיז ציוץ, לשנות את סדר הציוצים'],
-  publish_draft: ['mark a thread published (posts nothing)', 'לסמן טיוטה כפורסמה; לא מפרסם בפועל'],
-  delete_draft: ['delete a thread', 'למחוק טיוטה או שרשור'],
-  list_revisions: ['the history of a thread, earlier revisions', 'היסטוריה של טיוטה, היסטוריית שינויים לשרשור, מי שינה (גם עוזר AI) ומתי, אילו פוסטים, גרסאות קודמות'],
-  get_revision: ['see the edits an assistant made, compare two revisions', 'להשוות לגרסה שלפני עריכה, להציג כל פוסט לפני ואחרי'],
-  restore_revision: ['undo changes, revert, go back to the version from before an assistant edited it', 'לבטל שינוי, לשחזר גרסה, לחזור לגרסה קודמת של טיוטה, לפני השינוי של עוזר AI']
-}
 
 /** Base description + the trigger tail; the S-6 content sentence, when the tool has it, stays last. */
 function describe(name, base) {
@@ -744,7 +847,8 @@ export async function callTool(name, args, { caller, origin }) {
   try {
     const res = await tool.run(args, ctx)
     const result = await toToolResult(res)
-    if (tool.resultMeta && res.status < 400 && result.structuredContent) result._meta = tool.resultMeta(result.structuredContent, ctx, res)
+    const meta = tool.resultMeta && res.status < 400 && result.structuredContent ? tool.resultMeta(result.structuredContent, ctx, res) : undefined
+    if (meta) result._meta = meta
     // #405: get_draft with view compact tells the thread view to show the heading only.
     if (name === 'get_draft' && args.view === 'compact' && result._meta) result._meta['x-thread/display'] = 'compact'
     // #352 (G1): the thread view's tools add the thread as markdown after the JSON, for apps that show no view.
@@ -757,6 +861,7 @@ export async function callTool(name, args, { caller, origin }) {
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
     addStateLine(result, name, args, origin)
+    shortenWrite(name, result)
     return result
   } catch (err) {
     logError(`[mcp] tool failed ${name}`, err)
@@ -772,6 +877,34 @@ function threadTexts(name, result, origin) {
   if (!VIEW_OUTLINE[name] || !result._meta) return []
   if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
   return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
+}
+
+/**
+ * An edit's JSON describes only the posts it changed: the assistant pays for this text on each edit. Every other post is
+ * `{}`, because the view takes the full posts from `_meta` only when both lists have the same length (fullPosts, ui/client.js).
+ * Every post stays described when the whole draft is shown (changes.full, edit-result.js), and when an image was uploaded
+ * but not put in a post: the next call needs a post id.
+ */
+function keepChangedPosts(name, result) {
+  const changes = result._meta?.['x-thread/changes']
+  if (!changes || changes.full || (name === 'add_image_from_url' && changes.posts.length === 0)) return
+  const changed = new Set(changes.posts.filter((post) => post.status !== 'removed').map((post) => post.index))
+  const { draft } = result.structuredContent
+  const posts = draft.posts.map((post) => (changed.has(post.index) ? post : {}))
+  result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts_listed: 'changed', posts } }
+}
+
+/**
+ * The JSON of a write (#1021): the changed posts only, and per post no field that says nothing: no `remaining` (280 minus
+ * `chars`), and `over_limit` and `image_count` only when true or above 0. `_meta` and get_draft_outline keep every field.
+ */
+function shortenWrite(name, result) {
+  if (result.isError || !WRITE_RESULTS.has(name) || !Array.isArray(result.structuredContent?.draft?.posts)) return
+  keepChangedPosts(name, result)
+  const { draft } = result.structuredContent
+  const posts = draft.posts.map(({ remaining: _, over_limit: over, image_count: images, ...post }) => ({ ...post, ...(over ? { over_limit: true } : {}), ...(images > 0 ? { image_count: images } : {}) }))
+  result.structuredContent = { ...result.structuredContent, draft: { ...draft, posts } }
+  result.content[0].text = JSON.stringify(result.structuredContent)
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */
@@ -882,9 +1015,52 @@ function restAs(origin, caller) {
 async function fetchOwnedDraft(ctx, id) {
   const res = await ctx.rest('GET', `/drafts/${enc(id)}`)
   if (res.status !== 200) return { failure: res }
-  const { draft } = await res.json()
+  const { draft, has_marks: hasMarks } = await res.json()
   if (String(draft.user_id) !== String(ctx.caller.uid)) return { failure: json({ error: 'Draft not found' }, 404) }
-  return { draft }
+  return { draft, hasMarks: hasMarks === true }
+}
+
+/**
+ * The open marks of a draft for get_draft: { marks, kinds } from GET /drafts/:id/marks, or null with no marks or when the route
+ * refuses (403 when the flag changed, 409 when the draft was locked since the read): then the result has no marks, as it should.
+ * Any other failure is { failed: true }: the result says the marks could not be read, so it is not taken for "no marks".
+ */
+async function readMarks(ctx, id) {
+  const res = await ctx.rest('GET', `/drafts/${enc(id)}/marks`)
+  if (res.status === 403 || res.status === 409) return null
+  if (res.status !== 200) return { failed: true }
+  const { marks, kinds } = await res.json()
+  return Array.isArray(marks) && marks.length > 0 ? { marks, kinds } : null
+}
+
+const MARK_IDS_PROBLEM = 'resolve_marks must be 1 to 100 mark ids from get_draft.'
+
+/**
+ * The ids of resolve_marks: null when none were given (an empty list counts as none), the ids, or { error } for a value the resolve
+ * route would refuse, found before anything is written.
+ */
+function markIdsOf(args) {
+  const ids = args.resolve_marks
+  if (ids === undefined || (Array.isArray(ids) && ids.length === 0)) return null
+  if (ids.length > 100 || !ids.every((one) => typeof one === 'string' && isUuid(one))) return { error: json({ error: MARK_IDS_PROBLEM }, 400) }
+  return ids
+}
+
+/** Clears marks and nothing else: the route's answer ({ cleared, not_found, open }) with the resolve line as its text, and no draft. */
+async function clearMarks(ctx, id, ids) {
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  if (res.status !== 200) return res
+  return withText(res, resolveText(await res.clone().json()))
+}
+
+/**
+ * An edit's result with the marks it fixed cleared, after a successful write (a failed one clears nothing). The resolve line goes
+ * after the edit's text parts; when the clearing fails the line says the marks are still open (the write stays).
+ */
+async function withResolved(ctx, result, id, ids) {
+  if (!ids || result.status >= 400) return result
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  return withText(result, res.status === 200 ? resolveText(await res.json()) : RESOLVE_FAILED)
 }
 
 async function toToolResult(res) {

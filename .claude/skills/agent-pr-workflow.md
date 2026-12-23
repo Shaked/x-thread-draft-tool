@@ -1,8 +1,8 @@
 # Skill: Agent Branch, PR and CI Workflow
 
-The generic workflow (scope, branch, commit, pull request, reading checks) is in the `pr-workflow` plugin:
-`plugins/pr-workflow/skills/pr-workflow/SKILL.md`. Read it first. Its helper is `scripts/agent-pr.sh` here,
-which calls the plugin helper; `smoke` is this repo's.
+The generic workflow (scope, branch, commit, pull request, reading checks) is in the `pr-workflow` skill of the
+`pr-workflow@shaked-plugins` plugin (the shared stack, Shaked/ai). Read it first. Its helper is `agent-pr.sh` in that
+skill's folder; `scripts/agent-pr.sh smoke` is this repo's.
 
 ## This repo's rules
 - Planning: write it in the epic or task issue on GitHub, not in files. No code in a planning session.
@@ -19,5 +19,6 @@ which calls the plugin helper; `smoke` is this repo's.
 - `scripts/agent-pr.sh smoke [sha]` prints the deployed smoke steps.
 - Production runs everything with `XT_SMOKE_TOKEN_PRODUCTION`. Preview deployments run public steps only (`SKIP` on
   account steps is expected): each preview gets its own Neon branch with no smoke-test user, and
-  `x-thread-draft-tool-preview.vercel.app` is a manually pinned alias. A `401` on account steps of a preview means
-  the workflow lost that rule.
+  a `401` on account steps of a preview means the smoke workflow lost that rule.
+- `x-thread-draft-tool-preview.vercel.app` follows the branch `claude/lucid-sagan-bbciuo`, which the `Stable preview`
+  workflow moves to each new `main` (or by hand to a pull request's sha). Deploys come only from GitHub.

@@ -4,7 +4,7 @@ Epic #255. Shaked decided the goal on 2026-11-19. This file decides what the age
 
 ## How a run starts
 
-**On demand only** (decided by Shaked on 2026-11-20, task C4 #269). There is no daily schedule.
+**On demand only** (decided by Shaked on 2026-11-20, task C4 #269). There is no daily schedule. Executor: Opus.
 
 - Start it by hand: Actions tab, workflow **Cleanup review (on demand)**, **Run workflow**. The default `dry_run` is off, so the run does the real thing.
 - Dry run: in the same form, set `dry_run` to true. It only prints what it would do and writes nothing (no issue, no tag, no Telegram).
@@ -93,7 +93,7 @@ Close the issue with the comment "nothing to clean", and list the commands you r
    - a second, separate Opus subagent reads the PR diff and this file, and judges it. If it rejects the PR, close the PR and its branch. Do not leave a rejected PR open. If the fix is small, fix it and ask the subagent to judge again first;
    - only after the judgement passes, add the label `cleanup-pr`.
 5. **Never merge.** Stop after the label. Shaked merges.
-6. Post the Handoff on the issue (template: `.claude/skills/reply-style/templates/handoff.md`) and close the issue as completed.
+6. Post the Handoff on the issue (template: the templated-responses skill) and close the issue as completed.
 
 ## Standing rules that still apply
 

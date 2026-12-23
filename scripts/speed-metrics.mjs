@@ -14,14 +14,32 @@
 // the queue is reported but is not part of the target. Output is deterministic: keys sorted, whole
 // seconds, pull requests sorted by number, no timestamps.
 // --merge warns (one ::warning:: per stage over its limit), never fails for speed, and runs the per-merge gate:
-//   one gate issue, and one Telegram alert when a streak over a limit starts (task M7, #446).
-// --last sends one Telegram alert when a stage's p90 is over its limit.
+//   one gate issue, and one alert (OWNER_UPDATE_FILE, sent by the workflow) when a streak over a limit starts (task M7, #446).
+// --last writes one alert (OWNER_UPDATE_FILE) when a stage's p90 is over its limit.
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { shouldSkip } from './vercel-ignore.mjs'
-import { buildMessage, notify } from './notify-telegram.mjs'
+
+// The alert data for the owner-updates sender (kind alert): the headline cut to 60 characters, the numbers and the cause
+// as facts (300 characters each at most), and at most two links. The workflow sends it with notify.py.
+export function alertData({ headline, url, numberLine = '', causeLine = '', links = [] }) {
+  const cut = (text, n) => (Array.from(text).length > n ? `${Array.from(text).slice(0, n - 1).join('')}…` : text)
+  return {
+    kind: 'alert',
+    headline: { text: cut(headline, 60), url },
+    facts: [numberLine, causeLine].filter(Boolean).map((line) => cut(line, 300)),
+    links: links.slice(0, 2),
+  }
+}
+
+// Writes the alert to OWNER_UPDATE_FILE, which the workflow sends. Nothing when the variable is unset.
+export function writeAlert(data, env) {
+  if (!env.OWNER_UPDATE_FILE) return 'skipped'
+  writeFileSync(env.OWNER_UPDATE_FILE, JSON.stringify(data))
+  return 'written'
+}
 
 export const CI_WORKFLOWS = ['Tests', 'Security', 'CodeQL', 'Net lines']
 export const SMOKE_WORKFLOW = 'Smoke test (deployed)'
@@ -480,12 +498,12 @@ export async function gateStep({ record, streak, recent, api, now, runUrl, docsU
     const url = issue?.html_url ?? gate?.html_url ?? runUrl
     if (!sendNow) return null
     const names = plainList(overLimit(record).map((o) => PLAIN_STAGE[o.stage]))
-    return buildMessage('speed', {
+    return alertData({
       headline: `Delivery is slower than its limit: ${names}`,
       url,
       numberLine: `This merge took ${secsText(worst.value)} in ${PLAIN_STAGE[worst.stage]}. The limit is ${secsText(worst.limit)} (${pct(worst.value, worst.limit)} % over), since ${utcText(state.since)} (${state.count} in a row).`,
       causeLine: cause ? `Likely cause: ${cause}.` : 'Likely cause: not known yet.',
-      links: [['Speed table', runUrl], ['What the stages mean', docsUrl]],
+      links: [{ label: 'Speed table', url: runUrl }, { label: 'What the stages mean', url: docsUrl }],
     })
   }
   if (gate && state.active) {
@@ -505,12 +523,12 @@ function manualAlert(summary, prs, runUrl, docsUrl) {
   if (!first) return null
   const over = ['code', 'docs'].flatMap((kind) => STAT_STAGES.filter((stage) => summary[kind][stage]?.over).map((stage) => PLAIN_STAGE[stage]))
   const since = minDate(prs.map((pr) => pr.merged_at))
-  return buildMessage('speed', {
+  return alertData({
     headline: `Delivery is slower than its limit: ${plainList([...new Set(over)])}`,
     url: runUrl,
     numberLine: `1 in 10 merges took ${secsText(first.st.p90)} or more in ${PLAIN_STAGE[first.stage]}. The limit is ${secsText(first.st.limit)} (${pct(first.st.p90, first.st.limit)} % over), in the last ${prs.length} merges since ${utcText(since)}.`,
     causeLine: 'Likely cause: not known yet.',
-    links: [['What the stages mean', docsUrl]],
+    links: [{ label: 'What the stages mean', url: docsUrl }],
   })
 }
 
@@ -520,7 +538,7 @@ async function alert(opts, prs, summary, env, { log, notifyImpl, api, now }) {
   const server = env.GITHUB_SERVER_URL || 'https://github.com'
   const runUrl = `${server}/${env.GITHUB_REPOSITORY || ''}/actions/runs/${env.GITHUB_RUN_ID || ''}`
   const docsUrl = `${server}/${env.GITHUB_REPOSITORY || ''}/blob/main/${SPEED_DOC}`
-  const send = (message) => (message ? notifyImpl({ token: env.TELEGRAM_BOT_TOKEN || '', chatId: env.TELEGRAM_CHAT_ID || '', ...message, log }) : null)
+  const send = (message) => (message ? notifyImpl(message) : null)
   if (opts.merge !== undefined) {
     for (const pr of prs) {
       for (const o of overLimit(pr)) {
@@ -547,7 +565,7 @@ function writeOutputs(doc, out, env) {
 
 // Runs one measurement. Returns { status: 'done' | 'skipped', summary }.
 export async function run(argv, env = {}, deps = {}) {
-  const { now = Date.now(), log = console.log, notifyImpl = notify } = deps
+  const { now = Date.now(), log = console.log, notifyImpl = (data) => writeAlert(data, env) } = deps
   const opts = parseArgs(argv)
   const client = deps.api ?? githubApi({ token: env.GITHUB_TOKEN || '', repo: env.GITHUB_REPOSITORY || '' })
   const found = await pullsFor(opts, client, now)

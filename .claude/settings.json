@@ -10,36 +10,54 @@
             "timeout": 5
           }
         ]
-      },
-      {
-        "matcher": "AskUserQuestion",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/plugins/reply-style/scripts/question-hook.mjs\"",
-            "timeout": 5
-          }
-        ]
       }
     ],
-    "Stop": [
+    "SessionStart": [
       {
+        "matcher": "startup|resume",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/plugins/reply-style/scripts/reply-style-stop.mjs\""
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/plugins/reply-style/scripts/no-repeat-stop.mjs\"",
-            "timeout": 5
+            "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/cloud-plugins.sh\"",
+            "timeout": 180
           }
         ]
       }
+    ]
+  },
+  "extraKnownMarketplaces": {
+    "shaked-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "Shaked/ai"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "shaked-stack@shaked-plugins": true,
+    "dispatcher-board@shaked-plugins": true,
+    "templated-responses@shaked-plugins": true,
+    "task-janitor@shaked-plugins": true,
+    "metrics@shaked-plugins": true,
+    "pr-workflow@shaked-plugins": true,
+    "contract-tests@shaked-plugins": true,
+    "owner-updates@shaked-plugins": true,
+    "feature-flags@shaked-plugins": true,
+    "permissions@shaked-plugins": true
+  },
+  "permissions": {
+    "deny": [
+      "mcp__Neon",
+      "mcp__claude_ai_Neon",
+      "mcp__ec626e6e-2b86-4e4f-8af1-030b2204b22a",
+      "Bash(psql *)",
+      "Bash(pg_dump *)",
+      "Bash(pg_restore *)",
+      "Bash(pgcli *)",
+      "Bash(mysql *)",
+      "Bash(neonctl *)",
+      "Bash(fly postgres *)",
+      "Bash(flyctl postgres *)"
     ]
   }
 }

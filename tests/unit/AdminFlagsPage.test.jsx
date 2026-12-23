@@ -1,19 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import App from '../../src/App.jsx'
 import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
 import { ToastProvider } from '../../src/ui/Toast'
-import { allowFlags, KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
+import { applyFlags, KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
 
-const flag = (name, value) => ({ name, value, values: ['default', 'rare'], default: 'default', meaning: '' })
+// The flag as GET /api/admin/flags answers it (#956): the stored value, the audience, and the value this admin gets.
+const flag = (name, value, audience = 'admin') => ({ name, value, audience, audiences: ['none', 'admin', 'all'], effective: audience === 'none' ? 'default' : value, values: ['default', 'rare'], default: 'default', meaning: '' })
 
 // A fake of GET and POST /api/admin/flags that keeps the two values.
 function flagsApi({ failPost = false, staleFirstPost = false, staleAlways = false } = {}) {
   let stale = staleFirstPost || staleAlways
-  const state = { look: 'default', components: 'default' }
-  const view = () => ({ flags: [flag('look', state.look), flag('components', state.components)] })
+  const state = { look: 'default', components: 'default', look_audience: 'admin', components_audience: 'admin' }
+  const view = () => ({ flags: [flag('look', state.look, state.look_audience), flag('components', state.components, state.components_audience)] })
   return vi.fn(async (url, init = {}) => {
     if (String(url) !== '/api/admin/flags') return { ok: false, status: 404, json: async () => ({}) }
     if (init.method === 'POST') {
@@ -23,7 +24,8 @@ function flagsApi({ failPost = false, staleFirstPost = false, staleAlways = fals
       }
       if (failPost) return { ok: false, status: 500, json: async () => ({ error: 'no' }) }
       const body = JSON.parse(init.body)
-      state[body.name] = body.value
+      if (body.value !== undefined) state[body.name] = body.value
+      if (body.audience !== undefined) state[`${body.name}_audience`] = body.audience
     }
     return { ok: true, json: async () => view() }
   })
@@ -44,7 +46,7 @@ function renderPage() {
 describe('admin feature flags page', () => {
   beforeEach(() => {
     localStorage.clear()
-    allowFlags(true)
+    applyFlags(null)
     delete document.documentElement.dataset.skin
   })
   afterEach(() => {
@@ -56,8 +58,8 @@ describe('admin feature flags page', () => {
   it('shows the current look and components as chosen by default', async () => {
     vi.stubGlobal('fetch', flagsApi())
     renderPage()
-    expect((await screen.findByRole('radio', { name: 'Purple (everyone)' })).checked).toBe(true)
-    expect(screen.getByRole('radio', { name: 'Plain components (everyone)' }).checked).toBe(true)
+    expect((await screen.findByRole('radio', { name: 'Purple' })).checked).toBe(true)
+    expect(screen.getByRole('radio', { name: 'Plain components' }).checked).toBe(true)
   })
 
   it('saves the Rare UI look on the account, copies it to this device and applies it', async () => {
@@ -65,13 +67,13 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(post[1].body)).toEqual({ name: 'look', value: 'rare' })
     expect(post[1].headers['x-xt-admin']).toBe('1')
     expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
-    expect(screen.getByRole('radio', { name: 'Rare UI (only you)' }).checked).toBe(true)
+    expect(screen.getByRole('radio', { name: 'Rare UI' }).checked).toBe(true)
   })
 
   it('sets the encryption flag of the account from the Old drafts section (#391)', async () => {
@@ -101,15 +103,156 @@ describe('admin feature flags page', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Delete the plain copy' }).checked).toBe(true))
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(post[1].body)).toEqual({ name: 'encryption', value: 'yes' })
-    expect(screen.getByText(/deletes the plain copy of your old drafts/)).toBeInTheDocument()
+    expect(screen.getByText(/deletes the plain copy of old drafts/)).toBeInTheDocument()
     expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('sets the header flag from the Top bar section and tells the app to ask for its flags again (#961)', async () => {
+    const state = { value: 'right', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [flag('look', 'default'), flag('components', 'default'), { name: 'header', value: state.value, audience: state.audience, effective: state.value, values: ['right', 'left'], default: 'right', meaning: '' }]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const changed = vi.fn()
+    window.addEventListener('xt-flags-changed', changed)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Top bar', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Menu on the right' }).checked).toBe(true)
+    await user.click(screen.getByRole('radio', { name: 'Menu on the left' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Menu on the left' }).checked).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'header', value: 'left' })
+    expect(changed).toHaveBeenCalledTimes(1)
+    window.removeEventListener('xt-flags-changed', changed)
+    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('sets the marks flag value and its audience from the Marks section (draft-marks Task 1)', async () => {
+    const state = { value: 'off', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', 'default'),
+            flag('components', 'default'),
+            { name: 'marks', value: state.value, audience: state.audience, audiences: ['none', 'admin', 'all'], effective: state.value, values: ['off', 'on'], default: 'off', meaning: 'Mark mode in the editor.' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Marks', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('Mark mode in the editor: tap words to mark what an AI app should fix.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Off' }).checked).toBe(true)
+    await user.click(screen.getByRole('radio', { name: 'On' }))
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'On' }).checked).toBe(true))
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
+    expect(posts()).toEqual([{ name: 'marks', value: 'on' }])
+    // Every section has a "Who gets it" control; the Marks section is the last one, and its "Everyone" sets the audience only.
+    await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(posts()[1]).toEqual({ name: 'marks', audience: 'all' })
+    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+  })
+
+  it('sets the mark_brush flag value and its audience from the Mark brush section (draft-marks-brush Task 1)', async () => {
+    const state = { value: 'off', audience: 'admin' }
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') {
+        const body = JSON.parse(init.body)
+        if (body.value !== undefined) state.value = body.value
+        if (body.audience !== undefined) state.audience = body.audience
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          flags: [
+            flag('look', 'default'),
+            flag('components', 'default'),
+            { name: 'marks', value: 'off', audience: 'admin', audiences: ['none', 'admin', 'all'], effective: 'off', values: ['off', 'on'], default: 'off', meaning: 'Mark mode in the editor.' },
+            { name: 'mark_brush', value: state.value, audience: state.audience, audiences: ['none', 'admin', 'all'], effective: state.value, values: ['off', 'on'], default: 'off', meaning: 'Swipe across words.' }
+          ]
+        })
+      }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect(await screen.findByRole('heading', { name: 'Mark brush', level: 2 })).toBeInTheDocument()
+    expect(screen.getByText('Mark mode: swipe across words to mark them, and remove one word from a mark.')).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Mark brush' })
+    expect(within(group).getByRole('radio', { name: 'Off' }).checked).toBe(true)
+    await user.click(within(group).getByRole('radio', { name: 'On' }))
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Mark brush' })).getByRole('radio', { name: 'On' }).checked).toBe(true))
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
+    expect(posts()).toEqual([{ name: 'mark_brush', value: 'on' }])
+    // The Mark brush section is the last one, so its "Everyone" is the last; it sets the audience only.
+    await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(posts()[1]).toEqual({ name: 'mark_brush', audience: 'all' })
+  })
+
+  it('sets the slim_header flag from the Slim editor header section (#1022)', async () => {
+    let value = 'off'
+    const fetchMock = vi.fn(async (url, init = {}) => {
+      if (init.method === 'POST') value = JSON.parse(init.body).value
+      return { ok: true, json: async () => ({ flags: [flag('look', 'default'), flag('components', 'default'), { name: 'slim_header', value, audience: 'admin', audiences: ['none', 'admin', 'all'], effective: value, values: ['off', 'on'], default: 'off', meaning: 'A shorter top bar.' }] }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    const group = await screen.findByRole('group', { name: 'Slim editor header' })
+    expect(within(group).getByRole('radio', { name: 'Off' }).checked).toBe(true)
+    await user.click(within(group).getByRole('radio', { name: 'On' }))
+    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Slim editor header' })).getByRole('radio', { name: 'On' }).checked).toBe(true))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))).toEqual([{ name: 'slim_header', value: 'on' }])
+  })
+
+  it('shows no Mark brush section when the server lists no mark_brush flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Mark brush' })).toBeNull()
+  })
+
+  it('shows no Marks section when the server lists no marks flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Marks' })).toBeNull()
+  })
+
+  it('shows no Top bar section when the server lists no header flag', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByRole('heading', { name: 'Top bar' })).toBeNull()
   })
 
   it('saves the Rare UI components apart from the look', async () => {
     vi.stubGlobal('fetch', flagsApi())
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI components (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI components' }))
     await waitFor(() => expect(localStorage.getItem(KIT_KEY)).toBe('rare'))
     expect(document.documentElement.dataset.skin).toBe('default')
     expect(screen.getByRole('link', { name: 'Rare UI' })).toHaveAttribute('href', 'https://rareui.com')
@@ -123,7 +266,7 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('open', open)
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     const dialog = await screen.findByRole('dialog', { name: 'Sign in again to save' })
     expect(document.body.textContent).not.toMatch(/Could not save the flag|Nothing changed/)
     await user.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
@@ -143,7 +286,7 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(await screen.findByText(/You did not sign in, so nothing changed/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/last 7 days/)
@@ -158,7 +301,7 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('open', vi.fn(() => popup))
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
     popup.closed = true
     expect(await screen.findByText('You did not sign in, so nothing changed.')).toBeInTheDocument()
@@ -171,7 +314,7 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('open', vi.fn(() => null))
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
     expect(await screen.findByText(/blocked the pop-up/)).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Sign in again to save' })).toBeInTheDocument()
@@ -181,41 +324,125 @@ describe('admin feature flags page', () => {
     vi.stubGlobal('fetch', flagsApi({ failPost: true }))
     const user = userEvent.setup()
     renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI (only you)' }))
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
     expect(await screen.findByText('Could not save the flag (no). Nothing changed.')).toBeInTheDocument()
     expect(localStorage.getItem(SKIN_KEY)).not.toBe('rare')
     expect(document.documentElement.dataset.skin).toBe('default')
   })
 
-  it('a signed-in normal user gets the default look and /settings/flags goes to the drafts page, whatever is stored', async () => {
+  // The server decides who gets a flag (#956): /api/auth/me answers the value each account gets after the audience is applied.
+  const appWith = (user) => {
+    window.history.pushState({}, '', '/')
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user }) } : { ok: true, json: async () => ({ drafts: [] }) })))
+    render(<App />)
+  }
+
+  it('a signed-in normal user gets the default look and /settings/flags goes to the drafts page, whatever is stored on the device', async () => {
     localStorage.setItem(SKIN_KEY, 'rare')
     localStorage.setItem(KIT_KEY, 'rare')
     window.history.pushState({}, '', '/settings/flags')
-    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user: { login: 'bob', role: 'user' } }) } : { ok: true, json: async () => ({ drafts: [] }) })))
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user: { login: 'bob', role: 'user', flags: { look: 'default', components: 'default' } } }) } : { ok: true, json: async () => ({ drafts: [] }) })))
     render(<App />)
     await waitFor(() => expect(window.location.pathname).toBe('/'))
     expect(document.documentElement.dataset.skin).toBe('default')
+    expect(localStorage.getItem(SKIN_KEY)).toBe('default')
     expect(document.body.textContent).not.toMatch(/Feature flags/)
     window.history.pushState({}, '', '/')
   })
 
-  it('the admin gets the look saved on the account, over an older stored value', async () => {
-    window.history.pushState({}, '', '/')
-    vi.stubGlobal('fetch', vi.fn(async (url) => {
-      if (String(url) === '/api/auth/me') return { ok: true, json: async () => ({ user: { login: 'shaked', role: 'admin', admin: true } }) }
-      if (String(url) === '/api/admin/flags') return { ok: true, json: async () => ({ flags: [flag('look', 'rare'), flag('components', 'default')] }) }
-      return { ok: true, json: async () => ({ drafts: [] }) }
-    }))
-    render(<App />)
+  it('a normal user whose flags audience is all gets the Rare UI look from the server', async () => {
+    localStorage.setItem(SKIN_KEY, 'default')
+    appWith({ login: 'bob', role: 'user', flags: { look: 'rare', components: 'rare' } })
     await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
     expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
+    expect(localStorage.getItem(KIT_KEY)).toBe('rare')
+  })
+
+  it('the admin gets the look the server gives, over an older stored value', async () => {
+    localStorage.setItem(SKIN_KEY, 'rare')
+    appWith({ login: 'shaked', role: 'admin', admin: true, flags: { look: 'default', components: 'default' } })
+    await waitFor(() => expect(localStorage.getItem(SKIN_KEY)).toBe('default'))
+    expect(document.documentElement.dataset.skin).toBe('default')
+  })
+
+  it('an admin viewing as a normal account gets the default look and components of that account, not the admin\'s (#956)', async () => {
+    localStorage.setItem(SKIN_KEY, 'rare')
+    localStorage.setItem(KIT_KEY, 'rare')
+    appWith({
+      login: 'alice',
+      role: 'admin',
+      view_as: { login: 'alice', user_id: 'u1', expires_at: '2099-01-01T00:00:00.000Z' },
+      actor: { login: 'shaked' },
+      flags: { look: 'default', components: 'default' }
+    })
+    await waitFor(() => expect(localStorage.getItem(SKIN_KEY)).toBe('default'))
+    expect(document.documentElement.dataset.skin).toBe('default')
+    expect(localStorage.getItem(KIT_KEY)).toBe('default')
+  })
+
+  it('asks /api/auth/me again after a flag is saved, so the Viewers panel sees the new flags (#956)', async () => {
+    let me = 0
+    const state = { look: 'default', components: 'default' }
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      if (String(url) === '/api/auth/me') {
+        me += 1
+        return { ok: true, json: async () => ({ user: { login: 'shaked', role: 'admin', admin: true, flags: { look: me > 1 ? 'rare' : 'default', components: 'default' } } }) }
+      }
+      if (String(url) === '/api/admin/flags') {
+        if (init.method === 'POST') state.look = JSON.parse(init.body).value ?? state.look
+        return { ok: true, json: async () => ({ flags: [flag('look', state.look), flag('components', 'default')] }) }
+      }
+      return { ok: true, json: async () => ({ drafts: [] }) }
+    }))
+    window.history.pushState({}, '', '/admin/flags')
+    const user = userEvent.setup()
+    render(<ToastProvider><App /></ToastProvider>)
+    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
+    await waitFor(() => expect(me).toBeGreaterThan(1))
+    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
+    window.history.pushState({}, '', '/')
+  })
+
+  it('sets the audience of the look from the page and says nothing else changed', async () => {
+    const fetchMock = flagsApi()
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    expect((await screen.findAllByRole('radio', { name: 'Admin only' })).every((radio) => radio.checked)).toBe(true)
+    await user.click((await screen.findAllByRole('radio', { name: 'Everyone' }))[0])
+    await waitFor(() => expect(screen.getAllByRole('radio', { name: 'Everyone' })[0].checked).toBe(true))
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+    expect(JSON.parse(post[1].body)).toEqual({ name: 'look', audience: 'all' })
+    expect(screen.getByRole('radio', { name: 'Purple' }).checked).toBe(true)
+  })
+
+  it('the admin gets the default look on this device when the audience is none, though the stored value is rare', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [flag('look', 'rare', 'none'), flag('components', 'default')] }) })))
+    renderPage()
+    expect((await screen.findByRole('radio', { name: 'Rare UI' })).checked).toBe(true)
+    expect(document.documentElement.dataset.skin).toBe('default')
   })
 
   it('applies the account values to this device when the page loads', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [flag('look', 'rare'), flag('components', 'rare')] }) })))
     renderPage()
-    expect((await screen.findByRole('radio', { name: 'Rare UI (only you)' })).checked).toBe(true)
+    expect((await screen.findByRole('radio', { name: 'Rare UI' })).checked).toBe(true)
     expect(document.documentElement.dataset.skin).toBe('rare')
     expect(localStorage.getItem(KIT_KEY)).toBe('rare')
+  })
+
+  it('a flag everyone has had for 30 days shows one line under its audience, with the label of its value (#975a)', async () => {
+    const listed = { ...flag('look', 'rare', 'all'), chooser: 'admin', since: '2026-11-01T00:00:00.000Z', removable: true }
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [listed, { ...flag('components', 'default'), removable: false }] }) })))
+    renderPage()
+    expect(await screen.findByText('Everyone has had “Rare UI” for 30 days or more. Remove this flag and keep that behaviour.')).toBeInTheDocument()
+    expect(screen.getAllByText(/Everyone has had/)).toHaveLength(1)
+  })
+
+  it('no removal line for a flag that is not listed for removal', async () => {
+    vi.stubGlobal('fetch', flagsApi())
+    renderPage()
+    await screen.findByRole('radio', { name: 'Purple' })
+    expect(screen.queryByText(/Everyone has had/)).toBeNull()
   })
 })

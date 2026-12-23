@@ -12,9 +12,11 @@ import { linkOrigin, signPosts } from '../image-links.js'
 import { exportAsFormattedText, exportAsJSON, exportAsNumberedText, exportAsPlainText } from '../../src/utils/exportFormats.js'
 import { xLength } from '../../src/utils/xLength.js'
 import { isTweetUrl } from '../tweet-url.js'
-import { bodyIsSealed, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
+import { bodyIsSealed, checkedImages, checkUniqueIds, isBrowser, lockedPosts, lockedTitle, PRIVATE_LINK_CREATE, refuseLocked, requireBrowserForSealed, shownDraft } from '../locked-drafts.js'
 import { allowLongOf, checkPostsLong, longPostMessage } from '../long-posts.js'
 import { mayHaveLocked, publicKeyOf, sealPost, sealTitle, sealsForCaller } from '../sealed-writes.js'
+import { PUBLISHED_ERROR } from './draft-edits.js'
+import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const COLUMNS = 'id, user_id, title, posts, is_published, published_at, created_at, updated_at, version, locked'
@@ -49,22 +51,24 @@ export function validTitle(title) {
 const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
 // Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
 // posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
-const LEGACY_POST_KEYS = new Set(['chars'])
 
+/** The one post parser of a plain draft: title-free shape of every post. Returns new posts; the body is never changed. */
 export function validPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
-  for (const post of posts) {
-    for (const key of LEGACY_POST_KEYS) delete post[key]
+  const checked = posts.map((post) => {
+    const { chars, ...rest } = post // legacy `chars` is dropped from the copy
+    void chars
     // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
-    if (Object.keys(post).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
-    if (post.text !== undefined && (typeof post.text !== 'string' || post.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
-    if (post.embeddedTweet !== undefined && post.embeddedTweet !== null && typeof post.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
-    notSealedLooking(post.text)
-    notSealedLooking(post.embeddedTweet)
-  }
-  return posts
+    if (Object.keys(rest).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
+    if (rest.text !== undefined && (typeof rest.text !== 'string' || rest.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
+    if (rest.embeddedTweet !== undefined && rest.embeddedTweet !== null && typeof rest.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
+    notSealedLooking(rest.text)
+    notSealedLooking(rest.embeddedTweet)
+    return rest.images === undefined ? rest : { ...rest, images: checkedImages(rest.images, true) }
+  })
+  return checkUniqueIds(checked)
 }
 
 /** The stored text of each post of one draft, by post id; empty for a missing or foreign draft (the write then answers 404). */
@@ -201,14 +205,6 @@ async function exportDraft({ request, url, params }) {
   throw new HttpError(400, 'format must be json, text or formatted')
 }
 
-/** Loads a draft owned by `uid`, or throws 404. Used by every owner-only route. */
-async function ownedPosts(id, uid) {
-  if (!isUuid(id)) throw notFound()
-  const { rows } = await query('select posts from drafts where id = $1 and user_id = $2', [id, uid])
-  if (!rows[0]) throw notFound()
-  return rows[0].posts
-}
-
 /**
  * The URLs (of `urls`) that a draft of `uid` still uses, answered by the database: one statement,
  * no draft's posts leave it. A URL that appears anywhere in a post's JSON counts as used (images
@@ -248,8 +244,21 @@ async function deletableImageUrls(run, uid, id, posts) {
 }
 
 /**
+ * `mark_count` (docs/plans/draft-marks.md Task 8): the open marks of each draft, only while the marks flag is on for the caller (null
+ * otherwise, and the key is left out). The flag is read once for the whole list (its subquery names only $1); the count is one aggregate
+ * per listed draft on the draft_marks index, in the same statement, so the list still runs one statement. A locked draft holds no mark (I4),
+ * and counts 0 even so (`not drafts.locked`, as `has_marks` checks).
+ */
+const MARK_COUNT = `case when (select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = $1) = 'on'
+    then (select count(*)::int from draft_marks m where m.draft_id = drafts.id and not drafts.locked) end as mark_count`
+
+/** A list row without a null `mark_count` (the flag is off): the answer then stays as it was before marks. */
+const withoutNullCount = ({ mark_count: count, ...row }) => (count === null ? row : { ...row, mark_count: count })
+
+/**
  * GET /api/drafts?published=true|false&limit=1..200 (default 100). view=summary returns counts per
  * draft instead of the posts (server/draft-stats.js); without view the answer is the full drafts.
+ * With the marks flag on, each draft also has `mark_count` (view-as sees it too: it is a count).
  */
 async function listDrafts({ request, url }) {
   const session = await requireUser(request)
@@ -262,10 +271,11 @@ async function listDrafts({ request, url }) {
   const view = url.searchParams.get('view')
   if (view !== null && view !== 'summary') throw new HttpError(400, 'view must be summary')
   const order = published ? 'published_at desc' : 'updated_at desc'
-  const { rows } = await query(
-    `select ${COLUMNS} from drafts where user_id = $1 and is_published = $2 order by ${order} limit $3`,
+  const { rows: found } = await query(
+    `select ${COLUMNS}, ${MARK_COUNT} from drafts where user_id = $1 and is_published = $2 order by ${order} limit $3`,
     [session.uid, published, limit]
   )
+  const rows = found.map(withoutNullCount)
   const shown = redactForViewAs(session, 'list', rows)
   if (shown !== rows) return json({ drafts: shown })
   const drafts = (await Promise.all(rows.map((row) => openDraft(session, row)))).map((row) => shownDraft(session, row))
@@ -361,6 +371,14 @@ const UNLESS_UNCHANGED = ['id', 'user_id', 'title', 'posts', 'is_published', 'pu
   .join(', ')
 
 /**
+ * `has_marks` (docs/plans/draft-marks.md section 5): true when the marks flag is on for the owner, the draft is not locked and it has an
+ * open mark. A scalar subquery in the same statement, not a join: the statement names `id`, `title` and the dates without a table and
+ * `users` has columns of the same names. null when unchanged, like the columns above.
+ */
+const HAS_MARKS = `case when version = $3::int then null else (select (${flagValueSql('off')} = 'on') and not drafts.locked
+    and exists (select 1 from draft_marks m where m.draft_id = drafts.id) from users u ${flagJoin('marks')} where u.id = drafts.user_id) end as has_marks`
+
+/**
  * GET /api/drafts/:id: owner only. Another user, or nobody (401), never reads a draft by id.
  * With If-None-Match of the current version it answers 304 with no body (#360, the editor's cheap check).
  */
@@ -370,16 +388,16 @@ async function getDraft({ request, params }) {
   if (!isUuid(params.id)) throw notFound()
   const known = ifNoneMatchVersion(request)
   const { rows } = await query(
-    `select version, (version = $3::int) as unchanged, ${UNLESS_UNCHANGED} from drafts where id = $1 and user_id = $2`,
+    `select version, (version = $3::int) as unchanged, ${UNLESS_UNCHANGED}, ${HAS_MARKS} from drafts where id = $1 and user_id = $2`,
     [params.id, session.uid, known]
   )
   if (!rows[0]) throw notFound()
-  const { unchanged, ...found } = rows[0]
+  const { unchanged, has_marks: hasMarks, ...found } = rows[0]
   if (unchanged) return new Response(null, { status: 304, headers: { ...etagHeaders(found.version), 'cache-control': 'no-store' } })
   const draft = await openDraft(session, found)
   if (draft.locked) return json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
   const posts = readablePosts(draft.posts)
-  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 } }, 200, etagHeaders(draft.version))
+  return json({ draft: { ...draft, posts, post_count: Array.isArray(posts) ? posts.length : 0 }, has_marks: hasMarks === true }, 200, etagHeaders(draft.version))
 }
 
 /** GET /api/drafts/:id/outline: owner only. Counts and a preview per post, not the full text; counts only while viewing as. */
@@ -422,7 +440,7 @@ const MERGED_POSTS = `coalesce((select jsonb_agg(
  * PATCH /api/drafts/:id: owner only; a non-owner gets 404 and the row is untouched. One UPDATE
  * that re-checks its WHERE on the newest row. Each sent post is merged into the stored post with its id (MERGED_POSTS).
  * Sending what the draft already holds is a 200 with no write (a replay); a
- * stale If-Match is a 412 with no write.
+ * stale If-Match is a 412 with no write. A published draft is a 409 with no write (#952), whatever the tag or the body.
  */
 async function updateDraft({ request, params }) {
   const session = await requireUser(request)
@@ -471,6 +489,7 @@ async function updateDraft({ request, params }) {
             and not (($3::text is null or title = draft_keep_value(title, $3::text, $9)) and ($4::jsonb is null or jsonb_typeof(posts) = 'array' and ${READABLE_POSTS('posts')} = ${READABLE_POSTS(`draft_keep_posts(posts, ${MERGED_POSTS}, $10::jsonb)`)}))
             and ($5::int is null or version = $5::int)
             and locked = $8::boolean
+            and not is_published
           returning ${COLUMNS}`,
           [params.id, session.uid, title, posts, tag, actor.kind, actor.name, sealed, titleHash, hashes]
         )
@@ -485,6 +504,8 @@ async function updateDraft({ request, params }) {
         [params.id, session.uid, title, posts, titleHash, hashes]
       )
       if (!found[0]) throw notFound()
+      // #952: a published draft is read-only for every client. Before the replay check: a replay of an earlier save is a 409 too.
+      if (found[0].is_published) throw new HttpError(409, PUBLISHED_ERROR)
       const { same_title: sameTitle, same_posts: samePosts, ...stored } = found[0]
       refuseFormat(stored, sealed)
       const draft = await openDraft(session, stored)
@@ -517,13 +538,14 @@ async function sealedTitleWrite(session, id, body, tag) {
   const actor = actorOf(session)
   const { rows } = await query(
     `update drafts set title = $3, version = version + 1, updated_at = now(), last_actor_kind = $5, last_actor_name = $6
-      where id = $1 and user_id = $2 and locked and ($4::int is null or version = $4::int)
+      where id = $1 and user_id = $2 and locked and not is_published and ($4::int is null or version = $4::int)
      returning ${COLUMNS}`,
     [id, session.uid, title, tag, actor.kind, actor.name]
   )
   if (rows[0]) return json({ draft: shownDraft(session, rows[0]) }, 200, etagHeaders(rows[0].version))
   const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [id, session.uid])
   if (!found[0]) throw notFound()
+  if (found[0].is_published) throw new HttpError(409, PUBLISHED_ERROR) // #952
   refuseFormat(found[0], true)
   return staleResponse(session, found[0])
 }
@@ -584,7 +606,7 @@ async function sealedPostWrite(session, draft, params, body, tag) {
   const { rows: found } = await query(`select ${COLUMNS} from drafts where id = $1 and user_id = $2`, [draft.id, session.uid])
   if (!found[0]) throw notFound()
   if (found[0].is_published) throw new HttpError(409, 'This draft is published. Duplicate it to edit.')
-  if (!found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
+  if (!Array.isArray(found[0].posts) || !found[0].posts.some((post) => post?.id === params.postId)) throw new HttpError(404, 'Post not found in this draft')
   return staleResponse(session, found[0])
 }
 
@@ -673,10 +695,25 @@ async function patchPostText({ request, params }) {
 }
 
 /**
+ * Deletes the files after the row change committed. True when some file could not be removed (the blob store or the
+ * image ledger failed): the draft is gone or published all the same, and the answer says so (`images_not_deleted`).
+ */
+async function filesNotDeleted(urls) {
+  if (urls.length === 0) return false
+  try {
+    return (await deleteBlobUrls(urls)) === false
+  } catch (error) {
+    console.error('[drafts] file delete failed', error)
+    return true
+  }
+}
+
+/**
  * POST /api/drafts/:id/publish: clears the draft's images from its posts and deletes their Blob
  * files. One transaction with the row locked. Publishing a published draft is a 200 with no write
  * (a replay); a stale If-Match is a 412 with no write. The files are deleted only after the commit,
- * so a rolled-back publish never loses an image.
+ * so a rolled-back publish never loses an image. If a file cannot be deleted the publish still
+ * succeeds and the answer has `images_not_deleted: true`.
  */
 async function publishDraft({ request, params }) {
   const session = await requireUser(request)
@@ -684,12 +721,14 @@ async function publishDraft({ request, params }) {
   const expected = ifMatchOf(request)
   const actor = actorOf(session)
 
-  const { response, doomed } = await transaction(async (q) => {
+  const { answer, doomed } = await transaction(async (q) => {
     const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
     if (!found[0]) throw notFound()
     const draft = await openDraft(session, found[0], q)
-    if (draft.is_published) return { response: json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
-    if (!preconditionHolds(expected, draft.version)) return { response: staleResponse(session, draft), doomed: [] }
+    if (draft.is_published) return { answer: () => json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version)), doomed: [] }
+    if (!preconditionHolds(expected, draft.version)) return { answer: () => staleResponse(session, draft), doomed: [] }
+    // A stored value that is not a list cannot be published; a PATCH with `posts: []` repairs it.
+    if (!Array.isArray(found[0].posts)) throw new HttpError(400, 'This draft has no valid post list. Save an empty post list (posts: []) first, then publish.')
     const doomed = await deletableImageUrls(q, session.uid, params.id, draft.posts)
     // The stored posts (H13b: sealed strings stay as they are), with the images cleared.
     const cleaned = found[0].posts.map((post) => ({ ...post, images: [] }))
@@ -705,19 +744,34 @@ async function publishDraft({ request, params }) {
         returning ${COLUMNS}`,
       [params.id, session.uid, JSON.stringify(cleaned), actor.kind, actor.name, LABEL_PUBLISHED]
     )
-    return { response: json({ draft: shownDraft(session, await openDraft(session, rows[0], q)) }, 200, etagHeaders(rows[0].version)), doomed }
+    const shown = shownDraft(session, await openDraft(session, rows[0], q))
+    return { answer: (extra) => json({ draft: shown, ...extra }, 200, etagHeaders(rows[0].version)), doomed }
   })
-  if (doomed.length) await deleteBlobUrls(doomed)
-  return response
+  return answer((await filesNotDeleted(doomed)) ? { images_not_deleted: true } : {})
 }
 
-/** DELETE /api/drafts/:id */
+/**
+ * DELETE /api/drafts/:id: one transaction on the locked row. A stale If-Match is a 412 with no write (no header means no
+ * check). The row is deleted and committed first; its files are removed after that. If a file cannot be removed the
+ * draft is still deleted and the answer is `{ ok: true, images_not_deleted: true }`.
+ */
 async function deleteDraft({ request, params }) {
   const session = await requireUser(request)
-  const posts = await ownedPosts(params.id, session.uid)
-  await deleteBlobUrls(await deletableImageUrls(query, session.uid, params.id, posts))
-  await query('delete from drafts where id = $1 and user_id = $2', [params.id, session.uid])
-  return json({ ok: true })
+  if (!isUuid(params.id)) throw notFound()
+  const expected = ifMatchOf(request)
+
+  const { answer, doomed } = await transaction(async (q) => {
+    const { rows: found } = await q(`select ${COLUMNS} from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
+    if (!found[0]) throw notFound()
+    if (expected !== null && !preconditionHolds(expected, found[0].version)) {
+      const draft = await openDraft(session, found[0], q)
+      return { answer: () => staleResponse(session, draft), doomed: [] }
+    }
+    const doomed = await deletableImageUrls(q, session.uid, params.id, found[0].posts)
+    await q('delete from drafts where id = $1 and user_id = $2', [params.id, session.uid])
+    return { answer: (extra) => json({ ok: true, ...extra }), doomed }
+  })
+  return answer((await filesNotDeleted(doomed)) ? { images_not_deleted: true } : {})
 }
 
 const SHARE_TTL_MIN = 60

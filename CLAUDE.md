@@ -1,15 +1,16 @@
 # Claude + Codex Working Guide
 
 Read [`AGENTS.md`](./AGENTS.md) first: it holds the rules for every session in this repo, starting with
-"Replies to Shaked" at its top ([`reply-style` skill](./.claude/skills/reply-style/SKILL.md)).
+its pointer to the stack, which covers replies ([`templated-responses` skill](https://github.com/Shaked/ai/tree/main/plugins/templated-responses)).
 
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-02 19:38:12.421 UTC_
+_Last refreshed: 2026-12-19 10:58:48.462 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
+- Draft Marks: [`docs/features/draft-marks.md`](./docs/features/draft-marks.md)
 - Media Attachments: [`docs/features/media-attachments.md`](./docs/features/media-attachments.md)
 - Platform and Auth: [`docs/features/platform-and-auth.md`](./docs/features/platform-and-auth.md)
 - Sharing and Export: [`docs/features/sharing-and-export.md`](./docs/features/sharing-and-export.md)
@@ -23,11 +24,7 @@ _Last refreshed: 2026-12-02 19:38:12.421 UTC_
 - Skill: End-to-end contract tests without real clients or LLMs: [`.claude/skills/e2e-contract-tests.md`](./.claude/skills/e2e-contract-tests.md)
 - Skill: High-Risk Feature Concentration: [`.claude/skills/high-risk-features.md`](./.claude/skills/high-risk-features.md)
 - Skill: JS/TS Quality and Type Safety Direction: [`.claude/skills/js-ts-quality.md`](./.claude/skills/js-ts-quality.md)
-- Skill: Emit metrics: [`.claude/skills/metrics-emit/SKILL.md`](./.claude/skills/metrics-emit/SKILL.md)
-- Skill: Read and act on metrics: [`.claude/skills/metrics-read-act/SKILL.md`](./.claude/skills/metrics-read-act/SKILL.md)
 - Skill: Product care (what to watch for this product): [`.claude/skills/product-care.md`](./.claude/skills/product-care.md)
-- Skill: Reply style (templates for replies to the owner): [`.claude/skills/reply-style/SKILL.md`](./.claude/skills/reply-style/SKILL.md)
-- Skill: Task janitor: [`.claude/skills/task-janitor/SKILL.md`](./.claude/skills/task-janitor/SKILL.md)
 - Skill: UI debug (screenshots, errors and layout with the right tools): [`.claude/skills/ui-debug/SKILL.md`](./.claude/skills/ui-debug/SKILL.md)
 - Skill: UI design with the design system: [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md)
 <!-- AUTO-INDEX:END -->
@@ -53,5 +50,5 @@ For each meaningful code change, update docs in the same PR/commit set:
 ## Workflow rules
 - Every UI task follows the style guide [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md): read it before you change what a person sees.
 - Run pre-commit checks (`npm run precommit:checks`) before pushing.
-- Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md) and use `scripts/agent-pr.sh`.
+- Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md), use the pr-workflow skill's helper; `scripts/agent-pr.sh smoke` for the deployed smoke run.
 - Keep E2E as a GitHub Actions gate unless debugging a specific E2E failure.

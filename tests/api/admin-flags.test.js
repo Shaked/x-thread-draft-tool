@@ -63,7 +63,11 @@ describe('the admin over REST', () => {
       ['look', 'default', ['default', 'rare'], 'default'],
       ['components', 'default', ['default', 'rare'], 'default'],
       ['share_views', 'off', ['off', 'on'], 'off'],
-      ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow']
+      ['encryption', 'shadow', ['shadow', 'no', 'yes'], 'shadow'],
+      ['header', 'right', ['right', 'left'], 'right'],
+      ['marks', 'off', ['off', 'on'], 'off'],
+      ['mark_brush', 'off', ['off', 'on'], 'off'],
+      ['slim_header', 'off', ['off', 'on'], 'off']
     ])
     expect(flags.every((f) => f.meaning.length > 10)).toBe(true)
   })
@@ -87,6 +91,15 @@ describe('the admin over REST', () => {
     }
     expect(await auditRows()).toHaveLength(1)
   })
+
+  it('says for each flag its chooser, when it last changed and whether it can be removed (#975a)', async () => {
+    const { flags } = await (await web('GET', adminCookie)).json()
+    expect(flags.every((flag) => flag.chooser === 'admin' && flag.removable === false)).toBe(true)
+    // `look` was saved above: its row changed within the last 30 days, so it is not listed for removal.
+    const look = flags.find((flag) => flag.name === 'look')
+    expect(look.since).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(Date.now() - Date.parse(look.since)).toBeLessThan(30 * 24 * 60 * 60 * 1000)
+  })
 })
 
 describe('the admin over MCP', () => {
@@ -108,7 +121,7 @@ describe('the admin over MCP', () => {
     const again = JSON.parse(await (await tool('admin_list_flags').run({}, { rest: rest('admin_list_flags') })).text())
     expect(again.flags.find((f) => f.name === 'encryption').value).toBe('yes')
     expect((await tool('admin_set_flag').run({ flag: 'encryption', value: 'rare' }, { rest: rest('admin_set_flag') })).status).toBe(400)
-    expect(tool('admin_set_flag').inputSchema.properties.flag.enum).toEqual(expect.arrayContaining(['look', 'components', 'encryption']))
+    expect(tool('admin_set_flag').inputSchema.properties.flag.enum).toEqual(expect.arrayContaining(['look', 'components', 'encryption', 'marks', 'mark_brush']))
     // The wrong tool, a plain MCP caller and a bad argument are refused.
     expect((await rest('admin_stats')('GET', '/admin/flags')).status).toBe(404)
     expect((await runAs({ ...caller, admin: false, adminTool: undefined }, () => route(new Request(`${APP_URL}/api/admin/flags`)))).status).toBe(404)

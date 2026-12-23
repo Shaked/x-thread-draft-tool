@@ -59,3 +59,64 @@ test('the arrow keys move between the tabs, and the empty Drafts tab offers a fi
     await context.close()
   }
 })
+
+// A 1x1 PNG, so the test needs no fixture file.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
+  'base64'
+)
+
+// Publish archives the draft and deletes its images (#903).
+test('publishing a draft with an image moves it to the Published tab with no image', async ({ browser, request }) => {
+  const { context, token } = await signedInContext(browser, request)
+  try {
+    const res = await request.post(`${BASE}/api/drafts`, {
+      data: { title: 'Publish me', posts: [{ id: 'p1', text: 'Hello', images: [], embeddedTweet: null }] },
+      headers: { authorization: `Bearer ${token}` }
+    })
+    expect(res.ok()).toBeTruthy()
+    const id = (await res.json()).draft.id as string
+
+    const page = await context.newPage()
+    await page.goto(`${BASE}/draft/${id}`)
+    await page.locator('input[type="file"][accept="image/*"]').first().setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PNG })
+    await expect(page.getByRole('img', { name: 'Preview 1' })).toBeVisible({ timeout: 20_000 })
+
+    await page.getByRole('button', { name: 'Publish', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click()
+    await expect(page).toHaveURL(`${BASE}/`)
+
+    await page.getByRole('tab', { name: /^Published/ }).click()
+    await expect(page.getByRole('link', { name: 'Publish me' })).toBeVisible()
+
+    const draft = (await (await request.get(`${BASE}/api/drafts/${id}`, { headers: { authorization: `Bearer ${token}` } })).json()).draft
+    expect(draft.is_published).toBeTruthy()
+    expect(draft.posts.flatMap((p: { images: string[] }) => p.images)).toEqual([])
+  } finally {
+    await context.close()
+  }
+})
+
+test('deleting a draft from the list removes it, and it stays gone after a reload', async ({ browser, request }) => {
+  const { context, token } = await signedInContext(browser, request)
+  try {
+    const res = await request.post(`${BASE}/api/drafts`, {
+      data: { title: 'Delete me', posts: [{ id: 'd1', text: 'x', images: [], embeddedTweet: null }] },
+      headers: { authorization: `Bearer ${token}` }
+    })
+    expect(res.ok()).toBeTruthy()
+
+    const page = await context.newPage()
+    await page.goto(`${BASE}/`)
+    await expect(page.getByRole('link', { name: 'Delete me' })).toBeVisible()
+    await page.getByRole('button', { name: 'Delete draft' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete draft' }).click()
+    await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0)
+
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Create your first draft' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Delete me' })).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})

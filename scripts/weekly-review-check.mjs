@@ -14,26 +14,23 @@
 //
 // CLI (the workflow passes every value through environment variables):
 //   node scripts/weekly-review-check.mjs                plan; writes GITHUB_OUTPUT and the issue body file
-//   node scripts/weekly-review-check.mjs notify         one Telegram line (kind weekly-started) after the issue is opened
 // Env for the plan: LAST_BODY_FILE (the newest weekly issue body, empty file on the first run),
 // OPEN_WEEKLY (count of open weekly issues), BODY_FILE (where the issue body is written),
 // DRY_RUN ('true' prints only), TEMPLATE (default .github/weekly-review-issue.md), GITHUB_OUTPUT,
 // SPEED_FILE (speed.json of `speed-metrics.mjs --since 7d`; missing = speed unreadable),
 // SPEED_MD (its speed.md, put in the issue body when a speed flag is true).
-// Env for notify: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, ISSUE_TITLE, ISSUE_URL.
 
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { buildMessage, notify } from './notify-telegram.mjs'
 
 export const TEMPLATE = '.github/weekly-review-issue.md'
 export const FINGERPRINT_MARK = /<!-- weekly-fingerprint:([0-9a-f]{64}) -->/
 export const TELEGRAM_API_PAGE = 'https://core.telegram.org/bots/api'
 export const NODE_INDEX = 'https://nodejs.org/dist/index.json'
 // The packages whose pins the check compares with the newest version on npm.
-// One weekly review per week (AGENTS.md). Scheduled runs start late, so a run may come up to a day after
+// One weekly review per week (docs/operations/weekly-review.md). Scheduled runs start late, so a run may come up to a day after
 // its week ends. 6 days blocks a second run in the same week, and never skips a whole week because of cron delay.
 export const WEEK_MS = 6 * 24 * 60 * 60 * 1000
 export const PINNED_PACKAGES = ['@modelcontextprotocol/ext-apps', '@modelcontextprotocol/sdk', '@vercel/functions']
@@ -371,17 +368,10 @@ async function planMain(env) {
   writeOutputs({ action: plan.action, title: plan.title || '' })
 }
 
-async function notifyMain(env) {
-  const message = buildMessage('weekly-started', { title: env.ISSUE_TITLE || '', url: env.ISSUE_URL || '' })
-  await notify({ token: env.TELEGRAM_BOT_TOKEN || '', chatId: env.TELEGRAM_CHAT_ID || '', ...message })
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const mode = process.argv[2] || 'plan'
-  const job = mode === 'notify' ? notifyMain(process.env) : planMain(process.env)
-  // A planning error fails the job (someone must look). A Telegram error never does.
-  job.catch((err) => {
+  // A planning error fails the job (someone must look).
+  planMain(process.env).catch((err) => {
     console.log(`weekly-review failed: ${err?.name || 'error'}`)
-    if (mode !== 'notify') process.exitCode = 1
+    process.exitCode = 1
   })
 }

@@ -73,6 +73,15 @@ describe('creating tokens', () => {
     expect(error).toContain('20 active API tokens')
     expect(error).toContain('Revoke one')
   })
+
+  it('two parallel creates at 19 active tokens leave 20; the loser gets 409', async () => {
+    for (let i = 0; i < 19; i++) await newToken(`t${i}`)
+    const create = (name) => route(apiRequest('/api/tokens', { method: 'POST', cookie: aliceCookie, body: { name } }))
+    const statuses = (await Promise.all([create('a'), create('b')])).map((r) => r.status).sort()
+    expect(statuses).toEqual([201, 409])
+    const { rows } = await db.pg.query('select count(*)::int as n from api_tokens where user_id = $1', [alice.id])
+    expect(rows[0].n).toBe(20)
+  })
 })
 
 describe('listing and revoking', () => {

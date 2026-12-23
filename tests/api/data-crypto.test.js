@@ -32,6 +32,24 @@ describe('data-crypto', () => {
     for (const piece of ['secret-phrase', 'secr', 'שלום', 'עולם']) expect(sealed).not.toContain(piece)
   })
 
+  it('seals and opens a mark quote and note, and a value sealed for one mark id does not open for another (draft-marks Task 1)', async () => {
+    const { keys } = await setup()
+    for (const field of ['markQuote', 'markNote']) {
+      for (const text of TEXTS) {
+        const w = { userId: 'user-a', draftId: 'draft-1', postId: 'mark-1', field }
+        const sealed = await seal(keys, w, text)
+        expect(SEALED_RE.test(sealed)).toBe(true)
+        expect(await open(keys, w, sealed)).toBe(text)
+        await expect(open(keys, { ...w, postId: 'mark-2' }, sealed)).rejects.toMatchObject({ status: 500 })
+        await expect(open(keys, { ...w, field: field === 'markQuote' ? 'markNote' : 'markQuote' }, sealed)).rejects.toMatchObject({ status: 500 })
+        await expect(open(keys, { ...w, field: 'text' }, sealed)).rejects.toMatchObject({ status: 500 })
+      }
+    }
+    const w = { userId: 'user-a', draftId: 'draft-1', postId: 'mark-1', field: 'markNote' }
+    expect(await seal(keys, w, 'שלום עולם secret-note')).not.toContain('secret-note')
+    expect(await macOf(keys, w, 'same')).not.toBe(await macOf(keys, { ...w, postId: 'mark-2' }, 'same'))
+  })
+
   it('fails to open under a wrong key, a wrong key_no, or a moved value', async () => {
     const { keys } = await setup()
     const other = await deriveKeys(newUserKeyBytes(), 1)

@@ -10,7 +10,7 @@ import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 vi.mock('../../src/utils/api', () => ({
   draftsApi: { get: vi.fn(), update: vi.fn() },
-  authApi: { login: vi.fn() }
+  authApi: { login: vi.fn(), loginWithX: vi.fn(), providers: vi.fn().mockResolvedValue({ github: true, x: false }) }
 }))
 vi.mock('idb-keyval', () => ({ set: vi.fn(() => Promise.resolve()), del: vi.fn(() => Promise.resolve()) }))
 vi.mock('../../src/components/ThreadComposer', () => ({ default: () => null }))

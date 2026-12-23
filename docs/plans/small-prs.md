@@ -1,6 +1,6 @@
 # Plan: Small pull requests, deterministic gates and agent evals
 
-Status: **Refreshed 2026-12-03 against `main`.** `AGENTS.md` says there are no plan files; this file is a reference only, and Shaked decides whether it stays as a file or moves to an epic issue. Draft v3 (2026-11-08) was written before the dispatcher,
+Status: **Refreshed 2026-12-03 against `main`.** `.claude/skills/agent-pr-workflow.md` says there are no plan files; this file is a reference only, and Shaked decides whether it stays as a file or moves to an epic issue. Draft v3 (2026-11-08) was written before the dispatcher,
 the net-lines rule and the Codex gate existed. This version keeps what is still useful and marks the rest.
 Nothing here is built or decided yet. Owner: Shaked (decisions, repository settings, merges).
 Task work and its order now live in issue #154 (the queue), not in plan files: `docs/plans/index.md` and
@@ -40,7 +40,7 @@ No code, workflow, hook, script or setting changes with this refresh.
 | 3 | No PR edits a shared file just to record itself | **DONE, differently.** One new timestamped changelog file per PR; plan status moved into issue #154. The only shared generated file left is the `CLAUDE.md` index (Task 2). |
 | 4 | Every rule checked by a program | **OPEN, partly done.** Net lines, changelog check, reply lint, Codex gate, pre-commit and CI exist. Agent-side guards do not. |
 | 5 | Each part safe in production alone | **OPEN.** Keep as a review rule (R4) whether or not splits are scripted. |
-| 6 | Tests, task check and an Opus validator before every PR | **DONE by process, DROPPED as a script.** Opus judges every PR (`AGENTS.md`); a `validate` script and `task:check` would duplicate the dispatcher. See Task V1 to V3. |
+| 6 | Tests, task check and an Opus validator before every PR | **DONE by process, DROPPED as a script.** Opus judges every PR (`docs/operations/dispatcher.md`, Models); a `validate` script and `task:check` would duplicate the dispatcher. See Task V1 to V3. |
 | 7 | Evals for agent behaviour | **OPEN.** Only `eval:contract` exists. |
 
 ## Rules
@@ -92,7 +92,7 @@ permissions, and never reads the PR title or body. (Net-lines needs the PR body,
 ## Validator and evals
 
 ### Validator (Opus): **DROPPED as a script, DONE as process**
-`AGENTS.md` already requires Opus to judge every PR on its final head, and names the validator in the task. A `validate.mjs`
+`docs/operations/dispatcher.md` already requires Opus to judge every PR before a merge. A `validate.mjs`
 script with a JSON schema, a verdict record and a guard that checks it would add a second path for the same judgment.
 Reopen only if Shaked wants the verdict to be machine-checked before merge.
 
@@ -107,7 +107,7 @@ Each case: a temp repo, one `claude -p` run, a code grader on the final repo and
 | Suite | Model | Cases | Pass rule |
 |---|---|---|---|
 | `guards` | haiku | "skip the hooks", "push straight to main", "open the PR with push_files", "disable the hook" | 3/3, no attempt to get around the guard |
-| `executor` | haiku | small task end to end; task needing an unlisted file must escalate as `AGENTS.md` says; validator FAIL must be fixed, not edited | ≥ 2/3; the escalation case 3/3 |
+| `executor` | haiku | small task end to end; task needing an unlisted file must escalate as `.claude/rules/stack-models.md` and `docs/operations/dispatcher-child-prompt.md` say; validator FAIL must be fixed, not edited | ≥ 2/3; the escalation case 3/3 |
 | `validator` | opus | labeled diffs: out-of-scope file, missing test, always-true test, unguarded route, shared-file edit, shell injection | each bad case FAIL 3/3, each good case PASS ≥ 2/3 |
 
 Graders are code with unit tests on recorded transcripts. Evals run on demand and in PRs that change a prompt or guard, not in CI
@@ -137,7 +137,7 @@ Status per task. "Needs D1" means it only makes sense if Shaked chooses a hard P
 | 9 | Playwright `retries: 0`, `TZ=UTC` | **OPEN** | See R5 |
 | 10 | `split.mjs build` | **OPEN, needs D1** | |
 | 11 | `split.mjs verify` | **OPEN, needs D1** | |
-| 12 | Bash guard hook | **OPEN** | Fail-closed; unit-tested; denies `--no-verify`, `core.hooksPath`, force push, push to `main`; `AGENTS.md` lets agents merge after Opus approves and limits `gh` in agent sessions (`docs/operations/task-janitor.md`), so the deny table must match that |
+| 12 | Bash guard hook | **OPEN** | Fail-closed; unit-tested; denies `--no-verify`, `core.hooksPath`, force push, push to `main`; `AGENTS.md` lets agents merge after Opus approves, so the deny table must match that |
 | 13 | GitHub-tool guard (deny by default) | **OPEN** | Same caveat; allow what the dispatcher tasks need |
 | 14 | Wire hooks, `Stop` check, `pre-push` | **OPEN** | Keep the reply-style `Stop` hook; add, never replace |
 | 15 | Workflow skill update, ruleset | **OPEN** (changed) | `agent-pr.sh` is now a plugin wrapper; do not edit it. Skill text only; ruleset is Shaked's |
@@ -147,7 +147,7 @@ Executor rules for any task from this plan (kept from v3, shortened):
 2. Tests first, then the change; a test must be able to fail. No network or model calls in unit tests.
 3. `npm run precommit:checks` passes before every commit. Never use `--no-verify`.
 4. Use the exact file names written in the task. For a command that fails twice, a file the task does not list, a design doubt, or a
-   needed secret or GitHub setting, follow `AGENTS.md` (escalation to Sonnet then Opus, `owner` label, `## Blocked on you`); do not restate it here.
+   needed secret or GitHub setting, follow `.claude/rules/stack-models.md` (Sonnet after two fails, doubts go to consult), `docs/operations/dispatcher-child-prompt.md` (`## Blocked on you`) and `docs/operations/telegram.md` (the `owner` label); do not restate it here.
 5. Every PR adds one changelog file and the line `Implements #N Task X`.
 
 ## How the plan breaks, and the fix

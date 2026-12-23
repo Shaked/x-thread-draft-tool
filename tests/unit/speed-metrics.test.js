@@ -247,8 +247,9 @@ describe('run(): modes, output and the checks', () => {
     expect(gate.created).toHaveLength(1)
     expect(gate.created[0]).toContain('<!-- speed-gate {')
     expect(sent).toHaveLength(1)
-    expect(sent[0].html.split('\n')[0]).toContain('Delivery is slower than its limit: CI checks')
-    expect(sent[0].html).toContain('href="https://github.com/owner/repo/issues/900"')
+    expect(sent[0].kind).toBe('alert')
+    expect(sent[0].headline.text).toContain('Delivery is slower than its limit: CI checks')
+    expect(sent[0].headline.url).toBe('https://github.com/owner/repo/issues/900')
   })
 
   it('running the same over-limit merge again updates the gate and sends nothing', async () => {
@@ -288,12 +289,15 @@ describe('run(): modes, output and the checks', () => {
       api: fakeApi(), now: NOW, log: () => {}, notifyImpl: async (m) => sent.push(m),
     })
     expect(sent).toHaveLength(1)
-    expect(sent[0].html).toBe([
-      '🐢 <b>Thread Draft</b> · <a href="https://github.com/owner/repo/actions/runs/42">Delivery is slower than its limit: CI checks</a>',
-      '1 in 10 merges took 1 min 39 s or more in CI checks. The limit is 1 min 30 s (10 % over), in the last 5 merges since 2026-11-20 10:02 UTC.',
-      'Likely cause: not known yet.',
-      '<a href="https://github.com/owner/repo/blob/main/docs/plans/speed.md#1-definitions">What the stages mean</a>',
-    ].join('\n'))
+    expect(sent[0]).toEqual({
+      kind: 'alert',
+      headline: { text: 'Delivery is slower than its limit: CI checks', url: 'https://github.com/owner/repo/actions/runs/42' },
+      facts: [
+        '1 in 10 merges took 1 min 39 s or more in CI checks. The limit is 1 min 30 s (10 % over), in the last 5 merges since 2026-11-20 10:02 UTC.',
+        'Likely cause: not known yet.',
+      ],
+      links: [{ label: 'What the stages mean', url: 'https://github.com/owner/repo/blob/main/docs/plans/speed.md#1-definitions' }],
+    })
     expect(gate.created).toHaveLength(0)
   })
 

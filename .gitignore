@@ -48,3 +48,4 @@ server/generated/
 tests/e2e/.generated/
 docs/screenshots/**/report.json
 docs/screenshots/**/trace-*.zip
+.claude/worktrees/

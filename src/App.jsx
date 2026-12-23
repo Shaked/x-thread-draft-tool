@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
-import { adminApi, authApi } from './utils/api'
+import { authApi } from './utils/api'
 import { CurrentUserContext, isAdmin } from './utils/currentUser'
 import ViewAsBar from './components/ViewAsBar'
 import LinkedNotice from './components/LinkedNotice'
@@ -15,7 +15,7 @@ import AppsPage from './pages/AppsPage'
 import PrivacySettingsPage from './pages/PrivacySettingsPage'
 import AboutPage from './pages/AboutPage'
 import { applyTheme, getTheme } from './utils/theme'
-import { allowFlags, forgetFlags, setKit, setSkin } from './utils/skin'
+import { applyFlags, FLAGS_CHANGED, forgetFlags } from './utils/skin'
 import { clearCachedDrafts } from './utils/draftCache'
 import { ToastProvider } from './ui/Toast'
 import { ConfirmProvider } from './ui/Dialog'
@@ -34,6 +34,8 @@ function App() {
   const [user, setUser] = useState(null)
   // A suspended account: the server says so (me), or the sign-in callback sent the browser to /?suspended=1.
   const [suspended, setSuspended] = useState(() => new URLSearchParams(window.location.search).get('suspended') === '1')
+  // The sign-in callback sent the browser to /?signin_error=1 after a denied or invalid sign-in (#904).
+  const [signInError] = useState(() => new URLSearchParams(window.location.search).get('signin_error') === '1')
   useEffect(() => {
     applyTheme(getTheme())
   }, [])
@@ -45,16 +47,10 @@ function App() {
     authApi
       .me()
       .then(async (res) => {
-        // The look flags are the admin's (#483): everyone else gets the default look. The admin's account choice is copied
-        // to this device before the first render, so the Rare components do not flash in.
-        allowFlags(isAdmin(res.user))
-        if (!isAdmin(res.user)) forgetFlags()
-        if (isAdmin(res.user)) {
-          const flags = await adminApi.flags().catch(() => null)
-          const valueOf = (name) => flags?.find((flag) => flag.name === name)?.value
-          if (valueOf('look')) setSkin(valueOf('look'))
-          if (valueOf('components')) setKit(valueOf('components'))
-        }
+        // The look flags come from the server (#956): /api/auth/me says what this account gets after the audience of each flag
+        // is applied. A value stored on this device is only a copy for the first paint, never the answer. Signed out: the defaults.
+        if (res.user) applyFlags(res.user.flags)
+        else forgetFlags()
         setUser(res.user ?? null)
         if (res.suspended === true) setSuspended(true)
         // Nobody is signed in (a session that ended elsewhere, such as the consent page's sign-out): no
@@ -63,10 +59,26 @@ function App() {
       })
       .catch((err) => {
         console.error('Failed to load session:', err)
-        allowFlags(false)
+        applyFlags(null)
         setUser(null)
       })
       .finally(() => setLoading(false))
+  }, [])
+
+  // The admin changed a flag on the Flags page (#956): the flags of this account in the user object (the Viewers panel reads them)
+  // may have changed with it, so ask again. A failed answer keeps what the app has.
+  useEffect(() => {
+    const refresh = () =>
+      authApi
+        .me()
+        .then((res) => {
+          if (!res.user) return
+          applyFlags(res.user.flags)
+          setUser(res.user)
+        })
+        .catch(() => {}) // slop-ok: the next page load asks again
+    window.addEventListener(FLAGS_CHANGED, refresh)
+    return () => window.removeEventListener(FLAGS_CHANGED, refresh)
   }, [])
 
   if (loading) {
@@ -101,7 +113,7 @@ function App() {
               user ? (
                 <DraftList user={user} />
               ) : (
-                <LoginPage suspended={suspended} />
+                <LoginPage suspended={suspended} signInError={signInError} />
               )
             }
           />
@@ -111,20 +123,20 @@ function App() {
           />
           <Route
             path="/settings/tokens"
-            element={user ? <TokensPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <TokensPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           <Route
             path="/settings/apps"
-            element={user ? <AppsPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <AppsPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           {/* Reachable by URL only, no menu entry, until #394 locks drafts (owner default, 2026-12-02). */}
           <Route
             path="/settings/privacy"
-            element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           <Route
             path="/about"
-            element={user ? <AboutPage /> : <LoginPage suspended={suspended} />}
+            element={user ? <AboutPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           {/* Admin only (#484): the changelog moved under /admin. For anyone else this path is unknown, so the catch-all below answers it. */}
           {isAdmin(user) && <Route path="/changelog" element={<Navigate to="/admin/changelog" replace />} />}

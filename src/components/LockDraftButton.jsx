@@ -67,7 +67,7 @@ function swapErrorText(err, text) {
  * the editor in the new state. `off`: not shown (viewing as someone). `onBusy(true)` from the confirm until the reload is done,
  * so the editor takes no edit the reload would drop.
  */
-export default function LockDraftButton({ draftId, locked, off = false, flush, onSwapped, onBusy = () => {}, lang = langOf() }) {
+export default function LockDraftButton({ draftId, locked, off = false, disabled = false, flush, onSwapped, onBusy = () => {}, lang = langOf() }) {
   const ask = useConfirm()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -110,7 +110,7 @@ export default function LockDraftButton({ draftId, locked, off = false, flush, o
   // A text button in the editor body, not the header: the phone bar holds at most 5 icons and Publish (ui-design skill).
   return (
     <div className="lock-draft" lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'}>
-      <Button size="sm" icon="lock" haspopup="dialog" loading={busy} onClick={run}>{locked ? text.unlock : text.lock}</Button>
+      <Button size="sm" icon="lock" haspopup="dialog" loading={busy} disabled={disabled} onClick={run}>{locked ? text.unlock : text.lock}</Button>
     </div>
   )
 }

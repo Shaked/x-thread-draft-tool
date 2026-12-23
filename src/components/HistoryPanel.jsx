@@ -161,7 +161,7 @@ async function openedAnswer(answer, from, openState) {
   return { ...answer, state, from: before, diff: diffDrafts(before, state) }
 }
 
-function RevisionView({ draftId, seq, row, locked, onBack, onRestore, openState }) {
+function RevisionView({ draftId, seq, row, locked, readOnly, onBack, onRestore, openState }) {
   const ask = useConfirm()
   const [view, setView] = useState('current')
   const [data, setData] = useState(null)
@@ -239,14 +239,14 @@ function RevisionView({ draftId, seq, row, locked, onBack, onRestore, openState 
       {data && view === 'preview' && <Preview state={data.state} />}
       {data && view !== 'preview' && rows.length > 0 && <p className="history-legend">{names.legend}</p>}
       {data && view !== 'preview' && (rows.length === 0 ? <p>No changes</p> : <ul className="history-posts">{rows.map((r) => <ChangeRow key={r.key} row={r} />)}</ul>)}
-      <Button variant="primary" onClick={restore} loading={busy}>Restore this version</Button>
+      <Button variant="primary" onClick={restore} loading={busy} disabled={readOnly}>Restore this version</Button>
     </Stack>
   )
 }
 
 // `onRestore(seq)` restores and resolves ('restored' or 'conflict') when the editor shows the answer; it throws the API error otherwise.
 // `openState(sealed)` opens a sealed state of a locked draft (#398); used only for an answer with no diff.
-export default function HistoryPanel({ open, onClose, draftId, onRestore, openState = null }) {
+export default function HistoryPanel({ open, onClose, draftId, onRestore, readOnly = false, openState = null }) {
   // While a restore runs the panel cannot be closed: the editor behind it is locked, so no text is typed before the answer lands.
   const [restoring, setRestoring] = useState(false)
   return (
@@ -258,13 +258,13 @@ export default function HistoryPanel({ open, onClose, draftId, onRestore, openSt
       placement="sheet-start"
       actions={[{ label: 'Close', variant: 'secondary', onClick: onClose, disabled: restoring }]}
     >
-      <HistoryBody draftId={draftId} onRestore={onRestore} restoring={restoring} onRestoring={setRestoring} openState={openState} />
+      <HistoryBody draftId={draftId} onRestore={onRestore} readOnly={readOnly} restoring={restoring} onRestoring={setRestoring} openState={openState} />
     </Dialog>
   )
 }
 
 // Mounted while the panel is open, so every opening starts at the list.
-function HistoryBody({ draftId, onRestore, restoring, onRestoring, openState }) {
+function HistoryBody({ draftId, onRestore, readOnly, restoring, onRestoring, openState }) {
   const [rows, setRows] = useState(null)
   const [next, setNext] = useState(null)
   const [error, setError] = useState(null)
@@ -330,7 +330,7 @@ function HistoryBody({ draftId, onRestore, restoring, onRestoring, openState }) 
   return (
     <div className="history-panel" ref={panel}>
       {row ? (
-        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} locked={restoring} onBack={() => setSelected(null)} onRestore={restore} openState={openState} />
+        <RevisionView key={row.seq} draftId={draftId} seq={row.seq} row={row} locked={restoring} readOnly={readOnly} onBack={() => setSelected(null)} onRestore={restore} openState={openState} />
       ) : (
         <Stack gap={3}>
           {error && (

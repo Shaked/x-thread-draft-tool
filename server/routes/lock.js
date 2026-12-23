@@ -11,6 +11,8 @@ import { isBrowser, lockedPosts, lockedTitle, readTitle, shownDraft } from '../l
 import { blobKey, imageUrlsFrom, isOwnedBlobUrl } from '../draft-images.js'
 import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
 import { logError } from '../log-error.js'
+import { PUBLISHED_ERROR } from './draft-edits.js'
+import { encryptionModeSql, flagJoin } from '../admin/flag-sql.js'
 import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
@@ -42,12 +44,19 @@ const LEFT_OVER = {
  * flag is `yes` (shadow and no keep them: the owner's decision on #391). The job itself is the only other place that deletes one.
  */
 const backupsGoWithTheLock = async (q, uid) =>
-  (await q("select coalesce(ui_flags->>'encryption', 'shadow') = 'yes' as yes from users where id = $1", [uid])).rows[0]?.yes === true
+  (await q(`select ${encryptionModeSql()} = 'yes' as yes from users u ${flagJoin('encryption')} where u.id = $1`, [uid])).rows[0]?.yes === true
 
 async function clearHistoryBackups(q, draftId) {
   await q('update draft_revisions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])
   await q('update draft_post_versions set plain_backup = null where draft_id = $1 and plain_backup is not null', [draftId])
 }
+
+/**
+ * A lock deletes the draft's marks: their quote and note are text the server can read, and a locked draft must hold none
+ * (docs/plans/draft-marks.md I4). The draft row lock taken at the start is the one a mark write takes, so a mark is inserted
+ * before this delete or sees `locked` and answers 409. An unlock does nothing.
+ */
+const dropMarks = (q, draftId, lock) => (lock ? q('delete from draft_marks where draft_id = $1', [draftId]) : undefined)
 
 async function requireBackupsGone(q, draftId) {
   const { rows } = await q(
@@ -175,6 +184,7 @@ function swap(lock) {
                                   from drafts where id = $1 and user_id = $2 for update`, [params.id, session.uid])
       if (!rows[0]) throw notFound() // before any other answer: another user's draft is a 404 whatever was sent
       const { history, has_key: hasKey, ...stored } = rows[0]
+      if (stored.is_published) throw new HttpError(409, PUBLISHED_ERROR) // a published draft is read-only: no swap, no write
       if (expected === null || expected.any) throw new HttpError(428, 'Send If-Match with the version you read.')
       const upload = checkedUpload(sent, lock)
       checkImages(session.uid, canonicalId(params.id), upload, lock)
@@ -193,6 +203,7 @@ function swap(lock) {
           where id = $1 and user_id = $2 returning ${COLUMNS}`,
         [params.id, session.uid, upload.title, JSON.stringify(upload.posts), lock, clearBackup]
       )
+      await dropMarks(q, params.id, lock)
       await q(`update draft_revisions r set title = u.title from jsonb_to_recordset($2::jsonb) as u(seq int, title text)
                 where r.draft_id = $1 and r.seq = u.seq`, [params.id, JSON.stringify(upload.titles)])
       await q(`update draft_post_versions v set body = u.body from jsonb_to_recordset($2::jsonb) as u(key text, seq int, body jsonb)

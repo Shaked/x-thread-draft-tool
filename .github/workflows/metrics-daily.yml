@@ -89,6 +89,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -100,22 +101,30 @@ jobs:
         with:
           node-version: 24
 
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
       - name: Send one message per new alert
         env:
           ALERTS: ${{ needs.daily.outputs.alerts }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          NOTIFY_KIND: metrics
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: metrics-daily.yml
           NOTIFY_FAIL_ON_ERROR: '1'
         run: |
           set -uo pipefail
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
           # A failed send must not stop the next alert: keep going, then fail the job so the run is red.
           failed=0
           while IFS= read -r alert; do
-            NOTIFY_HEADLINE="$(jq -r '.headline' <<<"${alert}")" \
-            NOTIFY_NUMBER_LINE="$(jq -r '.numberLine' <<<"${alert}")" \
-            NOTIFY_CAUSE_LINE="$(jq -r '.causeLine' <<<"${alert}")" \
-            NOTIFY_ACTION_LINE="$(jq -r '.actionLine' <<<"${alert}")" \
-            node scripts/notify-telegram.mjs || failed=1
+            jq -n --argjson a "$alert" --arg u "$(jq -r .telegram.siteUrl .claude/stack.json)/admin/metrics" '($a.actionLine // "") as $act | {kind:"incident",headline:{text:$a.headline[:60],url:$u},facts:([$a.numberLine,$a.causeLine,(if ($act|startswith("Needs you: ")) then "" else $act end)]|map(select(. != null and . != "")|.[:300])),needsYou:(if ($act|startswith("Needs you: ")) then ($act|ltrimstr("Needs you: ")|.[:120]) else "" end)}' > "$RUNNER_TEMP/alert.json"
+            python3 -I "$N" --kind incident --message "$RUNNER_TEMP/alert.json" --item "metrics-$(jq -r .kind <<<"$alert")" --comment-id "$GITHUB_RUN_ID" || failed=1
           done < <(jq -c '.[]' <<<"${ALERTS}")
           exit "${failed}"

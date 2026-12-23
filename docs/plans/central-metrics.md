@@ -450,7 +450,7 @@ For an agent that is asked "is anything wrong?" or that receives an alert.
    with the GitHub MCP (`get_job_logs`, the failed step only).
 3. Name one cause, with evidence, from a fixed list: a slow setup step, a flaky test (passed on re-run),
    a real failure, a slow external service, more traffic, unknown.
-4. Act by the existing rules: a speed limit follows the Opus diagnosis rule in AGENTS.md (PR 441); a
+4. Act by the existing rules: a speed limit follows the validator diagnosis rule in AGENTS.md (PR 441); a
    failing test gets a fix PR, never a skip; a capacity alert gets the fallback of section 3; only money,
    secrets and product decisions go to the owner.
 5. Report with the `reply-style` templates: a status report, or an incident for production.
@@ -482,7 +482,7 @@ Rules:
 - Line 4 is `Nothing needed.` with who acts, or `Needs you:` with the only action.
 - Line 5 holds at most two links: where to look, and the doc that explains the number.
 - Who acts is real: the same workflow opens or updates one speed gate issue (label `task`), which the
-  AGENTS.md speed rule hands to Opus for a diagnosis, and the headline links that issue.
+  AGENTS.md speed rule hands to the validator for a diagnosis, and the headline links that issue.
 - When it is sent: by the per-merge run of `speed-metrics.yml`, once when a streak over the limit starts,
   and again only after the stages have been within their limits for 24 hours (the O7 rule). The
   streak and the "last sent" time are read back from the gate issue, so no new state is stored.
@@ -512,7 +512,7 @@ What M7 builds in `scripts/speed-metrics.mjs` for this (none of it exists today)
 ## 7. Tasks
 
 Every task: executor Haiku 5.5 unless the row says Sonnet (Sonnet also for a step Haiku fails twice), the
-validator named in the row, Opus judges the PR before merge, Codex optional (#154). Rules: AGENTS.md.
+validator named in the row, Opus judges the PR before merge, Codex optional (#154). Rules: `.claude/rules/stack-models.md` and `docs/operations/dispatcher.md`.
 Each PR keeps `docs/architecture/capabilities.md` true. Sub-issues of epic #407, each with its full task
 text. No `held` label (owner, 2026-11-25): a task starts when the tasks it depends on are closed. The same
 words remove `held` from O1 to O7 (#332 to #338), which M1 to M6 depend on; #331's question ("keep

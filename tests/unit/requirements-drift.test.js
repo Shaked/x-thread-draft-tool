@@ -8,15 +8,19 @@ import {
   formatReport,
   fetchData,
   examples,
+  isAgentComment,
   mergesSince,
   MEASURES
 } from '../../scripts/requirements-drift.mjs'
 
 // Task 1 of #806: the drift check reads fixtures only. No test reaches GitHub.
+// The owner-form row (R5) counts from its cutover. The fixtures are from 2026-12-02, so the tests use an earlier cutover.
+const EARLY = '2026-12-01T00:00:00Z'
 const REQUIREMENTS_MD = readFileSync(new URL('../../docs/operations/requirements.md', import.meta.url), 'utf8')
 const SCRIPT = readFileSync(new URL('../../scripts/requirements-drift.mjs', import.meta.url), 'utf8')
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/requirements-drift/${name}`, import.meta.url), 'utf8'))
 const requirements = parseRequirements(REQUIREMENTS_MD)
+const early = requirements.map((r) => (r.measure === 'ownerFormFailing' ? { ...r, cutover: EARLY } : r))
 const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]))
 
 describe('requirements file', () => {
@@ -38,6 +42,17 @@ describe('requirements file', () => {
     expect(new Set(tableIds)).toEqual(new Set(requirements.map((r) => r.id)))
   })
 
+  it('the owner-form row has a UTC cutover; a missing or bad cutover throws', () => {
+    const r5 = requirements.find((r) => r.measure === 'ownerFormFailing')
+    expect(r5.cutover).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
+    const bad = (row) =>
+      `<!-- requirements:begin -->\n\`\`\`json\n${JSON.stringify({ requirements: [{ id: 'R1', short: 'a short name', requirement: 'x', ...row }] })}\n\`\`\`\n<!-- requirements:end -->`
+    const row = { enforcedBy: 'none', measure: 'ownerFormFailing', floor: { max: 0 }, floorReason: 'a reason' }
+    expect(() => parseRequirements(bad(row))).toThrow(/has no cutover/)
+    expect(() => parseRequirements(bad({ ...row, cutover: '2026-12-18 22:00' }))).toThrow(/bad cutover/)
+    expect(() => parseRequirements(bad({ ...row, cutover: '2026-12-18T22:00:00Z' }))).not.toThrow()
+  })
+
   it('rejects a row with no check named and a measure with no floor', () => {
     const bad = (row) =>
       `<!-- requirements:begin -->\n\`\`\`json\n${JSON.stringify({ requirements: [{ id: 'R1', short: 'a short name', requirement: 'x', ...row }] })}\n\`\`\`\n<!-- requirements:end -->`
@@ -52,7 +67,7 @@ describe('passing fixture', () => {
 
   it('measures zero misses on every row that has a number', () => {
     const data = fixture('passing.json')
-    for (const name of Object.keys(MEASURES)) expect(MEASURES[name](data), name).toBe(0)
+    for (const name of Object.keys(MEASURES)) expect(MEASURES[name](data, { cutover: EARLY }), name).toBe(0)
   })
 
   it('no measured row fades', () => {
@@ -66,17 +81,23 @@ describe('passing fixture', () => {
     expect(rows.R3.finding).toBe(false)
     expect(findingsOf(Object.values(rows)).map((r) => r.id)).toEqual(['R4', 'R6', 'R8', 'R10'])
   })
+
+  it('the stack-replies drift fixture is the passing report plus the weekly workflow footer, byte for byte', () => {
+    const d = fixture('passing.json')
+    const footer = '\n---\n_Posted by the weekly requirements drift check (no model). Rows: docs/operations/requirements.md._\n'
+    expect(formatReport(evaluate(requirements, d), d) + footer).toBe(readFileSync(new URL('./fixtures/stack-replies/good-drift-report.md', import.meta.url), 'utf8'))
+  })
 })
 
 describe('fading fixture', () => {
   const data = fixture('fading.json')
-  const rows = byId(evaluate(requirements, data))
+  const rows = byId(evaluate(early, data))
 
   it('counts each miss the fixture was built with', () => {
     expect(MEASURES.screenshotsMissing(data)).toBe(1) // PR 910 changes src/ and has no screenshot line
     expect(MEASURES.changelogMissing(data)).toBe(1) // PR 911 adds no changelog file
     expect(MEASURES.followUpsWithoutIssue(data)).toBe(1) // "none started" has no issue link; "No follow-ups." is not counted
-    expect(MEASURES.ownerFormFailing(data)).toBe(2) // handoffs 920 and 921 break the reply-style template (the lint, #806 fix round 3)
+    expect(MEASURES.ownerFormFailing(data, { cutover: EARLY })).toBe(2) // agent handoffs 920 and 921 carry ownerFindings
     expect(MEASURES.underfullBoardLines(data)).toBe(1) // 3 of 5 with no reason; the body's 5 of 5 is full
     expect(MEASURES.handoffsWithoutModels(data)).toBe(1) // HANDOFF 921 has no Models section
   })
@@ -85,16 +106,23 @@ describe('fading fixture', () => {
     for (const id of ['R1', 'R2', 'R4', 'R5', 'R7', 'R8']) expect(rows[id].fading, id).toBe(true)
   })
 
+  it('the same comments before the cutover count 0, so R5 does not fade with the real cutover', () => {
+    expect(MEASURES.ownerFormFailing(data, { cutover: '2026-12-10T00:00:00Z' })).toBe(0)
+    expect(byId(evaluate(requirements, data)).R5.fading).toBe(false)
+  })
+
   it('does not mark a row fading when it has no number', () => {
     expect(rows.R9.fading).toBe(false)
     expect(rows.R9.value).toBe(null)
     expect(rows.R9.status).toBe('not counted')
   })
 
-  it('builds a report with the reply-style headings in order and a row per requirement', () => {
-    const report = formatReport(evaluate(requirements, data), data)
-    const headings = [...report.matchAll(/^## (.+)$/gm)].map((m) => m[1])
-    expect(headings).toEqual(['TL;DR', 'What you need to do', 'Waiting for', 'Blocked on you', 'Done', 'Details'])
+  it('builds a report in the stack shape: opener, one checked line, then one Details block with a row per requirement', () => {
+    const report = formatReport(evaluate(early, data), data)
+    expect(report).toMatch(/^Nothing needed from you\.\n- Counted \d+ numbers from GitHub for 2026-11-27 to 2026-12-04, with GET calls only and no model: checked\.\n/)
+    expect(report).toMatch(/^<details><summary>Requirements drift: \d+ of 11 rows need attention \(\d+ fading, \d+ with no check\)<\/summary>$/m)
+    expect(report.trimEnd().endsWith('</details>')).toBe(true)
+    expect([...report.matchAll(/^## (.+)$/gm)]).toEqual([])
     expect(report).toMatch(/\[R1 screenshot on visible change\]\(/)
     expect(report).toMatch(/\[R1 [^\]]*\]\([^)]*\) \|.*\| fading \|$/m)
     expect(report).toMatch(/\[#910 merged pull request\]\(https:\/\/github\.com\/Shaked\/x-thread-draft-tool\/pull\/910\): no picture line/)
@@ -102,14 +130,16 @@ describe('fading fixture', () => {
     expect(report).not.toMatch(/undefined/)
   })
 
-  it('names up to ten examples per fading row, each with a link', () => {
-    const found = examples(fixture('fading.json'))
+  it('names up to ten examples per fading row, each with a link; R5 names the first finding, 100 characters at most', () => {
+    const found = examples(fixture('fading.json'), evaluate(early, data))
     for (const id of ['R1', 'R2', 'R4', 'R5', 'R7', 'R8']) {
       expect(found[id], id).toBeDefined()
       expect(found[id].total).toBeGreaterThan(0)
       for (const line of found[id].lines) expect(line).toMatch(/\]\(https:\/\/github\.com\//)
     }
+    expect(found.R5.lines[0]).toMatch(/: action-first: open with 'What you need to do'/)
     expect(found.R6).toBeUndefined()
+    expect(examples(fixture('fading.json'), requirements).R5).toBeUndefined()
   })
 })
 
@@ -154,13 +184,33 @@ describe('fetch (fixtures only, no network, GET only)', () => {
     expect(calls.length).toBeGreaterThan(0)
   })
 
+  it('attaches the stack check to agent comments from the cutover on, and only those', () => {
+    const body = (text) => `${text}\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_`
+    const comment = (created, text) => ({ issue_url: 'https://api.github.com/repos/Shaked/x-thread-draft-tool/issues/5', user: { login: 'claude' }, created_at: created, html_url: '', body: text })
+    const feed = (path) => {
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/issues/comments?')) {
+        return [comment('2026-12-03T12:00:00Z', body('after cutover')), comment('2026-12-02T12:00:00Z', body('before cutover')), comment('2026-12-03T13:00:00Z', 'a plain comment')]
+      }
+      if (path.startsWith('search/issues?')) return { items: [] }
+      if (path.startsWith('repos/Shaked/x-thread-draft-tool/commits?')) return []
+      if (path === 'repos/Shaked/x-thread-draft-tool/issues/653') return { body: '' }
+      throw new Error(`unexpected path ${path}`)
+    }
+    const seen = []
+    const data = fetchData({ now: new Date('2026-12-04T12:00:00Z'), gh: feed, check: (text) => { seen.push(text); return ['- fake finding'] }, cutover: '2026-12-03T00:00:00Z' })
+    expect(seen).toEqual([body('after cutover')])
+    expect(data.comments.map((c) => c.ownerFindings)).toEqual([['- fake finding'], null, null])
+    expect(isAgentComment(body('x'))).toBe(true)
+    expect(isAgentComment('a plain comment')).toBe(false)
+  })
+
   it('the script names no write method', () => {
     for (const verb of ['POST', 'PATCH', 'PUT', 'DELETE']) expect(SCRIPT).not.toContain(`'${verb}'`)
     expect(SCRIPT).toContain("'-X', 'GET'")
   })
 })
 
-describe('board health line as the dispatcher writes it (dispatcher-tick.mjs renderSections)', () => {
+describe('board health line as the dispatcher writes it', () => {
   const board = (line) => ({
     fetchedAt: '2026-12-04T12:00:00.000Z',
     from: '2026-11-27T12:00:00.000Z',

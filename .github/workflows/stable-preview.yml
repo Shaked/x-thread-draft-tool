@@ -1,0 +1,65 @@
+name: Stable preview
+
+# Keeps https://x-thread-draft-tool-preview.vercel.app current. That domain belongs to the git branch
+# claude/lucid-sagan-bbciuo (Vercel project domain), and vercel.json lets that branch deploy, so moving the
+# branch is the deploy: Vercel's GitHub app builds it and attaches the domain. No Vercel token is used here.
+#   push to main: fast-forward the branch to the new main. When the branch holds a pull request's head
+#     (put there for a try-preview), it is not an ancestor of main, the move is refused and the run says so.
+#   workflow_dispatch: put any sha, branch or tag on the preview (default main), replacing what is there.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit, branch or tag to show on the preview'
+        type: string
+        default: main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stable-preview
+  cancel-in-progress: false
+
+env:
+  STABLE_BRANCH: claude/lucid-sagan-bbciuo
+
+jobs:
+  move:
+    name: Move the stable preview branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      EVENT: ${{ github.event_name }}
+      INPUT_REF: ${{ inputs.ref }}
+      PUSH_SHA: ${{ github.sha }}
+    steps:
+      - name: Update the branch
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            sha=$(gh api "repos/$REPO/commits/${INPUT_REF:-main}" --jq .sha)
+            force=true
+          else
+            sha="$PUSH_SHA"
+            force=false
+          fi
+          before=$(gh api "repos/$REPO/git/ref/heads/$STABLE_BRANCH" --jq .object.sha)
+          if [ "$before" = "$sha" ]; then
+            echo "The preview already shows $sha." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$force" = false ]; then
+            status=$(gh api "repos/$REPO/compare/$before...$sha" --jq .status)
+            if [ "$status" != "ahead" ]; then
+              echo "The preview shows $before, which is not on main (a pull request is being tried); left as is. Run this workflow by hand to put main back." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          gh api -X PATCH "repos/$REPO/git/refs/heads/$STABLE_BRANCH" -f sha="$sha" -F force="$force" --jq .object.sha >/dev/null
+          echo "Moved $STABLE_BRANCH from $before to $sha; Vercel builds it and the preview domain follows." | tee -a "$GITHUB_STEP_SUMMARY"
