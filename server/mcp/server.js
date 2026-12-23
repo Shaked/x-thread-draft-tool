@@ -190,7 +190,6 @@ function checkEnvelope(request, message) {
   return version
 }
 
-/** Handles one POST to the MCP endpoint. Always resolves to a Response. */
 /** Records the size of an answered call. The tool has already run, so a failure here must not change its answer. */
 function noteSize({ method, params }, result) {
   try {
@@ -200,6 +199,7 @@ function noteSize({ method, params }, result) {
   }
 }
 
+/** Handles one POST to the MCP endpoint. Always resolves to a Response. */
 export async function handleMcp(request) {
   const origin = appOrigin(request)
   const blocked = checkOrigin(request, origin)

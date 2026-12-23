@@ -307,10 +307,23 @@ describe('who may read it', () => {
     }
     const metrics = await ADMIN_TOOLS.find((tool) => tool.name === 'admin_metrics').run({ window: '24h', by: 'route' }, { rest })
     expect(metrics.status).toBe(200)
+    // The tool answer holds the same numbers without empty fields (#1045); the REST answer stays whole.
+    const [first, second] = (await metrics.json()).metrics
+    expect(first).toEqual({
+      route: 'GET /drafts/:id', count: 26, errors: { '4xx': 2, 429: 1, '5xx': 1 }, cold: 1, tokens: { calls: 2, in: 10, out: 100 },
+      ms: { p50: 8, mean: 7.8, max: 8 }
+    })
+    expect(second).toMatchObject({ route: 'GET /drafts', count: 10, ms: { mean: 16, max: 16 } })
+    expect(second).not.toHaveProperty('errors')
     expect(paths).toEqual(['GET /admin/metrics?window=24h&by=route'])
     const series = ADMIN_TOOLS.find((tool) => tool.name === 'admin_metrics_series')
     const seriesRun = await series.run({ name: 'requests', window: '24h' }, { rest: (method, path) => restAs(caller, 'admin_metrics_series', path) })
     expect(seriesRun.status).toBe(200)
+    const { unit, grain, points } = await seriesRun.json()
+    expect([unit, grain, points.length]).toEqual(['count', 'hour', 24])
+    expect(points.at(-1)).toEqual([`${iso(hourOf(now)).slice(0, 13)}Z`, expect.any(Number)])
+    const refused = await series.run({ name: 'nope' }, { rest: (method, path) => restAs(caller, 'admin_metrics_series', path) })
+    expect(refused.status).toBe(400)
   })
 })
 
