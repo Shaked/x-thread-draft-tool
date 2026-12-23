@@ -43,9 +43,15 @@
         var TRIES = 'xt-start-tries';
         var WAITS = [0, 1000, 3000, 10000, 30000]; // before each try; the last one repeats
         var DROPPED = 'xt-start-dropped'; // the saved copy of the app was already dropped in this run of failures
+        var FAILED = 'xt-start-failed'; // what stopped each try; the app reports it once it opens (src/utils/monitoring.js)
         var pending = null;
+        var saved = false; // this page came from the copy on the device; read now, because a new worker can take over later
+        try { saved = Boolean(navigator.serviceWorker.controller); } catch (e) { /* no service worker here */ }
         function read(key) {
           try { return Number(sessionStorage.getItem(key)) || 0; } catch (e) { return 0; }
+        }
+        function readText(key) {
+          try { return sessionStorage.getItem(key) || ''; } catch (e) { return ''; }
         }
         function write(key, count) {
           try { count ? sessionStorage.setItem(key, count) : sessionStorage.removeItem(key); } catch (e) { /* read() tells the caller */ }
@@ -93,8 +99,10 @@
         }
         // `stopped`: the app was running and stopped on an error; a save it had started gets a moment to finish. Returns a function
         // that calls the reload off, for a person who has moved on to a page that works.
-        window.xtRecover = function (stopped) {
+        window.xtRecover = function (stopped, cause) {
           if (pending) return pending;
+          var failed = readText(FAILED);
+          write(FAILED, failed.split(' ').slice(-9).concat((cause || 'stopped') + (saved ? '-saved' : '') + (navigator.onLine ? '' : '-offline')).join(' ').trim());
           var tries = read(TRIES);
           write(TRIES, tries + 1);
           // The count cannot be saved: wait the longest each time, or the page would reload in a tight loop.
@@ -122,6 +130,7 @@
             window.removeEventListener('online', go);
             if (observer) observer.disconnect();
             write(TRIES, tries);
+            write(FAILED, failed);
             var status = document.getElementById('start-status');
             if (status) status.remove();
           };
@@ -133,10 +142,10 @@
           return pending;
         };
         window.addEventListener('error', function (event) {
-          if (event.target && event.target.tagName === 'SCRIPT' && root.childNodes.length === 0) window.xtRecover();
+          if (event.target && event.target.tagName === 'SCRIPT' && root.childNodes.length === 0) window.xtRecover(false, 'script');
         }, true);
         window.addEventListener('load', function () {
-          setTimeout(function () { if (root.childNodes.length === 0) window.xtRecover(); }, 5000);
+          setTimeout(function () { if (root.childNodes.length === 0) window.xtRecover(false, 'empty'); }, 5000);
           // The app has run for a minute: the next failure starts from the first try again.
           setTimeout(function () { if (!pending && root.childNodes.length > 0) { write(TRIES, 0); write(DROPPED, 0); } }, 60000);
         });

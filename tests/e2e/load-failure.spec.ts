@@ -193,6 +193,9 @@ test.describe('the app opens by itself', () => {
           await expect(page.getByRole('heading', { name: 'X Thread Draft Tool', level: 1 })).toBeVisible({ timeout: 15_000 })
           await expect(page.locator('#start-status')).toHaveCount(0)
           expect(asked(), 'one more request than failures').toBe(times + 1)
+          // What the error report says (src/utils/monitoring.js sends it on the deployed site only).
+          const cause = answer === THROWS ? 'empty' : 'script'
+          expect(await page.evaluate(() => sessionStorage.getItem('xt-start-failed'))).toBe(Array(times).fill(cause).join(' '))
         } finally {
           await context.close()
         }
