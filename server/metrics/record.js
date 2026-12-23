@@ -15,9 +15,9 @@ import { MCP_FAMILIES } from './client-family.js'
 const CALLERS = new Set(['web', 'token', 'ci', 'anon', ...MCP_FAMILIES])
 const COLUMNS = [
   'hour', 'route', 'op', 'caller', 'n', 'n_3xx', 'n_4xx', 'n_429', 'n_5xx', 'n_tool_error',
-  'sum_ms', 'max_ms', 'sum_db_ms', 'sum_q', 'sum_conn', 'cold', 'buckets'
+  'sum_ms', 'max_ms', 'sum_db_ms', 'sum_q', 'sum_conn', 'cold', 'n_sized', 'sum_in_tokens', 'sum_out_tokens', 'buckets'
 ]
-const SUMMED = ['n', 'n_3xx', 'n_4xx', 'n_429', 'n_5xx', 'n_tool_error', 'sum_ms', 'sum_db_ms', 'sum_q', 'sum_conn', 'cold']
+const SUMMED = ['n', 'n_3xx', 'n_4xx', 'n_429', 'n_5xx', 'n_tool_error', 'sum_ms', 'sum_db_ms', 'sum_q', 'sum_conn', 'cold', 'n_sized', 'sum_in_tokens', 'sum_out_tokens']
 
 const pending = new Map()
 const inflight = new Set()
@@ -153,6 +153,9 @@ export function rowOf(store, status, ms, now = Date.now()) {
     sum_q: store.q,
     sum_conn: store.conn,
     cold: store.cold ? 1 : 0,
+    n_sized: store.tokens ? 1 : 0,
+    sum_in_tokens: store.tokens?.in ?? 0,
+    sum_out_tokens: store.tokens?.out ?? 0,
     buckets: oneHot(ms)
   }
 }

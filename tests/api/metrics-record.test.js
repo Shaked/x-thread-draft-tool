@@ -4,6 +4,7 @@ import { setupTestDb, apiRequest, APP_URL } from './helpers/db.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { route } from '../../server/router.js'
 import { setQueryImpl } from '../../server/db.js'
+import { callTokens, estimateTokens } from '../../server/mcp/token-estimate.js'
 import { afterRequest, flushMetrics, rowOf } from '../../server/metrics/record.js'
 
 // Observability plan O2 (#333): one row per request in metrics_hourly, written after the answer.
@@ -31,7 +32,7 @@ beforeAll(async () => {
 })
 
 // An MCP call from a signed-in client (the MCP endpoint; caller kind is the client's app family, O3).
-function mcpCall(name, token = mcpToken) {
+function mcpCall(name, token = mcpToken, args = '{"published":false}') {
   return new Request(`${APP_URL}/api/mcp`, {
     method: 'POST',
     headers: {
@@ -46,8 +47,8 @@ function mcpCall(name, token = mcpToken) {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name, arguments: { published: false }, _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } }
-    })
+      params: { name, arguments: 'ARGS', _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } }
+    }).replace('"ARGS"', args)
   })
 }
 
@@ -155,6 +156,32 @@ describe('MCP calls', () => {
     const [row] = await rows()
     expect(row.caller).toBe('mcp:claude')
     expect(JSON.stringify(row)).not.toContain('xtc_mcp_claude_web')
+  })
+
+  it('stores the estimated tokens of a tool call; a protocol error is not measured (#1045)', async () => {
+    await route(mcpCall('list_drafts'))
+    await route(mcpCall('list_drafts'))
+    await route(mcpCall('no_such_tool'))
+    await flushMetrics()
+    const all = await rows()
+    const listed = all.find((r) => r.op === 'tool:list_drafts')
+    // {"published":false} is 6 estimated tokens.
+    expect([Number(listed.n_sized), Number(listed.sum_in_tokens)]).toEqual([2, 12])
+    expect(Number(listed.sum_out_tokens)).toBeGreaterThan(12)
+    expect(Number(all.find((r) => r.op === 'tools/call').n_sized)).toBe(0)
+  })
+})
+
+describe('a call that cannot be measured', () => {
+  it('still gets its normal answer, and is counted without a size', async () => {
+    // Parsed without a problem, too deep for JSON.stringify.
+    const deep = `{"published":false,"extra":${'['.repeat(100000)}${']'.repeat(100000)}}`
+    const response = await route(mcpCall('list_drafts', mcpToken, deep))
+    expect(response.status).toBe(200)
+    expect((await response.json()).result.content[0].type).toBe('text')
+    await flushMetrics()
+    const [row] = await rows()
+    expect([row.op, count(row), Number(row.n_5xx), Number(row.n_sized)]).toEqual(['tool:list_drafts', 1, 0, 0])
   })
 })
 
@@ -273,6 +300,12 @@ describe('rowOf (pure mapping)', () => {
     expect([r.n_4xx, r.n_tool_error]).toEqual([1, 1])
   })
 
+  it('keeps the estimated tokens of a measured call, and 0 for a request that is not measured', () => {
+    const sizes = (r) => [r.n_sized, r.sum_in_tokens, r.sum_out_tokens]
+    expect(sizes(rowOf({ ...base, tokens: { in: 12, out: 340 } }, 200, 5, at))).toEqual([1, 12, 340])
+    expect(sizes(rowOf(base, 200, 5, at))).toEqual([0, 0, 0])
+  })
+
   it('names a known tool as tool:<name>, and a tools/list as its method', () => {
     expect(rowOf({ ...base, rpc: 'tools/call', tool: 'get_draft' }, 200, 5, at).op).toBe('tool:get_draft')
     expect(rowOf({ ...base, rpc: 'tools/list', tool: 'list' }, 200, 5, at).op).toBe('tools/list')
@@ -281,5 +314,55 @@ describe('rowOf (pure mapping)', () => {
 
   it('stores any caller outside the fixed list as anon', () => {
     expect(rowOf({ ...base, caller: 'someone-else' }, 200, 5, at).caller).toBe('anon')
+  })
+})
+
+// The _TOKENS numbers were counted once with the o200k_base tokenizer (#1045); it is not a dependency of the app.
+const EN = 'Most teams treat their backlog as a promise. It is not one. It is a list of guesses made on days when you knew less than you know today, and the older a guess is the less it deserves your attention.'
+const EN_TOKENS = 45
+const HE = 'רוב הצוותים מתייחסים לרשימת המשימות שלהם כאל הבטחה. היא לא הבטחה. היא רשימה של ניחושים מהימים שבהם ידעתם פחות ממה שאתם יודעים היום.'
+const HE_TOKENS = 47
+const JSON_TEXT = '{"draft":{"id":"8f14e45f-ceea-467f-a0e6-1b2c3d4e5f60","title":"Backlog","version":3,"posts":[{"id":"c9f0f895-fb98-4b91-99c4-0a1b2c3d4e5f","position":1,"text":"Most teams treat their backlog as a promise.","weighted_length":44}],"updated_at":"2026-12-23T08:11:00.000Z"}}'
+const JSON_TOKENS = 118
+
+describe('estimateTokens', () => {
+  it.each([
+    ['English prose', EN, EN_TOKENS],
+    ['Hebrew prose', HE, HE_TOKENS],
+    ['JSON with ids', JSON_TEXT, JSON_TOKENS]
+  ])('is within 15% of a real tokenizer: %s', (_, text, tokens) => {
+    expect(Math.abs(estimateTokens(text) / tokens - 1)).toBeLessThan(0.15)
+  })
+
+  it('is 0 for no text', () => {
+    expect(estimateTokens('')).toBe(0)
+  })
+})
+
+describe('callTokens', () => {
+  const result = { content: [{ type: 'text', text: 'one two' }, { type: 'text', text: 'three' }], structuredContent: { big: 'x '.repeat(500) }, _meta: { view: 'y '.repeat(500) } }
+
+  it('counts the text parts of a tool answer, not the view data', () => {
+    expect(callTokens('tools/call', { name: 'get_draft', arguments: {} }, result)).toEqual({ in: 0, out: 3 })
+  })
+
+  it('counts the arguments without image bytes, and takes missing or null arguments', () => {
+    const small = callTokens('tools/call', { arguments: { id: 'abc' } }, result).in
+    expect(small).toBeGreaterThan(0)
+    expect(callTokens('tools/call', { arguments: { id: 'abc', data: 'A'.repeat(100000) } }, result).in).toBe(small)
+    expect(callTokens('tools/call', { arguments: null }, result).in).toBe(0)
+    expect(callTokens('tools/call', {}, result).in).toBe(0)
+  })
+
+  it('counts the tool list as a model gets it, and the instructions', () => {
+    const tool = { name: 'a', description: 'b', inputSchema: { type: 'object' } }
+    const listed = callTokens('tools/list', {}, { tools: [tool] })
+    expect(callTokens('tools/list', {}, { tools: [{ ...tool, _meta: { icon: 'z '.repeat(500) } }] })).toEqual(listed)
+    expect(callTokens('initialize', {}, { instructions: 'one two three' })).toEqual({ in: 0, out: 3 })
+  })
+
+  it('does not measure what no model reads', () => {
+    expect(callTokens('resources/read', {}, { contents: [{ text: '<html>' }] })).toBeNull()
+    expect(callTokens('ping', {}, {})).toBeNull()
   })
 })

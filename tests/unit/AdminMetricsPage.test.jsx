@@ -4,11 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
 import App from '../../src/App.jsx'
 
-const group = (route, op, count, p95) => ({
+const group = (route, op, count, p95, extra = {}) => ({
   group: { route, op, caller: 'all' },
   count,
   errors: { '4xx': 3, '429': 1, '5xx': 2, tool_error: 0 },
-  p50: 8.4, p90: 15.9, p95, p99: null, p99_9: null
+  p50: 8.4, p90: 15.9, p95, p99: null, p99_9: null,
+  tokens: { calls: 0, in: 0, out: 0 },
+  ...extra
 })
 
 const series = (name, values, grain = 'hour', p95 = []) => ({
@@ -37,7 +39,11 @@ function answer(me = {}) {
       const metrics =
         by === 'total' ? [group('all', '-', 100, 22.4)]
         : by === 'route' ? [group('GET /drafts', '-', 60, 22.4), group('GET /me', '-', 40, null)]
-        : [group('all', 'tool:list_drafts', 7, 12), group('all', 'tools/list', 2, 3)]
+        : by === 'caller' ? [group('all', '-', 9, 12, { group: { route: 'all', op: 'all', caller: 'mcp:claude' }, tokens: { calls: 8, in: 70, out: 12004 } })]
+        : [
+            group('all', 'tool:list_drafts', 7, 12, { tokens: { calls: 6, in: 60, out: 1200 } }),
+            group('all', 'tools/list', 2, 3, { tokens: { calls: 2, in: 0, out: 10804 } })
+          ]
       return { ok: true, json: async () => ({ metrics }) }
     }
     return { ok: false, status: 404, json: async () => ({}) }
@@ -93,6 +99,17 @@ describe('admin metrics page', () => {
     expect(within(product).getAllByRole('row')).toHaveLength(4)
     expect(fetchMock.mock.calls.find(([url]) => String(url).includes('/admin/metrics?'))[1].headers['x-xt-admin']).toBe('1')
     expect(screen.getByRole('link', { name: 'Metrics' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('shows the estimated tokens by tool and by AI app, the most first', async () => {
+    vi.stubGlobal('fetch', answer())
+    open()
+    const cells = (table) => within(table).getAllByRole('row').slice(1).map((r) => [...r.children].map((c) => c.textContent))
+    expect(cells(await screen.findByRole('table', { name: 'Tokens by tool' }))).toEqual([
+      ['tools/list', '2', '0', '5,402', '10,804'],
+      ['list_drafts', '6', '10', '200', '1,260']
+    ])
+    expect(cells(screen.getByRole('table', { name: 'Tokens by AI app' }))).toEqual([['Claude', '8', '9', '1,501', '12,074']])
   })
 
   it('draws one point for each series entry', async () => {

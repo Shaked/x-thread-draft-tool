@@ -70,8 +70,8 @@ async function hourlyRow(hour, x, { route: r = '/drafts', op = 'get', caller = '
   const buckets = Array.from({ length: 65 }, (_, i) => (i + 1) * x)
   await query(
     `insert into metrics_hourly (hour, route, op, caller, n, n_3xx, n_4xx, n_429, n_5xx, n_tool_error, sum_ms, max_ms,
-       sum_db_ms, sum_q, sum_conn, cold, buckets)
-     values ($1::timestamptz, $2, $3, $4, $5, 0, 0, 0, 0, 0, $6, $7, 0, 0, 0, 0, $8::int[])`,
+       sum_db_ms, sum_q, sum_conn, cold, n_sized, sum_in_tokens, sum_out_tokens, buckets)
+     values ($1::timestamptz, $2, $3, $4, $5, 0, 0, 0, 0, 0, $6, $7, 0, 0, 0, 0, $5, $5 * 10, $5 * 100, $8::int[])`,
     [hour, r, op, caller, x, ms * x, max, buckets]
   )
 }
@@ -125,7 +125,8 @@ describe('runDailyStep: the hourly move', () => {
     const result = await runDailyStep({ now: NOW })
     expect(result.hourly_moved).toBe(2)
     expect(await countOf('metrics_hourly')).toBe(1)
-    const row = (await query("select n, max_ms, sum_ms, buckets from metrics_daily where day = '2026-11-01'")).rows[0]
+    const row = (await query("select n, max_ms, sum_ms, n_sized, sum_in_tokens, sum_out_tokens, buckets from metrics_daily where day = '2026-11-01'")).rows[0]
+    expect([row.n_sized, row.sum_in_tokens, row.sum_out_tokens].map(Number)).toEqual([5, 50, 500])
     expect(row.n).toBe(5)
     expect(row.max_ms).toBe(9)
     expect(row.sum_ms).toBe(10 * 2 + 20 * 3)
@@ -138,7 +139,8 @@ describe('runDailyStep: the hourly move', () => {
     await runDailyStep({ now: NOW })
     await hourlyRow('2026-11-01T05:00:00Z', 3, { max: 9, ms: 20 })
     await runDailyStep({ now: NOW })
-    const row = (await query("select n, max_ms, sum_ms, buckets from metrics_daily where day = '2026-11-01'")).rows[0]
+    const row = (await query("select n, max_ms, sum_ms, n_sized, sum_in_tokens, sum_out_tokens, buckets from metrics_daily where day = '2026-11-01'")).rows[0]
+    expect([row.n_sized, row.sum_in_tokens, row.sum_out_tokens].map(Number)).toEqual([5, 50, 500])
     expect(row.n).toBe(5)
     expect(row.max_ms).toBe(9)
     expect(row.sum_ms).toBe(10 * 2 + 20 * 3)

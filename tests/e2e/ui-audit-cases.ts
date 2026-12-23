@@ -204,14 +204,15 @@ const ADMIN_STATS = {
 }
 
 // A fixed answer for the metrics page (#337): one group for the whole window, two routes, two tools, and the same points for each series.
-const metricGroup = (route: string, op: string, count: number) => ({
-  group: { route, op, caller: 'all' }, count, errors: { '4xx': 3, '429': 1, '5xx': 2, tool_error: 0 },
+const metricGroup = (route: string, op: string, count: number, caller = 'all') => ({
+  group: { route, op, caller }, count, tokens: { calls: op === '-' ? 0 : count, in: count * 40, out: count * 900 }, errors: { '4xx': 3, '429': 1, '5xx': 2, tool_error: 0 },
   p50: 8.4, p90: 15.9, p95: count > 50 ? 22.4 : null, p99: null, p99_9: null
 })
 const metricsAnswer = (by: string) => ({
   metrics:
     by === 'total' ? [metricGroup('all', '-', 100)]
     : by === 'route' ? [metricGroup('GET /drafts', '-', 60), metricGroup('GET /me', '-', 40)]
+    : by === 'caller' ? [metricGroup('all', 'all', 9, 'mcp:claude')]
     : [metricGroup('all', 'tool:list_drafts', 7), metricGroup('all', 'tools/list', 2)]
 })
 const metricsSeries = (name: string) => ({

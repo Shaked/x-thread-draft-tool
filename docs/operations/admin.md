@@ -173,6 +173,9 @@ caller (`web`, `token`, `ci` or `anon`; MCP calls by app family: `mcp:claude`, `
   request on the same instance that does use the database. Pending counts are lost when the instance stops.
 - The write starts one event-loop turn after the answer: the rows of requests that end in the same turn go in one
   insert, with the same sums (#893).
+- An MCP call that answers also adds its size in estimated tokens (#1045): what the assistant wrote (the tool's arguments, without
+  image bytes) and what it read (the text of the answer, the tool list or the server instructions; not the view data). Only the numbers are
+  stored. `server/mcp/token-estimate.js` holds the formula. It compares tools; it is not a bill, because each AI app counts differently.
+  Not counted: refused calls that end as a protocol error, and `structuredContent`, which some AI apps may also give their model.
 - `METRICS_DISABLED=1` turns the write off. A failed write logs `[metrics] write failed` and never changes the answer.
-- Nothing reads these rows yet. The reading routes and the admin page come in later tasks of
-  `docs/plans/observability.md`.
+- Read them on `/admin/metrics` or with `admin_metrics`. Tokens by tool: `by=op`; by AI app: `by=caller`.
