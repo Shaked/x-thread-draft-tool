@@ -6,7 +6,7 @@ its pointer to the stack, which covers replies ([`templated-responses` skill](ht
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-23 01:05:02.437 UTC_
+_Last refreshed: 2026-12-23 08:46:50.865 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -26,6 +26,7 @@ _Last refreshed: 2026-12-23 01:05:02.437 UTC_
 - Skill: High-Risk Feature Concentration: [`.claude/skills/high-risk-features.md`](./.claude/skills/high-risk-features.md)
 - Skill: JS/TS Quality and Type Safety Direction: [`.claude/skills/js-ts-quality.md`](./.claude/skills/js-ts-quality.md)
 - Skill: Product care (what to watch for this product): [`.claude/skills/product-care.md`](./.claude/skills/product-care.md)
+- Skill: Sentry triage: [`.claude/skills/sentry-triage/SKILL.md`](./.claude/skills/sentry-triage/SKILL.md)
 - Skill: UI debug (screenshots, errors and layout with the right tools): [`.claude/skills/ui-debug/SKILL.md`](./.claude/skills/ui-debug/SKILL.md)
 - Skill: UI design with the design system: [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md)
 <!-- AUTO-INDEX:END -->
