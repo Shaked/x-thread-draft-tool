@@ -61,7 +61,7 @@
 
 לפי הכללים של X, ציוץ יכול להכיל עד 280 תווים: קישור נספר כ-23 תווים, אימוג'י נספר כ-2, ואות בעברית או באנגלית נספרת כתו אחד.
 
-ציוץ מעל 280 תווים, לפי הספירה של X, נשמר על ידי `create_draft`, `update_draft`, `add_post` ו-`update_post` רק עם `allow_long: true`, ורק אחרי שהמשתמש הסכים (X מציג Show more ודורש Premium). בלי `allow_long: true` הכלי עונה `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` `update_post` עדיין מקבל ציוץ שכבר מעל 280, אם הטקסט החדש לא ארוך ממנו.
+ציוץ מעל 280 תווים, לפי הספירה של X, נשמר על ידי `create_draft`, `update_draft`, `add_post` ו-`update_post` רק עם `allow_long: true`, ורק אחרי שהמשתמש הסכים (X מציג Show more ודורש Premium). בלי `allow_long: true` הכלי עונה `Post is N characters as X counts them, over 280. Ask the user; send allow_long: true to keep it (X Premium shows Show more).` כשנשלחת רשימת ציוצים, התשובה מונה את כל הציוצים הארוכים מדי, עם המיקום והאורך של כל אחד. `update_post` עדיין מקבל ציוץ שכבר מעל 280, אם הטקסט החדש לא ארוך ממנו.
 
 ## ציוץ מוטמע בציוץ אחד
 
