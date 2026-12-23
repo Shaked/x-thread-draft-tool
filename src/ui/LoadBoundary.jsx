@@ -26,7 +26,7 @@ export default class LoadBoundary extends Component {
   }
 }
 
-export function ReloadNotice() {
+function ReloadNotice() {
   return (
     <Banner tone="warning" role="alert" actions={<Button icon="sync" onClick={() => reloadToNewest()}>Reload</Button>}>
       This part of the app could not load. A new version may be out: reload to get it.

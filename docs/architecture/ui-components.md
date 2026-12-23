@@ -607,7 +607,7 @@ Some components have a second implementation behind the Components feature flag 
 - Example: `<SideLayout side={<nav>…</nav>}><Section title="Statistics" /></SideLayout>`
 
 ## LoadBoundary
-- File: `src/ui/LoadBoundary.jsx` (also exports `ReloadNotice`)
+- File: `src/ui/LoadBoundary.jsx`
 - Status: built
 - Props:
 
