@@ -109,7 +109,7 @@ const isAdminRoute = (entry) => entry.path === '/admin' || entry.path.startsWith
 export const adminKeys = ROUTES.filter(isAdminRoute).map((entry) => `${entry.method} ${entry.path}`)
 
 /**
- * The fake database with sealing, metrics and error events on, three fake users and the admin's tokens. `onQuery(text, params)` sees
+ * The fake database with sealing, marks, metrics and error events on, three fake users and the admin's tokens. `onQuery(text, params)` sees
  * every query before it runs, and may throw to make it fail.
  */
 export async function startLeakScan({ onQuery }) {
@@ -124,6 +124,8 @@ export async function startLeakScan({ onQuery }) {
     const result = await db.pg.query(text, params)
     return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
   })
+  // Marks on for everyone: the draft list then has its mark counts, and a lock removes marks.
+  await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
   const admin = await db.insertUser({ github_id: ADMIN_GITHUB_ID, login: 'shaked', name: 'Owner' })
   const alice = await db.insertUser({ github_id: 1, login: 'alice', name: 'Alice Example' })
   const bob = await db.insertUser({ github_id: 2, login: 'bob', name: 'Bob Example' })

@@ -34,8 +34,8 @@ const storedTexts = (pathname, bytes) => ['latin1', 'utf8'].map((encoding) => [`
 const SWAP_MARK = `SWAPLOCK-${randomTag()}`
 const SWAP_HE = `ננעל-${randomTag()}`
 const swapLeaksIn = scanFor(SWAP_MARK, SWAP_HE)
-// Alice, a user who is not part of the locked drafts: her marker is in her key record (#393) and in a plain draft before carol's calls run.
-// Those calls read keys and drafts, so no answer but alice's own, no log line and no table but user_keys may hold it.
+// Alice, a user who is not part of the locked drafts: her marker is in her key record (#393), a plain draft and a mark on it before carol's calls run.
+// Those calls read keys, drafts and marks, so no answer but alice's own, no log line and no table but user_keys may hold it.
 const OTHER_MARK = `OTHERUSER${randomTag()}`
 const otherLeaksIn = scanFor(OTHER_MARK)
 const SWAP_STORE = 'https://leakscan.private.blob.vercel-storage.com/'
@@ -226,7 +226,9 @@ beforeAll(async () => {
   const world = await startLeakScan({ onQuery })
   ;({ db, bobCookie, adminCookie, adminMcp } = world)
   await rest('alice keys PUT', { method: 'PUT', path: '/keys/me', cookie: world.aliceCookie, body: keyRecord(OTHER_MARK) })
-  await rest('alice create', { method: 'POST', path: '/drafts', cookie: world.aliceCookie, body: { title: `${OTHER_MARK} title`, posts: [{ id: 'a1', text: `${OTHER_MARK} post` }] } })
+  const created = await rest('alice create', { method: 'POST', path: '/drafts', cookie: world.aliceCookie, body: { title: `${OTHER_MARK} title`, posts: [{ id: 'a1', text: `${OTHER_MARK} post` }] } })
+  const otherDraft = (await created.json()).draft.id
+  await rest('alice mark', { method: 'POST', path: `/drafts/${otherDraft}/marks`, cookie: world.aliceCookie, body: { post_id: 'a1', start: 0, end: OTHER_MARK.length, quote: OTHER_MARK, kind: 'note', note: OTHER_MARK } })
   await lockedCalls(await startViewAs(world))
   await swapCalls()
   await adminSweep(world)
@@ -394,9 +396,9 @@ describe('plaintext leak scan: what else the locked draft calls could show', () 
     expect(captured.filter((line) => line.includes('xenc1:'))).toEqual([])
   })
 
-  it('another user\'s key record and draft reach no answer but their own, no log line and no table but user_keys', async () => {
+  it('another user\'s key record, draft and mark reach no answer but their own, no log line and no table but user_keys', async () => {
     const own = seen.filter(([where]) => where.startsWith('alice '))
-    expect(own.map(([, text]) => statusOf(text))).toEqual([201, 201])
+    expect(own.map(([, text]) => statusOf(text))).toEqual([201, 201, 201])
     expect(own.every((entry) => otherLeaksIn([entry]).length > 0)).toBe(true) // a control: the scan sees the marker where it belongs
     expect(otherLeaksIn(seen.filter((entry) => !own.includes(entry)))).toEqual([])
     expect(otherLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])

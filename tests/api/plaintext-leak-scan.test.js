@@ -165,7 +165,6 @@ beforeAll(async () => {
 
   // Draft marks (Task 2): a mark with the English marker as its quote and the Hebrew one in its note, written, changed and read while
   // sealing is on. The quote and the note are draft text: no table, log line, query parameter or other caller's answer may hold them.
-  await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
   markParams = []
   const mark = await rest('alice REST mark create', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: 'note', note: `${HE} הערה` } })
   markId = (await mark.json()).mark.id
