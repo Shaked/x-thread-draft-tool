@@ -3,7 +3,7 @@
 - A pull request is stopped when any library has a high or critical security problem, also one used only for development.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/issues/165
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1028
 Screenshot: not needed, a CI and dependency change with no page change
 
 ## Technical details
