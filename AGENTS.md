@@ -14,7 +14,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy.
 
 ### Rules
-- Check a fact before you state it; otherwise write "not checked". Never copy a public skill or plugin here.
+- Check a fact before you state it (live app: `docs/operations/observability.md`); otherwise write "not checked".
 - UI work: read `ui-debug` first, then the style guide `.claude/skills/ui-design.md`.
 - Smallest change: one task per PR, branched from the latest `main`.
 - `npm ci` once; pre-commit runs build and unit tests. Test files under `tests/api/` start with `// @vitest-environment node`. Done means `docs/operations/closed-loop.md`; tests need no person. Every GitHub comment ends with the Claude Code footer.
@@ -28,7 +28,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - Items that wait for Shaked use `AskUserQuestion`: see `docs/operations/dispatcher-child-prompt.md`.
 
 ### Shipping
-- Standing permission (Shaked): a session nobody dispatched merges when CI is green and the validator approved the final head, then checks production, posts the Handoff, and runs `sentry-triage` if deployed; do not ask, never hold a finished task.
+- Standing permission (Shaked): a session nobody dispatched merges when CI is green and the validator approved the final head, then checks production (`docs/operations/observability.md`), posts the Handoff, and runs `sentry-triage` if deployed; do not ask, never hold a finished task.
 - A session the dispatcher starts never merges (`docs/operations/dispatcher.md`, "Merge and close"). Merge commits only, never squash; update a branch by merging `main`.
 - Every PR adds `docs/changelogs/<UTC YYYYMMDD-HHMMSS>-<slug>.md`. A visible change adds its picture line (`docs/operations/changelog.md`).
 - Net lines: `src/ server/ api/ scripts/` may not grow unless the PR body says `Implements docs/plans/<file>.md Task <n>` or `Implements #<issue> Task <n>`.
