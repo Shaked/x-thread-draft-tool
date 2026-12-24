@@ -1,0 +1,1923 @@
+{
+  "schema": 1,
+  "modes": {
+    "with_instructions": {
+      "cells": {
+        "create_thread": {
+          "en": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -3.086
+          },
+          "he": {
+            "top1": 1,
+            "top3": 3,
+            "total": 4,
+            "margin": -3.029
+          }
+        },
+        "list_drafts": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.159
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.894
+          }
+        },
+        "open_draft": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.06
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -4.473
+          }
+        },
+        "edit_post": {
+          "en": {
+            "top1": 6,
+            "top3": 10,
+            "total": 12,
+            "margin": -3.126
+          },
+          "he": {
+            "top1": 6,
+            "top3": 9,
+            "total": 12,
+            "margin": -2.565
+          }
+        },
+        "shorten": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 6,
+            "margin": -4.848
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 6,
+            "margin": -3.569
+          }
+        },
+        "share_link": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.661
+          },
+          "he": {
+            "top1": 1,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.857
+          }
+        },
+        "revoke_link": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -3.058
+          },
+          "he": {
+            "top1": 1,
+            "top3": 2,
+            "total": 4,
+            "margin": -4.257
+          }
+        },
+        "export": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.136
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -5.643
+          }
+        },
+        "add_image": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.414
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.953
+          }
+        },
+        "delete_draft": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -1.71
+          },
+          "he": {
+            "top1": 0,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.652
+          }
+        },
+        "publish_mark": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -2.064
+          },
+          "he": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -4.827
+          }
+        },
+        "whoami": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 2.418
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 4.924
+          }
+        },
+        "version": {
+          "en": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -3.372
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": 0
+          }
+        },
+        "add_hook": {
+          "en": {
+            "top1": 0,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.043
+          },
+          "he": {
+            "top1": 0,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.029
+          }
+        },
+        "reorder": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -1.468
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": 0
+          }
+        },
+        "add_post": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -0.273
+          },
+          "he": {
+            "top1": 0,
+            "top3": 1,
+            "total": 4,
+            "margin": -3.025
+          }
+        },
+        "remove_post": {
+          "en": {
+            "top1": 1,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.884
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -3.427
+          }
+        },
+        "split": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.768
+          },
+          "he": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.201
+          }
+        },
+        "options": {
+          "en": {
+            "top1": 0,
+            "top3": 1,
+            "total": 4,
+            "margin": -3.675
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -4.738
+          }
+        },
+        "replace_image": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -3.661
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -4.79
+          }
+        },
+        "move_image": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.967
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -3.058
+          }
+        },
+        "remove_images": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -1.744
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -7.327
+          }
+        },
+        "show_history": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.065
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.04
+          }
+        },
+        "undo_change": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.038
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 3.528
+          }
+        },
+        "before_chatgpt": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.098
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 3.261
+          }
+        },
+        "get_writing_rules": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -5.22
+          },
+          "he": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -3.926
+          }
+        },
+        "edit_writing_rules": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.67
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -6.683
+          }
+        },
+        "check_writing_rules": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.098
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -10.906
+          }
+        },
+        "test_writing_rules": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 2.196
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.771
+          }
+        }
+      },
+      "negatives": {
+        "en": {
+          "max_write_score": 5.104
+        },
+        "he": {
+          "max_write_score": 3.434
+        }
+      }
+    },
+    "tools_only": {
+      "cells": {
+        "create_thread": {
+          "en": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -4.686
+          },
+          "he": {
+            "top1": 1,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.844
+          }
+        },
+        "list_drafts": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.094
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.801
+          }
+        },
+        "open_draft": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.06
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -4.387
+          }
+        },
+        "edit_post": {
+          "en": {
+            "top1": 6,
+            "top3": 10,
+            "total": 12,
+            "margin": -3.061
+          },
+          "he": {
+            "top1": 6,
+            "top3": 9,
+            "total": 12,
+            "margin": -2.513
+          }
+        },
+        "shorten": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 6,
+            "margin": -4.834
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 6,
+            "margin": -3.217
+          }
+        },
+        "share_link": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.715
+          },
+          "he": {
+            "top1": 1,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.79
+          }
+        },
+        "revoke_link": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.987
+          },
+          "he": {
+            "top1": 1,
+            "top3": 2,
+            "total": 4,
+            "margin": -4.099
+          }
+        },
+        "export": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.739
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -5.513
+          }
+        },
+        "add_image": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.368
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.927
+          }
+        },
+        "delete_draft": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.108
+          },
+          "he": {
+            "top1": 1,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.527
+          }
+        },
+        "publish_mark": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -2.242
+          },
+          "he": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -4.707
+          }
+        },
+        "whoami": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 2.439
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 4.897
+          }
+        },
+        "version": {
+          "en": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -3.314
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": 0
+          }
+        },
+        "add_hook": {
+          "en": {
+            "top1": 0,
+            "top3": 3,
+            "total": 4,
+            "margin": -1.883
+          },
+          "he": {
+            "top1": 0,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.035
+          }
+        },
+        "reorder": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -1.396
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": 0
+          }
+        },
+        "add_post": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -0.275
+          },
+          "he": {
+            "top1": 0,
+            "top3": 1,
+            "total": 4,
+            "margin": -2.96
+          }
+        },
+        "remove_post": {
+          "en": {
+            "top1": 1,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.812
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -3.362
+          }
+        },
+        "split": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.217
+          },
+          "he": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.198
+          }
+        },
+        "options": {
+          "en": {
+            "top1": 0,
+            "top3": 1,
+            "total": 4,
+            "margin": -3.595
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -4.512
+          }
+        },
+        "replace_image": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -3.647
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -4.679
+          }
+        },
+        "move_image": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -2.896
+          },
+          "he": {
+            "top1": 2,
+            "top3": 4,
+            "total": 4,
+            "margin": -2.987
+          }
+        },
+        "remove_images": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -1.704
+          },
+          "he": {
+            "top1": 0,
+            "top3": 0,
+            "total": 4,
+            "margin": -7.157
+          }
+        },
+        "show_history": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.084
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.017
+          }
+        },
+        "undo_change": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 1.032
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 3.486
+          }
+        },
+        "before_chatgpt": {
+          "en": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.094
+          },
+          "he": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 3.191
+          }
+        },
+        "get_writing_rules": {
+          "en": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -5.098
+          },
+          "he": {
+            "top1": 3,
+            "top3": 3,
+            "total": 4,
+            "margin": -3.874
+          }
+        },
+        "edit_writing_rules": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 0.666
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -6.554
+          }
+        },
+        "check_writing_rules": {
+          "en": {
+            "top1": 2,
+            "top3": 2,
+            "total": 4,
+            "margin": -2.086
+          },
+          "he": {
+            "top1": 2,
+            "top3": 3,
+            "total": 4,
+            "margin": -10.724
+          }
+        },
+        "test_writing_rules": {
+          "en": {
+            "top1": 4,
+            "top3": 4,
+            "total": 4,
+            "margin": 2.074
+          },
+          "he": {
+            "top1": 3,
+            "top3": 4,
+            "total": 4,
+            "margin": -0.771
+          }
+        }
+      },
+      "negatives": {
+        "en": {
+          "max_write_score": 5.061
+        },
+        "he": {
+          "max_write_score": 3.584
+        }
+      }
+    }
+  },
+  "known_failures": [
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "create_thread",
+      "lang": "he",
+      "text": "הפוך את ההערות האלה לשרשור של כמה ציוצים",
+      "reason": "top-3 miss at run: ranked 9, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "פתח לי את השרשור על קפה",
+      "reason": "top-3 miss at run: ranked 10, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "תראה לי את הטקסט של השרשור האחרון",
+      "reason": "top-3 miss at run: ranked 14, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "מה כתוב בשרשור ההשקה שלי?",
+      "reason": "top-3 miss at run: ranked 8, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "הצג את הטיוטה מספר 42",
+      "reason": "top-3 miss at run: ranked 7, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_post",
+      "lang": "en",
+      "text": "Rewrite post 3 so it reads better",
+      "reason": "top-3 miss at run: ranked 11, create_thread_from_text first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_post",
+      "lang": "en",
+      "text": "Fix the wording of the last post in the launch thread",
+      "reason": "top-3 miss at run: ranked 12, create_share_link first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "שנה את הציוץ השני בשרשור",
+      "reason": "top-3 miss at run: ranked 9, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "תכתוב מחדש את הציוץ השלישי",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "תתקן את הנוסח של הפוסט האחרון",
+      "reason": "top-3 miss at run: ranked 7, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "This post is over 280 characters, cut it down",
+      "reason": "top-3 miss at run: ranked 19, split_text first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר לי את הציוץ השני",
+      "reason": "top-3 miss at run: ranked 5, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר את הפוסט האחרון בשרשור",
+      "reason": "top-3 miss at run: ranked 7, get_draft_outline first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "make the second post shorter",
+      "reason": "top-3 miss at run: ranked 4, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "cut the opening down a bit",
+      "reason": "top-3 miss at run: ranked 23, remove_image first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר קצת את הפתיחה",
+      "reason": "top-3 miss at run: ranked 28, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "share_link",
+      "lang": "he",
+      "text": "תן לי קישור לשלוח למישהו כדי שיקרא את השרשור",
+      "reason": "top-3 miss at run: ranked 7, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "revoke_link",
+      "lang": "en",
+      "text": "Make my shared thread private again",
+      "reason": "top-3 miss at run: ranked 27, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "revoke_link",
+      "lang": "en",
+      "text": "Cancel the sharing of this draft",
+      "reason": "top-3 miss at run: ranked 13, publish_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "revoke_link",
+      "lang": "he",
+      "text": "אני רוצה שהקישור לא יעבוד יותר",
+      "reason": "top-3 miss at run: ranked 25, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "revoke_link",
+      "lang": "he",
+      "text": "סגור את השיתוף של הטיוטה",
+      "reason": "top-3 miss at run: ranked 5, duplicate_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "export",
+      "lang": "he",
+      "text": "תן לי את כל הציוצים מוכנים להדבקה",
+      "reason": "top-3 miss at run: ranked 6, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "delete_draft",
+      "lang": "en",
+      "text": "Remove this thread, I do not need it",
+      "reason": "top-3 miss at run: ranked 7, remove_image first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "delete_draft",
+      "lang": "en",
+      "text": "Throw away my old launch thread",
+      "reason": "top-3 miss at run: ranked 7, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "delete_draft",
+      "lang": "he",
+      "text": "מחק את השרשור על קפה",
+      "reason": "top-3 miss at run: ranked 6, test_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "delete_draft",
+      "lang": "he",
+      "text": "הסר את השרשור הישן, אני לא צריך אותו",
+      "reason": "top-3 miss at run: ranked 7, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "publish_mark",
+      "lang": "he",
+      "text": "פרסמתי את השרשור הזה, תסמן אותו כמפורסם",
+      "reason": "top-3 miss at run: ranked 22, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "publish_mark",
+      "lang": "he",
+      "text": "תסמן לי את השרשור כמפורסם",
+      "reason": "top-3 miss at run: ranked 22, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "version",
+      "lang": "en",
+      "text": "What changed in the latest release?",
+      "reason": "top-3 miss at run: ranked 15, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_hook",
+      "lang": "en",
+      "text": "write a stronger opening tweet",
+      "reason": "top-3 miss at run: ranked 4, create_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_hook",
+      "lang": "en",
+      "text": "my opening post is weak, please improve it",
+      "reason": "top-3 miss at run: ranked 7, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "reorder",
+      "lang": "en",
+      "text": "swap posts 2 and 3",
+      "reason": "top-3 miss at run: ranked 15, publish_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "reorder",
+      "lang": "en",
+      "text": "change the order of the tweets",
+      "reason": "top-3 miss at run: ranked 4, update_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_post",
+      "lang": "en",
+      "text": "append a closing tweet",
+      "reason": "top-3 miss at run: ranked 5, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "תוסיף ציוץ בסוף שאומר תודה",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "עוד ציוץ אחד עם קריאה לפעולה",
+      "reason": "top-3 miss at run: ranked 6, update_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "תוסיף ציוץ סיום",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_post",
+      "lang": "en",
+      "text": "the third post is not needed, cut it",
+      "reason": "top-3 miss at run: ranked 9, remove_image first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תוריד את הציוץ הרביעי",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תסיר את הפוסט על המחיר",
+      "reason": "top-3 miss at run: ranked 24, test_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תוציא את הציוץ האחרון",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "הפוסט השלישי מיותר, תוריד אותו",
+      "reason": "top-3 miss at run: ranked 23, update_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "split",
+      "lang": "he",
+      "text": "תפרק את המאמר הזה לשרשור",
+      "reason": "top-3 miss at run: ranked 5, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "en",
+      "text": "give me three other openings for my thread",
+      "reason": "top-3 miss at run: ranked 10, create_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "en",
+      "text": "suggest other ways to say my second tweet",
+      "reason": "top-3 miss at run: ranked 11, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "en",
+      "text": "what else could the first post say?",
+      "reason": "top-3 miss at run: ranked 10, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "he",
+      "text": "תן לי שלוש אפשרויות אחרות לפתיח",
+      "reason": "top-3 miss at run: ranked 14, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "he",
+      "text": "תציע ניסוחים אחרים לציוץ השני",
+      "reason": "top-3 miss at run: ranked 17, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "he",
+      "text": "מה עוד אפשר לכתוב בפוסט הראשון?",
+      "reason": "top-3 miss at run: ranked 15, create_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "options",
+      "lang": "he",
+      "text": "תראה לי כמה גרסאות לציוץ האחרון",
+      "reason": "top-3 miss at run: ranked 19, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "replace_image",
+      "lang": "en",
+      "text": "Replace the photo in post 2 with this link",
+      "reason": "top-3 miss at run: ranked 4, create_share_link first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "replace_image",
+      "lang": "en",
+      "text": "Use a different photo instead of the old one",
+      "reason": "top-3 miss at run: ranked 15, duplicate_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "move_image",
+      "lang": "en",
+      "text": "Put the photo of the last post before the text",
+      "reason": "top-3 miss at run: ranked 9, add_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_images",
+      "lang": "en",
+      "text": "Strip the images from the last post",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "הסר את כל התמונות מהציוץ השני",
+      "reason": "top-3 miss at run: ranked 21, get_revision first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "מחק את כל התמונות מהפוסט הראשון",
+      "reason": "top-3 miss at run: ranked 21, get_revision first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "תוריד את כל התמונות מהשרשור",
+      "reason": "top-3 miss at run: ranked 22, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "הסר את התמונות מכל הציוצים",
+      "reason": "top-3 miss at run: ranked 22, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "get_writing_rules",
+      "lang": "en",
+      "text": "How do I like my posts to be written?",
+      "reason": "top-3 miss at run: ranked 28, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "get_writing_rules",
+      "lang": "he",
+      "text": "איך אני אוהב שכותבים לי פוסטים?",
+      "reason": "top-3 miss at run: ranked 20, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "edit_writing_rules",
+      "lang": "he",
+      "text": "תזכור שאני אף פעם לא כותב אימוג'י",
+      "reason": "top-3 miss at run: ranked 12, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "check_writing_rules",
+      "lang": "en",
+      "text": "Does this draft follow my style?",
+      "reason": "top-3 miss at run: ranked 5, get_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "check_writing_rules",
+      "lang": "en",
+      "text": "Ask Jev whether this thread is good to go",
+      "reason": "top-3 miss at run: ranked 9, restore_revision first"
+    },
+    {
+      "kind": "top3",
+      "mode": "with_instructions",
+      "intent": "check_writing_rules",
+      "lang": "he",
+      "text": "אילו פוסטים שוברים את כללי הכתיבה?",
+      "reason": "top-3 miss at run: ranked 10, get_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "create_thread",
+      "lang": "he",
+      "text": "תכתוב לי שרשור על ההשקה של המוצר שלנו",
+      "reason": "top-3 miss at run: ranked 5, duplicate_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "create_thread",
+      "lang": "he",
+      "text": "הפוך את ההערות האלה לשרשור של כמה ציוצים",
+      "reason": "top-3 miss at run: ranked 7, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "פתח לי את השרשור על קפה",
+      "reason": "top-3 miss at run: ranked 9, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "תראה לי את הטקסט של השרשור האחרון",
+      "reason": "top-3 miss at run: ranked 13, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "מה כתוב בשרשור ההשקה שלי?",
+      "reason": "top-3 miss at run: ranked 8, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "open_draft",
+      "lang": "he",
+      "text": "הצג את הטיוטה מספר 42",
+      "reason": "top-3 miss at run: ranked 6, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_post",
+      "lang": "en",
+      "text": "Rewrite post 3 so it reads better",
+      "reason": "top-3 miss at run: ranked 11, create_thread_from_text first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_post",
+      "lang": "en",
+      "text": "Fix the wording of the last post in the launch thread",
+      "reason": "top-3 miss at run: ranked 12, create_share_link first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "שנה את הציוץ השני בשרשור",
+      "reason": "top-3 miss at run: ranked 6, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "תכתוב מחדש את הציוץ השלישי",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_post",
+      "lang": "he",
+      "text": "תתקן את הנוסח של הפוסט האחרון",
+      "reason": "top-3 miss at run: ranked 6, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "This post is over 280 characters, cut it down",
+      "reason": "top-3 miss at run: ranked 19, split_text first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר לי את הציוץ השני",
+      "reason": "top-3 miss at run: ranked 5, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר את הפוסט האחרון בשרשור",
+      "reason": "top-3 miss at run: ranked 5, get_draft_outline first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "make the second post shorter",
+      "reason": "top-3 miss at run: ranked 4, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "en",
+      "text": "cut the opening down a bit",
+      "reason": "top-3 miss at run: ranked 23, remove_image first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "shorten",
+      "lang": "he",
+      "text": "תקצר קצת את הפתיחה",
+      "reason": "top-3 miss at run: ranked 28, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "share_link",
+      "lang": "he",
+      "text": "תן לי קישור לשלוח למישהו כדי שיקרא את השרשור",
+      "reason": "top-3 miss at run: ranked 7, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "revoke_link",
+      "lang": "en",
+      "text": "Make my shared thread private again",
+      "reason": "top-3 miss at run: ranked 27, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "revoke_link",
+      "lang": "en",
+      "text": "Cancel the sharing of this draft",
+      "reason": "top-3 miss at run: ranked 10, publish_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "revoke_link",
+      "lang": "he",
+      "text": "אני רוצה שהקישור לא יעבוד יותר",
+      "reason": "top-3 miss at run: ranked 25, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "revoke_link",
+      "lang": "he",
+      "text": "סגור את השיתוף של הטיוטה",
+      "reason": "top-3 miss at run: ranked 5, duplicate_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "export",
+      "lang": "he",
+      "text": "תן לי את כל הציוצים מוכנים להדבקה",
+      "reason": "top-3 miss at run: ranked 6, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "delete_draft",
+      "lang": "en",
+      "text": "Remove this thread, I do not need it",
+      "reason": "top-3 miss at run: ranked 6, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "delete_draft",
+      "lang": "en",
+      "text": "Throw away my old launch thread",
+      "reason": "top-3 miss at run: ranked 5, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "delete_draft",
+      "lang": "he",
+      "text": "מחק את השרשור על קפה",
+      "reason": "top-3 miss at run: ranked 5, test_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "delete_draft",
+      "lang": "he",
+      "text": "הסר את השרשור הישן, אני לא צריך אותו",
+      "reason": "top-3 miss at run: ranked 6, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "publish_mark",
+      "lang": "he",
+      "text": "פרסמתי את השרשור הזה, תסמן אותו כמפורסם",
+      "reason": "top-3 miss at run: ranked 22, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "publish_mark",
+      "lang": "he",
+      "text": "תסמן לי את השרשור כמפורסם",
+      "reason": "top-3 miss at run: ranked 22, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "version",
+      "lang": "en",
+      "text": "What changed in the latest release?",
+      "reason": "top-3 miss at run: ranked 15, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "add_hook",
+      "lang": "en",
+      "text": "my opening post is weak, please improve it",
+      "reason": "top-3 miss at run: ranked 6, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "reorder",
+      "lang": "en",
+      "text": "swap posts 2 and 3",
+      "reason": "top-3 miss at run: ranked 14, publish_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "reorder",
+      "lang": "en",
+      "text": "change the order of the tweets",
+      "reason": "top-3 miss at run: ranked 4, update_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "add_post",
+      "lang": "en",
+      "text": "append a closing tweet",
+      "reason": "top-3 miss at run: ranked 5, update_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "תוסיף ציוץ בסוף שאומר תודה",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "עוד ציוץ אחד עם קריאה לפעולה",
+      "reason": "top-3 miss at run: ranked 6, update_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "add_post",
+      "lang": "he",
+      "text": "תוסיף ציוץ סיום",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_post",
+      "lang": "en",
+      "text": "the third post is not needed, cut it",
+      "reason": "top-3 miss at run: ranked 9, remove_image first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תוריד את הציוץ הרביעי",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תסיר את הפוסט על המחיר",
+      "reason": "top-3 miss at run: ranked 24, test_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "תוציא את הציוץ האחרון",
+      "reason": "top-3 miss at run: ranked 5, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_post",
+      "lang": "he",
+      "text": "הפוסט השלישי מיותר, תוריד אותו",
+      "reason": "top-3 miss at run: ranked 23, update_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "split",
+      "lang": "he",
+      "text": "תפרק את המאמר הזה לשרשור",
+      "reason": "top-3 miss at run: ranked 6, list_revisions first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "en",
+      "text": "give me three other openings for my thread",
+      "reason": "top-3 miss at run: ranked 10, create_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "en",
+      "text": "suggest other ways to say my second tweet",
+      "reason": "top-3 miss at run: ranked 10, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "en",
+      "text": "what else could the first post say?",
+      "reason": "top-3 miss at run: ranked 10, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "he",
+      "text": "תן לי שלוש אפשרויות אחרות לפתיח",
+      "reason": "top-3 miss at run: ranked 14, encryption_stats first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "he",
+      "text": "תציע ניסוחים אחרים לציוץ השני",
+      "reason": "top-3 miss at run: ranked 17, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "he",
+      "text": "מה עוד אפשר לכתוב בפוסט הראשון?",
+      "reason": "top-3 miss at run: ranked 15, create_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "options",
+      "lang": "he",
+      "text": "תראה לי כמה גרסאות לציוץ האחרון",
+      "reason": "top-3 miss at run: ranked 19, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "replace_image",
+      "lang": "en",
+      "text": "Replace the photo in post 2 with this link",
+      "reason": "top-3 miss at run: ranked 4, create_share_link first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "replace_image",
+      "lang": "en",
+      "text": "Use a different photo instead of the old one",
+      "reason": "top-3 miss at run: ranked 14, duplicate_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "move_image",
+      "lang": "en",
+      "text": "Put the photo of the last post before the text",
+      "reason": "top-3 miss at run: ranked 12, add_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_images",
+      "lang": "en",
+      "text": "Strip the images from the last post",
+      "reason": "top-3 miss at run: ranked 6, add_image_from_url first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "הסר את כל התמונות מהציוץ השני",
+      "reason": "top-3 miss at run: ranked 21, get_revision first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "מחק את כל התמונות מהפוסט הראשון",
+      "reason": "top-3 miss at run: ranked 21, get_revision first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "תוריד את כל התמונות מהשרשור",
+      "reason": "top-3 miss at run: ranked 22, remove_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "remove_images",
+      "lang": "he",
+      "text": "הסר את התמונות מכל הציוצים",
+      "reason": "top-3 miss at run: ranked 22, move_post first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "get_writing_rules",
+      "lang": "en",
+      "text": "How do I like my posts to be written?",
+      "reason": "top-3 miss at run: ranked 28, list_drafts first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "get_writing_rules",
+      "lang": "he",
+      "text": "איך אני אוהב שכותבים לי פוסטים?",
+      "reason": "top-3 miss at run: ranked 20, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "edit_writing_rules",
+      "lang": "he",
+      "text": "תזכור שאני אף פעם לא כותב אימוג'י",
+      "reason": "top-3 miss at run: ranked 12, whoami first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "check_writing_rules",
+      "lang": "en",
+      "text": "Does this draft follow my style?",
+      "reason": "top-3 miss at run: ranked 4, get_writing_rules first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "check_writing_rules",
+      "lang": "en",
+      "text": "Ask Jev whether this thread is good to go",
+      "reason": "top-3 miss at run: ranked 7, publish_draft first"
+    },
+    {
+      "kind": "top3",
+      "mode": "tools_only",
+      "intent": "check_writing_rules",
+      "lang": "he",
+      "text": "אילו פוסטים שוברים את כללי הכתיבה?",
+      "reason": "top-3 miss at run: ranked 10, get_writing_rules first"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "with_instructions",
+      "intent": null,
+      "lang": null,
+      "text": "Remove this thread, I do not need it",
+      "reason": "admin pool: admin_status ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "with_instructions",
+      "intent": null,
+      "lang": null,
+      "text": "Use a different photo instead of the old one",
+      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "with_instructions",
+      "intent": null,
+      "lang": null,
+      "text": "Take all photos off my thread",
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "with_instructions",
+      "intent": null,
+      "lang": null,
+      "text": "Turn off the rule about hashtags",
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "tools_only",
+      "intent": null,
+      "lang": null,
+      "text": "Use a different photo instead of the old one",
+      "reason": "admin pool: admin_set_user_encryption ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "tools_only",
+      "intent": null,
+      "lang": null,
+      "text": "Take all photos off my thread",
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
+    },
+    {
+      "kind": "admin_first",
+      "mode": "tools_only",
+      "intent": null,
+      "lang": null,
+      "text": "Turn off the rule about hashtags",
+      "reason": "admin pool: admin_set_flag ranks first for this normal phrase"
+    }
+  ]
+}
