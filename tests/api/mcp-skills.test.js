@@ -13,7 +13,7 @@ import { route } from '../../server/router.js'
 import { setQueryImpl } from '../../server/db.js'
 import { issuePair } from '../../server/oauth/tokens.js'
 import { isCleanServerText } from '../../server/mcp/language.js'
-import { hasTool } from '../../server/mcp/tools.js'
+import { hasTool, isRulesToolName } from '../../server/mcp/tools.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
 import { expectValid } from './helpers/mcp-schema.js'
 
@@ -243,7 +243,9 @@ describe.each([MODERN, LEGACY])('skills, protocol %s', (version) => {
     const names = new Set([...text.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]))
     const tools = [...names].filter((n) => !PROMPTS.includes(n))
     expect(tools.length).toBeGreaterThan(8)
-    for (const name of tools) expect(hasTool(name), name).toBe(true)
+    // The writing rules tools are listed only for an account that has them: the skill says so.
+    for (const name of tools) expect(hasTool(name) || isRulesToolName(name), name).toBe(true)
+    expect(text).toMatch(/If the connector has `get_writing_rules`.*preset/)
   })
 
   it('unknown or malformed resources/read uri: -32602 on 2026-07-28, -32002 on the earlier revisions', async () => {

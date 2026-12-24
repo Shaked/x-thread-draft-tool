@@ -19,6 +19,8 @@ export const RULE_LIMITS = {
   examplePosts: 25,
   examplePost: 2000,
   openMarks: 100,
+  presets: 5,
+  preset: 40,
   bytes: 32 * 1024
 }
 
@@ -152,8 +154,37 @@ function checkExample(value, field, assert) {
   }
 }
 
+const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
+
+/** The presets of a rule: the kinds of writing it is for. Names differ by more than their case. None: the rule is for every kind. */
+function checkPresets(value) {
+  const names = listOf(value, 'presets', RULE_LIMITS.presets, (one, at) => filled(one, at, RULE_LIMITS.preset))
+  return names.filter((name, i) => names.findIndex((other) => sameName(other, name)) === i)
+}
+
+/** The preset names that rules use, each as it was first written, with how many rules name it. */
+export function presetsOf(rules) {
+  const found = []
+  for (const name of rules.flatMap((rule) => rule.presets ?? [])) {
+    const known = found.find((one) => sameName(one.name, name))
+    if (known) known.rules += 1
+    else found.push({ name, rules: 1 })
+  }
+  return found
+}
+
+/**
+ * The rules for one kind of writing: the general rules (no preset), and with `preset` those that name it too.
+ * Null when no rule names `preset`.
+ */
+export function rulesFor(rules, preset) {
+  const named = (rule) => (rule.presets ?? []).some((name) => sameName(name, preset))
+  if (preset !== undefined && !rules.some(named)) return null
+  return rules.filter((rule) => !rule.presets?.length || (preset !== undefined && named(rule)))
+}
+
 /** The content of a rule: what a user writes. The server adds id, default_key and version. */
-export const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'scope', 'check_type', 'severity', 'config', 'examples']
+export const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'presets', 'scope', 'check_type', 'severity', 'config', 'examples']
 
 /**
  * The checked content of a rule: every field of RULE_FIELDS, with the defaults filled in. `input` holds the fields to set; `current`, when
@@ -172,6 +203,7 @@ export function checkRule(input, current) {
     description: text(orElse(all.description, ''), 'description', RULE_LIMITS.description),
     enabled: flag(orElse(all.enabled, true), 'enabled'),
     category: filled(all.category, 'category', RULE_LIMITS.category),
+    presets: checkPresets(orElse(all.presets, [])),
     scope: oneOf(orElse(all.scope, threadOnly ? 'thread' : 'post'), 'scope', SCOPES),
     check_type: checkType,
     severity: oneOf(orElse(all.severity, 'warning'), 'severity', SEVERITIES),

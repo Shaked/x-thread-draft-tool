@@ -61,6 +61,27 @@ describe('reading a check', () => {
     expect(check.questions[2]).toMatchObject({ rule_id: 'default:thread_structure', post_ids: null })
   })
 
+  it('with no preset uses the general rules and names the presets; with one, its rules too, for the answers as well', async () => {
+    expect((await read()).presets).toBeUndefined()
+    const words = await make({ check_type: 'deterministic', presets: ['X Hebrew'], config: { matcher: 'banned_words', words: ['game changer'] } })
+    const asked = await make({ presets: ['X Hebrew', 'LinkedIn'] })
+    const general = await read()
+    expect(general).toMatchObject({ status: 200, findings: [], presets: ['X Hebrew', 'LinkedIn'], unanswered: QUESTIONS })
+    expect(general.preset).toBeUndefined()
+    const hebrew = await send(`/drafts/${draft.id}/rule-check?preset=x%20hebrew`)
+    expect(hebrew).toMatchObject({ status: 200, preset: 'x hebrew', findings: [{ rule_id: words.id }], unanswered: [...QUESTIONS, asked.id] })
+    expect(hebrew.presets).toBeUndefined()
+    // An answer to a rule of the preset is a question of the check only with that preset.
+    const body = { version: 1, verdicts: [pass(asked.id)] }
+    expect((await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body })).status).toBe(409)
+    const stored = await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body: { ...body, preset: 'LinkedIn' } })
+    expect(stored).toMatchObject({ status: 200, preset: 'LinkedIn', findings: [], unanswered: QUESTIONS })
+    expect(await send(`/drafts/${draft.id}/rule-check?preset=Blog`)).toMatchObject({ status: 400, code: 'unknown_preset' })
+    expect(await send(`/drafts/${draft.id}/rule-check/judge`, { method: 'POST', body: { version: 1, preset: 'Blog' } })).toMatchObject({ status: 400, code: 'unknown_preset' })
+    expect(await send('/writing-rules/check', { method: 'POST', body: { posts: [TEXT] } })).toMatchObject({ findings: [], presets: ['X Hebrew', 'LinkedIn'] })
+    expect(await send('/writing-rules/check', { method: 'POST', body: { posts: [TEXT], preset: 'X Hebrew' } })).toMatchObject({ findings: [{ rule_id: words.id }], preset: 'X Hebrew' })
+  })
+
   it('reports open marks only while marks are on', async () => {
     await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p2', 'hebrew', 0, 4, $3)", [draft.id, carol.id, HEBREW.slice(0, 4)])
     await setFlag('marks', 'all', 'on')

@@ -9,7 +9,7 @@ import { requireUser } from '../session.js'
 import { readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
-import { RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule } from '../../src/utils/writingRules/format.js'
+import { RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule, presetsOf, rulesFor } from '../../src/utils/writingRules/format.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
 import { PatternError, compilePattern } from '../../src/utils/writingRules/pattern.js'
 import { judgeOn } from '../judge/jev.js'
@@ -69,7 +69,8 @@ async function openRows(session, rows, run = query) {
     const base = { rowId: row.id, rowVersion: row.version, id, default_key: row.default_key, test_result: row.test_result, position: row.position }
     const version = row.version + (code.get(id)?.version ?? 0)
     if (row.body === '') return { ...code.get(id), ...base, version, changed: false }
-    return { ...base, ...JSON.parse(bodies[i]), enabled: row.enabled, version, changed: row.default_key !== null }
+    // A rule stored before presets has none: it is for every kind of writing.
+    return { ...base, presets: [], ...JSON.parse(bodies[i]), enabled: row.enabled, version, changed: row.default_key !== null }
   })
 }
 
@@ -77,6 +78,17 @@ async function openRows(session, rows, run = query) {
 export async function openRules(session, rows, run = query) {
   const stored = await openRows(session, rows, run)
   return [...defaultRules().map((rule) => stored.find((one) => one.id === rule.id) ?? rule), ...stored.filter((rule) => rule.default_key === null)]
+}
+
+/**
+ * The rules for the `preset` a caller named (see rulesFor), or a 400 that lists the names. `preset` undefined: the general rules.
+ */
+export function presetRules(rules, preset) {
+  if (preset !== undefined && (typeof preset !== 'string' || preset.trim() === '')) throw bad('preset must be the name of a preset')
+  const chosen = rulesFor(rules, preset?.trim())
+  if (chosen) return chosen
+  const names = presetsOf(rules).map((one) => one.name)
+  throw new HttpError(400, names.length > 0 ? `preset must be one of: ${names.join('; ')}` : 'No writing rule of this account names a preset. Leave preset out.', 'unknown_preset')
 }
 
 /** A rule as the API shows it. `changed` is true for a default the user changed, which can then be reset. */
@@ -97,7 +109,9 @@ async function listRules({ request, url }) {
   const { rows } = await query(READ_RULES, [session.uid])
   refuseUnlessOn(rows[0])
   const rules = await openRules(session, rows[0].rules)
-  return json({ rules: rules.map((rule) => shown(rule, wantsExamples(url))), judge_on: judgeOn() })
+  const preset = url.searchParams.get('preset') ?? undefined
+  const chosen = preset === undefined ? rules : presetRules(rules, preset)
+  return json({ rules: chosen.map((rule) => shown(rule, wantsExamples(url))), presets: presetsOf(rules), judge_on: judgeOn() })
 }
 
 // ---- Changing rules ----------------------------------------------------------------------------------------------
