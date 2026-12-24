@@ -96,7 +96,8 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: questions.filter(isOpen).map(({ rule_id, rule_version, scope, question }) => ({ rule_id, rule_version, scope, question })),
     answers: questions.flatMap((one) => (one.answers ?? []).filter(({ status }) => status !== 'outdated').map(shortAnswer(one))),
-    judge_on: judgeOn(), ...(preset === undefined ? {} : { preset }), ...unlessEmpty('presets', presets)
+    // The names only when no preset was sent: then the assistant has to choose one.
+    judge_on: judgeOn(), ...(preset === undefined ? unlessEmpty('presets', presets) : { preset })
   }
 }
 

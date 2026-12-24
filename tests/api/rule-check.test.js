@@ -70,7 +70,7 @@ describe('reading a check', () => {
     expect(general.preset).toBeUndefined()
     const hebrew = await send(`/drafts/${draft.id}/rule-check?preset=x%20hebrew`)
     expect(hebrew).toMatchObject({ status: 200, preset: 'x hebrew', findings: [{ rule_id: words.id }], unanswered: [...QUESTIONS, asked.id] })
-    expect(hebrew.presets).toBeUndefined()
+    expect(hebrew.presets).toEqual(['X Hebrew', 'LinkedIn'])
     // An answer to a rule of the preset is a question of the check only with that preset.
     const body = { version: 1, verdicts: [pass(asked.id)] }
     expect((await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body })).status).toBe(409)

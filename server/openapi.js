@@ -63,7 +63,7 @@ const PRESET = { type: 'string', minLength: 1, description: 'A preset name: the 
 const PRESET_PARAM = { name: 'preset', in: 'query', required: false, description: PRESET.description, schema: { type: 'string' } }
 const PRESET_RESULT = {
   preset: { type: 'string', description: 'The preset that was sent.' },
-  presets: { type: 'array', items: { type: 'string' }, description: 'Only when no preset was sent and the account has some: their names. The rules of a preset were not used.' }
+  presets: { type: 'array', items: { type: 'string' }, description: 'Only when the account has presets: their names. With no preset sent, the rules of a preset were not used.' }
 }
 const RULES_OFF_RESPONSE = { description: 'Writing rules are not turned on for this account (code writing_rules_off), or the caller is viewing as another user.', content: errorContent() }
 const BODY_TOO_LARGE = { description: 'The body is over 1 MB.', content: errorContent() }

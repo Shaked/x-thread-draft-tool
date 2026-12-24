@@ -386,11 +386,12 @@ export const keysApi = {
 
 /** The check of a draft against the writing rules (#1053). Both answer the whole check; `ask` first sends the text of the posts to Jev. */
 export const ruleCheckApi = {
-  read(id) {
-    return request(`/drafts/${encodeURIComponent(id)}/rule-check`)
+  /** With `preset`: the general rules and the rules of that preset. Without: the general rules. */
+  read(id, preset) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check${preset ? `?preset=${encodeURIComponent(preset)}` : ''}`)
   },
 
-  /** `{ version, post_id? }`: every post, or one. */
+  /** `{ version, post_id?, preset? }`: every post, or one. */
   ask(id, body) {
     return request(`/drafts/${encodeURIComponent(id)}/rule-check/judge`, { method: 'POST', body })
   }
@@ -400,7 +401,7 @@ export const ruleCheckApi = {
 const TEST_BATCH = 20 // the most rules one test request takes
 
 export const writingRulesApi = {
-  /** `{ rules, judge_on }`: `judge_on` is true when the server can ask Jev. */
+  /** `{ rules, presets, judge_on }`: `judge_on` is true when the server can ask Jev. */
   list({ examples = false } = {}) {
     return request(`/writing-rules${examples ? '?examples=1' : ''}`)
   },

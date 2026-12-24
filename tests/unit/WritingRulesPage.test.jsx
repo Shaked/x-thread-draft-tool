@@ -24,6 +24,26 @@ describe('the list of rules', () => {
     expect(screen.getByRole('link', { name: 'New rule' })).toHaveAttribute('href', '/settings/rules/new')
   })
 
+  it('with presets, says which rules are only for one, and can show the rules of one preset', async () => {
+    const hebrew = { ...OWN, id: 'r-he', title: 'Hebrew only', presets: ['X thread, Hebrew'] }
+    const other = { ...OWN, id: 'r-li', title: 'LinkedIn only', presets: ['LinkedIn'] }
+    writingRulesApi.list.mockResolvedValue({ rules: [...rules(), hebrew, other], judge_on: false })
+    const user = open()
+    const own = await screen.findByRole('region', { name: 'הכללים שלי' })
+    expect(own).toHaveTextContent('Only for X thread, Hebrew')
+    await user.selectOptions(screen.getByLabelText('Show'), 'Rules for LinkedIn')
+    expect(within(own).queryByRole('link', { name: 'Hebrew only' })).toBeNull()
+    for (const name of ['LinkedIn only', 'בלי הייפ']) expect(within(own).getByRole('link', { name })).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Show'), 'All rules')
+    expect(within(own).getByRole('link', { name: 'Hebrew only' })).toBeInTheDocument()
+  })
+
+  it('has no preset filter while no rule names a preset', async () => {
+    open()
+    await screen.findByRole('region', { name: 'הכללים שלי' })
+    expect(screen.queryByLabelText('Show')).toBeNull()
+  })
+
   it('turns a rule off at once, and back on when the save fails', async () => {
     const user = open()
     const button = await screen.findByRole('switch', { name: 'Use rule: בלי הייפ' })
