@@ -100,7 +100,7 @@ function Categories({ rules, setRules }) {
                   to={`${RULES}/${encodeURIComponent(rule.id)}`}
                   meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity)]}
                   actionsInline
-                  actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} disabled={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}
+                  actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} busy={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}
                 />
               ))}
             </List>

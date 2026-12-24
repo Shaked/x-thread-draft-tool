@@ -77,7 +77,8 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
       if (failed.status === 412) {
         const newest = await ask({ title: 'This rule changed elsewhere', body: 'Load the newest version? What you typed here is lost.', confirmLabel: 'Load newest', tone: 'danger' })
         if (newest) onReload()
-      } else if (failed.status >= 400 && failed.status < 500) refuse(failed.message)
+      } else if (failed.status === 404) refuse('This rule does not exist any more.')
+      else if (failed.status >= 400 && failed.status < 500) refuse(failed.message)
       else toast({ message: 'Could not save the rule. Try again.', tone: 'danger' })
     }
   }
@@ -89,7 +90,9 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
     try {
       await writingRulesApi.remove(rule.id)
       leave(removal.done)
-    } catch {
+    } catch (failed) {
+      // Already deleted somewhere else.
+      if (failed.status === 404) return leave(removal.done)
       setBusy(false)
       toast({ message: `Could not ${removal.label.toLowerCase()}. Try again.`, tone: 'danger' })
     }

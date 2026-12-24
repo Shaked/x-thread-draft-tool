@@ -143,7 +143,7 @@ describe('the rule form (#1053 Task 6)', () => {
       { matcher: 'max_length', max: 280 },
       { matcher: 'structure', assert: 'no_bare_domains' },
       { matcher: 'structure', assert: 'bullet_style', marker: '•' },
-      { matcher: 'structure', assert: 'continuation_marker', markers: ['👇', '🧵'], presence: 'forbidden' },
+      { matcher: 'structure', assert: 'continuation_marker', markers: ['👇', '(1  of)', 'more\u00a0👇'], presence: 'forbidden' },
       { matcher: 'structure', assert: 'min_posts', value: 3 }
     ]
     const rules = configs.map((config) => checkRule(withConfig(config, { category: 'My own', severity: 'error', examples: [{ expect: 'fail', posts: ['a\n---\nb', ''] }] })))
@@ -152,8 +152,14 @@ describe('the rule form (#1053 Task 6)', () => {
     }
   })
 
-  it('puts an error at its field, and names the line of a list', () => {
-    expect(errorOf('save[0]: config.words[2] must be text of 1 to 100 characters')).toEqual({ field: 'config.words', text: 'Line 3 must be text of 1 to 100 characters.' })
+  it('keeps the inner spaces of an entry when another one is added', () => {
+    const rule = checkRule(withConfig({ matcher: 'structure', assert: 'continuation_marker', markers: ['(1  of)'], presence: 'required' }))
+    const form = formOf(rule)
+    expect(ruleOf({ ...form, markers: `${form.markers}\n\n👇 ` }).config.markers).toEqual(['(1  of)', '👇'])
+  })
+
+  it('puts an error at its field, and names the entry of a list', () => {
+    expect(errorOf('save[0]: config.words[2] must be text of 1 to 100 characters')).toEqual({ field: 'config.words', text: 'Entry 3 must be text of 1 to 100 characters.' })
     expect(errorOf('examples[1].posts[0] must be text of at most 2000 characters')).toEqual({ field: 'examples[1].posts[0]', text: 'Must be text of at most 2000 characters.' })
     expect(errorOf('save[0]: config.pattern cannot be used: missing )')).toEqual({ field: 'config.pattern', text: 'Cannot be used: missing ).' })
     for (const whole of ['rule must be at most 32 KB', 'Writing rules are not turned on for this account.']) expect(errorOf(whole)).toEqual({ field: null, text: whole })

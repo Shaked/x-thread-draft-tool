@@ -43,7 +43,7 @@
 }
 
 @media (hover: hover) {
-  .ui-switch:not(:disabled):hover .ui-switch__track {
+  .ui-switch:hover .ui-switch__track {
     border-color: var(--color-accent-hover);
   }
 }
@@ -53,7 +53,7 @@
   outline-offset: calc(var(--focus-ring-width) * -1);
 }
 
-.ui-switch:disabled {
+.ui-switch[aria-disabled='true'] {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }

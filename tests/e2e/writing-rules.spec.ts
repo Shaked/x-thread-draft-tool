@@ -44,7 +44,7 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     const use = page.getByRole('switch', { name: `Use rule: ${title}` })
     await use.click()
     await expect(use).toHaveAttribute('aria-checked', 'false')
-    await expect(use).toBeEnabled()
+    await expect(use).not.toHaveAttribute('aria-disabled', 'true')
     await page.reload()
     await expect(use).toHaveAttribute('aria-checked', 'false')
 

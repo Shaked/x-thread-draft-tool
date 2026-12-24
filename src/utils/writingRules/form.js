@@ -3,7 +3,8 @@ import { CATEGORIES, SCOPES } from './format.js'
 
 export const AI = 'llm_eval'
 const APP = 'deterministic'
-export const NEW_CATEGORY = 'new category'
+/** Starts with a space, so no real category, which is trimmed, can equal it. */
+export const NEW_CATEGORY = ' new'
 
 export const CHECKERS = [{ value: APP, label: 'The app' }, { value: AI, label: 'An AI' }]
 export const LEVELS = [{ value: 'warning', label: 'Warning' }, { value: 'error', label: 'Error' }]
@@ -47,8 +48,9 @@ export const countsThread = (form) => form.checker === APP && (form.check === 'm
 export const hasMarks = (form) => form.checker === APP && form.check === 'no_open_marks'
 
 const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
-// The engine takes any white space for a space, so a phrase stays on its one line.
-const asLines = (items) => items.map((item) => item.replace(/\s+/g, ' ')).join('\n')
+const asLines = (items) => items.map((item) => item.replace(/\s*\n\s*/g, ' ')).join('\n')
+// A list nobody edited is saved as it was stored: a line break inside an item shows as a space.
+const listOf = (form, key) => (form.stored[key] && asLines(form.stored[key]) === form[key] ? form.stored[key] : lines(form[key]))
 
 let made = 0
 const newKey = () => (made += 1)
@@ -58,7 +60,7 @@ export const newExample = ({ expect = 'pass', posts = [''], open_marks = 0 } = {
 const EMPTY = {
   title: '', description: '', checker: APP, scope: 'post', severity: 'warning', category: 'vocabulary', newCategory: '',
   check: 'banned_words', question: '', words: '', part: false, prefixes: false, number: '', marker: '', markers: '', presence: 'required',
-  pattern: '', ignoreCase: false, must: 'not_match', examples: []
+  pattern: '', ignoreCase: false, must: 'not_match', examples: [], stored: {}
 }
 
 /** The form of a rule, or an empty form. */
@@ -69,19 +71,19 @@ export function formOf(rule) {
   const typed = {
     title, description, checker, scope, severity, category, ...same,
     check: assert ?? matcher, words: words && asLines(words), part: match === 'part', prefixes, ignoreCase,
-    number: (max ?? value)?.toString(), markers: markers && asLines(markers), examples: examples.map(newExample)
+    number: (max ?? value)?.toString(), markers: markers && asLines(markers), examples: examples.map(newExample), stored: { words, markers }
   }
   return { ...EMPTY, ...Object.fromEntries(Object.entries(typed).filter(([, field]) => field !== undefined)) }
 }
 
 const MATCHER_CONFIG = {
-  banned_words: (form) => ({ words: lines(form.words), match: form.part ? 'part' : 'word', hebrew_prefixes: form.prefixes }),
+  banned_words: (form) => ({ words: listOf(form, 'words'), match: form.part ? 'part' : 'word', hebrew_prefixes: form.prefixes }),
   regex: (form) => ({ pattern: form.pattern, ignore_case: form.ignoreCase, must: form.must }),
   max_length: (form) => ({ max: Number(form.number) })
 }
 const ASSERT_CONFIG = {
   bullet_style: (form) => ({ marker: form.marker }),
-  continuation_marker: (form) => ({ markers: lines(form.markers), presence: form.presence })
+  continuation_marker: (form) => ({ markers: listOf(form, 'markers'), presence: form.presence })
 }
 
 function configOf(form) {
@@ -111,13 +113,13 @@ export function ruleOf(form) {
 
 /**
  * Where an error of checkRule() or of the server belongs: { field, text }. The text drops the name of the field, which the form shows as
- * its label. A line of a list is named by its number. `field` is null when the message is not about one field.
+ * its label. An entry of a list is named by its number. `field` is null when the message is not about one field.
  */
 export function errorOf(message) {
   const found = /^(?:save\[0\]: )?((?:config\.)?[a-z_]+)((?:\[\d+\]|\.[a-z_]+)*) ((?:must|cannot|has) .+)$/s.exec(message)
   if (!found || found[1] === 'rule') return { field: null, text: message.replace(/^save\[0\]: /, '') }
   const [, name, rest, problem] = found
-  const line = name.startsWith('config.') ? /^\[(\d+)\]$/.exec(rest) : null
-  if (line) return { field: name, text: `Line ${Number(line[1]) + 1} ${problem}.` }
+  const entry = name.startsWith('config.') ? /^\[(\d+)\]$/.exec(rest) : null
+  if (entry) return { field: name, text: `Entry ${Number(entry[1]) + 1} ${problem}.` }
   return { field: name + rest, text: `${problem[0].toUpperCase()}${problem.slice(1)}.` }
 }

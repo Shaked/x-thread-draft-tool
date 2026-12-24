@@ -69,7 +69,8 @@ describe('the list of rules', () => {
     await user.click(button)
     expect(writingRulesApi.save).toHaveBeenCalledWith({ id: OWN.id, enabled: false })
     await waitFor(() => expect(button).toHaveAttribute('aria-checked', 'false'))
-    await waitFor(() => expect(button).toBeEnabled())
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(button).toHaveFocus()
     writingRulesApi.save.mockRejectedValue(failure(500, 'no'))
     await user.click(button)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn the rule on.')
@@ -162,6 +163,18 @@ describe('the rule form', () => {
     open('/settings/rules/default%3Aclarity')
     expect(await screen.findByLabelText('Question')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^(Delete|Reset) rule$/ })).toBeNull()
+  })
+
+  it('says that a rule deleted elsewhere is gone, and takes a second delete as done', async () => {
+    writingRulesApi.save.mockRejectedValue(failure(404, 'save[0].id is not a writing rule of this account'))
+    writingRulesApi.remove.mockRejectedValue(failure(404, 'gone'))
+    const user = open(`/settings/rules/${OWN.id}`)
+    await screen.findByLabelText('Name')
+    await save(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This rule does not exist any more.')
+    await user.click(screen.getByRole('button', { name: 'Delete rule' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete rule' }))
+    await listShows()
   })
 
   it('says so when the rule is gone', async () => {

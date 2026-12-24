@@ -478,9 +478,9 @@ Some components have a second implementation behind the Components feature flag 
 | `checked` | boolean | required | |
 | `onChange` | function | required | Gets the new boolean. The change is saved at once; a form uses `Checkbox`. |
 | `label` | string | required | The accessible name, with the object ("Use rule: No dashes"). |
-| `disabled` | boolean | `false` | |
+| `busy` | boolean | `false` | A change is being saved: half opacity, `aria-disabled`, clicks ignored, focus kept. |
 
-- States: a `role="switch"` button, 44 x 44. Off: an outline, the thumb at the inline start; on: filled with the accent colour, the thumb at the inline end, so colour is not the only signal. Hover, focus-visible, disabled.
+- States: a `role="switch"` button, 44 x 44. Off: an outline, the thumb at the inline start; on: filled with the accent colour, the thumb at the inline end, so colour is not the only signal. Hover, focus-visible, busy.
 - Example: `<Switch label="Use rule: No dashes" checked={rule.enabled} onChange={turn} />`
 
 ## SegmentedControl
