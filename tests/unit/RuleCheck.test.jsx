@@ -91,13 +91,15 @@ describe('Check rules', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('region', { name: 'Post 2' })).toBeInTheDocument()
     expect(ruleCheckApi.read).toHaveBeenCalledTimes(2)
+    rerender(at([POSTS[0], { ...POSTS[1], text: 'new', images: [{ url: 'https://example.com/a.png' }] }]))
+    expect(screen.getByRole('alert')).toHaveTextContent('The draft changed after this check.')
   })
 
   it('checks a locked draft in the browser and sends nothing of it', async () => {
-    writingRulesApi.list.mockResolvedValue([
+    writingRulesApi.list.mockResolvedValue({ rules: [
       { id: 'r1', title: 'No hype', severity: 'warning', scope: 'post', enabled: true, check_type: 'deterministic', config: { matcher: 'banned_words', words: ['hello'], match: 'word', hebrew_prefixes: false } },
       { ...QUESTION, id: 'default:voice', scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it human?' } }
-    ])
+    ] })
     const user = open({ locked: true })
     await check(user)
     expect(await screen.findByRole('region', { name: 'Post 1' })).toHaveTextContent('No hype')

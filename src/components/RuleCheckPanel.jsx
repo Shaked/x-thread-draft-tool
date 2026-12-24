@@ -19,11 +19,12 @@ const CHANGED = { draft_changed: 'The draft changed. Close this and check again.
 // The server's own words for a refusal (it has a code), else what the caller says.
 const wordsOf = (failed, otherwise) => CHANGED[failed.code] ?? (failed.code ? failed.message : otherwise)
 
-const textOf = (posts) => JSON.stringify(posts.map(({ id, text }) => [id, text]))
+// What a rule can look at in the posts.
+const contentOf = (posts) => JSON.stringify(posts.map(({ id, text, images, embeddedTweet }) => [id, text, (images ?? []).map((image) => image?.url ?? image), embeddedTweet ?? null]))
 
 /** A locked draft is checked in this browser: its text is never sent, so the questions for an AI are only counted. */
 async function checkHere(posts) {
-  const [rules, { runRules }] = await Promise.all([writingRulesApi.list(), import('../utils/writingRules/engine')])
+  const [{ rules }, { runRules }] = await Promise.all([writingRulesApi.list(), import('../utils/writingRules/engine')])
   const { questions, ...result } = runRules(rules, { posts })
   return { ...result, questions: [], notAsked: questions.length, judge_on: false }
 }
@@ -32,7 +33,7 @@ async function checkHere(posts) {
 function useCheck({ draftId, posts, locked, flush }) {
   const [check, setCheck] = useState(null)
   const [failure, setFailure] = useState(null)
-  // The text that was checked: another app can change the draft while the panel is open.
+  // The posts that were checked: another app can change the draft while the panel is open.
   const [checked, setChecked] = useState(null)
   const latest = useRef(null)
   useEffect(() => {
@@ -45,7 +46,7 @@ function useCheck({ draftId, posts, locked, flush }) {
       if (!locked && (await latest.current.flush()) !== true) return setFailure('Your edits are not saved yet, so nothing was checked. Try again, or close this to see why.')
       const { posts: now } = latest.current
       const answer = await (locked ? checkHere(now) : ruleCheckApi.read(draftId))
-      setChecked(textOf(now))
+      setChecked(contentOf(now))
       setCheck(answer)
     } catch (failed) {
       setFailure(wordsOf(failed, 'Could not check the draft.'))
@@ -56,7 +57,7 @@ function useCheck({ draftId, posts, locked, flush }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the check runs when the panel opens
     load()
   }, [load])
-  return { check, setCheck, failure, load, changed: check !== null && checked !== textOf(posts) }
+  return { check, setCheck, failure, load, changed: check !== null && checked !== contentOf(posts) }
 }
 
 /** What the panel of "Check rules" shows. `onGo({ index, range })` closes it and goes to that post. */

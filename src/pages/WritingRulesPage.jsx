@@ -38,21 +38,25 @@ export default function WritingRulesPage() {
   return id === undefined ? <RuleList /> : <RuleEditor key={id} id={id} />
 }
 
-/** The rules of the account: null while they load. `load` asks again. */
+/** The rules of the account: null while they load. `judgeOn`: the server can ask Jev. `load` asks again. */
 function useRules(options) {
   const [rules, setRules] = useState(null)
+  const [judgeOn, setJudgeOn] = useState(false)
   const [failed, setFailed] = useState(false)
   const examples = options?.examples ?? false
   const load = useCallback(() => {
     setFailed(false)
     setRules(null)
-    return switchesDone().then(() => writingRulesApi.list({ examples })).then(setRules, () => setFailed(true))
+    return switchesDone().then(() => writingRulesApi.list({ examples })).then((data) => {
+      setJudgeOn(data.judge_on === true)
+      setRules(data.rules)
+    }, () => setFailed(true))
   }, [examples])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load of the page
     load()
   }, [load])
-  return { rules, setRules, failed, load }
+  return { rules, setRules, judgeOn, failed, load }
 }
 
 function Loading({ failed, load }) {
@@ -60,16 +64,16 @@ function Loading({ failed, load }) {
 }
 
 function RuleList() {
-  const { rules, setRules, failed, load } = useRules()
+  const { rules, setRules, judgeOn, failed, load } = useRules()
   return (
     <Page width="narrow">
       <PageHeader title="Writing rules" back={{ to: '/', label: 'Back to drafts' }} actions={<Button variant="primary" icon="plus" ariaLabel="New rule" to={`${RULES}/new`}>New rule</Button>} />
-      {rules === null ? <Loading failed={failed} load={load} /> : <Categories rules={rules} setRules={setRules} />}
+      {rules === null ? <Loading failed={failed} load={load} /> : <Categories rules={rules} setRules={setRules} judgeOn={judgeOn} />}
     </Page>
   )
 }
 
-function Categories({ rules, setRules }) {
+function Categories({ rules, setRules, judgeOn }) {
   const toast = useToast()
   const [saving, setSaving] = useState([])
 
@@ -91,21 +95,25 @@ function Categories({ rules, setRules }) {
 
   const [tests, setTests] = useState(null)
   const [testing, setTesting] = useState(false)
-  const byApp = rules.filter((rule) => rule.check_type !== AI)
+  const idsOf = (byAi) => rules.filter((rule) => (rule.check_type === AI) === byAi).map((rule) => rule.id)
   const runTests = async () => {
     if (testing) return
     setTesting(true)
+    const ask = (ids, options) => (ids.length > 0 ? writingRulesApi.test(ids, options) : {})
+    let results
     try {
-      const results = byApp.length > 0 ? await writingRulesApi.test(byApp.map((rule) => rule.id)) : {}
-      setTests(Object.fromEntries(Object.entries(results).map(([id, result]) => [id, testOf(result)])))
+      results = await ask(idsOf(false))
+      // Jev comes second: its calls are counted, so it is not asked when the app cannot test. When Jev fails, the app's results stay.
+      if (judgeOn) results = { ...results, ...await ask(idsOf(true), { judge: true }) }
     } catch (failed) {
-      // A rule in the list was deleted somewhere else.
-      toast({ message: failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : 'Could not test the rules. Try again.', tone: 'danger' })
-    } finally {
-      setTesting(false)
+      // 404: a rule in the list was deleted somewhere else. A refusal of the judge has a code and its own words.
+      const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : results && failed.code ? failed.message : 'Could not test the rules. Try again.'
+      toast({ message: words, tone: 'danger' })
     }
+    if (results) setTests(Object.fromEntries(Object.entries(results).map(([id, result]) => [id, testOf(result)])))
+    setTesting(false)
   }
-  const summary = tests && testSummary(Object.values(tests), rules.length - byApp.length)
+  const summary = tests && testSummary(Object.values(tests), idsOf(true).filter((id) => !tests[id]).length)
 
   const groups = categoriesOf(rules)
     .map((category) => ({ category, own: rules.filter((rule) => rule.category === category) }))
@@ -116,6 +124,7 @@ function Categories({ rules, setRules }) {
         <Inline>
           <Button loading={testing} onClick={runTests}>Test rules</Button>
         </Inline>
+        {judgeOn && idsOf(true).length > 0 && <p>Sends every rule checked by an AI, on or off, with its examples, to Jev, an outside service.</p>}
         {summary && <Banner tone={summary.tone}>{summary.text}</Banner>}
       </Stack>
       {groups.map(({ category, own }) => (

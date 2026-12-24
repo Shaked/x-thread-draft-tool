@@ -7,7 +7,7 @@ import { authApi } from '../../src/utils/api'
 vi.mock('../../src/utils/api', () => ({
   authApi: { providers: vi.fn(() => new Promise(() => {})), me: vi.fn(() => new Promise(() => {})) },
   draftsApi: { list: vi.fn(() => new Promise(() => {})) },
-  writingRulesApi: { list: vi.fn(async () => []) },
+  writingRulesApi: { list: vi.fn(async () => ({ rules: [], judge_on: false })) },
   adminApi: { flags: vi.fn(() => new Promise(() => {})) }
 }))
 
