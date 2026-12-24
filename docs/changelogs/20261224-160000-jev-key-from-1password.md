@@ -5,6 +5,7 @@
 
 Use: Run the workflow Sync secrets on GitHub.
 Area: Security
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1070
 Screenshot: not needed, one sentence removed from the privacy page
 
 ## Technical details
