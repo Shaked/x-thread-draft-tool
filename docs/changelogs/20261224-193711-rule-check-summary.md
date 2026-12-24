@@ -1,6 +1,6 @@
 # The rule check's top line covers every answer
 
-- The box at the top of Check rules now counts the questions for an AI too: it is green only when no rule and no question has a problem or is still open.
+- The box at the top of Check rules now counts the questions for an AI too: green means no problems, and nothing is left to check or answer.
 - Posts that share an answer are one row with a button for each post, not one row per post.
 - Questions that need a look come first, and Hebrew rule names line up with the rest of the panel.
 
