@@ -6,6 +6,7 @@
 
 Use: Nothing to do. To run it by hand, start the workflow Rule check with the real Jev on GitHub.
 Area: Editor
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1080
 Screenshot: not needed, tests only
 
 ## Technical details
