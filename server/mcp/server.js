@@ -4,7 +4,7 @@
 import { logError } from '../log-error.js'
 import { runAs } from '../caller-context.js'
 import { HttpError } from '../http.js'
-import { adminListReason, callTool, hasTool, isAdminCaller, isAdminToolName, listTools } from './tools.js'
+import { adminListReason, callTool, hasTool, isAdminCaller, isAdminToolName, isRulesToolName, listTools } from './tools.js'
 import { getPrompt, listPrompts } from './prompts.js'
 import { getSkill, listSkillResources, listSkills, readSkillResource } from './skills.js'
 import { listUiResources, readUiResource } from './ui/index.js'
@@ -108,7 +108,7 @@ const argumentsOf = (params) => params.arguments ?? {}
 function isCountedToolCall(message) {
   if (message.method !== 'tools/call') return false
   const params = paramsOf(message)
-  return typeof params.name === 'string' && hasTool(params.name) && isPlainObject(argumentsOf(params))
+  return typeof params.name === 'string' && (hasTool(params.name) || isRulesToolName(params.name)) && isPlainObject(argumentsOf(params))
 }
 
 /** Reads and validates the JSON-RPC envelope. Returns { message } or { response } for the error to send. */
@@ -287,10 +287,11 @@ async function dispatch(message, ctx) {
       // #984: the flag mcp_write_card for this caller decides the write tools' view, so the list is shared only when it is the default.
       // The admin connection's list differs from everyone else's, so a shared cache must not keep it.
       const writeCard = ctx.caller.writeCard === true
+      const writingRules = ctx.caller.writingRules === true
       return {
-        tools: listTools(ctx.caller, ctx.origin, { writeCard }),
+        tools: listTools(ctx.caller, ctx.origin, { writeCard, writingRules }),
         ttlMs: LIST_TTL_MS,
-        cacheScope: reason === null || writeCard ? 'private' : 'public'
+        cacheScope: reason === null || writeCard || writingRules ? 'private' : 'public'
       }
     }
     case 'prompts/list':

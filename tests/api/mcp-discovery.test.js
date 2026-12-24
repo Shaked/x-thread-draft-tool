@@ -14,6 +14,7 @@ import { changeMeta, changesText } from '../../server/mcp/edit-result.js'
 import { stateLine } from '../../server/mcp/state-line.js'
 import { WRITE_TOOLS } from '../eval/mcp-default-use.eval.mjs'
 import { MODES, NAMES_CONNECTOR, POOLS, buildDocs, checkAgainst, clientScores, computeAllStats, computeStats, evaluate, formatClientTable, formatTable, loadStats, modeFor, planRefresh, rank, statsKey, tokenize } from '../eval/discovery/score.mjs'
+import { compareRules, formatComparison, loadRulesBaseline, loadRulesStats, rulesCorpus } from '../eval/discovery/rules.mjs'
 import { fenceProblems, formatEval, formatEvalTable } from '../eval/discovery/format.mjs'
 
 const dir = new URL('../eval/discovery/', import.meta.url)
@@ -233,6 +234,25 @@ describe('frozen corpus statistics', () => {
     expect(withTool.lowered).toEqual(plan.lowered)
     // A refresh with the live text and the stored statistics lowers nothing.
     expect(planRefresh({ baseline, oldStats: stats, newStats: computeAllStats({ tools, admin, instructions: INSTRUCTIONS }), next: before }).lowered).toEqual([])
+  })
+})
+
+// #1053: an account with the flag writing_rules sees four more tools. That list has its own phrases, statistics and floors.
+describe('the list with the writing rules tools', () => {
+  it('keeps its recorded floors, and a rules tool takes at most the recorded normal phrases', async () => {
+    const corpus = await rulesCorpus()
+    const report = evaluate({ ...corpus, stats: loadRulesStats() })
+    const normal = evaluate({ tools, instructions: INSTRUCTIONS, intents, negatives, admin: listAdminTools() })
+    const rows = compareRules(normal, report, corpus.own)
+    console.log(formatComparison(rows))
+    const failures = checkAgainst(report, loadRulesBaseline())
+    expect(failures, failures.join('\n')).toEqual([])
+    for (const { mode, lang, before, after, taken } of rows) {
+      expect(before.top1 - after.top1, `${mode} ${lang}: normal phrases lost`).toBeLessThanOrEqual(3)
+      expect(taken.length, taken.join('\n')).toBeLessThanOrEqual(lang === 'en' ? 1 : 2)
+    }
+    expect(corpus.own.flatMap((intent) => intent.phrases).every(({ expect: names }) => names.every((name) => corpus.tools.some((tool) => tool.name === name)))).toBe(true)
+    expect(formatEval(clients, { instructions: INSTRUCTIONS, tools: corpus.tools, prompts: listPrompts(), getPrompt, skillText: '', threadText, editText: (before, after) => changesText(changeMeta(before, after)), stateLine, viewLabels: labels() }).problems).toEqual([])
   })
 })
 

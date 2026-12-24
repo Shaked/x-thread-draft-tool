@@ -475,7 +475,7 @@ An error names the item and the field (`save[0]: config.words must be a list of 
 # Check a draft. "findings" come from the app; "questions" are for you to judge.
 curl -s $BASE/api/drafts/$ID/rule-check -H "Authorization: Bearer $TOKEN"
 # → { "version", "findings": [{ "rule_id", "post_id", "start", "end", "match", "message" }], "counts", "truncated", "unfinished",
-#     "questions": [{ "rule_id", "rule_version", "question", "post_ids", "answers": [...] }], "unanswered": [rule ids] }
+#     "questions": [{ "rule_id", "rule_version", "scope", "question", "post_ids", "answers": [...] }], "unanswered": [rule ids] }
 
 # Send your answers, all or nothing. A post that the rule covers and that is not in "failures" passed.
 curl -s -X POST $BASE/api/drafts/$ID/rule-check/verdicts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
