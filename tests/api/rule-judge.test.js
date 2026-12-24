@@ -135,9 +135,32 @@ describe('asking Jev about a draft', () => {
     const check = await judge({ version, post_id: 'p2' })
     expect(Object.keys(requests[1].body.state)).toEqual(['post_1_2'])
     expect(requests[1].init.body).not.toMatch(/first-text|third-text|whole thread|post_1_1|post_1_3/)
-    expect(answerOf(check, 'default:voice')).toMatchObject({ status: 'current', result: 'fail', posts: [{ post_id: 'p1', result: 'pass' }, { post_id: 'p2', result: 'fail' }, { post_id: 'p3', result: 'pass' }] })
+    expect(answerOf(check, 'default:voice')).toMatchObject({ status: 'partial', result: 'fail', posts: [{ post_id: 'p1', result: 'pass' }, { post_id: 'p2', result: 'fail' }, { post_id: 'p3', result: 'pass' }] })
     expect(answerOf(check, 'default:clarity')).toMatchObject({ status: 'partial', result: 'fail', posts: [{ post_id: 'p2' }] })
     expect(answerOf(check, 'default:thread_structure')).toBeUndefined()
+  })
+
+  it('a pass is not current after another post that Jev saw changed, until the whole draft is judged again', async () => {
+    await judge({ rule_ids: ['default:source_fidelity'] })
+    const posts = POSTS()
+    posts[0].text = 'another source'
+    await edit({ posts })
+    const one = await judge({ version: 2, rule_ids: ['default:source_fidelity'], post_id: 'p1' })
+    expect(answerOf(one, 'default:source_fidelity')).toMatchObject({ status: 'partial', result: 'pass', posts: [{ post_id: 'p1' }, { post_id: 'p2' }, { post_id: 'p3' }] })
+    expect(one.unanswered).toContain('default:source_fidelity')
+    const all = await judge({ version: 2, rule_ids: ['default:source_fidelity'] })
+    expect(answerOf(all, 'default:source_fidelity').status).toBe('current')
+  })
+
+  it('posts that were each judged alone make a current answer, and a change elsewhere leaves it', async () => {
+    const rule = await make({ scope: 'first_post' })
+    expect(answerOf(await judge({ rule_ids: [rule.id] }), rule.id).status).toBe('current')
+    const posts = POSTS()
+    posts[2].text = 'changed'
+    await edit({ posts })
+    expect(answerOf(await read(), rule.id).status).toBe('current')
+    for (const id of ['p1', 'p2', 'p3']) await judge({ version: 2, rule_ids: ['default:voice'], post_id: id })
+    expect(answerOf(await read(), 'default:voice').status).toBe('current')
   })
 
   it('an answer is outdated when all its text or its rule changed', async () => {

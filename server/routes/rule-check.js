@@ -99,13 +99,18 @@ async function openCheck(session, stored, run = query) {
 
 const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
 
-/** Asks Jev, and gives the entries of a stored answer by rule id. Each post has its own digest, so that one post can be judged again alone. */
+/**
+ * Asks Jev, and gives the entries of a stored answer by rule id. Each post has its own digest, so that one post can be judged again alone.
+ * `thread` is the digest of the whole draft when Jev saw other posts next to it, and null when it saw this post alone.
+ */
 async function jevEntries(session, draft, questions) {
   const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft)), count: counterOf(session) })
+  const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
+  const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
   for (const { id, index, result, probability } of answers) {
     const post = index === null ? null : draft.posts[index]
-    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts) }])
+    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread }])
   }
   return byRule
 }
@@ -117,10 +122,15 @@ function liveEntries({ rule_version, body }, question, draft) {
   return (question.post_ids ?? [null]).map(current).filter(Boolean)
 }
 
-/** Jev's answer as the API shows it: `partial` when some posts in scope have no current result. It has no words, so `failures` is empty. */
+/**
+ * Jev's answer as the API shows it. It has no words, so `failures` is empty. `partial`: some posts in scope have no current result, or
+ * were judged next to other posts that changed since, such as a source. Then the question is still open.
+ */
 function shownJev(answer, question, draft) {
   const live = liveEntries(answer, question, draft)
-  const status = live.length === 0 ? 'outdated' : live.length < (question.post_ids?.length ?? 1) ? 'partial' : 'current'
+  const whole = digestOf(draft.posts)
+  const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
+  const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
   return {
     judge: answer.judge, rule_version: answer.rule_version, status, result: overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result)), failures: [],
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,
