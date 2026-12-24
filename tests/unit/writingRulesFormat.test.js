@@ -191,6 +191,7 @@ describe('a rule test in words', () => {
     const right = test(['fail', 'fail'])
     expect(testSummary([right, right], 1)).toEqual({ tone: 'success', text: '2 rules passed. 1 rule checked by an AI: not tested here.' })
     expect(testSummary([right, test(['fail', 'pass']), test(['pass', null]), test()], 0)).toEqual({ tone: 'warning', text: '1 rule failed. 1 rule passed. 1 rule did not finish. 1 rule without examples.' })
+    expect(testSummary([right, right], 1, true)).toEqual({ tone: 'warning', text: '2 rules passed. 1 rule not tested.' })
     expect(testSummary([], 7)).toEqual({ tone: 'info', text: '7 rules checked by an AI: not tested here.' })
   })
 })

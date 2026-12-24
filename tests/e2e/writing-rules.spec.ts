@@ -193,9 +193,13 @@ test('full run: an AI app adds a rule and checks a draft, its owner sees both on
     await expect(theirPage.getByRole('link', { name: 'Writing rules' })).toHaveCount(0)
     await expect(theirPage.getByText(title)).toHaveCount(0)
   } finally {
-    if (ruleId) await app.raw('edit_writing_rules', { delete: [ruleId] })
-    await owner.close()
-    await stranger.close()
-    await setFlag(request, cookie, 'off')
+    // The rule can only be deleted while the flag is on, and the flag must go off whatever happens.
+    try {
+      if (ruleId) await app.raw('edit_writing_rules', { delete: [ruleId] })
+      await owner.close()
+      await stranger.close()
+    } finally {
+      await setFlag(request, cookie, 'off')
+    }
   }
 })

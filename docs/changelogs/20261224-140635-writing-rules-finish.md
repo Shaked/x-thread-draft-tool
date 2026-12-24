@@ -1,11 +1,11 @@
 # Writing rules are complete, and still switched off
 
-- When a request to Jev fails in "Test rules", the other results now stay, and each rule without a result says "Not tested".
+- "Test rules" now keeps every result it got from Jev, and marks the other rules "Not tested".
 - The whole feature now has one test from start to end. It stays off until the admin turns it on.
 
 Use: Open Writing rules and tap Test rules.
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1067
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1068
 
 ## Technical details
 

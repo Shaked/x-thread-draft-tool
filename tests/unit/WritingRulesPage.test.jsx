@@ -46,14 +46,14 @@ describe('the list of rules', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not test every rule. Try again.')
 
     const examples = [{ expect: 'fail', result: 'fail' }, { expect: 'fail', result: 'pass' }, { expect: 'pass', result: 'pass' }].map((one, i) => ({ example_index: i, ...one }))
-    writingRulesApi.test.mockResolvedValue({ results: { [OWN.id]: { rule_id: OWN.id, score: { caught: 1, missed: 1, passed: 1, false_alarms: 0, unscored: 0 }, examples } } })
+    writingRulesApi.test.mockResolvedValue({ results: { [OWN.id]: { rule_id: OWN.id, score: { caught: 1, missed: 1, passed: 1, false_alarms: 0, unscored: 0 }, examples }, 'default:open_marks': { rule_id: 'default:open_marks', examples: [] } } })
     await user.click(button)
     const own = screen.getByRole('region', { name: 'הכללים שלי' })
     expect(await within(own).findByText('Test failed')).toBeInTheDocument()
     expect(own).toHaveTextContent('Caught 1 of 2Passed 1 of 1Wrong on example 2')
     const byApp = rules().filter((rule) => rule.check_type === 'deterministic')
     expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id))
-    expect(screen.getByText(`1 rule failed. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
+    expect(screen.getByText(`1 rule failed. 1 rule without examples. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
   })
 
   it('asks Jev about the rules for an AI when the server can, and keeps the results of the app when Jev does not answer', async () => {
@@ -78,6 +78,7 @@ describe('the list of rules', () => {
     // One request to Jev worked and one did not: its results stay, and the rules of the other say that they were not tested.
     expect(rowOf('default:clarity')).toHaveTextContent('Test passed')
     expect(rowOf('default:voice')).toHaveTextContent('Not tested')
+    expect(screen.getByText(`2 rules passed. ${rules().length - 2} rules not tested.`)).toBeInTheDocument()
 
     // Jev's calls are counted: when the app cannot test, Jev is not asked.
     writingRulesApi.test.mockClear()

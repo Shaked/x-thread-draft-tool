@@ -94,6 +94,7 @@ function Categories({ rules, setRules, judgeOn }) {
   }
 
   const [tests, setTests] = useState(null)
+  const [incomplete, setIncomplete] = useState(false) // a request of the last test did not work
   const [testing, setTesting] = useState(false)
   const idsOf = (byAi) => rules.filter((rule) => (rule.check_type === AI) === byAi).map((rule) => rule.id)
   const runTests = async () => {
@@ -110,10 +111,13 @@ function Categories({ rules, setRules, judgeOn }) {
       toast({ message: words, tone: 'danger' })
     }
     const results = Object.entries({ ...app.results, ...jev.results })
-    if (results.length > 0) setTests(Object.fromEntries(results.map(([id, result]) => [id, testOf(result)])))
+    if (results.length > 0) {
+      setTests(Object.fromEntries(results.map(([id, result]) => [id, testOf(result)])))
+      setIncomplete(Boolean(failed))
+    }
     setTesting(false)
   }
-  const summary = tests && testSummary(Object.values(tests), idsOf(true).filter((id) => !tests[id]).length)
+  const summary = tests && testSummary(Object.values(tests), rules.filter((rule) => !tests[rule.id]).length, incomplete)
 
   const groups = categoriesOf(rules)
     .map((category) => ({ category, own: rules.filter((rule) => rule.category === category) }))

@@ -58,7 +58,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
 
 Only the admin does these steps, on `/admin/flags`, section "Writing rules". No agent sets the audience to Everyone on Production.
 
-1. Set the value to on and leave the audience at Admin only. Without the key for Jev everything works but "Judge".
+1. Set the value to on and leave the audience at Admin only. Without the key for Jev, AI apps still answer the questions; "Judge", `judge: true` and "Test rules" for the rules checked by an AI do not work.
 2. Put the key for Jev in 1Password and copy it to Vercel (`docs/operations/secrets.md`). It counts from the next deployment.
 3. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
 4. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
