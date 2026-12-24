@@ -24,7 +24,8 @@ export function ciAudience(vercelEnv) {
 
 // Central metrics (#439, M2): the ops events route accepts only the metrics-daily workflow on main.
 export const OPS_WORKFLOW_PATH = '.github/workflows/metrics-daily.yml'
-const OPS_WORKFLOW_REF = `${REPO}/${OPS_WORKFLOW_PATH}@refs/heads/main`
+// #1053: the scores of the outside judge have their own workflow, which passes on its own ops route only.
+export const JUDGE_WORKFLOW_PATH = '.github/workflows/judge-examples.yml'
 const OPS_EVENTS = new Set(['schedule', 'workflow_dispatch'])
 
 /** The audience an ops events token must carry: its own, so a CI or smoke token never passes here. */
@@ -35,6 +36,11 @@ export function opsEventsAudience(vercelEnv) {
 /** The audience of the daily step's token (O5, #336): its own, so each token works on one ops route only. */
 export function opsDailyAudience(vercelEnv) {
   return `x-thread-draft-tool-ops-daily-${vercelEnv}`
+}
+
+/** The audience of the token that asks for the judge's scores (#1053). */
+export function opsJudgeAudience(vercelEnv) {
+  return `x-thread-draft-tool-ops-judge-${vercelEnv}`
 }
 
 /**
@@ -117,11 +123,11 @@ export async function verifyCiToken(token, env = process.env) {
 }
 
 /**
- * Verifies an ops token (central metrics M2 and O5): the metrics-daily workflow on main, scheduled or
- * started by hand, on a GitHub-hosted runner. `audience` picks the route's audience (a function of
- * VERCEL_ENV, default the events one). Returns the claims, or null. Off unless CI_OIDC_ENABLED=1.
+ * Verifies an ops token (central metrics M2 and O5): one workflow on main, scheduled or started by hand, on a
+ * GitHub-hosted runner. `audience` picks the route's audience (a function of VERCEL_ENV, default the events one)
+ * and `workflow` the file that may ask (default metrics-daily). Returns the claims, or null. Off unless CI_OIDC_ENABLED=1.
  */
-export async function verifyOpsToken(token, env = process.env, audience = opsEventsAudience) {
+export async function verifyOpsToken(token, env = process.env, audience = opsEventsAudience, workflow = OPS_WORKFLOW_PATH) {
   if (env.CI_OIDC_ENABLED !== '1') return null
   const vercelEnv = env.VERCEL_ENV
   if (vercelEnv !== 'preview' && vercelEnv !== 'production') return null
@@ -136,8 +142,9 @@ export async function verifyOpsToken(token, env = process.env, audience = opsEve
   if (!OPS_EVENTS.has(claims.event_name)) return reject('ops: event not allowed')
   if (claims.runner_environment !== 'github-hosted') return reject('ops: runner not github-hosted')
   if (claims.ref !== 'refs/heads/main') return reject('ops: ref is not main')
-  if (claims.workflow_ref !== OPS_WORKFLOW_REF || claims.job_workflow_ref !== OPS_WORKFLOW_REF) {
-    return reject('ops: workflow is not metrics-daily on main')
+  const expected = `${REPO}/${workflow}@refs/heads/main`
+  if (claims.workflow_ref !== expected || claims.job_workflow_ref !== expected) {
+    return reject('ops: not the workflow of this route on main')
   }
   return claims
 }

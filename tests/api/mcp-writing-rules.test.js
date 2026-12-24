@@ -49,7 +49,7 @@ beforeEach(async () => {
   jev.mockClear()
 })
 afterEach(async () => {
-  delete process.env.TYPESAFE_API_KEY
+  delete process.env.VERCEL_OIDC_TOKEN
   vi.unstubAllGlobals()
   await db.pg.query('delete from judge_calls')
 })
@@ -206,7 +206,7 @@ describe('the check of a draft, from the text alone', () => {
 
 describe('Jev', () => {
   beforeEach(() => {
-    process.env.TYPESAFE_API_KEY = 'fake-key-for-tests'
+    process.env.VERCEL_OIDC_TOKEN = 'fake-token-for-tests'
   })
 
   it('answers only when asked, for the whole draft or one post, and the result says who judged', async () => {

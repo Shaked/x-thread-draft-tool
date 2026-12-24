@@ -1,11 +1,9 @@
-#!/usr/bin/env node
-// Scores Jev (server/judge/jev.js) on examples of the default writing rules, English and Hebrew apart (#1053 Task 4.1). It prints a
-// Markdown table of counts and every example Jev got wrong. The examples are ours: no user text is sent. Costs well under a cent.
-// Run it by the workflow "Judge examples", which has the key: node scripts/judge-examples.mjs
-import { pathToFileURL } from 'node:url'
-import { defaultRules } from '../src/utils/writingRules/defaults.js'
-import { scoreExamples } from '../src/utils/writingRules/engine.js'
-import { judgeExamples } from '../server/judge/rules.js'
+// Scores Jev (server/judge/jev.js) on examples of the default writing rules, English and Hebrew apart (#1053 Task 4.1): a Markdown
+// table of counts and every example Jev got wrong. The examples are ours: no user text is sent. Costs well under a cent.
+// The workflow "Judge examples" asks for it at POST /api/ops/judge-examples, because only the running app can sign in to Jev.
+import { defaultRules } from '../../src/utils/writingRules/defaults.js'
+import { scoreExamples } from '../../src/utils/writingRules/engine.js'
+import { judgeExamples } from './rules.js'
 
 // The defaults have few Hebrew examples, so these fill in: at least one that passes and one that fails for each question.
 const HEBREW = {
@@ -53,5 +51,3 @@ export async function report() {
   }
   return [...lines, '', ...(wrong.length > 0 ? ['Not as expected:', ...wrong] : ['Every example came out as expected.'])].join('\n')
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) console.log(await report())

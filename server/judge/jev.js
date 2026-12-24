@@ -1,11 +1,13 @@
 // Jev, TypeSafe's yes/no decision model (#1053; docs/features/writing-rules.md). The only file that knows its API: https://docs.typesafe.ai
+// It is called through Vercel's AI Gateway, which takes the short-lived token that Vercel gives each request, so there is no key to keep.
 // Jev answers with a probability, never with words. It cannot see pictures. Text goes to TypeSafe only through judge(), which a caller
-// reaches only when a person or an AI app asks for it. Never log a request, an answer or the key.
+// reaches only when a person or an AI app asks for it. Never log a request, an answer or the token.
+import { getVercelOidcTokenSync } from '@vercel/oidc'
 import { HttpError } from '../http.js'
 
-const ENDPOINT = 'https://api.typesafe.ai/v1/systemone'
-// Pinned: a newer model answers differently, so a change here needs scripts/judge-examples.mjs again.
-const MODEL = 'jev-1.16.0'
+const ENDPOINT = 'https://ai-gateway.vercel.sh/typesafe/v1/systemone'
+// Pinned: a newer model answers differently, so a change here needs the workflow "Judge examples" again.
+const MODEL = 'typesafe-ai/jev-1.16.0'
 const TIMEOUT_MS = 10_000
 const YES = 0.7
 const NO = 0.3
@@ -17,7 +19,16 @@ const MAX_REQUESTS = 10
 
 const tokens = (value) => Math.ceil(Buffer.byteLength(JSON.stringify(value)) / 2)
 
-export const judgeOn = () => Boolean(process.env.TYPESAFE_API_KEY)
+/** The token of the request being answered, or null outside Vercel. It lives under an hour, so read it for each request and never keep it. */
+function vercelToken() {
+  try {
+    return getVercelOidcTokenSync()
+  } catch {
+    return null
+  }
+}
+
+export const judgeOn = () => vercelToken() !== null
 
 /** What Jev sees of a post. Pictures and quoted posts are only named, so that a question about them can tell that something is there. */
 const statePost = (post) => ({
@@ -77,10 +88,10 @@ function planRequests(threads, questions) {
 /** One request to Jev: its answers by question name, or an error. Anything but a full, well-formed answer is an error. */
 async function ask({ state, items }, signal) {
   const names = items.flatMap(({ asked }, i) => Object.entries(asked).map(([part, question]) => [`${part}_${i}`, question]))
-  // An address that redirects would get the key too, so a redirect is an error.
+  // An address that redirects would get the token too, so a redirect is an error.
   const response = await fetch(ENDPOINT, {
     method: 'POST', redirect: 'error', signal,
-    headers: { authorization: `Bearer ${process.env.TYPESAFE_API_KEY}`, 'content-type': 'application/json' },
+    headers: { authorization: `Bearer ${vercelToken()}`, 'content-type': 'application/json' },
     body: JSON.stringify({ model: MODEL, state: Object.fromEntries(state), questions: Object.fromEntries(names) })
   })
   if (!response.ok) throw Object.assign(new Error('Jev refused the request'), { code: response.status })

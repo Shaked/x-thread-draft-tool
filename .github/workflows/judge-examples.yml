@@ -1,14 +1,14 @@
 name: Judge examples
 
 # Scores Jev, the outside judge of writing rules, on our own examples in English and Hebrew (#1053 Task 4.1; docs/features/writing-rules.md).
-# Started by hand: when the key is first set, and after the model in server/judge/jev.js changes. It sends no user text and changes nothing.
-# The key TYPESAFE_API_KEY comes from 1Password (docs/operations/secrets.md). Repository secret: OP_SERVICE_ACCOUNT_TOKEN.
+# Started by hand: before the flag is turned on, and after the model in server/judge/jev.js changes. It sends no user text and changes nothing.
+# The deployed app asks Jev, because only the app gets Vercel's token. This job proves itself to the app with its own GitHub OIDC
+# token (server/oidc-ci.js), so no secret is stored for either step.
 
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: judge-examples
@@ -17,38 +17,18 @@ concurrency:
 jobs:
   score:
     name: Score the examples
-    # main only, so that no other branch's code runs with the key.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      id-token: write
     steps:
-      - name: Check out
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci --ignore-scripts
-
-      - name: Install the 1Password CLI
-        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
-
-      - name: Read the key
+      - name: Score
         env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          APP: https://x-thread-draft-tool.vercel.app
         run: |
           set -euo pipefail
-          key=$(.github/op-secret.sh TYPESAFE_API_KEY)
-          echo "::add-mask::$key"
-          echo "TYPESAFE_API_KEY=$key" >> "$GITHUB_ENV"
-
-      - name: Score
-        run: |
-          set -o pipefail
-          node scripts/judge-examples.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          token="$(curl -fsS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=x-thread-draft-tool-ops-judge-production" | jq -er '.value')"
+          echo "::add-mask::${token}"
+          curl -sS --fail-with-body --max-time 60 -X POST -H "Authorization: Bearer ${token}" "${APP}/api/ops/judge-examples" -o answer.json || { cat answer.json; exit 1; }
+          jq -er '.report' answer.json | tee -a "$GITHUB_STEP_SUMMARY"
