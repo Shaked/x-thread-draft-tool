@@ -303,4 +303,4 @@ To revoke a token, use **Your tokens** on the same page.
 | 403 "Cross-origin request blocked" | The client sent a browser Origin | Report it (D-4) |
 | 401 "Missing or invalid access token" | No token, or the connection was disconnected | Connect again |
 | "Rate limit reached" tool error | More than 120 tool calls in one minute | Wait one minute and retry |
-| The app does not have a new tool, for example the writing rules tools | The app still uses the tool list it saved when you connected. In Grok, signing in again was not enough once (#1076) | Remove the connector in the app and add it again with the same URL. For Grok, do it at `grok.com/connectors` in a browser. Drafts and rules stay |
+| The app does not have a new tool, for example the writing rules tools | The app still uses the tool list it saved when you connected | Sign in again from the connector's settings (Grok: `grok.com/connectors`, in a browser). If the tool is still missing, as happened once in Grok (#1076), remove the connector and add it again with the same URL (not checked in Grok). Drafts and rules stay |
