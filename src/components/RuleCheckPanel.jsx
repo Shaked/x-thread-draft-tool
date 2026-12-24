@@ -11,7 +11,7 @@ import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import { useToast } from '../ui/Toast'
 import { ruleCheckApi, writingRulesApi } from '../utils/api'
-import { answerOf, choosePreset, findingsByPost, outcomeOf, placeIn, presetFor } from '../utils/writingRules/check'
+import { answerOf, choosePreset, findingsByPost, placeIn, presetFor, stateOf, summaryOf } from '../utils/writingRules/check'
 import './RuleCheckPanel.css'
 
 const ALL = ''
@@ -118,20 +118,24 @@ export default function RuleCheckPanel({ draftId, posts, locked, flush, onGo }) 
 }
 
 function Result({ draftId, posts, check, whenCurrent, preset, onGo }) {
-  const outcome = outcomeOf(check)
+  const summary = summaryOf(check)
+  // What needs a look comes first, in the order of the summary.
+  const order = ['fail', 'unsure', 'open', 'pass']
+  const questions = [...check.questions].sort((a, b) => order.indexOf(stateOf(a)) - order.indexOf(stateOf(b)))
   return (
     <Stack gap={6}>
-      <Banner tone={outcome.tone}>{outcome.text}</Banner>
+      <div className="rule-check__summary" data-outcome={summary.outcome}>
+        <Banner tone={summary.tone}>{summary.text}</Banner>
+      </div>
       {findingsByPost(check.findings).map(({ index, findings }) => (
         <Section key={index ?? 'thread'} title={index === null ? 'The whole thread' : `Post ${index}`} headingLevel={3}>
           <Rows rows={findings.map((one) => ({ ...one, quote: one.match, text: one.message }))} onGo={onGo} />
         </Section>
       ))}
-      {check.notAsked > 0 && <p className="rule-check__note">This draft is locked, so {check.notAsked === 1 ? '1 question for an AI was' : `${check.notAsked} questions for an AI were`} not asked.</p>}
       {check.questions.length > 0 && (
         <Section title="Questions for an AI" headingLevel={3}>
           {check.judge_on && <Judge draftId={draftId} version={check.version} posts={posts} preset={preset} whenCurrent={whenCurrent} />}
-          {check.questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={onGo} />)}
+          {questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={onGo} />)}
         </Section>
       )}
     </Stack>
@@ -173,7 +177,7 @@ function Judge({ draftId, version, posts, preset, whenCurrent }) {
 function Question({ question, posts, onGo }) {
   return (
     <div className="rule-check__question">
-      <p className="rule-check__title" dir="auto">{question.title}</p>
+      <p className="rule-check__title"><bdi>{question.title}</bdi></p>
       {question.answers.length === 0 && <Inline><Badge>No answer yet</Badge></Inline>}
       {question.answers.map((answer) => {
         const { judge, badge, tone, partial, rows } = answerOf(answer, posts)
@@ -184,7 +188,7 @@ function Question({ question, posts, onGo }) {
               <Badge tone={tone}>{badge}</Badge>
               {partial && <span className="rule-check__note">Judge the whole thread to complete this</span>}
             </Inline>
-            {rows.length > 0 && <Rows rows={rows.map((row) => ({ ...row, title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}` }))} onGo={onGo} />}
+            {rows.length > 0 && <Rows rows={rows.map((row) => ({ title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}`, ...row }))} onGo={onGo} />}
           </div>
         )
       })}
@@ -192,7 +196,7 @@ function Question({ question, posts, onGo }) {
   )
 }
 
-/** Rows of { title, text, quote, severity, post_id }. One about a post is a button that goes there. */
+/** Rows of { title, text, quote, severity, post_id, posts }. One about a post is a button that goes there; one about several has a button for each. */
 function Rows({ rows, onGo }) {
   return (
     <ul className="rule-check__rows">
@@ -200,11 +204,12 @@ function Rows({ rows, onGo }) {
         const body = (
           <>
             <span className="rule-check__line">
-              <span className="rule-check__title" dir="auto">{row.title}</span>
+              <bdi className="rule-check__title">{row.title}</bdi>
               {row.severity && <Badge tone={row.severity === 'error' ? 'danger' : 'warning'}>{row.severity === 'error' ? 'Error' : 'Warning'}</Badge>}
             </span>
-            <span className="rule-check__note" dir="auto">{row.text}</span>
-            {row.quote && <span className="rule-check__quote" dir="auto">{row.quote}</span>}
+            {row.text && <bdi className="rule-check__note">{row.text}</bdi>}
+            {row.posts && <Inline>{row.posts.map((one) => <Button key={one.post_id} size="sm" onClick={() => onGo(one)}>{one.post_index === null ? 'A removed post' : `Post ${one.post_index}`}</Button>)}</Inline>}
+            {row.quote && <bdi className="rule-check__quote">{row.quote}</bdi>}
           </>
         )
         return (
