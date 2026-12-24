@@ -6,7 +6,7 @@ import { query } from './db.js'
 import { HttpError } from './http.js'
 import { logError } from './log-error.js'
 import {
-  DataCryptoError, collisionScan, loadMasters, looksSealed, macOf, newUserKeyBytes, openUserKey, openUserKeys, readValue, seal, wrapUserKey
+  DataCryptoError, collisionScan, loadMasters, looksSealed, macOf, newUserKeyBytes, openUserKey, openUserKeys, ownerOf, readValue, seal, wrapUserKey
 } from './data-crypto.js'
 
 /**
@@ -79,10 +79,10 @@ async function keysFor(session, numbers, run) {
 }
 
 /** A route answer for a value that does not read: the status of the crypto error, a text with no key and no value. */
-function refusal(error, session) {
+function refusal(error, session, owner = 'draft') {
   if (!(error instanceof DataCryptoError)) return error
   logError(`[data-keys] a value of user ${session.uid} did not read: ${error.message}`, error)
-  return new HttpError(error.status, error.status === 503 ? 'Drafts are briefly unavailable' : 'This draft could not be opened')
+  return new HttpError(error.status, error.status === 503 ? `${owner === 'rule' ? 'Rules' : 'Drafts'} are briefly unavailable` : `This ${owner} could not be opened`)
 }
 
 /**
@@ -96,12 +96,12 @@ export async function readValues(session, items, run = query) {
     const { keys, cutover, unreadable } = await keysFor(session, [...new Set(sealed.map(([value]) => Number(value.split(':')[1])))], run)
     return await Promise.all(
       items.map(async ([value, where]) => {
-        if (looksSealed(value) && unreadable.has(Number(value.split(':')[1]))) throw new DataCryptoError(500, `The ${where.field} of this draft could not be opened`)
+        if (looksSealed(value) && unreadable.has(Number(value.split(':')[1]))) throw new DataCryptoError(500, `The ${where.field} of this ${ownerOf(where.field)} could not be opened`)
         return readValue(value, where, { keys, cutover })
       })
     )
   } catch (error) {
-    throw refusal(error, session)
+    throw refusal(error, session, ownerOf(sealed[0][1].field))
   }
 }
 

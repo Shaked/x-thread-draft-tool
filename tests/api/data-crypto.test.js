@@ -50,6 +50,23 @@ describe('data-crypto', () => {
     expect(await macOf(keys, w, 'same')).not.toBe(await macOf(keys, { ...w, postId: 'mark-2' }, 'same'))
   })
 
+  it('seals a writing rule for its user and its id only, and says "rule" when it does not open (#1053 Task 1)', async () => {
+    const { keys } = await setup()
+    const w = { userId: 'user-a', draftId: '', postId: 'rule-1', field: 'ruleBody' }
+    const sealed = await seal(keys, w, '{"title":"secret-rule שלום"}')
+    expect(sealed).not.toContain('secret-rule')
+    expect(await open(keys, w, sealed)).toBe('{"title":"secret-rule שלום"}')
+    for (const moved of [{ postId: 'rule-2' }, { userId: 'user-b' }, { draftId: 'draft-1' }, { field: 'ruleVerdict' }]) {
+      await expect(open(keys, { ...w, ...moved }, sealed)).rejects.toMatchObject({ status: 500 })
+    }
+    await expect(open(await deriveKeys(newUserKeyBytes(), 1), w, sealed)).rejects.toThrow('The ruleBody of this rule could not be opened')
+    await expect(readValue(sealed, w, { keys: new Map(), cutover: true })).rejects.toThrow('The key of this rule is missing')
+    const answer = { userId: 'user-a', draftId: 'draft-1', postId: 'default:voice', field: 'ruleVerdict' }
+    const verdict = await seal(keys, answer, '{"result":"pass"}')
+    expect(await open(keys, answer, verdict)).toBe('{"result":"pass"}')
+    await expect(open(keys, { ...answer, draftId: 'draft-2' }, verdict)).rejects.toThrow('The ruleVerdict of this draft could not be opened')
+  })
+
   it('fails to open under a wrong key, a wrong key_no, or a moved value', async () => {
     const { keys } = await setup()
     const other = await deriveKeys(newUserKeyBytes(), 1)

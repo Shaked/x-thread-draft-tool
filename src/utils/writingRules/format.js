@@ -1,0 +1,181 @@
+// The format of a writing rule (#1053): one definition for the server (REST, and MCP through it) and the browser.
+// A rule is mechanical (`deterministic`: the app checks it) or a question (`llm_eval`: an AI answers it). checkRule() is the only way
+// in: it returns the rule with every field in place, or throws a RuleFormatError whose message says which field is wrong and why.
+// Whether a `regex` pattern compiles is the pattern engine's answer, not this file's.
+
+export const RULE_LIMITS = {
+  rules: 100,
+  title: 120,
+  description: 1000,
+  category: 40,
+  question: 2000,
+  words: 200,
+  word: 100,
+  pattern: 500,
+  markers: 20,
+  marker: 20,
+  number: 100_000,
+  examples: 20,
+  examplePosts: 25,
+  examplePost: 2000,
+  openMarks: 100,
+  bytes: 32 * 1024
+}
+
+export const CATEGORIES = ['vocabulary', 'formatting', 'structure', 'voice', 'sources_media', 'workflow']
+export const SCOPES = ['post', 'thread', 'first_post', 'second_post', 'last_post']
+const CHECK_TYPES = ['deterministic', 'llm_eval']
+const SEVERITIES = ['error', 'warning']
+
+/** A rule that does not fit the format. `field` is the path of the wrong value, for example `examples[2].posts`. */
+export class RuleFormatError extends Error {
+  constructor(field, problem) {
+    super(`${field} ${problem}`)
+    this.name = 'RuleFormatError'
+    this.field = field
+  }
+}
+
+const fail = (field, problem) => {
+  throw new RuleFormatError(field, problem)
+}
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+function objectOf(value, field, keys) {
+  if (!isObject(value)) fail(field, 'must be an object')
+  const unknown = Object.keys(value).find((key) => !keys.includes(key))
+  if (unknown !== undefined) fail(field, `has an unknown field: ${unknown.slice(0, 40)}. Allowed: ${keys.join(', ')}`)
+  return value
+}
+
+function text(value, field, max) {
+  if (typeof value !== 'string' || value.length > max) fail(field, `must be text of at most ${max} characters`)
+  return value
+}
+
+function filled(value, field, max) {
+  if (typeof value !== 'string' || value.trim() === '' || value.trim().length > max) fail(field, `must be text of 1 to ${max} characters`)
+  return value.trim()
+}
+
+function oneOf(value, field, allowed) {
+  if (!allowed.includes(value)) fail(field, `must be one of ${allowed.join(', ')}`)
+  return value
+}
+
+function flag(value, field) {
+  if (typeof value !== 'boolean') fail(field, 'must be true or false')
+  return value
+}
+
+function whole(value, field, min, max) {
+  if (!Number.isInteger(value) || value < min || value > max) fail(field, `must be a whole number from ${min} to ${max}`)
+  return value
+}
+
+function listOf(value, field, max, item, min = 0) {
+  if (!Array.isArray(value) || value.length < min || value.length > max) fail(field, `must be a list of ${min} to ${max} items`)
+  return value.map((one, i) => item(one, `${field}[${i}]`))
+}
+
+const phrases = (value, field, max, length) => [...new Set(listOf(value, field, max, (one, at) => filled(one, at, length), 1))]
+const number = (value, field) => whole(value, field, 1, RULE_LIMITS.number)
+
+// The value each `assert` of a `structure` rule takes, by the name of its config field. An assert that is not here takes none.
+const ASSERT_VALUES = {
+  bullet_style: { marker: (value, field) => filled(value, field, RULE_LIMITS.marker) },
+  continuation_marker: {
+    markers: (value, field) => phrases(value, field, RULE_LIMITS.markers, RULE_LIMITS.marker),
+    presence: (value, field) => oneOf(value, field, ['required', 'forbidden'])
+  },
+  min_posts: { value: number },
+  max_posts: { value: number },
+  max_lines: { value: number }
+}
+export const ASSERTS = ['no_empty_posts', 'no_bare_domains', 'no_image_with_quote', 'no_open_marks', ...Object.keys(ASSERT_VALUES)]
+// These count the posts of the whole thread, so no other scope makes sense.
+const THREAD_ASSERTS = ['min_posts', 'max_posts']
+
+const MATCHER_CONFIG = {
+  banned_words: (config) => {
+    objectOf(config, 'config', ['matcher', 'words', 'match', 'hebrew_prefixes'])
+    return {
+      matcher: 'banned_words',
+      words: phrases(config.words, 'config.words', RULE_LIMITS.words, RULE_LIMITS.word),
+      match: oneOf(config.match ?? 'word', 'config.match', ['word', 'part']),
+      hebrew_prefixes: flag(config.hebrew_prefixes ?? false, 'config.hebrew_prefixes')
+    }
+  },
+  regex: (config) => {
+    objectOf(config, 'config', ['matcher', 'pattern', 'ignore_case', 'must'])
+    // Not trimmed: a space at either end of a pattern has a meaning.
+    if (config.pattern === '') fail('config.pattern', 'must not be empty')
+    return {
+      matcher: 'regex',
+      pattern: text(config.pattern, 'config.pattern', RULE_LIMITS.pattern),
+      ignore_case: flag(config.ignore_case ?? false, 'config.ignore_case'),
+      must: oneOf(config.must ?? 'not_match', 'config.must', ['not_match', 'match'])
+    }
+  },
+  max_length: (config) => {
+    objectOf(config, 'config', ['matcher', 'max'])
+    return { matcher: 'max_length', max: number(config.max, 'config.max') }
+  },
+  structure: (config) => {
+    const assert = oneOf(config.assert, 'config.assert', ASSERTS)
+    const values = ASSERT_VALUES[assert] ?? {}
+    objectOf(config, 'config', ['matcher', 'assert', ...Object.keys(values)])
+    return { matcher: 'structure', assert, ...Object.fromEntries(Object.entries(values).map(([key, check]) => [key, check(config[key], `config.${key}`)])) }
+  }
+}
+export const MATCHERS = Object.keys(MATCHER_CONFIG)
+
+function checkConfig(checkType, config) {
+  if (!isObject(config)) fail('config', 'must be an object')
+  if (checkType === 'llm_eval') {
+    objectOf(config, 'config', ['question'])
+    return { question: filled(config.question, 'config.question', RULE_LIMITS.question) }
+  }
+  return MATCHER_CONFIG[oneOf(config.matcher, 'config.matcher', MATCHERS)](config)
+}
+
+function checkExample(value, field, assert) {
+  objectOf(value, field, ['expect', 'posts', ...(assert === 'no_open_marks' ? ['open_marks'] : [])])
+  const expect = oneOf(value.expect, `${field}.expect`, ['pass', 'fail'])
+  if (assert === 'no_image_with_quote' && expect === 'fail') fail(`${field}.expect`, 'must be pass: an example holds text only, so it cannot show an image next to a quoted post')
+  return {
+    expect,
+    posts: listOf(value.posts, `${field}.posts`, RULE_LIMITS.examplePosts, (post, at) => text(post, at, RULE_LIMITS.examplePost), 1),
+    ...(assert === 'no_open_marks' ? { open_marks: whole(value.open_marks ?? 0, `${field}.open_marks`, 0, RULE_LIMITS.openMarks) } : {})
+  }
+}
+
+const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'scope', 'check_type', 'severity', 'config', 'examples']
+
+/**
+ * The checked content of a rule: every field of RULE_FIELDS, with the defaults filled in. `input` holds the fields to set; `current`, when
+ * given, is the stored rule, whose other fields stay. `config` and `examples` are replaced whole. An id, a version and a default_key
+ * are not content: the caller takes them off first.
+ */
+export function checkRule(input, current) {
+  objectOf(input, 'rule', RULE_FIELDS)
+  const kept = current ? Object.fromEntries(RULE_FIELDS.map((key) => [key, current[key]])) : {}
+  const all = { ...kept, ...input }
+  const checkType = oneOf(all.check_type, 'check_type', CHECK_TYPES)
+  const config = checkConfig(checkType, all.config)
+  const threadOnly = THREAD_ASSERTS.includes(config.assert)
+  const rule = {
+    title: filled(all.title, 'title', RULE_LIMITS.title),
+    description: text(all.description ?? '', 'description', RULE_LIMITS.description),
+    enabled: flag(all.enabled ?? true, 'enabled'),
+    category: filled(all.category, 'category', RULE_LIMITS.category),
+    scope: oneOf(all.scope ?? (threadOnly ? 'thread' : 'post'), 'scope', SCOPES),
+    check_type: checkType,
+    severity: oneOf(all.severity ?? 'warning', 'severity', SEVERITIES),
+    config,
+    examples: listOf(all.examples ?? [], 'examples', RULE_LIMITS.examples, (one, at) => checkExample(one, at, config.assert))
+  }
+  if (threadOnly && rule.scope !== 'thread') fail('scope', `must be thread for ${config.assert}`)
+  if (new TextEncoder().encode(JSON.stringify(rule)).length > RULE_LIMITS.bytes) fail('rule', `must be at most ${RULE_LIMITS.bytes / 1024} KB`)
+  return rule
+}

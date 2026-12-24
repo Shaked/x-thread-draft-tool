@@ -12,7 +12,10 @@ const dec = new TextDecoder('utf-8', { ignoreBOM: true })
 export const SEALED_RE = /^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$/
 /** The same pattern for Postgres (the collision scan and the keep-unchanged function use it). */
 const SEALED_SQL_RE = '^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$'
-const FIELDS = ['title', 'text', 'embeddedTweet', 'markQuote', 'markNote']
+const FIELDS = ['title', 'text', 'embeddedTweet', 'markQuote', 'markNote', 'ruleBody', 'ruleVerdict']
+
+/** What a field belongs to, for error texts: a writing rule has no draft. */
+export const ownerOf = (field) => (field === 'ruleBody' ? 'rule' : 'draft')
 
 /** An error with the HTTP status a route should answer: 503 user key or master missing, 500 value does not open. */
 export class DataCryptoError extends Error {
@@ -112,7 +115,8 @@ export async function openUserKeys(masters, userId, rows) {
 
 // ---- Sealed values -----------------------------------------------------------------------------------------------
 
-/** Where a value lives: `{ userId, draftId, postId, field }`; `postId` is '' for the title and the mark's id for markQuote and markNote. */
+/** Where a value lives: `{ userId, draftId, postId, field }`; `postId` is '' for the title and the mark's id for markQuote and markNote.
+ * ruleBody (a writing rule) has draftId '' and the rule's id as postId; ruleVerdict (an answer for a draft) has the rule's public id as postId. */
 const whereOf = ({ userId, draftId, postId = '', field }) => {
   if (!FIELDS.includes(field)) throw new Error(`Unknown draft field: ${field}`)
   return { userId, draftId, postId, field }
@@ -158,7 +162,7 @@ export async function open(keys, where, sealed) {
     if (expected.length !== given.length || !timingSafeEqual(expected, given)) throw new Error('mac differs')
     return plain
   } catch {
-    throw new DataCryptoError(500, `The ${w.field} of this draft could not be opened`)
+    throw new DataCryptoError(500, `The ${w.field} of this ${ownerOf(w.field)} could not be opened`)
   }
 }
 
@@ -177,7 +181,7 @@ export async function readValue(value, where, { keys, cutover }) {
   const k = keys.get(keyNo)
   if (k) return open(k, where, value)
   if (!cutover) return value
-  throw new DataCryptoError(503, 'The key of this draft is missing')
+  throw new DataCryptoError(503, `The key of this ${ownerOf(where.field)} is missing`)
 }
 
 // ---- Collision scan ----------------------------------------------------------------------------------------------

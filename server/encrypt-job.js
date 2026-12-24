@@ -682,7 +682,8 @@ async function restore(db, options, report) {
 // ---- Other columns -----------------------------------------------------------------------------------------------
 
 // draft_marks.quote and draft_marks.note: sealed on write by server/routes/marks.js; the job does not seal old plain marks, which are short-lived.
-const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note'])
+// writing_rules.body and draft_rule_verdicts.body (#1053): sealed on write too, and like marks not touched by the job.
+const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note', 'writing_rules.body', 'draft_rule_verdicts.body'])
 // Columns that hold text a person typed (not draft text) and are stored plain. A follow-up task decides what to seal.
 const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name'])
 // Text an admin wrote about an account or an action (not text of the account's owner).
@@ -701,7 +702,7 @@ const NOT_USER_TEXT = new Set([
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
   'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value',
-  'draft_marks.post_id', 'draft_marks.kind'
+  'draft_marks.post_id', 'draft_marks.kind', 'writing_rules.default_key', 'writing_rules.test_result', 'draft_rule_verdicts.rule_ref'
 ])
 
 // The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list

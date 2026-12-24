@@ -71,6 +71,7 @@ describe('009_admin.sql', () => {
       'draft_marks',
       'draft_post_versions',
       'draft_revisions',
+      'draft_rule_verdicts',
       'drafts',
       'image_files',
       'image_upload_links',
@@ -81,7 +82,8 @@ describe('009_admin.sql', () => {
       'share_link_views',
       'share_tokens',
       'user_data_keys',
-      'user_keys'
+      'user_keys',
+      'writing_rules'
     ])
   })
 
