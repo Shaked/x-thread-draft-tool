@@ -3,7 +3,7 @@
 - You can now create your private drafts key on the live site.
 - You can also change its passphrase there, or set a new one with your recovery code.
 
-Use: Open Settings, then Privacy, and set up your key.
+Use: Open /settings/privacy on the site and set up your key.
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1054
 
