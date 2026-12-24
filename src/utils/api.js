@@ -385,6 +385,8 @@ export const keysApi = {
 }
 
 // A user's own writing rules (#1053), behind the flag `writing_rules`.
+const TEST_BATCH = 20 // the most rules one test request takes
+
 export const writingRulesApi = {
   list({ examples = false } = {}) {
     return request(`/writing-rules${examples ? '?examples=1' : ''}`).then((data) => data.rules)
@@ -393,6 +395,13 @@ export const writingRulesApi = {
   /** Adds a rule, or changes the fields sent of the rule with this `id`. A `version` that is old answers 412. */
   save(rule) {
     return request('/writing-rules', { method: 'PATCH', body: { save: [rule] } })
+  },
+
+  /** Tests rules that the app checks on their own examples. Returns the result of each by rule id. */
+  async test(ids) {
+    const batches = Array.from({ length: Math.ceil(ids.length / TEST_BATCH) }, (_, i) => ids.slice(i * TEST_BATCH, (i + 1) * TEST_BATCH))
+    const answers = await Promise.all(batches.map((batch) => request('/writing-rules/test', { method: 'POST', body: { ids: batch } })))
+    return Object.fromEntries(answers.flatMap(({ results }) => results).map((result) => [result.rule_id, result]))
   },
 
   /** Deletes a rule of the user's own, or resets a default. */

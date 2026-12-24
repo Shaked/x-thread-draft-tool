@@ -12,7 +12,7 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 
 // The writing rules pages (#1053 Task 6), by role and text.
 vi.mock('../../src/utils/api', () => ({
-  writingRulesApi: { list: vi.fn(), save: vi.fn(), remove: vi.fn() },
+  writingRulesApi: { list: vi.fn(), save: vi.fn(), remove: vi.fn(), test: vi.fn() },
   authApi: { logout: vi.fn() }
 }))
 vi.mock('../../src/utils/draftCache', () => ({ clearCachedDrafts: vi.fn().mockResolvedValue(undefined) }))
@@ -77,6 +77,24 @@ describe('the list of rules', () => {
     await user.click(button)
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn the rule on.')
     expect(button).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('tests the rules that the app checks, and shows the counts and the wrong examples', async () => {
+    const user = open()
+    const button = await screen.findByRole('button', { name: 'Test rules' })
+    writingRulesApi.test.mockRejectedValueOnce(failure(500, 'no'))
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not test the rules. Try again.')
+
+    const examples = [{ expect: 'fail', result: 'fail' }, { expect: 'fail', result: 'pass' }, { expect: 'pass', result: 'pass' }].map((one, i) => ({ example_index: i, ...one }))
+    writingRulesApi.test.mockResolvedValue({ [OWN.id]: { rule_id: OWN.id, score: { caught: 1, missed: 1, passed: 1, false_alarms: 0, unscored: 0 }, examples } })
+    await user.click(button)
+    const own = screen.getByRole('region', { name: 'הכללים שלי' })
+    expect(await within(own).findByText('Test failed')).toBeInTheDocument()
+    expect(own).toHaveTextContent('Caught 1 of 2Passed 1 of 1Wrong on example 2')
+    const byApp = rules().filter((rule) => rule.check_type === 'deterministic')
+    expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id))
+    expect(screen.getByText(`1 rule failed. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
   })
 
   it('offers another try when the rules do not load, and asks for none while viewing as a user', async () => {

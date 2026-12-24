@@ -48,6 +48,10 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     await page.reload()
     await expect(use).toHaveAttribute('aria-checked', 'false')
 
+    await page.getByRole('button', { name: 'Test rules' }).click()
+    await expect(page.getByText(/checked by an AI: not tested here\.$/)).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: title }).getByText('No examples')).toBeVisible()
+
     await page.setViewportSize({ width: 320, height: 548 })
     expect(await fits(page), 'the list at 320 px').toBe(true)
     await page.getByRole('link', { name: title }).click()

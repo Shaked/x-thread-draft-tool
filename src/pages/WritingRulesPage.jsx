@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
-import { categoriesOf, categoryLabel, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
+import { categoriesOf, categoryLabel, testOf, testSummary, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
 import { useViewAs } from '../utils/viewAs'
 import WritingRuleForm from '../components/WritingRuleForm'
+import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
+import Inline from '../ui/Inline'
 import { List, ListItem } from '../ui/List'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
@@ -84,11 +86,35 @@ function Categories({ rules, setRules }) {
     }
   }
 
+  const [tests, setTests] = useState(null)
+  const [testing, setTesting] = useState(false)
+  const byApp = rules.filter((rule) => rule.check_type !== AI)
+  const runTests = async () => {
+    if (testing) return
+    setTesting(true)
+    try {
+      const results = byApp.length > 0 ? await writingRulesApi.test(byApp.map((rule) => rule.id)) : {}
+      setTests(Object.fromEntries(Object.entries(results).map(([id, result]) => [id, testOf(result)])))
+    } catch (failed) {
+      // A rule in the list was deleted somewhere else.
+      toast({ message: failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : 'Could not test the rules. Try again.', tone: 'danger' })
+    } finally {
+      setTesting(false)
+    }
+  }
+  const summary = tests && testSummary(Object.values(tests), rules.length - byApp.length)
+
   const groups = categoriesOf(rules)
     .map((category) => ({ category, own: rules.filter((rule) => rule.category === category) }))
     .filter(({ own }) => own.length > 0)
   return (
     <Stack gap={8}>
+      <Stack gap={4}>
+        <Inline>
+          <Button loading={testing} onClick={runTests}>Test rules</Button>
+        </Inline>
+        {summary && <Banner tone={summary.tone}>{summary.text}</Banner>}
+      </Stack>
       {groups.map(({ category, own }) => (
         <Section key={category} title={<bdi>{categoryLabel(category)}</bdi>}>
           <Card padding="none">
@@ -98,7 +124,8 @@ function Categories({ rules, setRules }) {
                   key={rule.id}
                   title={rule.title}
                   to={`${RULES}/${encodeURIComponent(rule.id)}`}
-                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity)]}
+                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(tests?.[rule.id]?.lines ?? [])]}
+                  badge={tests?.[rule.id] && <Badge tone={tests[rule.id].tone}>{tests[rule.id].badge}</Badge>}
                   actionsInline
                   actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} busy={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}
                 />
