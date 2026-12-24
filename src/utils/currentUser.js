@@ -8,3 +8,6 @@ export const useCurrentUser = () => useContext(CurrentUserContext)
 
 // The one place that decides what the browser shows to the admin (#285). The server still answers 404 to everyone else.
 export const isAdmin = (user) => user?.role === 'admin'
+
+/** The writing rules pages and their menu entry (#1053). The server still answers 403 to an account without the flag. */
+export const hasWritingRules = (user) => user?.flags?.writing_rules === 'on'

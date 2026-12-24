@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { authApi } from './utils/api'
-import { CurrentUserContext, isAdmin } from './utils/currentUser'
+import { CurrentUserContext, hasWritingRules, isAdmin } from './utils/currentUser'
 import ViewAsBar from './components/ViewAsBar'
 import LinkedNotice from './components/LinkedNotice'
 import { ViewAsContext } from './utils/viewAs'
@@ -29,6 +29,14 @@ import Stack from './ui/Stack'
 
 // The admin area is its own chunk that only an admin's browser asks for (#285). Keep this the only import of it.
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
+const WritingRulesPage = lazy(() => import('./pages/WritingRulesPage'))
+
+// A page in its own file. A deploy since this tab loaded removes the old file (#551): the page loads the new version by itself.
+const lazyPage = (page) => (
+  <LoadBoundary fallback={<Recovering />}>
+    <Suspense fallback={<div className="loading">Loading...</div>}>{page}</Suspense>
+  </LoadBoundary>
+)
 
 function App() {
   const [user, setUser] = useState(null)
@@ -97,6 +105,7 @@ function App() {
     )
   }
 
+  const rulesPage = user ? lazyPage(<WritingRulesPage />) : <LoginPage suspended={suspended} signInError={signInError} />
   return (
     <CurrentUserContext.Provider value={user}>
     <ViewAsContext.Provider value={user?.view_as ?? null}>
@@ -134,6 +143,13 @@ function App() {
             path="/settings/privacy"
             element={user ? <PrivacySettingsPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
           />
+          {/* Behind the flag `writing_rules` (#1053): with it off the path is unknown, so the catch-all below answers it. */}
+          {(!user || hasWritingRules(user)) && (
+            <>
+              <Route path="/settings/rules" element={rulesPage} />
+              <Route path="/settings/rules/:id" element={rulesPage} />
+            </>
+          )}
           <Route
             path="/about"
             element={user ? <AboutPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
@@ -144,14 +160,7 @@ function App() {
           {isAdmin(user) && (
             <Route
               path="/admin/*"
-              element={
-                // A deploy since this tab loaded removes the old admin file (#551): the page loads the new version by itself.
-                <LoadBoundary fallback={<Recovering />}>
-                  <Suspense fallback={<div className="loading">Loading...</div>}>
-                    <AdminLayout />
-                  </Suspense>
-                </LoadBoundary>
-              }
+              element={lazyPage(<AdminLayout />)}
             />
           )}
           {/* A one-time upload link (#418): no sign-in; the token is in the fragment. */}

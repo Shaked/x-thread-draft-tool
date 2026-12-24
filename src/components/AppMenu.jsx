@@ -7,7 +7,7 @@ import Dialog from '../ui/Dialog'
 import IconButton from '../ui/IconButton'
 import Section from '../ui/Section'
 import Stack from '../ui/Stack'
-import { isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
+import { hasWritingRules, isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
 import { signOut } from './LogoutButton'
 import ThemeSetting from './ThemeSetting'
 import './AppMenu.css'
@@ -52,6 +52,11 @@ export default function AppMenu({ side = 'end' }) {
               <Button variant="ghost" fullWidth to="/settings/apps" onClick={close}>
                 Connected apps
               </Button>
+              {hasWritingRules(user) && (
+                <Button variant="ghost" fullWidth to="/settings/rules" onClick={close}>
+                  Writing rules
+                </Button>
+              )}
             </Stack>
           </Section>
           {/* The one admin entry, shown only to the admin (#551): everything else of the admin (the changelog, the flags,

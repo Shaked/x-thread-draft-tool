@@ -64,6 +64,17 @@ describe('AppMenu', () => {
     expect(screen.getByRole('link', { name: 'Connected apps' })).toHaveAttribute('href', '/settings/apps')
   })
 
+  it('lists Writing rules only for an account with the flag on (#1053)', async () => {
+    const user = userEvent.setup()
+    renderMenu({ login: 'bob', flags: { writing_rules: 'on' } })
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('link', { name: 'Writing rules' })).toHaveAttribute('href', '/settings/rules')
+    cleanup()
+    renderMenu({ login: 'bob', flags: { writing_rules: 'off' } })
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.queryByRole('link', { name: 'Writing rules' })).toBeNull()
+  })
+
   // The app menu has one admin entry, "Admin" to /admin; the changelog and the rest live inside /admin (#551).
   it('gives the admin exactly one admin link, Admin to /admin, and no Changelog link', async () => {
     const user = userEvent.setup()
