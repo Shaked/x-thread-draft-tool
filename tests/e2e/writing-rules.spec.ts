@@ -228,7 +228,9 @@ const panelAgrees = async (page: Page, request: APIRequestContext, cookie: strin
   for (const { title, answers } of check.questions) {
     const block = panel.locator('.rule-check__question').filter({ has: page.getByText(title, { exact: true }) })
     if (answers.length === 0) await expect(block.getByText('No answer yet'), title).toBeVisible()
-    for (const { status, result, posts } of answers.filter((one) => one.status !== 'outdated')) {
+    // A question that is settled shows only the answers that settle it: an old or partial one beside them is left out.
+    const settled = answers.some((one) => one.status === 'current' && (one.result === 'pass' || one.result === 'not_applicable')) && !answers.some((one) => one.status !== 'outdated' && (one.result === 'fail' || one.result === 'unsure'))
+    for (const { status, result, posts } of answers.filter((one) => (settled ? one.status === 'current' : one.status !== 'outdated'))) {
       const badge = status === 'partial' && result !== 'fail' ? 'Not complete' : BADGES[result]
       await expect(block.getByText(badge, { exact: true }), `${title}: ${result}`).toBeVisible()
       // Whatever did not pass has a row that says where, an answer about the whole thread too, and every such post has its button
