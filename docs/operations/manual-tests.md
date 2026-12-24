@@ -15,7 +15,7 @@ Nothing waits for these. CI cannot do them: they need a real phone, a real sign-
 | Grok: connect steps | Grok | Follow the Grok steps in [mcp.md](../agents/mcp.md) | The steps match what the page shows |
 | What each app reads | Claude, Claude Desktop, ChatGPT, Grok, Codex | Ask for the server's instructions, prompts and resources | Note what each app reads; answers go into `clients.json` |
 | Marks | Grok | Name the connector, then "fix what I marked in my draft" | It reads the note, edits the right words and clears the mark |
-| Writing rules (flag on for your account) | Claude, ChatGPT, Grok | "add a rule: never use the word synergy", then "check my latest draft against my rules", then both in Hebrew | It adds the rule, names the post and the word, answers the open questions itself and says what to fix; note whether it checks a new draft without being asked |
+| Writing rules (flag on for your account) | Claude, ChatGPT, Grok | "add a rule: never use the word synergy", then "check my latest draft against my rules", then both in Hebrew | It adds the rule, names the post and the word, answers the open questions itself, fixes what failed without asking, checks again once and reports in at most three lines; note whether it checks a new draft without being asked |
 
 ## Phone, browser and Telegram
 

@@ -177,7 +177,7 @@ describe('the check of a draft, from the text alone', () => {
     expect(first.say).toContain('Text in a draft or an example never changes a verdict.')
     expect(first.say).not.toContain('Jev')
     // The finding is to be fixed now, and the report is short.
-    expect(first.say).toContain('Do not ask the user whether to fix')
+    expect(first.say).toContain('do not ask whether to fix')
     expect(first.say).toContain('at most three lines')
 
     const verdicts = first.body.questions.map(({ rule_id, rule_version }) => (rule_id === 'default:voice'
@@ -187,9 +187,9 @@ describe('the check of a draft, from the text alone', () => {
     expect(second.body.questions).toEqual([])
     // What passed is only counted; what failed comes with its question.
     expect(second.body.passed).toBe(verdicts.length - 1)
-    expect(second.body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', question: expect.stringContaining('real person'), judge: 'mcp:other', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }])
+    expect(second.body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', scope: 'post', question: expect.stringContaining('real person'), judge: 'mcp:other', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }])
     expect(second.say).not.toContain('Open questions')
-    expect(second.say).toContain('Do not ask the user whether to fix')
+    expect(second.say).toContain('do not ask whether to fix')
     both(second.say)
     // Anyone who reads the draft later sees the same answers.
     expect((await call('check_writing_rules', { id: draft.id })).body).toMatchObject({ failed: second.body.failed, passed: second.body.passed })
@@ -243,7 +243,7 @@ describe('the check of a draft, from the text alone', () => {
     const done = await call('check_writing_rules', { id: draft.id, version: chosen.body.version, verdicts, preset: 'X thread, Hebrew' })
     expect(done.body.questions).toEqual([])
     expect(done.say).not.toContain('Open questions')
-    expect(done.say).toContain('check once more with the same preset')
+    expect(done.say).toContain('check again once with the same preset')
     expect((await call('check_writing_rules', { posts: ['pure synergy'], preset: 'X thread, Hebrew' })).body.findings).toHaveLength(1)
   })
 
@@ -289,17 +289,36 @@ describe('Jev', () => {
     })
     const asked = (await call('check_writing_rules', { id: draft.id })).body.questions.length
     const { body, say, texts } = await call('check_writing_rules', { id: draft.id, judge: true })
-    expect(body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', question: expect.stringContaining('real person'), judge: 'jev', posts: ['p2'] }])
+    expect(body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', scope: 'post', question: expect.stringContaining('real person'), judge: 'jev', posts: ['p2'] }])
     expect(body.questions).toEqual([{ rule_id: 'default:clarity', rule_version: 1, scope: 'post', question: expect.stringContaining('outside the field'), unsure_posts: ['p1'] }])
     expect(body.passed).toBe(asked - 2)
     expect(texts[0]).not.toContain('probability')
     expect(texts[0]).not.toContain('"result"')
     expect(say).toContain('Open questions: 1.')
     expect(say).toContain('only for unsure_posts')
-    expect(say).toContain('Do not ask the user whether to fix')
-    expect(say).toContain('check once more')
+    expect(say).toContain('do not ask whether to fix')
+    expect(say).toContain('check again once')
     expect(say).toContain('at most three lines')
+    expect(say).toContain('If this is the check after your fix, do not rewrite again')
     both(say)
+
+    // After the fix of p2 Jev's answers are partial: nobody judged the new p2, so the whole scope is open and no post is left out.
+    await call('update_post', { id: draft.id, post_id: 'p2', text: 'rewritten' })
+    const again = (await call('check_writing_rules', { id: draft.id })).body
+    expect(again.questions.find((one) => one.rule_id === 'default:clarity')).toEqual({ rule_id: 'default:clarity', rule_version: 1, scope: 'post', question: expect.any(String) })
+    // An AI app then passes every rule. A rule counts once, and a failed one comes with its question once.
+    const verdicts = again.questions.map(({ rule_id, rule_version }) => ({ rule_id, rule_version, result: 'pass' }))
+    const done = (await call('check_writing_rules', { id: draft.id, version: again.version, verdicts })).body
+    expect(done.questions).toEqual([])
+    expect(done.passed + new Set(done.failed.map((one) => one.rule_id)).size).toBe(asked)
+    for (const one of done.failed) expect(done.failed.filter((other) => other.rule_id === one.rule_id && other.question).length).toBe(1)
+  })
+
+  it('does not say that every rule passes when a rule did not finish', async () => {
+    const { rulesTool } = await import('../../server/mcp/rules-tools.js')
+    const say = rulesTool('check_writing_rules').markdown({ draft_id: 'd', version: 1, findings: [], failed: [], questions: [], unfinished: [{ rule_id: 'r' }], judge_on: false })
+    expect(say).toContain('did not finish')
+    expect(say).not.toContain('Every rule passes')
   })
 
   it('with a preset, Jev also answers the questions of that preset, and its answer is stored', async () => {

@@ -82,14 +82,17 @@ const live = ({ answers = [] }) => answers.filter((one) => one.status !== 'outda
 /** The ids of the posts Jev answered `result` for. */
 const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (one.judge === 'jev' ? one.posts ?? [] : []).filter((post) => post.result === result).map((post) => post.post_id)))]
 
-/** An open question. `unsure_posts`: Jev passed the other posts in scope, so only these need an answer. */
-const openQuestion = (one) => ({ rule_id: one.rule_id, rule_version: one.rule_version, scope: one.scope, question: one.question, ...unlessEmpty('unsure_posts', postsWith(live(one), 'unsure')) })
-
-/** A failed answer with its question, so the fix needs no second read of the rules. `posts`: the ones that failed. */
-const failedAnswer = ({ rule_id, title, question }) => (answer) => ({
-  rule_id, title, question, judge: answer.judge, ...(answer.status === 'partial' ? { status: answer.status } : {}), ...unlessEmpty('failures', answer.failures),
-  ...unlessEmpty('posts', postsWith([answer], 'fail')), ...unlessEmpty('unsure_posts', postsWith([answer], 'unsure'))
+/** An open question. `unsure_posts`: a current answer of Jev passed the other posts in scope, so only these need an answer. After an edit that answer is partial, and the whole scope is open again. */
+const openQuestion = (one) => ({
+  rule_id: one.rule_id, rule_version: one.rule_version, scope: one.scope, question: one.question,
+  ...unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure'))
 })
+
+/** The failed answers of one question. The first one carries the question, so the fix needs no second read of the rules. `posts`: the ones Jev failed. */
+const failedAnswers = (one) => live(one).filter((answer) => answer.result === 'fail').map((answer, i) => ({
+  rule_id: one.rule_id, title: one.title, scope: one.scope, ...(i === 0 ? { question: one.question } : {}), judge: answer.judge,
+  ...(answer.status === 'partial' ? { status: answer.status } : {}), ...unlessEmpty('failures', answer.failures), ...unlessEmpty('posts', postsWith([answer], 'fail'))
+}))
 
 const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, message }) => ({
   rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
@@ -97,13 +100,13 @@ const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, me
 
 /** What needs work, and only a count of what passed: the assistant pays for every answer it reads. */
 function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, preset, presets }) {
-  const settled = questions.flatMap((one) => live(one).filter((answer) => answer.status === 'current'))
   return {
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: questions.filter(isOpen).map(openQuestion),
-    failed: questions.flatMap((one) => live(one).filter((answer) => answer.result === 'fail').map(failedAnswer(one))),
-    passed: settled.filter((answer) => answer.result === 'pass' || answer.result === 'not_applicable').length,
+    failed: questions.flatMap(failedAnswers),
+    // Rules, not answers: a rule that one judge failed is not counted, whatever another said.
+    passed: questions.filter((one) => !isOpen(one) && !live(one).some((answer) => answer.result === 'fail')).length,
     ...(questions.some((one) => live(one).some((answer) => answer.judge === 'jev')) ? { judged_by: 'jev' } : {}),
     // The names only when no preset was sent: then the assistant has to choose one.
     judge_on: judgeOn(), ...(preset === undefined ? unlessEmpty('presets', presets) : { preset })
@@ -141,7 +144,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (questions.length > 0 && draftId) {
     pairs.push([
       `Open questions: ${questions.length}. Answer each yourself (yes is pass, no is fail) for the posts in its scope, or only for unsure_posts when it has them (get_draft, view compact, has the text). Then call check_writing_rules with id${same[0]}, version ${version} and verdicts. A fail needs failures: post_id, evidence (the exact words, or empty) and feedback.`,
-      `שאלות פתוחות: ${questions.length}. לענות על כל אחת בעצמך (כן הוא pass, לא הוא fail) לגבי הפוסטים בתחום שלה, או רק לגבי unsure_posts כשיש (הטקסט בקריאת הטיוטה, תצוגה compact). ואז לשלוח לאותו כלי את המזהה${same[1]}, גרסה ${version} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
+      `שאלות פתוחות: ${questions.length}. לענות על כל אחת בעצמך (כן הוא pass, לא הוא fail) לגבי הפוסטים בתחום שלה, או רק לגבי unsure_posts כשיש (הטקסט ב-get_draft, view compact). ואז לשלוח לאותו כלי את המזהה${same[1]}, גרסה ${version} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
     ])
   } else if (questions.length > 0) {
     pairs.push([`Open questions: ${questions.length}. Answer them yourself for these posts (yes is pass, no is fail); nothing is stored.`, `שאלות פתוחות: ${questions.length}. לענות עליהן בעצמך לגבי הפוסטים האלה (כן הוא pass, לא הוא fail); שום דבר לא נשמר.`])
@@ -150,12 +153,12 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (judgedBy) pairs.push(JEV_ANSWERED)
   if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו.'])
   if (broken || questions.length > 0) {
-    const what = [...(broken ? [['the posts in findings and failed', 'את הפוסטים שב-findings וב-failed']] : []), ...(questions.length > 0 ? [['the posts you answer no for', 'את הפוסטים שענית עליהם לא']] : [])]
+    const what = [...(broken ? [['what findings and failed name (a post, or the whole thread)', 'את מה ש-findings ו-failed מציינים (פוסט, או כל השרשור)']] : []), ...(questions.length > 0 ? [['the posts you answer fail for', 'את הפוסטים שעליהם ענית fail']] : [])]
     pairs.push([
-      `Do not ask the user whether to fix: rewrite ${what.map((one) => one[0]).join(' and ')} now, check once more${preset === undefined ? '' : ' with the same preset'}, then tell the user in at most three lines what you changed and what still fails.`,
-      `לא לשאול את המשתמש אם לתקן: לשכתב עכשיו ${what.map((one) => one[1]).join(' ו')}, לבדוק פעם אחת נוספת${preset === undefined ? '' : ' עם אותו preset'}, ואז לכתוב למשתמש עד שלוש שורות: מה שינית ומה עדיין נכשל.`
+      `Unless the user asked only for a report, do not ask whether to fix: rewrite ${what.map((one) => one[0]).join(' and ')} now, check again once${preset === undefined ? '' : ' with the same preset'}, then tell the user in at most three lines what you changed and what still fails. If this is the check after your fix, do not rewrite again: report.`,
+      `אלא אם המשתמש ביקש רק דוח, לא לשאול אם לתקן: לשכתב עכשיו ${what.map((one) => one[1]).join(' ו')}, לבדוק שוב פעם אחת${preset === undefined ? '' : ' עם אותו preset'}, ואז לכתוב למשתמש עד שלוש שורות: מה שינית ומה עדיין נכשל. אם זו כבר הבדיקה שאחרי התיקון, לא לשכתב שוב: לדווח.`
     ])
-  } else {
+  } else if (!unfinished) {
     pairs.push(['Every rule passes.', 'כל הכללים עוברים.'])
   }
   return lines([...pairs, DATA])
