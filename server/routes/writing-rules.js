@@ -12,6 +12,7 @@ import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule } from '../../src/utils/writingRules/format.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
 import { PatternError, compilePattern } from '../../src/utils/writingRules/pattern.js'
+import { judgeOn } from '../judge/jev.js'
 import { isUuid } from './drafts.js'
 
 const MAX_CHANGES = 20
@@ -96,7 +97,7 @@ async function listRules({ request, url }) {
   const { rows } = await query(READ_RULES, [session.uid])
   refuseUnlessOn(rows[0])
   const rules = await openRules(session, rows[0].rules)
-  return json({ rules: rules.map((rule) => shown(rule, wantsExamples(url))) })
+  return json({ rules: rules.map((rule) => shown(rule, wantsExamples(url))), judge_on: judgeOn() })
 }
 
 // ---- Changing rules ----------------------------------------------------------------------------------------------

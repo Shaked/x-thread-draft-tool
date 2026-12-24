@@ -75,6 +75,7 @@ describe('009_admin.sql', () => {
       'drafts',
       'image_files',
       'image_upload_links',
+      'judge_calls',
       'mcp_rate_limits',
       'oauth_codes',
       'oauth_grants',

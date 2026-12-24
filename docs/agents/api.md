@@ -487,7 +487,15 @@ curl -s -X POST $BASE/api/drafts/$ID/rule-check/verdicts -H "Authorization: Bear
 
 `412` `draft_changed`: the draft is no longer at `version`. `409` `rule_changed`: a rule is no longer at `rule_version`, or is gone or off. `409` `locked`: the check works only on drafts that are not locked. Evidence that is not in the post is a `400`; leave it empty when there is nothing to quote. Answers are kept per judge (`web`, `api`, or the AI app), and one becomes `outdated` when the posts it is about change.
 
-`POST /api/writing-rules/check` with `{ "posts": ["text"] }` checks text that is not a draft and stores nothing. `POST /api/writing-rules/test` with `{ "ids": [...] }` tests rules on their own examples: the app scores its own, and a question comes back with its examples for you to judge; send `{ "verdicts": [{ "rule_id", "rule_version", "example_index", "result" }] }` to get the score.
+```bash
+# Or ask Jev, an outside yes or no judge (TypeSafe), to answer now. Only on request, and only while "judge_on" is true.
+curl -s -X POST $BASE/api/drafts/$ID/rule-check/judge -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{ "version": 3, "post_id": "p3" }'
+# → the whole check; its answers have "judge": "jev", "result", "posts": [{ "post_id", "result", "probability" }]
+```
+
+Leave out `post_id` to judge every post and the thread; `rule_ids` picks questions. Jev gives a probability and no words: 0.7 and up is `pass`, 0.3 and down is `fail`, and between is `unsure`, which is not a pass and stays in `unanswered`. It cannot see pictures. The text of the posts and of the questions goes to TypeSafe. `partial` means that some posts of the rule have no current result. `413` `too_long_to_judge`: ask about fewer rules or one post. `429` `judge_limit`: 200 requests a day for an account and 2,000 for the app. `502` `judge_failed`: no answer, nothing stored. `503` `judge_off`: this server has no key.
+
+`POST /api/writing-rules/check` with `{ "posts": ["text"] }` checks text that is not a draft and stores nothing. `POST /api/writing-rules/test` with `{ "ids": [...] }` tests rules on their own examples: the app scores its own, and a question comes back with its examples for you to judge; send `{ "verdicts": [{ "rule_id", "rule_version", "example_index", "result" }] }` to get the score. Both take `"judge": true` to let Jev answer the questions at once.
 
 ## Feature flags (#956)
 

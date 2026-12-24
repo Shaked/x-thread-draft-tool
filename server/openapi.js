@@ -62,8 +62,18 @@ const RULES_OFF_RESPONSE = { description: 'Writing rules are not turned on for t
 const BODY_TOO_LARGE = { description: 'The body is over 1 MB.', content: errorContent() }
 const RULES_UNAVAILABLE = { description: 'The key that seals the text is briefly unavailable. Try again.', content: errorContent() }
 const TEST_RULES = 20
-const JUDGE = { type: 'string', description: 'Who answered: app (the server, for its own rules), web, api, or the AI app (mcp:claude, mcp:chatgpt and so on).' }
+const JUDGE = { type: 'string', description: 'Who answered: app (the server, for its own rules), jev (the outside judge that the server asks), web, api, or the AI app (mcp:claude, mcp:chatgpt and so on).' }
 const ANSWER = { rule_id: RULE_ID, rule_version: { type: 'integer', description: 'The version of the rule that was judged.' }, result: { type: 'string', enum: ['pass', 'fail', 'not_applicable'] } }
+const SHOWN_RESULT = { type: 'string', enum: [...ANSWER.result.enum, 'unsure'], description: 'unsure comes only from jev. It is not a pass, and the question stays in unanswered.' }
+const PROBABILITY = { type: ['number', 'null'], description: 'Only from jev: how likely the answer is yes, from 0 to 1. 0.7 and up is pass, 0.3 and down is fail, between is unsure.' }
+const JUDGE_ON = { type: 'boolean', description: 'true when this server can ask jev.' }
+const ASK_JEV = { type: 'boolean', description: 'true: ask jev, an outside service, to answer the questions now. The text of the posts and of the questions is sent to TypeSafe.' }
+const JUDGE_FAILS = {
+  413: { description: 'The body is over 1 MB, or it is too much for jev at once (code too_long_to_judge).', content: errorContent() },
+  429: { description: 'The daily limit of jev is reached, for this account or for the whole app (code judge_limit).', content: errorContent() },
+  502: { description: 'Jev did not answer (code judge_failed). Nothing was stored.', content: errorContent() },
+  503: { description: 'This server is not set up to ask jev (code judge_off), or the key that seals the text is briefly unavailable.', content: errorContent() }
+}
 const RULE_FAILURE = {
   type: 'object',
   properties: {
@@ -82,9 +92,9 @@ const RULE_QUESTION = { type: 'object', properties: { rule_id: RULE_ID, rule_ver
 const RULE_ANSWER = {
   type: 'object',
   properties: {
-    judge: JUDGE, rule_version: { type: 'integer' }, result: ANSWER.result, failures: { type: 'array', items: RULE_FAILURE }, answered_at: { type: 'string', format: 'date-time' },
-    status: { type: 'string', enum: ['current', 'outdated'], description: 'outdated: the posts or the rule changed since.' },
-    posts: { type: ['array', 'null'], description: 'The result of each post of a current answer.', items: { type: 'object', properties: { post_id: { type: 'string' }, result: ANSWER.result } } }
+    judge: JUDGE, rule_version: { type: 'integer' }, result: SHOWN_RESULT, probability: PROBABILITY, failures: { type: 'array', items: RULE_FAILURE, description: 'Always empty from jev, which has no words: look at posts.' }, answered_at: { type: 'string', format: 'date-time' },
+    status: { type: 'string', enum: ['current', 'partial', 'outdated'], description: 'outdated: the posts or the rule changed since. partial, only from jev: some posts of the rule have no current result; posts has those that do.' },
+    posts: { type: ['array', 'null'], description: 'The result of each post of a current answer.', items: { type: 'object', properties: { post_id: { type: 'string' }, result: SHOWN_RESULT, probability: PROBABILITY } } }
   }
 }
 const CHECKED_DRAFT = {
@@ -92,7 +102,7 @@ const CHECKED_DRAFT = {
   properties: {
     draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, ...CHECK_RESULT,
     questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER } } } },
-    unanswered: { type: 'array', items: RULE_ID }
+    unanswered: { type: 'array', items: RULE_ID, description: 'The questions with no current answer, or only an unsure one.' }, judge_on: JUDGE_ON
   }
 }
 const rulesOf = { type: 'array', items: { $ref: '#/components/schemas/WritingRule' } }
@@ -708,7 +718,7 @@ export const OPENAPI = {
         summary: 'The writing rules of the account: the default rules first (each as the user changed it), then the rules of the user in the order they were made. Private to the user.',
         security: BEARER,
         parameters: [EXAMPLES_PARAM],
-        responses: { ...json({ type: 'object', properties: { rules: rulesOf } }), 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
+        responses: { ...json({ type: 'object', properties: { rules: rulesOf, judge_on: JUDGE_ON } }), 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
       },
       patch: {
         summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule.`,
@@ -730,17 +740,17 @@ export const OPENAPI = {
     },
     '/writing-rules/check': {
       post: {
-        summary: 'Check text that is not a saved draft against the writing rules that are on. Stores nothing. Post ids in the answer are 1, 2, and so on, in the order sent. The questions are for you to judge.',
+        summary: 'Check text that is not a saved draft against the writing rules that are on. Stores nothing. Post ids in the answer are 1, 2, and so on, in the order sent. The questions are for you to judge, or for jev with judge: true: each question then has its answers.',
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['posts'], additionalProperties: false, properties: { posts: { type: 'array', minItems: 1, maxItems: 25, items: { type: 'string', maxLength: 4000 } } } } } } },
-        responses: { ...json({ type: 'object', properties: { ...CHECK_RESULT, questions: { type: 'array', items: RULE_QUESTION } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, 413: BODY_TOO_LARGE, 503: RULES_UNAVAILABLE }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['posts'], additionalProperties: false, properties: { posts: { type: 'array', minItems: 1, maxItems: 25, items: { type: 'string', maxLength: 4000 } }, judge: ASK_JEV } } } } },
+        responses: { ...json({ type: 'object', properties: { ...CHECK_RESULT, questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER, description: 'Only with judge: true.' } } } } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, ...JUDGE_FAILS }
       }
     },
     '/writing-rules/test': {
       post: {
-        summary: `Test writing rules on their own examples, up to ${TEST_RULES} in one request. The app scores its own rules at once (results). A question comes back in questions with its examples and without what each should give: judge every example, then send the answers in verdicts to get the score. With no ids it takes the rules that are on; not_tested has the ids beyond the first ${TEST_RULES}. The last counts of each judge stay in test_result of the rule, except for a default rule that was not changed.`,
+        summary: `Test writing rules on their own examples, up to ${TEST_RULES} in one request. The app scores its own rules at once (results). A question comes back in questions with its examples and without what each should give: judge every example, then send the answers in verdicts to get the score, or send judge: true to let jev answer. With no ids it takes the rules that are on; not_tested has the ids beyond the first ${TEST_RULES}. The last counts of each judge stay in test_result of the rule, except for a default rule that was not changed.`,
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: TEST_RULES, items: RULE_ID }, verdicts: { type: 'array', maxItems: TEST_RULES * RULE_LIMITS.examples, items: { type: 'object', required: ['rule_id', 'rule_version', 'example_index', 'result'], additionalProperties: false, properties: { ...ANSWER, example_index: { type: 'integer', minimum: 0 } } } } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: TEST_RULES, items: RULE_ID }, verdicts: { type: 'array', maxItems: TEST_RULES * RULE_LIMITS.examples, items: { type: 'object', required: ['rule_id', 'rule_version', 'example_index', 'result'], additionalProperties: false, properties: { ...ANSWER, example_index: { type: 'integer', minimum: 0 } } } }, judge: ASK_JEV } } } } },
         responses: {
           ...json({
             type: 'object',
@@ -765,8 +775,7 @@ export const OPENAPI = {
           403: RULES_OFF_RESPONSE,
           404: { description: 'An id is not a rule of this account.', content: errorContent() },
           409: { description: 'A rule is no longer at the rule_version you judged (code rule_changed).', content: errorContent() },
-          413: BODY_TOO_LARGE,
-          503: RULES_UNAVAILABLE
+          ...JUDGE_FAILS
         }
       }
     },
@@ -800,6 +809,31 @@ export const OPENAPI = {
           412: { description: 'The draft is no longer at the version sent (code draft_changed). Nothing was written.', content: errorContent() },
           413: BODY_TOO_LARGE,
           503: RULES_UNAVAILABLE
+        }
+      }
+    },
+    '/drafts/{id}/rule-check/judge': {
+      post: {
+        summary: 'Ask jev, an outside yes or no judge, to answer the questions of a check now, and get the whole check back. It answers with a probability and no words. The text of the posts that the questions are about, and of the questions, is sent to TypeSafe; pictures, the title and who you are, never. With post_id only that post is sent and judged, and the results of the other posts stay. At most 200 requests to jev a day for an account; a long thread or many rules can take a few.',
+        security: BEARER,
+        parameters: [ID],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['version'], additionalProperties: false, properties: {
+            version: { type: 'integer', description: 'The version of the draft that you want judged.' },
+            post_id: { type: 'string', description: 'Judge only this post, on the questions that look at posts one by one.' },
+            rule_ids: { type: 'array', minItems: 1, maxItems: 120, items: RULE_ID, description: 'Only these questions. Without it: all of them.' }
+          } } } }
+        },
+        responses: {
+          ...json(CHECKED_DRAFT),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: RULES_OFF_RESPONSE,
+          404: NOT_FOUND,
+          409: { description: 'The draft is locked, so nothing was sent (code locked), or a rule changed meanwhile (code rule_changed). Nothing was stored.', content: errorContent() },
+          412: { description: 'The draft is not at the version sent, or changed meanwhile (code draft_changed). Nothing was stored.', content: errorContent() },
+          ...JUDGE_FAILS
         }
       }
     },

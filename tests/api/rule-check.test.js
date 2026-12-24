@@ -305,7 +305,9 @@ describe('testing rules on their examples', () => {
     [{ verdicts: [{ ...pass('default:voice'), example_index: 3 }] }, 400, 'verdicts[0].example_index must be'],
     [{ verdicts: [{ ...pass('default:voice'), example_index: 0 }, { ...pass('default:voice'), example_index: 0 }] }, 400, 'verdicts[1] answers an example that is already'],
     [{ ids: ['default:clarity'], verdicts: [{ ...pass('default:voice'), example_index: 0 }] }, 400, 'verdicts must be about the rules in ids'],
-    [{ judge: true }, 400, 'Body takes only ids, verdicts']
+    [{ jev: true }, 400, 'Body takes only ids, verdicts, judge'],
+    [{ judge: 'jev' }, 400, 'judge must be true or false'],
+    [{ judge: true, verdicts: [] }, 400, 'not both']
   ])('refuses %j', async (body, status, message) => {
     const res = await test(body)
     expect(res.status).toBe(status)

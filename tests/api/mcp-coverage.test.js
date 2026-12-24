@@ -37,6 +37,7 @@ const EXCLUDED = {
   '/writing-rules/*': '#1053: the four writing rules tools come in Task 5',
   'GET /drafts/:id/rule-check': '#1053: the four writing rules tools come in Task 5',
   'POST /drafts/:id/rule-check/verdicts': '#1053: the four writing rules tools come in Task 5',
+  'POST /drafts/:id/rule-check/judge': '#1053: the four writing rules tools come in Task 5',
   'GET /share/:token': 'Public one-time read; the link is the product, not a tool',
   'GET /openapi.json': 'Documentation, not a user function',
   'GET /health': 'Health check, not a user function',
