@@ -1,6 +1,7 @@
 # The checker behind writing rules is ready
 
-- The part that checks a draft against your own rules now exists: banned words, patterns, length, bullets, links and more, in English and Hebrew. No screen or AI app uses it yet.
+- The app can now check a draft against writing rules: banned words, patterns, length, bullets and links, in English and Hebrew.
+- No screen or AI app uses it yet.
 
 Area: Drafts
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1056
