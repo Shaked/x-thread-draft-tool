@@ -3,7 +3,7 @@
 - The two workflows that read keys from 1Password take the vault token from a GitHub environment that only the main branch can use.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1075
 Screenshot: not needed, no page changed
 
 ## Technical details
