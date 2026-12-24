@@ -1,0 +1,130 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import RuleCheck from '../../src/components/RuleCheck.jsx'
+import { ruleCheckApi, writingRulesApi } from '../../src/utils/api'
+import { CurrentUserContext } from '../../src/utils/currentUser'
+import { ToastProvider } from '../../src/ui/Toast.jsx'
+
+// "Check rules" in the editor (#1053 Task 7), by role and text.
+vi.mock('../../src/utils/api', () => ({ ruleCheckApi: { read: vi.fn(), ask: vi.fn() }, writingRulesApi: { list: vi.fn() } }))
+
+const POSTS = [{ id: 'p1', text: 'Hello there' }, { id: 'p2', text: 'זה כלי מהפכני ממש' }]
+const FINDING = { rule_id: 'r1', title: 'בלי הייפ', severity: 'error', post_id: 'p2', post_index: 2, start: 7, end: 13, match: 'מהפכני', message: 'This is on the list of words to avoid.' }
+const QUESTION = { rule_id: 'default:voice', title: 'Sounds like a person', severity: 'warning', question: 'Is it human?', post_ids: ['p1', 'p2'], answers: [] }
+const CHECK = { version: 3, findings: [FINDING], counts: { errors: 1, warnings: 0 }, truncated: false, unfinished: [], questions: [QUESTION], unanswered: ['default:voice'], judge_on: false }
+const failure = (status, message, code) => Object.assign(new Error(message), { status, code })
+const flush = vi.fn()
+
+function open({ flag = 'on', ...props } = {}) {
+  render(
+    <CurrentUserContext.Provider value={{ id: 'u1', flags: { writing_rules: flag } }}>
+      <ToastProvider>
+        <RuleCheck draftId="d1" posts={POSTS} locked={false} off={false} disabled={false} conflict={false} flush={flush} {...props} />
+        {POSTS.map((post) => <div key={post.id} className="thread-post"><textarea aria-label={post.id} defaultValue={post.text} /></div>)}
+      </ToastProvider>
+    </CurrentUserContext.Provider>
+  )
+  return userEvent.setup()
+}
+const check = (user) => user.click(screen.getByRole('button', { name: 'Check rules' }))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  flush.mockResolvedValue(true)
+  ruleCheckApi.read.mockResolvedValue(CHECK)
+  window.scrollBy = vi.fn()
+})
+afterEach(cleanup)
+
+describe('Check rules', () => {
+  it('is not there with the flag off, or where the draft cannot be edited', () => {
+    open({ flag: 'off' })
+    expect(screen.queryByRole('button')).toBeNull()
+    cleanup()
+    open({ off: true })
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('saves first, lists what the app found by post, and a tap goes to the words in the post', async () => {
+    const user = open()
+    await check(user)
+    const post = await screen.findByRole('region', { name: 'Post 2' })
+    expect(flush.mock.invocationCallOrder[0]).toBeLessThan(ruleCheckApi.read.mock.invocationCallOrder[0])
+    expect(screen.getByRole('status')).toHaveTextContent('The app found 1 error.')
+    expect(screen.getByText('No answer yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Judge' })).toBeNull()
+    await user.click(within(post).getByRole('button', { name: /בלי הייפ/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const box = screen.getByLabelText('p2')
+    expect(box).toHaveFocus()
+    expect(box.value.slice(box.selectionStart, box.selectionEnd)).toBe('מהפכני')
+  })
+
+  it('checks nothing when the edits cannot be saved, says why a check failed, and tries again', async () => {
+    flush.mockResolvedValueOnce(false)
+    const user = open()
+    await check(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your edits are not saved yet, so nothing was checked.')
+    expect(ruleCheckApi.read).not.toHaveBeenCalled()
+    ruleCheckApi.read.mockRejectedValueOnce(failure(500, 'HTTP 500'))
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Could not check the draft.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toContainElement(document.activeElement)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('region', { name: 'Post 2' })).toBeInTheDocument()
+  })
+
+  it('says so when another app changes the draft while the panel is open, and checks again', async () => {
+    const at = (posts) => (
+      <CurrentUserContext.Provider value={{ id: 'u1', flags: { writing_rules: 'on' } }}>
+        <ToastProvider><RuleCheck draftId="d1" posts={posts} locked={false} off={false} disabled={false} conflict={false} flush={flush} /></ToastProvider>
+      </CurrentUserContext.Provider>
+    )
+    const { rerender } = render(at(POSTS))
+    const user = userEvent.setup()
+    await check(user)
+    await screen.findByRole('region', { name: 'Post 2' })
+    rerender(at([POSTS[0], { ...POSTS[1], text: 'new' }]))
+    expect(screen.getByRole('alert')).toHaveTextContent('The draft changed after this check.')
+    expect(screen.queryByRole('region', { name: 'Post 2' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('region', { name: 'Post 2' })).toBeInTheDocument()
+    expect(ruleCheckApi.read).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks a locked draft in the browser and sends nothing of it', async () => {
+    writingRulesApi.list.mockResolvedValue([
+      { id: 'r1', title: 'No hype', severity: 'warning', scope: 'post', enabled: true, check_type: 'deterministic', config: { matcher: 'banned_words', words: ['hello'], match: 'word', hebrew_prefixes: false } },
+      { ...QUESTION, id: 'default:voice', scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it human?' } }
+    ])
+    const user = open({ locked: true })
+    await check(user)
+    expect(await screen.findByRole('region', { name: 'Post 1' })).toHaveTextContent('No hype')
+    expect(screen.getByText('This draft is locked, so 1 question for an AI was not asked.')).toBeInTheDocument()
+    expect(writingRulesApi.list).toHaveBeenCalledWith()
+    for (const call of [flush, ruleCheckApi.read, ruleCheckApi.ask]) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('asks Jev about the thread or one post when the server can, and shows who answered what', async () => {
+    const answer = { judge: 'jev', status: 'partial', result: 'fail', failures: [], posts: [{ post_id: 'p2', result: 'fail', probability: 0.12 }] }
+    const byApp = { judge: 'mcp:claude', status: 'current', result: 'fail', failures: [{ post_id: 'p1', evidence: 'Hello', feedback: 'Too stiff' }], posts: [] }
+    const old = { judge: 'api', status: 'outdated', result: 'pass', failures: [], posts: null }
+    ruleCheckApi.read.mockResolvedValue({ ...CHECK, judge_on: true })
+    ruleCheckApi.ask.mockRejectedValueOnce(failure(429, 'The daily limit is reached.', 'judge_limit')).mockResolvedValue({ ...CHECK, judge_on: true, questions: [{ ...QUESTION, answers: [answer, byApp, old] }] })
+    const user = open()
+    await check(user)
+    const judge = await screen.findByRole('button', { name: 'Judge' })
+    await user.click(judge)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The daily limit is reached.')
+    expect(ruleCheckApi.ask).toHaveBeenLastCalledWith('d1', { version: 3 })
+    await user.selectOptions(screen.getByLabelText('Ask Jev about'), 'Post 2')
+    await user.click(judge)
+    expect(await screen.findByText('Failed. The chance that it passes is 12%.')).toBeInTheDocument()
+    expect(ruleCheckApi.ask).toHaveBeenLastCalledWith('d1', { version: 3, post_id: 'p2' })
+    expect(screen.getByText('Judge the whole thread to complete this')).toBeInTheDocument()
+    expect(screen.getByText('Out of date')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Too stiff/ }))
+    await waitFor(() => expect(screen.getByLabelText('p1')).toHaveFocus())
+  })
+})

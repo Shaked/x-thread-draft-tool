@@ -42,6 +42,25 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     await saveButton.click()
 
     const use = page.getByRole('switch', { name: `Use rule: ${title}` })
+    await expect(use).toBeVisible()
+
+    // Check rules in the editor: the finding of this rule, and a tap that goes to the word.
+    const made = await request.post(`${BASE}/api/drafts`, { data: { title: 'Rules', posts: [{ id: 'p1', text: 'שלום' }, { id: 'p2', text: 'זה כלי מהפכני ממש' }] }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` } })
+    expect(made.ok(), 'make a draft').toBeTruthy()
+    await page.goto(`${BASE}/draft/${(await made.json()).draft?.id ?? ''}`)
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    const row = page.getByRole('dialog').getByRole('region', { name: 'Post 2' }).getByRole('button', { name: title })
+    await expect(row).toBeVisible()
+    await page.setViewportSize({ width: 320, height: 548 })
+    expect(await page.getByRole('dialog').evaluate((panel) => panel.scrollWidth <= panel.clientWidth), 'the check at 320 px').toBe(true)
+    await page.setViewportSize({ width: 390, height: 664 })
+    await row.click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect(await page.evaluate(() => {
+      const box = document.activeElement as HTMLTextAreaElement
+      return box.value.slice(box.selectionStart, box.selectionEnd)
+    })).toBe('מהפכני')
+    await page.goto(`${BASE}/settings/rules`)
     await use.click()
     await expect(use).toHaveAttribute('aria-checked', 'false')
     await expect(use).not.toHaveAttribute('aria-disabled', 'true')

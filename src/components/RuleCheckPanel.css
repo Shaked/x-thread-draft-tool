@@ -1,0 +1,85 @@
+/* The rows of the rule check (RuleCheckPanel.jsx): the rule, what is wrong, and the words, cut after one line. Tokens only. */
+/* It takes the focus only from "Try again", to keep it in the panel. */
+.rule-check:focus {
+  outline: none;
+}
+
+.rule-check__rows {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.rule-check__rows > li + li {
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+}
+
+.rule-check__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  inline-size: 100%;
+  min-block-size: var(--hit-min);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+}
+
+.rule-check__row--link {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .rule-check__row--link:hover {
+    background-color: var(--color-surface-2);
+  }
+}
+
+.rule-check__row--link:active {
+  background-color: var(--color-surface-2);
+}
+
+.rule-check__row--link:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-ring-width) * -1);
+}
+
+.rule-check__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.rule-check__title {
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.rule-check__note {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.rule-check__quote {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rule-check__question {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}

@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import WritingRulesPage from '../../src/pages/WritingRulesPage.jsx'
 import { writingRulesApi } from '../../src/utils/api'
 import { defaultRules } from '../../src/utils/writingRules/defaults.js'
-import { forgetForm, keptForm } from '../../src/utils/writingRules/unsaved.js'
+import { forgetForm, keepForm, keptForm, raiseKeptVersion } from '../../src/utils/writingRules/unsaved.js'
 import { ViewAsContext } from '../../src/utils/viewAs'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -50,7 +50,7 @@ beforeEach(() => {
   forgetForm()
   writingRulesApi.list.mockImplementation(async () => rules())
   writingRulesApi.save.mockImplementation(async ({ id = 'made', version }) => ({ saved: [{ id, version: (version ?? 4) + 1 }] }))
-  writingRulesApi.remove.mockResolvedValue({})
+  writingRulesApi.remove.mockResolvedValue({ saved: [], deleted: [OWN.id], reset: [] })
 })
 afterEach(cleanup)
 
@@ -210,6 +210,25 @@ describe('the rule form', () => {
     expect(asksBeforeUnload()).toBe(false)
   })
 
+  it('opens a rule only after its switch was saved, and keeps the version when the rule also changed elsewhere', async () => {
+    const user = open()
+    let answer
+    writingRulesApi.save.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve }))
+    await user.click(await screen.findByRole('switch', { name: 'Use rule: בלי הייפ' }))
+    keepForm(OWN.id, { form: {}, version: 4 })
+    await user.click(screen.getByRole('link', { name: 'בלי הייפ' }))
+    expect(writingRulesApi.list).toHaveBeenCalledTimes(1)
+    forgetForm()
+    answer({ saved: [{ version: 5 }] })
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument()
+
+    keepForm(OWN.id, { form: {}, version: 4 })
+    raiseKeptVersion(OWN.id, 6)
+    expect(keptForm(OWN.id).version).toBe(4)
+    raiseKeptVersion(OWN.id, 5)
+    expect(keptForm(OWN.id).version).toBe(5)
+  })
+
   it('does not count a change that was typed back as unsaved', async () => {
     const user = open(`/settings/rules/${OWN.id}`)
     const name = await screen.findByLabelText('Name')
@@ -247,6 +266,18 @@ describe('the rule form', () => {
     end.reject(failure(500, 'no'))
     expect(await screen.findByText('Rule not saved. Open it again to go on.')).toBeInTheDocument()
     expect(keptForm('new').form.title).toBe('Third')
+  })
+
+  it('saves text that was typed while an earlier save of the rule ran', async () => {
+    let end
+    writingRulesApi.save.mockImplementationOnce(() => new Promise((resolve) => { end = resolve }))
+    const user = open(`/settings/rules/${OWN.id}`)
+    await user.type(await screen.findByLabelText('Name'), '!')
+    await save(user)
+    await user.type(screen.getByLabelText('Name'), '?')
+    await user.click(screen.getByRole('link', { name: 'Back to rules' }))
+    end({ saved: [{ version: 5 }] })
+    await waitFor(() => expect(keptForm(OWN.id)).toMatchObject({ version: 5, form: { title: 'בלי הייפ!?' } }))
   })
 
   it('opens an empty form after a new rule was saved', async () => {
