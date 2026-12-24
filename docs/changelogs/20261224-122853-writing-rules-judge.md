@@ -6,7 +6,7 @@
 
 Area: Drafts
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1061
-Screens: /privacy
+Screenshot: img/20261224-122853-writing-rules-judge.png
 
 ## Technical details
 
