@@ -3,7 +3,7 @@
 - The checks that run on every change now use fixed versions of their outside tools, so a changed tool cannot slip in.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1074
 
 ## Technical details
 
