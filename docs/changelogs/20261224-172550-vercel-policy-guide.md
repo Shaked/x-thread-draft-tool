@@ -4,7 +4,7 @@
 - It says to limit the Vercel policy to this project, because the form starts with all projects.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1071
 Screenshot: not needed, only a guide changed
 
 ## Technical details
