@@ -35,7 +35,7 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
 ## Why six shards (2026-12-24)
 
 The suite grew. On the last 8 `main` runs (40 shard jobs, five shards), the slowest shard was above 49 s in 3 runs, and one ran
-55.2 s; the same 71 files had run in 41.5 s on the pull request a few minutes before. Six shards hold about 90 s of worker
+55.2 s; the same 71 files had run in 41.5 s on the pull request a few minutes before. Six shards hold about 87 s of worker
 time each. The limits are unchanged.
 
 ## Who refreshes it, and when
