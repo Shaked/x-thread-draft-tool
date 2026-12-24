@@ -45,4 +45,16 @@
     flex: 1 1 0;
     min-inline-size: 0;
   }
+
+  /* One even step from the header's line to the tools row to the posts (the header's own margin made the first gap twice the second). */
+  .draft-editor .ui-page-header--sticky {
+    margin-block-end: var(--space-1);
+  }
+}
+
+/* Under 360 px the two labels fill the row: no room for their icons. */
+@media (width < 360px) {
+  .editor-tools > .ui-button .ui-icon {
+    display: none;
+  }
 }

@@ -59,7 +59,7 @@ export default function RuleCheck({ draftId, posts, locked, off, disabled, confl
   }
   return (
     <>
-      <Button size="sm" haspopup="dialog" disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={() => setOpen(true)}>
+      <Button size="sm" icon="rules" haspopup="dialog" disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={() => setOpen(true)}>
         Check rules
       </Button>
       <Dialog open={open} onClose={close} title="Rule check" placement="sheet-end" actions={[{ label: 'Close', onClick: close }]}>
