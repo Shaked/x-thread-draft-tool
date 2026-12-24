@@ -5,7 +5,7 @@
 
 Use: Open a draft on your phone and look at the row under the title.
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1086
 
 ## Technical details
 
