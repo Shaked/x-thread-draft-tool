@@ -23,7 +23,7 @@ const RULE = {
     description: { type: 'string' },
     enabled: { type: 'boolean', description: 'false turns the rule off.' },
     category: { type: 'string', description: 'For example vocabulary, formatting, structure, voice, sources_media, workflow.' },
-    presets: { type: 'array', items: { type: 'string' }, description: 'The kinds of writing the rule is for, for example "X thread, Hebrew". A new name makes a preset. Empty: every kind.' },
+    presets: { type: 'array', items: { type: 'string' }, description: 'Replaces the list. The kinds of writing the rule is for, for example "X thread, Hebrew". A new name makes a preset. Empty: every kind.' },
     scope: { type: 'string', enum: SCOPES },
     check_type: { type: 'string', enum: CHECK_TYPES, description: 'deterministic: the app checks it. llm_eval: a yes/no question.' },
     severity: { type: 'string', enum: SEVERITIES },
@@ -48,7 +48,7 @@ const REFUSED_HE = {
   writing_rules_off: 'כללי הכתיבה לא פעילים בחשבון הזה.',
   locked: 'הטיוטה נעולה. אפשר לבדוק רק טיוטה שאינה נעולה.',
   draft_changed: 'הטיוטה השתנתה מאז שקראת אותה: להריץ את הבדיקה שוב.',
-  rule_changed: 'הכלל השתנה מאז שקראת אותו: לקרוא שוב.',
+  rule_changed: 'הכלל השתנה מאז שקראת אותו, או שהוא שייך ל-preset שלא נשלח: לקרוא שוב, עם אותו preset.',
   too_many: 'יש יותר מדי כללים: למחוק כמה מהם קודם.',
   too_long_to_judge: 'הטקסט ארוך מדי לשופט החיצוני: לענות על השאלות בעצמך.',
   judge_off: 'השופט החיצוני לא מוגדר בשרת: לענות על השאלות בעצמך.',
@@ -69,9 +69,9 @@ const refused = (error) => json({ error }, 400)
 /** `{ [key]: list }`, or nothing for an empty list. */
 const unlessEmpty = (key, list) => (list?.length > 0 ? { [key]: list } : {})
 
-/** `named`: the caller asked for one preset, so its name on each rule would only repeat it. */
+/** `named`: the preset the caller asked for. A rule that names only that one does not repeat it, unless `full`. */
 const shortRule = (full, named) => ({ id, version, title, enabled, scope, severity, check_type, config, presets, description, category, changed, example_counts, examples, test_result }) => ({
-  id, version, title, enabled, scope, severity, check_type, config, ...(named ? {} : unlessEmpty('presets', presets)),
+  id, version, title, enabled, scope, severity, check_type, config, ...(!full && presets?.length === 1 && presets[0].toLowerCase() === named?.toLowerCase() ? {} : unlessEmpty('presets', presets)),
   ...(full ? { description, category, changed, example_counts, examples, test_result } : {})
 })
 
@@ -90,13 +90,13 @@ const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, me
   rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
 })
 
-function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, presets }) {
+function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, preset, presets }) {
   return {
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: questions.filter(isOpen).map(({ rule_id, rule_version, scope, question }) => ({ rule_id, rule_version, scope, question })),
     answers: questions.flatMap((one) => (one.answers ?? []).filter(({ status }) => status !== 'outdated').map(shortAnswer(one))),
-    judge_on: judgeOn(), ...unlessEmpty('presets', presets)
+    judge_on: judgeOn(), ...(preset === undefined ? {} : { preset }), ...unlessEmpty('presets', presets)
   }
 }
 
@@ -123,12 +123,13 @@ export const CHECK_NEW_DRAFT = lines([
 
 const NO_PRESET = ['Only the general rules were used. If one of presets fits this writing, call again with preset.', 'נבדקו רק הכללים הכלליים. אם אחד מה-presets מתאים לכתיבה הזאת, לקרוא שוב עם preset.']
 
-function checkText({ draft_id: draftId, version, findings, unfinished, questions, answers, judge_on: canAskJev, presets }) {
+function checkText({ draft_id: draftId, version, findings, unfinished, questions, answers, judge_on: canAskJev, preset, presets }) {
   const pairs = presets ? [NO_PRESET] : []
+  const same = preset === undefined ? ['', ''] : [', the same preset', ', אותו preset']
   if (questions.length > 0 && draftId) {
     pairs.push([
-      `Open questions: ${questions.length}. Read the draft with get_draft unless you just wrote it, answer each question for every post in its scope (yes is pass, no is fail), then call check_writing_rules with id, version ${version} and verdicts. A fail needs failures: post_id, evidence (the exact words, or empty) and feedback.`,
-      `שאלות פתוחות: ${questions.length}. לקרוא את הטיוטה, אלא אם כתבת אותה עכשיו, לענות על כל שאלה לגבי כל פוסט בתחום שלה (כן הוא pass, לא הוא fail), ולשלוח את התשובות לאותו כלי עם המזהה, גרסה ${version} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
+      `Open questions: ${questions.length}. Read the draft with get_draft unless you just wrote it, answer each question for every post in its scope (yes is pass, no is fail), then call check_writing_rules with id${same[0]}, version ${version} and verdicts. A fail needs failures: post_id, evidence (the exact words, or empty) and feedback.`,
+      `שאלות פתוחות: ${questions.length}. לקרוא את הטיוטה, אלא אם כתבת אותה עכשיו, לענות על כל שאלה לגבי כל פוסט בתחום שלה (כן הוא pass, לא הוא fail), ולשלוח את התשובות לאותו כלי עם המזהה${same[1]}, גרסה ${version} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
     ])
   } else if (questions.length > 0) {
     pairs.push([`Open questions: ${questions.length}. Answer them yourself for these posts (yes is pass, no is fail); nothing is stored.`, `שאלות פתוחות: ${questions.length}. לענות עליהן בעצמך לגבי הפוסטים האלה (כן הוא pass, לא הוא fail); שום דבר לא נשמר.`])
@@ -139,7 +140,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (questions.length > 0 && canAskJev && !byJev) pairs.push(ASK_JEV)
   if (byJev) pairs.push(JEV_ANSWERED)
   if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו.'])
-  if (findings.length > 0 || answers.some((one) => one.result === 'fail')) pairs.push(['Fix what failed, then check again.', 'לתקן מה שנכשל ולבדוק שוב.'])
+  if (findings.length > 0 || answers.some((one) => one.result === 'fail')) pairs.push([`Fix what failed, then check again${preset === undefined ? '' : ' with the same preset'}.`, `לתקן מה שנכשל ולבדוק שוב${preset === undefined ? '' : ' עם אותו preset'}.`])
   return lines([...pairs, DATA])
 }
 
@@ -194,7 +195,7 @@ async function getRules({ preset, ids, full = false }, { rest }) {
   const params = [...(full ? ['examples=1'] : []), ...(one ? [`preset=${enc(preset)}`] : [])]
   return shortened(await rest('GET', `/writing-rules${params.length > 0 ? `?${params.join('&')}` : ''}`), ({ rules, presets, judge_on }) => {
     const chosen = ids ? rules.filter((rule) => ids.includes(rule.id)) : preset === undefined ? rules.filter((rule) => rule.presets.length === 0) : rules
-    return { rules: chosen.map(shortRule(full, one)), ...(preset === undefined && !ids ? unlessEmpty('presets', presets.map(({ name }) => name)) : {}), judge_on }
+    return { rules: chosen.map(shortRule(full, one ? preset.trim() : undefined)), ...(preset === undefined && !ids ? unlessEmpty('presets', presets.map(({ name }) => name)) : {}), judge_on }
   })
 }
 

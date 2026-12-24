@@ -98,7 +98,9 @@ describe('Check rules', () => {
   it('checks a locked draft in the browser and sends nothing of it', async () => {
     writingRulesApi.list.mockResolvedValue({ rules: [
       { id: 'r1', title: 'No hype', severity: 'warning', scope: 'post', enabled: true, check_type: 'deterministic', config: { matcher: 'banned_words', words: ['hello'], match: 'word', hebrew_prefixes: false } },
-      { ...QUESTION, id: 'default:voice', scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it human?' } }
+      { ...QUESTION, id: 'default:voice', scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it human?' } },
+      // A rule of a preset is not a general rule: it is left out, as on the server.
+      { ...QUESTION, id: 'r2', presets: ['LinkedIn'], scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it formal?' } }
     ] })
     const user = open({ locked: true })
     await check(user)

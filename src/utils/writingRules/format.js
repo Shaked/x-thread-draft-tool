@@ -159,6 +159,7 @@ const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
 /** The presets of a rule: the kinds of writing it is for. Names differ by more than their case. None: the rule is for every kind. */
 function checkPresets(value) {
   const names = listOf(value, 'presets', RULE_LIMITS.presets, (one, at) => filled(one, at, RULE_LIMITS.preset))
+  if (names.includes('*')) fail('presets', 'cannot name *: leave it empty for a rule that is for every kind of writing')
   return names.filter((name, i) => names.findIndex((other) => sameName(other, name)) === i)
 }
 

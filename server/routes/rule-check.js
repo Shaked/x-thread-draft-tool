@@ -26,7 +26,7 @@ const MAX_TEXTS = 25
 const MAX_TEXT = 4000 // the longest post a draft can hold
 const TEST_MS = 1000 // for all the rules of one test
 const LOCKED = 'This draft is locked. The check works only on drafts that are not locked.'
-const RULE_CHANGED = 'is not a question of this draft at this version: the rule changed, or it is gone or turned off. Read the check again.'
+const RULE_CHANGED = 'is not a question of this draft at this version: the rule changed, it is gone or turned off, or it is of a preset that was not sent. Read the check again.'
 
 // The draft, the rules, the marks and the stored answers, in one statement.
 const READ_CHECK = `select d.id, d.title, d.posts, d.locked, d.version, ${rulesColumns('d.user_id')}, ${MARKS_COLUMNS},

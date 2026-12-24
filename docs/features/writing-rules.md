@@ -13,6 +13,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
 - **Presets** (`presets` on a rule; `rulesFor` and `presetsOf` in `format.js`): a rule names up to 5 kinds of writing it is for, such as "X thread, Hebrew". Names compare without case.
   - A rule with no preset is general: it applies to every kind of writing. Every rule saved before presets is general. There is no table and no migration: the field is in the rule body, and a preset exists while a rule names it.
   - A read or a check with `preset` uses the general rules and the rules of that preset. A check without it uses only the general rules, and lists the names in `presets` when the account has some. `GET /writing-rules` without it gives every rule, and the names with a count. A name that no rule has is 400 `unknown_preset` with the names.
+  - On the REST `GET` routes the preset name is in the address, so it can reach the host's request log; rule text never does. A rule cannot name `*`, which `get_writing_rules` takes for every rule. An unknown-preset error names at most 30 presets.
   - Answers, versions, Jev and rule tests do not know presets: an answer belongs to a rule. An answer to a rule of a preset is accepted only in a check with that preset.
   - AI apps: `get_writing_rules` without `preset` gives the general rules and the preset names, so the rules of other kinds of writing cost no tokens; `"*"` gives all. `check_writing_rules` takes `preset`, and says so when it ran without one. The skill (`server/mcp/skills.js`, "Writing rules") says to read the rules with the preset that fits before writing and to check with the same one. The list of the four tools grew from 5,596 to 6,210 characters for this, and the line after a new draft from 180 to 231.
   - The web app does not show or choose presets yet (#1053 Task 10): "Check rules" in the editor runs the general rules, and the rule form keeps the presets of a rule as they are.
@@ -69,7 +70,7 @@ Only the admin does these steps, on `/admin/flags`, section "Writing rules". No 
 3. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
 4. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
 5. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
-6. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
+6. Set the audience to Everyone. The skill already names the tools, for a connector that has them.
 
 To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
 

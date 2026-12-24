@@ -16,6 +16,7 @@ import { judgeOn } from '../judge/jev.js'
 import { isUuid } from './drafts.js'
 
 const MAX_CHANGES = 20
+const MAX_NAMED = 30 // preset names in an error
 const RULES_OFF = 'Writing rules are not turned on for this account.'
 const NO_RULE = 'is not a writing rule of this account'
 
@@ -88,7 +89,8 @@ export function presetRules(rules, preset) {
   const chosen = rulesFor(rules, preset?.trim())
   if (chosen) return chosen
   const names = presetsOf(rules).map((one) => one.name)
-  throw new HttpError(400, names.length > 0 ? `preset must be one of: ${names.join('; ')}` : 'No writing rule of this account names a preset. Leave preset out.', 'unknown_preset')
+  const more = names.length > MAX_NAMED ? `; and ${names.length - MAX_NAMED} more` : ''
+  throw new HttpError(400, names.length > 0 ? `preset must be one of: ${names.slice(0, MAX_NAMED).join('; ')}${more}` : 'No writing rule of this account names a preset. Leave preset out.', 'unknown_preset')
 }
 
 /** A rule as the API shows it. `changed` is true for a default the user changed, which can then be reset. */

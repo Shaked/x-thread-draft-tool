@@ -25,7 +25,7 @@ describe('checkRule', () => {
   it('takes up to 5 presets, trims them, and keeps one of two names that differ only by case', () => {
     expect(checkRule(words({ presets: [' X thread, Hebrew ', 'x THREAD, hebrew', 'LinkedIn'] })).presets).toEqual(['X thread, Hebrew', 'LinkedIn'])
     expect(checkRule({ title: 'New' }, checkRule(words({ presets: ['A'] }))).presets).toEqual(['A'])
-    for (const presets of ['A', [''], [long(41)], [1], ['a', 'b', 'c', 'd', 'e', 'f'], null]) expect(() => checkRule(words({ presets })), JSON.stringify(presets)).toThrow(/^presets/)
+    for (const presets of ['A', [''], [long(41)], [1], ['a', 'b', 'c', 'd', 'e', 'f'], ['a', '*'], null]) expect(() => checkRule(words({ presets })), JSON.stringify(presets)).toThrow(/^presets/)
   })
 
   it('chooses the general rules, and with a preset its rules too, whatever the case; a rule stored before presets is general', () => {
