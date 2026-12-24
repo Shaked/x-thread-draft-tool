@@ -2,7 +2,8 @@
 // #1053 Task 1: the rule format and the default rules (src/utils/writingRules/).
 import { describe, expect, it } from 'vitest'
 import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule } from '../../src/utils/writingRules/format.js'
-import { errorOf, formOf, ruleOf } from '../../src/utils/writingRules/form.js'
+import { scoreExamples } from '../../src/utils/writingRules/engine.js'
+import { errorOf, formOf, ruleOf, testOf, testSummary } from '../../src/utils/writingRules/form.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
 
 const words = (over = {}) => ({ title: 'No hype', category: 'vocabulary', check_type: 'deterministic', config: { matcher: 'banned_words', words: ['game changer', 'מהפכני'] }, ...over })
@@ -163,5 +164,29 @@ describe('the rule form (#1053 Task 6)', () => {
     expect(errorOf('examples[1].posts[0] must be text of at most 2000 characters')).toEqual({ field: 'examples[1].posts[0]', text: 'Must be text of at most 2000 characters.' })
     expect(errorOf('save[0]: config.pattern cannot be used: missing )')).toEqual({ field: 'config.pattern', text: 'Cannot be used: missing ).' })
     for (const whole of ['rule must be at most 32 KB', 'Writing rules are not turned on for this account.']) expect(errorOf(whole)).toEqual({ field: null, text: whole })
+  })
+})
+
+describe('a rule test in words', () => {
+  const test = (...pairs) => {
+    const rule = { examples: pairs.map(([expect]) => ({ expect })) }
+    const results = pairs.map(([, result]) => result)
+    return testOf({ score: scoreExamples(rule, results), examples: pairs.map(([expect, result], i) => ({ example_index: i, expect, result })) })
+  }
+
+  it('says what was right, what was wrong and what ran out of time', () => {
+    expect(test(['fail', 'fail'], ['pass', 'pass'])).toMatchObject({ state: 'right', lines: ['Caught 1 of 1', 'Passed 1 of 1'] })
+    expect(test(['fail', 'pass'], ['fail', 'fail'], ['pass', 'fail'], ['pass', null])).toMatchObject({
+      state: 'wrong', lines: ['Caught 1 of 2', 'Passed 0 of 1', 'Wrong on example 1, 3', '1 not tested, out of time']
+    })
+    expect(test(['pass', null])).toMatchObject({ state: 'unfinished', lines: ['1 not tested, out of time'] })
+    expect(test()).toMatchObject({ state: 'none', lines: [] })
+  })
+
+  it('sums up all the rules, and never calls a rule without a result passed', () => {
+    const right = test(['fail', 'fail'])
+    expect(testSummary([right, right], 1)).toEqual({ tone: 'success', text: '2 rules passed. 1 rule checked by an AI: not tested here.' })
+    expect(testSummary([right, test(['fail', 'pass']), test(['pass', null]), test()], 0)).toEqual({ tone: 'warning', text: '1 rule failed. 1 rule passed. 1 rule did not finish. 1 rule without examples.' })
+    expect(testSummary([], 7)).toEqual({ tone: 'info', text: '7 rules checked by an AI: not tested here.' })
   })
 })

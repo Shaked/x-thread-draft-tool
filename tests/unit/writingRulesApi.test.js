@@ -1,0 +1,14 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { writingRulesApi } from '../../src/utils/api'
+
+describe('writingRulesApi.test', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends at most 20 rules in one request and joins the results by rule', async () => {
+    const fetchMock = vi.fn(async (url, { body }) => new Response(JSON.stringify({ results: JSON.parse(body).ids.map((id) => ({ rule_id: id })) }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const ids = Array.from({ length: 41 }, (_, i) => `r${i}`)
+    expect(Object.keys(await writingRulesApi.test(ids))).toEqual(ids)
+    expect(fetchMock.mock.calls.map(([url, { body }]) => [url, JSON.parse(body).ids.length])).toEqual([20, 20, 1].map((count) => ['/api/writing-rules/test', count]))
+  })
+})
