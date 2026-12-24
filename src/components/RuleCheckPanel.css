@@ -72,6 +72,8 @@
 }
 
 .rule-check__quote {
+  align-self: flex-start;
+  max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

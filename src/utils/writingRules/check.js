@@ -16,7 +16,24 @@ export function findingsByPost(findings) {
   return indexes.map((index) => ({ index, findings: findings.filter((one) => one.post_index === index) }))
 }
 
-/** One answer to a question: who gave it, its badge, and the rows of the posts that did not pass (`post_index` starts at 1, null: the thread). */
+const PASS = (probability) => `${Math.round(probability * 100)}%`
+const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** Jev has no words, only how likely "yes" is: a row for the whole thread or for one post, and one row with the posts when there are more. */
+function jevRows({ result, probability, posts }, placeOf) {
+  const whole = { post_id: null, post_index: null, quote: '' }
+  if (!posts) return result === 'fail' ? [{ ...whole, text: `Failed. The chance that it passes is ${PASS(probability ?? 0)}.` }] : result === 'unsure' ? [{ ...whole, text: 'Not sure if it passes.' }] : []
+  return ['fail', 'unsure'].flatMap((kind) => {
+    const found = posts.filter((one) => one.result === kind).map((one) => ({ ...one, post_index: placeOf(one.post_id), quote: '' }))
+    const chances = [...new Set(found.map((one) => one.probability).sort((x, y) => x - y).map(PASS))]
+    if (found.length === 0) return []
+    if (found.length === 1) return [{ ...found[0], text: kind === 'fail' ? `Failed. The chance that it passes is ${chances[0]}.` : 'Not sure if it passes.' }]
+    const text = kind === 'fail' ? `The chance that each passes is ${chances.length > 1 ? `${chances[0]} to ${chances.at(-1)}` : chances[0]}.` : ''
+    return [{ ...whole, title: kind === 'fail' ? `Failed in ${found.length} posts` : `Not sure about ${found.length} posts`, text, posts: found }]
+  })
+}
+
+/** One answer to a question: who gave it, its badge, and the rows of what did not pass (`post_index` starts at 1, null: the thread). */
 export function answerOf(answer, posts) {
   const placeOf = (id) => posts.findIndex((post) => post.id === id) + 1 || null
   const outdated = answer.status === 'outdated'
@@ -24,17 +41,23 @@ export function answerOf(answer, posts) {
   const partial = answer.status === 'partial'
   const open = partial && answer.result !== 'fail'
   const fromWords = answer.failures.map(({ post_id, evidence, feedback }) => ({ post_id, post_index: placeOf(post_id), quote: evidence, text: feedback }))
-  // Jev has no words, only how likely "yes" is.
-  const fromPosts = (answer.judge === 'jev' ? answer.posts ?? [] : [])
-    .filter(({ result }) => result === 'fail' || result === 'unsure')
-    .map(({ post_id, result, probability }) => ({ post_id, post_index: placeOf(post_id), quote: '', text: result === 'fail' ? `Failed. The chance that it passes is ${Math.round(probability * 100)}%.` : 'Not sure if it passes.' }))
+  const rows = [...fromWords, ...(answer.judge === 'jev' ? jevRows(answer, placeOf) : [])]
+  // A badge that says failed or not sure always says where, at least "The whole thread".
+  const bare = rows.length === 0 && !open && ['fail', 'unsure'].includes(answer.result)
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
     badge: outdated ? 'Out of date' : open ? 'Not complete' : RESULTS[answer.result],
     tone: outdated || open ? 'neutral' : TONES[answer.result],
     partial,
-    rows: outdated ? [] : [...fromWords, ...fromPosts]
+    rows: outdated ? [] : bare ? [{ post_id: null, post_index: null, quote: '', text: 'No details were given.' }] : rows
   }
+}
+
+/** Where a question stands over all its answers: fail, unsure, pass, or open (no answer that is current and complete). */
+export function stateOf({ answers }) {
+  const live = answers.filter((one) => one.status !== 'outdated')
+  const current = (...results) => live.some((one) => one.status === 'current' && results.includes(one.result))
+  return live.some((one) => one.result === 'fail') ? 'fail' : live.some((one) => one.result === 'unsure') ? 'unsure' : current('pass', 'not_applicable') ? 'pass' : 'open'
 }
 
 // A text area shows a Windows line end as one character, so the places after it move by one.
@@ -51,14 +74,24 @@ export function placeIn(posts, { post_id, post_index, start, end, quote }) {
   return { index, range: at === -1 ? null : [inTextArea(text, at), inTextArea(text, at + quote.length)] }
 }
 
-/** The outcome of the app's own rules in one sentence. A rule that did not finish is never called passed. */
-export function outcomeOf({ findings, counts, unfinished, truncated }) {
-  const many = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
-  const found = [counts.errors > 0 && many(counts.errors, 'error'), counts.warnings > 0 && many(counts.warnings, 'warning')].filter(Boolean).join(' and ')
-  const parts = [
-    findings.length > 0 ? `The app found ${truncated ? 'at least ' : ''}${found}.` : unfinished.length === 0 && 'The app found no problems.',
-    unfinished.length > 0 && `${many(unfinished.length, 'rule')} did not finish, so there may be more.`
-  ]
-  const tone = findings.length > 0 || unfinished.length > 0 ? 'warning' : 'success'
-  return { tone, text: parts.filter(Boolean).join(' ') }
+/**
+ * The whole check in one or two sentences, for the top of the panel. `outcome`: "problems" (a finding, or a question that failed or is not
+ * sure), "open" (nothing wrong found, but a rule did not finish or a question has no current answer), or "clear". Only "clear" is green.
+ */
+export function summaryOf({ counts, unfinished, truncated, questions, notAsked = 0 }) {
+  const states = questions.map(stateOf)
+  const count = (state) => states.filter((one) => one === state).length
+  const bad = [[counts.errors, 'error'], [count('fail'), 'failed question']]
+  const found = [bad[0], [counts.warnings, 'warning'], bad[1], [count('unsure'), 'unsure question']].filter(([n]) => n > 0).map(([n, word]) => many(n, word))
+  const left = [
+    [unfinished.length, (n) => `${many(n, 'rule')} did not finish, so there may be more.`],
+    [count('open'), (n) => `${n === 1 ? '1 question for an AI still needs' : `${n} questions for an AI still need`} an answer.`],
+    [notAsked, (n) => `This draft is locked, so ${n === 1 ? '1 question for an AI was' : `${n} questions for an AI were`} not asked.`]
+  ].filter(([n]) => n > 0).map(([n, words]) => words(n))
+  const outcome = found.length > 0 ? 'problems' : left.length > 0 ? 'open' : 'clear'
+  const first = found.length > 0
+    ? `The check found ${truncated ? 'at least ' : ''}${found.length > 1 ? `${found.slice(0, -1).join(', ')} and ` : ''}${found.at(-1)}.`
+    : unfinished.length === 0 && (questions.length > 0 && outcome === 'clear' ? 'No problems found, in the rules or in the questions for an AI.' : 'The app found no problems.')
+  const tone = bad.some(([n]) => n > 0) ? 'danger' : found.length > 0 || unfinished.length > 0 ? 'warning' : outcome === 'open' ? 'info' : 'success'
+  return { outcome, tone, text: [first, ...left].filter(Boolean).join(' ') }
 }
