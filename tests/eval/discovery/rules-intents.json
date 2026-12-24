@@ -1,0 +1,56 @@
+{
+  "intents": [
+    {
+      "id": "get_writing_rules",
+      "phrases": [
+        { "lang": "en", "text": "What are my writing rules?", "expect": ["get_writing_rules"] },
+        { "lang": "en", "text": "Show my style guide", "expect": ["get_writing_rules"] },
+        { "lang": "en", "text": "Which words did I ban?", "expect": ["get_writing_rules"] },
+        { "lang": "en", "text": "How do I like my posts to be written?", "expect": ["get_writing_rules"] },
+        { "lang": "he", "text": "מה כללי הכתיבה שלי?", "expect": ["get_writing_rules"] },
+        { "lang": "he", "text": "תראה לי את מדריך הסגנון שלי", "expect": ["get_writing_rules"] },
+        { "lang": "he", "text": "אילו מילים אסורות אצלי?", "expect": ["get_writing_rules"] },
+        { "lang": "he", "text": "איך אני אוהב שכותבים לי פוסטים?", "expect": ["get_writing_rules"] }
+      ]
+    },
+    {
+      "id": "edit_writing_rules",
+      "phrases": [
+        { "lang": "en", "text": "Add a rule: never use the word synergy", "expect": ["edit_writing_rules"] },
+        { "lang": "en", "text": "Turn off the rule about hashtags", "expect": ["edit_writing_rules"] },
+        { "lang": "en", "text": "Ban the word leverage from my posts", "expect": ["edit_writing_rules"] },
+        { "lang": "en", "text": "Remember that I never write emoji", "expect": ["edit_writing_rules"] },
+        { "lang": "he", "text": "תוסיף כלל: בלי המילה סינרגיה", "expect": ["edit_writing_rules"] },
+        { "lang": "he", "text": "תכבה את הכלל על האשטגים", "expect": ["edit_writing_rules"] },
+        { "lang": "he", "text": "לאסור את המילה מינוף בפוסטים שלי", "expect": ["edit_writing_rules"] },
+        { "lang": "he", "text": "תזכור שאני אף פעם לא כותב אימוג'י", "expect": ["edit_writing_rules"] }
+      ]
+    },
+    {
+      "id": "check_writing_rules",
+      "phrases": [
+        { "lang": "en", "text": "Check my thread against my rules", "expect": ["check_writing_rules"] },
+        { "lang": "en", "text": "Does this draft follow my style?", "expect": ["check_writing_rules"] },
+        { "lang": "en", "text": "Which posts break my writing rules?", "expect": ["check_writing_rules"] },
+        { "lang": "en", "text": "Ask Jev whether this thread is good to go", "expect": ["check_writing_rules"] },
+        { "lang": "he", "text": "תבדוק את השרשור מול הכללים שלי", "expect": ["check_writing_rules"] },
+        { "lang": "he", "text": "האם הטיוטה הזאת עומדת בכללים שלי?", "expect": ["check_writing_rules"] },
+        { "lang": "he", "text": "אילו פוסטים שוברים את כללי הכתיבה?", "expect": ["check_writing_rules"] },
+        { "lang": "he", "text": "תעשה בדיקת סגנון לשרשור", "expect": ["check_writing_rules"] }
+      ]
+    },
+    {
+      "id": "test_writing_rules",
+      "phrases": [
+        { "lang": "en", "text": "Test my new rule on its examples", "expect": ["test_writing_rules"] },
+        { "lang": "en", "text": "Does my rule about hype work?", "expect": ["test_writing_rules"] },
+        { "lang": "en", "text": "Score my writing rules on their examples", "expect": ["test_writing_rules"] },
+        { "lang": "en", "text": "Try the rule on the examples and tell me what it misses", "expect": ["test_writing_rules"] },
+        { "lang": "he", "text": "תנסה את הכלל החדש על הדוגמאות שלו", "expect": ["test_writing_rules"] },
+        { "lang": "he", "text": "האם הכלל על הגזמות עובד?", "expect": ["test_writing_rules"] },
+        { "lang": "he", "text": "תבדוק את הכללים על הדוגמאות", "expect": ["test_writing_rules"] },
+        { "lang": "he", "text": "כמה דוגמאות הכלל הזה מפספס?", "expect": ["test_writing_rules"] }
+      ]
+    }
+  ]
+}

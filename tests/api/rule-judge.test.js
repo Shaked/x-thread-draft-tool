@@ -283,10 +283,12 @@ describe('the daily limits', () => {
     expect(await counts()).toEqual([{ user_id: carol.id, calls: 200 }, { user_id: null, calls: 1 }])
   })
 
-  it('refuses everyone past 2,000 a day for the app', async () => {
+  it('refuses everyone past 2,000 a day for the app, and that takes nothing from the user', async () => {
     await setCalls(null, 2000)
     expect(await judge()).toMatchObject({ status: 429, code: 'judge_limit' })
     expect(requests).toEqual([])
+    // The refusal is not the user's doing, so it takes nothing from their day.
+    expect(await counts()).toEqual([{ user_id: null, calls: 2000 }])
   })
 
   it('starts again the next day, and old rows are deleted', async () => {

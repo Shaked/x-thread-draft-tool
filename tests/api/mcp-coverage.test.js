@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROUTES } from '../../server/router.js'
 import { TOOL_REST_ROUTES } from '../../server/mcp/tools.js'
+import { RULES_TOOL_REST_ROUTES } from '../../server/mcp/rules-tools.js'
 import { ADMIN_TOOL_REST_ROUTES, WEB_ONLY_ADMIN_ROUTES } from '../../server/mcp/admin-tools.js'
 
 // Excluded routes. A key ending in "/*" matches that path and everything below it. A key with a
@@ -33,11 +34,6 @@ const EXCLUDED = {
   'POST /drafts/:id/unlock': '#400: no tool: unlocking needs the user\'s key, which only the browser has',
   'POST /drafts/:id/marks': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
   'PATCH /drafts/:id/marks/:markId': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
-  '/writing-rules': '#1053: the four writing rules tools come in Task 5',
-  '/writing-rules/*': '#1053: the four writing rules tools come in Task 5',
-  'GET /drafts/:id/rule-check': '#1053: the four writing rules tools come in Task 5',
-  'POST /drafts/:id/rule-check/verdicts': '#1053: the four writing rules tools come in Task 5',
-  'POST /drafts/:id/rule-check/judge': '#1053: the four writing rules tools come in Task 5',
   'GET /share/:token': 'Public one-time read; the link is the product, not a tool',
   'GET /openapi.json': 'Documentation, not a user function',
   'GET /health': 'Health check, not a user function',
@@ -65,6 +61,7 @@ describe('REST routes and MCP tools', () => {
     const uncovered = ROUTES.filter(
       (route) =>
         !TOOL_REST_ROUTES.includes(routeKey(route)) &&
+        !RULES_TOOL_REST_ROUTES.includes(routeKey(route)) &&
         !ADMIN_TOOL_REST_ROUTES.includes(routeKey(route)) &&
         !Object.hasOwn(WEB_ONLY_ADMIN_ROUTES, routeKey(route)) &&
         !Object.keys(EXCLUDED).some((key) => matchesExclusion(route, key))
@@ -79,7 +76,7 @@ describe('REST routes and MCP tools', () => {
 
   it('every REST route a tool calls exists in the router', () => {
     const known = new Set(ROUTES.map(routeKey))
-    const missing = [...TOOL_REST_ROUTES, ...ADMIN_TOOL_REST_ROUTES].filter((key) => !known.has(key))
+    const missing = [...TOOL_REST_ROUTES, ...RULES_TOOL_REST_ROUTES, ...ADMIN_TOOL_REST_ROUTES].filter((key) => !known.has(key))
     expect(missing).toEqual([])
   })
 

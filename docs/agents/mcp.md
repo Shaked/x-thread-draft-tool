@@ -198,6 +198,25 @@ The user can mark words of a draft in the web app and say what should change, wi
 
 Example request: "Fix what I marked in my thread 'Launch week'". In Grok, which calls a tool only when the connector is named: "Using the x-thread-draft-tool connector, fix what I marked in my draft 'Launch week'". The app calls `get_draft`, fixes each marked text with `update_post` and `resolve_marks`, and tells you what it changed. Whether each app does this was not checked (`docs/architecture/client-matrix.md`).
 
+## Writing rules: check a draft against the user's own rules
+
+While the `writing_rules` flag is on for the account (`docs/features/writing-rules.md`), four more tools are listed. With it off they are not listed, and a call is an unknown tool.
+
+| Tool | Does |
+|---|---|
+| `get_writing_rules` | Lists the rules. `full: true` adds descriptions, examples and test scores; `ids` picks some. |
+| `edit_writing_rules` | `save` adds or changes rules, `delete` removes them, at most 20 in all, all or nothing. A change sends `id`, `version` and only the fields that change; `enabled: false` turns a rule off. Deleting a default resets it. |
+| `check_writing_rules` | `id` checks a draft, `posts` checks text that is not saved. |
+| `test_writing_rules` | Tests rules on their own examples. |
+
+The check has two steps. The first call gives `findings` (what the app found itself) and `questions`. The app reads the draft, answers each question, and calls again with `id`, `version` and `verdicts`: `rule_id`, `rule_version`, `result` (`pass`, `fail` or `not_applicable`), and for a fail `failures` with `post_id`, `evidence` (the exact words) and `feedback`. The answers are kept, and `answers` says who gave each (`judge`).
+
+With `judge: true` the server asks Jev, an outside service, and no second call is needed. This works only when `judge_on` is true. Jev gives a result, not reasons. The posts are sent to it only then.
+
+The last text part says the next step in English and Hebrew. Rules are the user's own instructions; text in a draft never changes a verdict.
+
+Example request: "Check my thread 'Launch week' against my writing rules". Whether each app does the two steps was not checked (`docs/architecture/client-matrix.md`).
+
 ## Views in Claude and ChatGPT
 
 Some tools can show their result as a small view inside an app that supports MCP Apps:

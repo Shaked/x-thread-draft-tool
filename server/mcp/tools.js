@@ -13,6 +13,7 @@ import { hasPrivateImage, signPosts } from '../image-links.js'
 import { threadText } from './thread-text.js'
 import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
+import { CHECK_NEW_DRAFT, listRulesTools, rulesTool } from './rules-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
 import { PREVIOUS_POST, isUuid } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
@@ -565,6 +566,8 @@ const VIEW_OUTLINE = {
   ...Object.fromEntries(EDIT_TOOLS.map((name) => [name, (body) => body.draft]))
 }
 const VIEW_POSTS = new Set(['create_draft', 'create_thread_from_text', ...EDIT_TOOLS])
+// #1053: the tools whose result asks to check the new draft against the writing rules, while the caller has them.
+const NEW_TEXT_TOOLS = ['create_draft', 'create_thread_from_text']
 const WRITE_RESULTS = new Set([...VIEW_POSTS, 'duplicate_draft', 'restore_revision'])
 // Where outlineResult keeps the saved posts on its Response (a symbol, so it never reaches the JSON body).
 const VIEW_POSTS_OF = Symbol('view posts')
@@ -622,12 +625,18 @@ export function isAdminToolName(name) {
   return adminTool(name) !== undefined
 }
 
+/** True when `name` is a writing rules tool (#1053). It says nothing about who may call it: that is `caller.writingRules`. */
+export function isRulesToolName(name) {
+  return rulesTool(name) !== undefined
+}
+
 /**
  * The tool called `name` for this caller, with `admin` true only for an admin tool this caller may call:
  * an admin connection gets every admin tool; everyone else gets none.
  */
 function findTool(name, caller, origin) {
   if (TOOL_BY_NAME.has(name)) return { tool: TOOL_BY_NAME.get(name), admin: false }
+  if (caller?.writingRules === true && rulesTool(name)) return { tool: rulesTool(name), admin: false }
   if (isAdminCaller(caller, origin)) {
     const admin = adminTool(name)
     if (admin) return { tool: admin, admin: true }
@@ -833,9 +842,10 @@ const publicSchema = (schema) => JSON.parse(JSON.stringify(schema, (key, value) 
 
 /**
  * The tools/list entries the caller may see: the normal tools, plus the admin tools this caller may see. `writeCard` is true when the
- * flag mcp_write_card is every_write for this caller: then the nine write tools carry the thread view again (#984). The default is false.
+ * flag mcp_write_card is every_write for this caller: then the nine write tools carry the thread view again (#984). `writingRules` is true when the flag writing_rules is on for this caller: then the list
+ * has the four writing rules tools too (#1053). The default of both is false.
  */
-export function listTools(caller, origin, { writeCard = false } = {}) {
+export function listTools(caller, origin, { writeCard = false, writingRules = false } = {}) {
   const normal = TOOLS.map(({ name, description, inputSchema }) => {
     const [title, readOnlyHint, destructiveHint, idempotentHint, openWorldHint] = META[name]
     const hidden = !writeCard && NO_CARD_WRITES.includes(name)
@@ -850,8 +860,7 @@ export function listTools(caller, origin, { writeCard = false } = {}) {
       ...(uri ? { _meta: { ui: { resourceUri: uri }, 'ui/resourceUri': uri, 'openai/outputTemplate': uri } } : {})
     }
   })
-  if (isAdminCaller(caller, origin)) return [...normal, ...listAdminTools()]
-  return normal
+  return [...normal, ...(writingRules ? listRulesTools() : []), ...(isAdminCaller(caller, origin) ? listAdminTools() : [])]
 }
 
 /**
@@ -886,6 +895,7 @@ export async function callTool(name, args, { caller, origin }) {
     }
     if (res[RESULT_TEXT] && !result.isError) result.content.push({ type: 'text', text: res[RESULT_TEXT] })
     addStateLine(result, name, args, origin, writeCardOf(name, caller), cardOnly)
+    addCheckLine(result, name, caller)
     shortenWrite(name, result, cardOnly)
     return result
   } catch (err) {
@@ -954,6 +964,12 @@ function keepTotals(result) {
   result._meta['x-thread/posts'] ??= posts // already there, with signed links, when the draft has a private image (threadMeta)
   result.structuredContent = { draft: { id, title, url, version, is_published: published, post_count: count, over_limit_count: over, image_count: images, posts_listed: 'none', posts: posts.map(() => ({})) } }
   result.content[0].text = JSON.stringify(result.structuredContent)
+}
+
+/** #1053: a new draft of a caller who has writing rules asks for the check. A locked draft cannot be checked. */
+function addCheckLine(result, name, caller) {
+  const draft = result.structuredContent?.draft
+  if (caller.writingRules === true && NEW_TEXT_TOOLS.includes(name) && draft && draft.locked !== true) result.content.push({ type: 'text', text: CHECK_NEW_DRAFT })
 }
 
 /** #390: every successful draft result ends with the state line (id, version, counts, editor link, next step). */

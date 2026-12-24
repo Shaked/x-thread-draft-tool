@@ -13,6 +13,8 @@ export const RATE_LIMIT_MESSAGE = 'Rate limit reached: at most 120 tool calls pe
 
 // #984: the flag mcp_write_card for this account, in the same statement (its default when no row is stored or the audience does not cover it).
 const WRITE_CARD = flagValueSql('get_draft_only', { ff: 'wc', u: 'u' })
+// #1053: whether the writing rules tools are listed and callable for this account, in the same statement.
+const WRITING_RULES = flagValueSql('off', { ff: 'wr', u: 'u' })
 
 // The same checks as resolveAccess (server/oauth/tokens.js).
 // The client's kind, client_id and redirect URIs give its app family (O3, client-family.js); client_id is not returned.
@@ -20,9 +22,9 @@ const tokenOwner = withFlag => `
   select g.id as grant_id, u.id as uid, u.github_id, u.login, u.suspended_at, g.resource,
          (g.resource like '%/api/mcp') as admin, c.kind as client_kind, c.client_id, c.redirect_uris, c.client_name,
          exists (select 1 from user_keys k where k.user_id = u.id) as has_key,
-         ${dataKeyColumns('u.id')}, ${withFlag ? WRITE_CARD : 'null'} as write_card
+         ${dataKeyColumns('u.id')}, ${withFlag ? WRITE_CARD : 'null'} as write_card, ${withFlag ? WRITING_RULES : 'null'} as writing_rules
     from oauth_tokens t join oauth_grants g on g.id = t.grant_id join users u on u.id = g.user_id
-    join oauth_clients c on c.client_id = g.client_id ${withFlag ? flagJoin('mcp_write_card', 'wc') : ''}
+    join oauth_clients c on c.client_id = g.client_id ${withFlag ? `${flagJoin('mcp_write_card', 'wc')} ${flagJoin('writing_rules', 'wr')}` : ''}
    where t.token_hash = $1 and t.kind = 'access' and t.expires_at > now()
      and g.revoked_at is null and g.resource = $2`
 
@@ -82,6 +84,7 @@ export async function authorizeAndCount(token, resource, count) {
     hasKey: row.has_key === true, // #394 PR B: only a user with a key can have a locked draft (server/sealed-writes.js)
     dataKeys: dataKeysOf(row), // H13b: the caller's wrapped active user key and the cutover flag, in the same statement
     writeCard: row.write_card === 'every_write', // #984: the write tools draw their card (the flag mcp_write_card), in the same statement
+    writingRules: row.writing_rules === 'on', // #1053
     withinRate: (row.calls ?? 0) <= TOOL_CALLS_PER_MINUTE
   }
 }
