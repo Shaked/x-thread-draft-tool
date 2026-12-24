@@ -1,6 +1,6 @@
 # Shard timings table
 
-The unit and API tests run in five `--shard=n/5` jobs of the Tests workflow (three until #634, four until #881). Two tables in
+The unit and API tests run in six `--shard=n/6` jobs of the Tests workflow (three until #634, four until #881, five until 2026-12-24). Two tables in
 `tests/` decide which file runs where:
 
 - `tests/shard-timings.json`: each test file's worker time in milliseconds (environment setup, setup, import,
@@ -8,7 +8,7 @@ The unit and API tests run in five `--shard=n/5` jobs of the Tests workflow (thr
   `test-budget-file:` lines (3 runs, 12 shard jobs; the first commit of the table was a single run). Only logs from
   that PR onward carry those lines. Refresh it after about 5 to 20 runs on `main`, which the command below does. A file missing from it counts as the table's median, and the
   sequencer prints a warning in the CI log that names it.
-- `tests/shard-assignment.json`: `{ "shards": 4, "files": { "<file>": <shard 1-4> } }`. The sequencer
+- `tests/shard-assignment.json`: `{ "shards": 6, "files": { "<file>": <shard 1-6> } }`. The sequencer
   (`tests/shard-sequencer.mjs`) keeps every file in its pinned shard. A file with no pin (a new test file) goes
   slowest first to the shard with the least time so far. An assignment made for another shard count is ignored.
 
@@ -32,12 +32,18 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
 - The table was a developer machine's time (known limit in #605); in CI, files such as `mcp-prompts` and `mcp-images-parallel`
   cost 25 to 45 % more than their entries, which is why shards 1 to 3 landed 0.2 to 4 s from the limit.
 
+## Why six shards (2026-12-24)
+
+The suite grew. On the last 8 `main` runs (40 shard jobs, five shards), the slowest shard was above 49 s in 3 runs, and one ran
+55.2 s; the same 71 files had run in 41.5 s on the pull request a few minutes before. Six shards hold about 90 s of worker
+time each. The limits are unchanged.
+
 ## Who refreshes it, and when
 
 - Calibrate from CI, not from a laptop: `npm run shard-timings:ci` (`scripts/ci-shard-timings.mjs`) reads the
   `test-budget-file: <ms> <file>` lines that every unit shard prints (`scripts/test-budget.mjs`) from the job logs of
   the last 20 Tests runs through `gh api`, keeps each file's median, and writes both tables. Options:
-  `--runs=20 --shards=5 --branch=main --event=push --dry-run`, or `--logs=<dir>` for logs you downloaded.
+  `--runs=20 --shards=6 --branch=main --event=push --dry-run`, or `--logs=<dir>` for logs you downloaded.
 - The refresh drops a test file that is not on disk any more (deleted or renamed) from both tables and says so. The
   sequencer warns in the CI log about a pinned file that is gone.
 - Do it once a month, or when the CI log shows a `shard-sequencer:` warning, or when the guard test
@@ -53,6 +59,6 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
   shard should be lower after, and the four totals within about 1 % of each other.
 - `git diff --stat tests/shard-assignment.json` shows a handful of lines, not dozens: a file that had no pin yet adds one
   line, and a file that moves changes two.
-- The four CI shards stay at least 3 s under 52 s on five runs in a row; the check is the `test-budget:` line of each
+- The six CI shards stay at least 3 s under 52 s on five runs in a row; the check is the `test-budget:` line of each
   shard job. Do not raise a limit or change the budget to hide a slow shard.
 - The Tests workflow log shows no `shard-sequencer:` warning.
