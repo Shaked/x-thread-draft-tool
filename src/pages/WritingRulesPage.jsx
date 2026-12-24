@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
 import { categoriesOf, categoryLabel, testOf, testSummary, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
+import { presetsOf, rulesFor } from '../utils/writingRules/format'
 import { raiseKeptVersion, switchesDone, waitForSwitch } from '../utils/writingRules/unsaved'
 import { useViewAs } from '../utils/viewAs'
 import WritingRuleForm from '../components/WritingRuleForm'
@@ -9,12 +10,14 @@ import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
+import Field from '../ui/Field'
 import Inline from '../ui/Inline'
 import { List, ListItem } from '../ui/List'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import RetryBanner from '../ui/RetryBanner'
 import Section from '../ui/Section'
+import Select from '../ui/Select'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import Switch from '../ui/Switch'
@@ -119,8 +122,12 @@ function Categories({ rules, setRules, judgeOn }) {
   }
   const summary = tests && testSummary(Object.values(tests), rules.filter((rule) => !tests[rule.id]).length, incomplete)
 
-  const groups = categoriesOf(rules)
-    .map((category) => ({ category, own: rules.filter((rule) => rule.category === category) }))
+  // '' shows every rule; a preset shows what a check with it uses: the general rules and its own.
+  const [preset, setPreset] = useState('')
+  const presets = presetsOf(rules).map((one) => one.name)
+  const shown = (preset && rulesFor(rules, preset)) || rules
+  const groups = categoriesOf(shown)
+    .map((category) => ({ category, own: shown.filter((rule) => rule.category === category) }))
     .filter(({ own }) => own.length > 0)
   return (
     <Stack gap={8}>
@@ -130,6 +137,11 @@ function Categories({ rules, setRules, judgeOn }) {
         </Inline>
         {judgeOn && idsOf(true).length > 0 && <p>Sends every rule checked by an AI, on or off, with its examples, to Jev, an outside service.</p>}
         {summary && <Banner tone={summary.tone}>{summary.text}</Banner>}
+        {presets.length > 0 && (
+          <Field label="Show">
+            <Select value={preset} options={[{ value: '', label: 'All rules' }, ...presets.map((name) => ({ value: name, label: `Rules for ${name}` }))]} onChange={setPreset} />
+          </Field>
+        )}
       </Stack>
       {groups.map(({ category, own }) => (
         <Section key={category} title={<bdi>{categoryLabel(category)}</bdi>}>
@@ -140,7 +152,7 @@ function Categories({ rules, setRules, judgeOn }) {
                   key={rule.id}
                   title={rule.title}
                   to={`${RULES}/${encodeURIComponent(rule.id)}`}
-                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(tests?.[rule.id]?.lines ?? [])]}
+                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(rule.presets?.length ? [`Only for ${rule.presets.join('; ')}`] : []), ...(tests?.[rule.id]?.lines ?? [])]}
                   badge={tests && <Badge tone={tests[rule.id]?.tone}>{tests[rule.id]?.badge ?? 'Not tested'}</Badge>}
                   actionsInline
                   actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} busy={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}

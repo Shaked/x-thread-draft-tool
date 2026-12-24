@@ -270,7 +270,7 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
     }
     if (extra.rules && new URL(route.request().url()).pathname === '/api/writing-rules') {
       const rules = defaultRules().map((rule) => ({ ...rule, changed: true }))
-      return route.fulfill({ json: { rules: [...rules, { ...rules[0], id: 'own', default_key: null, title: 'בלי מילים שחוקות', category: 'הכללים שלי', enabled: false }] } })
+      return route.fulfill({ json: { rules: [...rules, { ...rules[0], id: 'own', default_key: null, title: 'בלי מילים שחוקות', category: 'הכללים שלי', enabled: false, presets: ['שרשור X בעברית', 'LinkedIn'] }] } })
     }
     // The admin pages and the Rare UI flags (admin only, #483) need the admin's browser session (a bearer token never passes):
     // answer the calls they make. The flags answer from the seeded skin and kit, as the account would.

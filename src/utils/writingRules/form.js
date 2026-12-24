@@ -58,7 +58,7 @@ export const newPost = (text = '') => ({ key: newKey(), text })
 export const newExample = ({ expect = 'pass', posts = [''], open_marks = 0 } = {}) => ({ key: newKey(), expect, posts: posts.map((text) => newPost(text)), marks: String(open_marks) })
 
 const EMPTY = {
-  title: '', description: '', checker: APP, scope: 'post', severity: 'warning', category: 'vocabulary', newCategory: '',
+  title: '', description: '', checker: APP, scope: 'post', severity: 'warning', category: 'vocabulary', newCategory: '', presets: '',
   check: 'banned_words', question: '', words: '', part: false, prefixes: false, number: '', marker: '', markers: '', presence: 'required',
   pattern: '', ignoreCase: false, must: 'not_match', examples: [], stored: {}
 }
@@ -66,10 +66,10 @@ const EMPTY = {
 /** The form of a rule, or an empty form. */
 export function formOf(rule) {
   if (!rule) return EMPTY
-  const { title, description, check_type: checker, scope, severity, category, config, examples } = rule
+  const { title, description, check_type: checker, scope, severity, category, presets = [], config, examples } = rule
   const { matcher, assert, words, match, hebrew_prefixes: prefixes, max, value, markers, ignore_case: ignoreCase, ...same } = config
   const typed = {
-    title, description, checker, scope, severity, category, ...same,
+    title, description, checker, scope, severity, category, presets: asLines(presets), ...same,
     check: assert ?? matcher, words: words && asLines(words), part: match === 'part', prefixes, ignoreCase,
     number: (max ?? value)?.toString(), markers: markers && asLines(markers), examples: examples.map(newExample), stored: { words, markers }
   }
@@ -99,6 +99,7 @@ export function ruleOf(form) {
     title: form.title,
     description: form.description,
     category: form.category === NEW_CATEGORY ? form.newCategory : form.category,
+    presets: lines(form.presets),
     scope: countsThread(form) ? 'thread' : form.scope,
     check_type: form.checker,
     severity: form.severity,
@@ -119,7 +120,7 @@ export function errorOf(message) {
   const found = /^(?:save\[0\]: )?((?:config\.)?[a-z_]+)((?:\[\d+\]|\.[a-z_]+)*) ((?:must|cannot|has) .+)$/s.exec(message)
   if (!found || found[1] === 'rule') return { field: null, text: message.replace(/^save\[0\]: /, '') }
   const [, name, rest, problem] = found
-  const entry = name.startsWith('config.') ? /^\[(\d+)\]$/.exec(rest) : null
+  const entry = name.startsWith('config.') || name === 'presets' ? /^\[(\d+)\]$/.exec(rest) : null
   if (entry) return { field: name, text: `Entry ${Number(entry[1]) + 1} ${problem}.` }
   return { field: name + rest, text: `${problem[0].toUpperCase()}${problem.slice(1)}.` }
 }

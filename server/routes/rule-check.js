@@ -98,11 +98,10 @@ async function openCheck(session, stored, preset, run = query) {
   return { stored, draft, rules, ...presetNote(all, preset), questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) }
 }
 
-/** What a check says about presets: the one it used, or, when it used none, the names there are. Nothing for an account with no preset. */
+/** What a check says about presets: the names there are, and the one it used. Nothing for an account with no preset. */
 function presetNote(rules, preset) {
-  if (preset !== undefined) return { preset: preset.trim() }
   const names = presetsOf(rules).map((one) => one.name)
-  return names.length > 0 ? { presets: names } : {}
+  return { ...(preset === undefined ? {} : { preset: preset.trim() }), ...(names.length > 0 ? { presets: names } : {}) }
 }
 
 // ---- Jev ---------------------------------------------------------------------------------------------------------

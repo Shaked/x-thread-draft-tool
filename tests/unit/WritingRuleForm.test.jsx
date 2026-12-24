@@ -30,13 +30,21 @@ describe('the rule form', () => {
     await user.type(screen.getByLabelText('Posts'), '10')
     await user.selectOptions(screen.getByLabelText('Category'), 'New category')
     await user.type(screen.getByLabelText('Category name'), 'Mine')
+    // A wrong name is shown at the field, by its line.
+    const presets = screen.getByLabelText('Presets (optional)')
+    await user.type(presets, `ok\n${'x'.repeat(41)}`)
+    await save(user)
+    expect(presets).toHaveAccessibleDescription(expect.stringContaining('Entry 2 must be text of 1 to 40 characters.'))
+    expect(writingRulesApi.save).not.toHaveBeenCalled()
+    await user.clear(presets)
+    await user.type(presets, 'X thread, Hebrew\n\n LinkedIn ')
     await user.click(screen.getByRole('button', { name: 'Add example' }))
     await user.type(screen.getByLabelText('Post 1'), 'One')
     await user.click(screen.getByRole('button', { name: 'Add post to example 1' }))
     await user.type(screen.getByLabelText('Post 2'), 'Two')
     await save(user)
     expect(writingRulesApi.save).toHaveBeenCalledWith({
-      title: 'Short threads', description: '', category: 'Mine', scope: 'thread', check_type: 'deterministic', severity: 'warning',
+      title: 'Short threads', description: '', category: 'Mine', presets: ['X thread, Hebrew', 'LinkedIn'], scope: 'thread', check_type: 'deterministic', severity: 'warning',
       config: { matcher: 'structure', assert: 'max_posts', value: 10 }, examples: [{ expect: 'pass', posts: ['One', 'Two'] }]
     })
     await listShows()
