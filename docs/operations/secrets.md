@@ -45,6 +45,8 @@ When one of these values changes, change the item in 1Password first, then every
 
 Not in 1Password, so never delete one because of this page:
 
-- The `SUPABASE_*` secrets and `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml` and `data-migrate.yml`.
+- `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml`.
+- The five `SUPABASE_*` secrets that `supabase-backup.yml` and `data-migrate.yml` name are no longer stored in GitHub
+  (checked on 2026-12-24), so those two workflows cannot run as they are.
 - `BLOB_READ_WRITE_TOKEN`: in GitHub for `data-migrate.yml`, and in Vercel for the app.
 - The `DRAFT_MASTER_KEY_*` keys: Vercel variables. A copy still set in a GitHub environment is unused.
