@@ -32,6 +32,6 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - The list groups the rules by category. A switch turns a rule on or off at once.
   - "Test rules" runs every rule that the app checks, on or off, on its saved examples, 20 in one request, and shows the counts and the wrong examples on each row. Rules checked by an AI are only counted, as not tested.
   - `/settings/rules/new` and `/settings/rules/<id>` show the form, with only the fields of the chosen check. It reads the rule again when it opens and sends its `version`, so a change made elsewhere is never overwritten without asking. A user's own rule can be deleted, a changed default can be reset.
-  - A form left without saving is kept in memory (`src/utils/writingRules/unsaved.js`) and is back when the rule is opened again, with a button to discard it. Closing or loading the page again drops it, after the browser's own question.
+  - A form left without saving is kept in memory (`src/utils/writingRules/unsaved.js`) and is back when the rule is opened again, with a button to discard it. Closing or loading the page again drops it; the browser asks first while a form is kept (Safari on iPhone may not). Turning the rule on or off in the list does not make its kept form out of date.
   - `src/utils/writingRules/form.js` turns a rule into form fields and back, and puts an error of `checkRule` or of the server at its field.
   - Viewing as another user shows no rules and asks for none.

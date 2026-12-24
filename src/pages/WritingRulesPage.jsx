@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
 import { categoriesOf, categoryLabel, testOf, testSummary, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
+import { raiseKeptVersion } from '../utils/writingRules/unsaved'
 import { useViewAs } from '../utils/viewAs'
 import WritingRuleForm from '../components/WritingRuleForm'
 import Badge from '../ui/Badge'
@@ -77,7 +78,8 @@ function Categories({ rules, setRules }) {
     show(enabled)
     setSaving((ids) => [...ids, rule.id])
     try {
-      await writingRulesApi.save({ id: rule.id, enabled })
+      const { saved } = await writingRulesApi.save({ id: rule.id, enabled })
+      raiseKeptVersion(rule.id, saved[0].version)
     } catch {
       show(!enabled)
       toast({ message: `Could not turn the rule ${enabled ? 'on' : 'off'}. Try again.`, tone: 'danger' })

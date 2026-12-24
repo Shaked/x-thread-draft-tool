@@ -1,7 +1,7 @@
 # Test your writing rules, and keep a half-written one
 
 - "Test rules" runs your rules on their own examples and shows which they got wrong. Rules that an AI checks are not tested yet.
-- If you leave a rule without saving, your text is still there when you open that rule again. The switch is still off.
+- If you leave a rule without saving, your text is there when you open it again, until you close or reload the app. The switch is still off.
 
 Use: Open Writing rules in the menu, then tap Test rules.
 Area: Drafts
