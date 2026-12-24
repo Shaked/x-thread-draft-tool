@@ -18,7 +18,7 @@ describe('the rule check in words (#1053 Task 7)', () => {
     // Shaked's screenshot, 2026-12-24: two passed, one failed, one not sure, under "The app found no problems."
     expect(top(asked(['pass']), asked(['pass']), asked(['fail']), asked(['unsure']))).toEqual({ outcome: 'problems', tone: 'danger', text: 'The check found 1 failed question and 1 unsure question.' })
     expect(top(asked(['unsure']), asked(['unsure']))).toEqual({ outcome: 'problems', tone: 'warning', text: 'The check found 2 unsure questions.' })
-    expect(top(asked(['pass']), asked(['not_applicable']))).toEqual({ outcome: 'clear', tone: 'success', text: 'No problems found. Every question for an AI passed.' })
+    expect(top(asked(['pass']), asked(['not_applicable']))).toEqual({ outcome: 'clear', tone: 'success', text: 'No problems found, in the rules or in the questions for an AI.' })
     expect(top(asked(), asked(['pass']))).toEqual({ outcome: 'open', tone: 'info', text: 'The app found no problems. 1 question for an AI still needs an answer.' })
     expect(top(asked(['pass', 'outdated']), asked(['pass', 'partial']), asked(['fail', 'outdated'])).text).toBe('The app found no problems. 3 questions for an AI still need an answer.')
     expect(top(asked(['unsure', 'partial']))).toMatchObject({ outcome: 'problems', text: 'The check found 1 unsure question.' })

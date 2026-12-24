@@ -180,6 +180,13 @@ describe('Check rules', () => {
     expect(screen.getByRole('status').parentElement).toHaveAttribute('data-outcome', 'problems')
     expect(screen.getByText('Judge the whole thread to complete this')).toBeInTheDocument()
     expect(screen.getByText('Out of date')).toBeInTheDocument()
+    // Once a current answer passed the question, the old answer of another judge is not shown under a green box.
+    ruleCheckApi.ask.mockResolvedValue({ ...CHECK, findings: [], counts: { errors: 0, warnings: 0 }, judge_on: true, questions: [{ ...QUESTION, answers: [{ ...answer, status: 'current', result: 'pass', posts: [] }, old] }] })
+    await user.click(judge)
+    await waitFor(() => expect(screen.getByRole('status').parentElement).toHaveAttribute('data-outcome', 'clear'))
+    expect(screen.queryByText('Out of date')).toBeNull()
+    ruleCheckApi.ask.mockResolvedValue({ ...CHECK, judge_on: true, questions: [{ ...QUESTION, answers: [answer, byApp, old] }] })
+    await user.click(judge)
     await user.click(screen.getByRole('button', { name: /Too stiff/ }))
     await waitFor(() => expect(screen.getByLabelText('p1')).toHaveFocus())
   })

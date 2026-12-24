@@ -91,7 +91,7 @@ export function summaryOf({ counts, unfinished, truncated, questions, notAsked =
   const outcome = found.length > 0 ? 'problems' : left.length > 0 ? 'open' : 'clear'
   const first = found.length > 0
     ? `The check found ${truncated ? 'at least ' : ''}${found.length > 1 ? `${found.slice(0, -1).join(', ')} and ` : ''}${found.at(-1)}.`
-    : unfinished.length === 0 && (questions.length > 0 && outcome === 'clear' ? 'No problems found. Every question for an AI passed.' : 'The app found no problems.')
+    : unfinished.length === 0 && (questions.length > 0 && outcome === 'clear' ? 'No problems found, in the rules or in the questions for an AI.' : 'The app found no problems.')
   const tone = bad.some(([n]) => n > 0) ? 'danger' : found.length > 0 || unfinished.length > 0 ? 'warning' : outcome === 'open' ? 'info' : 'success'
   return { outcome, tone, text: [first, ...left].filter(Boolean).join(' ') }
 }
