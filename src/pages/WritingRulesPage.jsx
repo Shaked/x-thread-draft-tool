@@ -100,15 +100,17 @@ function Categories({ rules, setRules, judgeOn }) {
     if (testing) return
     setTesting(true)
     const ask = (ids, options) => (ids.length > 0 ? writingRulesApi.test(ids, options) : {})
-    // Two requests: when Jev does not answer, the results of the app still show.
-    const [app, jev] = await Promise.allSettled([ask(idsOf(false)), ask(judgeOn ? idsOf(true) : [], { judge: true })])
-    const failed = app.reason ?? jev.reason
-    if (failed) {
+    let results
+    try {
+      results = await ask(idsOf(false))
+      // Jev comes second: its calls are counted, so it is not asked when the app cannot test. When Jev fails, the app's results stay.
+      if (judgeOn) results = { ...results, ...await ask(idsOf(true), { judge: true }) }
+    } catch (failed) {
       // 404: a rule in the list was deleted somewhere else. A refusal of the judge has a code and its own words.
-      const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : failed === jev.reason && failed.code ? failed.message : 'Could not test the rules. Try again.'
+      const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : results && failed.code ? failed.message : 'Could not test the rules. Try again.'
       toast({ message: words, tone: 'danger' })
     }
-    if (!app.reason) setTests(Object.fromEntries(Object.entries({ ...app.value, ...jev.value }).map(([id, result]) => [id, testOf(result)])))
+    if (results) setTests(Object.fromEntries(Object.entries(results).map(([id, result]) => [id, testOf(result)])))
     setTesting(false)
   }
   const summary = tests && testSummary(Object.values(tests), idsOf(true).filter((id) => !tests[id]).length)

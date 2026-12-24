@@ -75,6 +75,13 @@ describe('the list of rules', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Your limit of 200 judge calls a day is reached.')
     expect(within(screen.getByRole('region', { name: 'הכללים שלי' })).getByText('Test passed')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Voice' })).queryByText('Not sure')).toBeNull()
+
+    // Jev's calls are counted: when the app cannot test, Jev is not asked.
+    writingRulesApi.test.mockClear()
+    writingRulesApi.test.mockRejectedValue(failure(404, 'gone'))
+    await user.click(button)
+    expect(await screen.findByText('Your rules changed elsewhere. Load the page again.')).toBeInTheDocument()
+    expect(writingRulesApi.test).toHaveBeenCalledTimes(1)
   })
 
   it('offers another try when the rules do not load, and asks for none while viewing as a user', async () => {
