@@ -1,7 +1,7 @@
 # A rule check tells the AI app to fix, and sends back less
 
-- After a check, an AI app is now told to fix what failed without asking you (unless you asked only for a report), to check again once, and to report in at most three lines.
-- The check names only what needs work. What passed is a count, and a failed answer comes with its question, so the app does not read the rules a second time.
+- After a check, an AI app is now told to fix the problems without asking you, to check again once, and to report in at most three lines.
+- The check names only what needs work. What passed is a count, and each problem comes with its question, so the app does not read the rules again.
 - When Jev was unsure about some posts only, the app is asked about those posts and not the whole thread, until the draft changes.
 
 Area: AI apps
