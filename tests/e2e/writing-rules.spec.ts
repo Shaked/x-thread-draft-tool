@@ -1,27 +1,40 @@
-// The writing rules pages (#1053 Task 6) against the real local API, on a phone. The flag `writing_rules` is on for the admin only while this file runs;
-// no other spec reads it.
-import { expect, test, type Page } from '@playwright/test'
+// The writing rules (#1053) against the real local API, on a phone: the pages, and one full run over MCP, Settings and the editor. Jev is the
+// stand-in of `npm run dev:api -- --fake-jev`. The flag `writing_rules` is on for the admin only while this file runs; no other spec reads it.
+import { createHash, randomBytes } from 'node:crypto'
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+
+// Both tests switch the same flag.
+test.describe.configure({ mode: 'serial' })
 
 const BASE = process.env.XT_BASE_URL ?? 'http://127.0.0.1:4173'
 const APP_ORIGIN = new URL(BASE).origin === 'http://127.0.0.1:4173' ? 'http://127.0.0.1:8787' : new URL(BASE).origin
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
 
-test('a rule is added, turned off, changed and deleted from the menu on, at 390 px and with no sideways scroll at 320 px', async ({ browser, request }) => {
-  const session = await request.post(`${BASE}/api/dev/session`, { data: { login: 'rules-admin', admin: true }, headers: { origin: APP_ORIGIN } })
+const cookieOf = async (request: APIRequestContext, login: string, admin: boolean) => {
+  const session = await request.post(`${BASE}/api/dev/session`, { data: { login, admin }, headers: { origin: APP_ORIGIN } })
   const cookie = session.headersArray().find((h) => h.name.toLowerCase() === 'set-cookie')?.value.match(/xt_session=([^;]+)/)?.[1]
-  expect(cookie, 'admin session').toBeTruthy()
-  const setFlag = async (value: 'on' | 'off') => {
-    const set = await request.post(`${BASE}/api/admin/flags`, { data: { name: 'writing_rules', value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
-    expect(set.ok(), `set the flag ${value}`).toBeTruthy()
-  }
+  expect(cookie, `session of ${login}`).toBeTruthy()
+  return cookie!
+}
+const setFlag = async (request: APIRequestContext, cookie: string, value: 'on' | 'off') => {
+  const set = await request.post(`${BASE}/api/admin/flags`, { data: { name: 'writing_rules', value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
+  expect(set.ok(), `set the flag ${value}`).toBeTruthy()
+}
+const phoneOf = async (browser: Browser, cookie: string) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 664 }, hasTouch: true, serviceWorkers: 'block' })
+  await context.addCookies([{ name: 'xt_session', value: cookie, url: BASE }])
+  await context.route(`${new URL(BASE).origin}/api/**`, async (route) => {
+    if (route.request().method() === 'GET') return route.continue()
+    return route.fulfill({ response: await route.fetch({ headers: { ...route.request().headers(), origin: APP_ORIGIN } }) })
+  })
+  return context
+}
+
+test('a rule is added, turned off, changed and deleted from the menu on, at 390 px and with no sideways scroll at 320 px', async ({ browser, request }) => {
+  const cookie = await cookieOf(request, 'rules-admin', true)
+  const context = await phoneOf(browser, cookie)
   try {
-    await setFlag('on')
-    await context.addCookies([{ name: 'xt_session', value: cookie!, url: BASE }])
-    await context.route(`${new URL(BASE).origin}/api/**`, async (route) => {
-      if (route.request().method() === 'GET') return route.continue()
-      return route.fulfill({ response: await route.fetch({ headers: { ...route.request().headers(), origin: APP_ORIGIN } }) })
-    })
+    await setFlag(request, cookie, 'on')
     const page = await context.newPage()
     const title = `בלי הייפ ${Date.now()}`
     await page.goto(BASE)
@@ -68,7 +81,7 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     await expect(use).toHaveAttribute('aria-checked', 'false')
 
     await page.getByRole('button', { name: 'Test rules' }).click()
-    await expect(page.getByText(/checked by an AI: not tested here\.$/)).toBeVisible()
+    await expect(page.getByText(/ rules? passed\. /)).toBeVisible()
     await expect(page.getByRole('listitem').filter({ hasText: title }).getByText('No examples')).toBeVisible()
 
     await page.setViewportSize({ width: 320, height: 548 })
@@ -84,6 +97,109 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     await expect(page.getByText(title)).toHaveCount(0)
   } finally {
     await context.close()
-    await setFlag('off')
+    await setFlag(request, cookie, 'off')
+  }
+})
+
+/** An access token for /api/mcp, as an AI app gets it: register, the consent page of the signed-in account, then the code. */
+const connect = async (request: APIRequestContext, cookie: string) => {
+  const api = `${APP_ORIGIN}/api/oauth`
+  const redirect = 'http://localhost:4000/cb'
+  const verifier = randomBytes(48).toString('base64url')
+  const { client_id: client } = await (await request.post(`${api}/register`, { data: { client_name: 'Full run', redirect_uris: [redirect] } })).json()
+  const params = { response_type: 'code', client_id: client, redirect_uri: redirect, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's' }
+  const headers = { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` }
+  const consent = await (await request.get(`${api}/authorize`, { params, headers })).text()
+  const form = { request: consent.match(/action="\/api\/oauth\/authorize">\s*<input type="hidden" name="request" value="([^"]+)"/)![1], decision: 'approve' }
+  const approved = await request.post(`${api}/authorize`, { form, headers, maxRedirects: 0 })
+  const code = new URL(approved.headers().location).searchParams.get('code')!
+  const answer = await request.post(`${api}/token`, { form: { grant_type: 'authorization_code', code, client_id: client, redirect_uri: redirect, code_verifier: verifier } })
+  return (await answer.json()).access_token as string
+}
+
+test('full run: an AI app adds a rule and checks a draft, its owner sees both on the web and asks Jev, and another account sees none of it', async ({ browser, request }) => {
+  const cookie = await cookieOf(request, 'rules-admin', true)
+  const other = await cookieOf(request, 'rules-other', false)
+  const title = `No synergy ${Date.now()}`
+  const appOf = async (session: string) => {
+    const token = await connect(request, session)
+    const send = async (method: string, params: object) => {
+      const headers = { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18' }
+      return (await request.post(`${APP_ORIGIN}/api/mcp`, { headers, data: { jsonrpc: '2.0', id: 1, method, params } })).json()
+    }
+    return {
+      tools: async () => (await send('tools/list', {})).result.tools.map((tool: { name: string }) => tool.name).filter((name: string) => name.includes('writing_rules')),
+      raw: (name: string, args: object) => send('tools/call', { name, arguments: args }),
+      // Only the text parts, as an app without cards reads them.
+      call: async (name: string, args: object) => JSON.parse((await send('tools/call', { name, arguments: args })).result.content[0].text)
+    }
+  }
+  const owner = await phoneOf(browser, cookie)
+  const stranger = await phoneOf(browser, other)
+  let ruleId: string | undefined
+  const app = await appOf(cookie)
+  try {
+    await setFlag(request, cookie, 'on')
+    expect(await app.tools()).toEqual(['get_writing_rules', 'edit_writing_rules', 'check_writing_rules', 'test_writing_rules'])
+    const rule = {
+      title, category: 'vocabulary', check_type: 'deterministic', severity: 'error', config: { matcher: 'banned_words', words: ['synergy'] },
+      examples: [{ expect: 'fail', posts: ['pure synergy'] }, { expect: 'pass', posts: ['plain words'] }]
+    }
+    ruleId = (await app.call('edit_writing_rules', { save: [rule] })).saved[0].id
+
+    // The app checks a draft, and answers one question itself.
+    const made = await request.post(`${BASE}/api/drafts`, { data: { title: 'Full run', posts: [{ id: 'p1', text: 'We love synergy' }, { id: 'p2', text: 'A stiff post jev-fail' }] }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` } })
+    const draftId = (await made.json()).draft.id
+    const check = await app.call('check_writing_rules', { id: draftId })
+    expect(check.findings).toContainEqual(expect.objectContaining({ rule_id: ruleId, post_index: 1, match: 'synergy', severity: 'error' }))
+    const voice = check.questions.find((one: { rule_id: string }) => one.rule_id === 'default:voice')
+    const failures = [{ post_id: 'p2', evidence: 'A stiff post', feedback: 'Say it shorter' }]
+    await app.call('check_writing_rules', { id: draftId, version: check.version, verdicts: [{ rule_id: voice.rule_id, rule_version: voice.rule_version, result: 'fail', failures }] })
+
+    // Its owner finds the rule in Settings and tests every rule, those for an AI with Jev.
+    const page = await owner.newPage()
+    await page.goto(`${BASE}/settings/rules`)
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await expect(row).toBeVisible()
+    await page.getByRole('button', { name: 'Test rules' }).click()
+    await expect(row.getByText('Test passed')).toBeVisible()
+    await expect(page.getByText('Not tested')).toHaveCount(0)
+
+    // The editor shows the finding of the app and the answer of the AI app, then what Jev says.
+    await page.goto(`${BASE}/draft/${draftId}`)
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    const panel = page.getByRole('dialog')
+    await expect(panel.getByRole('region', { name: 'Post 1' }).getByRole('button', { name: title })).toBeVisible()
+    await expect(panel.getByText('Say it shorter')).toBeVisible()
+    await expect(panel.getByText('No answer yet')).not.toHaveCount(0)
+    await panel.getByRole('button', { name: 'Judge', exact: true }).click()
+    await expect(panel.getByText('Failed. The chance that it passes is 10%.').first()).toBeVisible()
+    await expect(panel.getByText('No answer yet')).toHaveCount(0)
+    const judged = await app.call('check_writing_rules', { id: draftId })
+    expect(judged.questions).toEqual([])
+    expect(judged.answers).toContainEqual(expect.objectContaining({ rule_id: 'default:voice', judge: 'jev', result: 'fail' }))
+
+    // Another account has no tools, no page, no button, and no way to the draft or the rule.
+    const theirs = await appOf(other)
+    expect(await theirs.tools()).toEqual([])
+    for (const [name, args] of [['get_writing_rules', {}], ['check_writing_rules', { id: draftId }]] as const) {
+      expect(JSON.stringify(await theirs.raw(name, args))).toMatch(/unknown tool/i)
+    }
+    const theirPage = await stranger.newPage()
+    await theirPage.goto(`${BASE}/settings/rules`)
+    await expect(theirPage).toHaveURL(`${BASE}/`)
+    await theirPage.getByRole('button', { name: 'Menu', exact: true }).click()
+    await expect(theirPage.getByRole('link', { name: 'API tokens' })).toBeVisible()
+    await expect(theirPage.getByRole('link', { name: 'Writing rules' })).toHaveCount(0)
+    await expect(theirPage.getByText(title)).toHaveCount(0)
+  } finally {
+    // The rule can only be deleted while the flag is on, and the flag must go off whatever happens.
+    try {
+      if (ruleId) await app.raw('edit_writing_rules', { delete: [ruleId] })
+      await owner.close()
+      await stranger.close()
+    } finally {
+      await setFlag(request, cookie, 'off')
+    }
   }
 })

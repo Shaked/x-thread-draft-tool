@@ -41,44 +41,48 @@ describe('the list of rules', () => {
   it('tests the rules that the app checks, and shows the counts and the wrong examples', async () => {
     const user = open()
     const button = await screen.findByRole('button', { name: 'Test rules' })
-    writingRulesApi.test.mockRejectedValueOnce(failure(500, 'no'))
+    writingRulesApi.test.mockResolvedValueOnce({ results: {}, error: failure(500, 'no') })
     await user.click(button)
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not test the rules. Try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not test every rule. Try again.')
 
     const examples = [{ expect: 'fail', result: 'fail' }, { expect: 'fail', result: 'pass' }, { expect: 'pass', result: 'pass' }].map((one, i) => ({ example_index: i, ...one }))
-    writingRulesApi.test.mockResolvedValue({ [OWN.id]: { rule_id: OWN.id, score: { caught: 1, missed: 1, passed: 1, false_alarms: 0, unscored: 0 }, examples } })
+    writingRulesApi.test.mockResolvedValue({ results: { [OWN.id]: { rule_id: OWN.id, score: { caught: 1, missed: 1, passed: 1, false_alarms: 0, unscored: 0 }, examples }, 'default:open_marks': { rule_id: 'default:open_marks', examples: [] } } })
     await user.click(button)
     const own = screen.getByRole('region', { name: 'הכללים שלי' })
     expect(await within(own).findByText('Test failed')).toBeInTheDocument()
     expect(own).toHaveTextContent('Caught 1 of 2Passed 1 of 1Wrong on example 2')
     const byApp = rules().filter((rule) => rule.check_type === 'deterministic')
-    expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id), undefined)
-    expect(screen.getByText(`1 rule failed. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
+    expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id))
+    expect(screen.getByText(`1 rule failed. 1 rule without examples. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
   })
 
   it('asks Jev about the rules for an AI when the server can, and keeps the results of the app when Jev does not answer', async () => {
     writingRulesApi.list.mockResolvedValue({ rules: rules(), judge_on: true })
     const result = (id, judge, said) => ({ [id]: { rule_id: id, judge, score: { caught: 0, missed: 0, passed: said === 'pass' ? 1 : 0, false_alarms: 0, unscored: said === 'unsure' ? 1 : 0 }, examples: [{ example_index: 0, expect: 'pass', result: said }] } })
-    writingRulesApi.test.mockImplementation(async (ids, options) => (options?.judge ? result('default:voice', 'jev', 'unsure') : result(OWN.id, 'app', 'pass')))
+    writingRulesApi.test.mockImplementation(async (ids, options) => ({ results: options?.judge ? result('default:voice', 'jev', 'unsure') : result(OWN.id, 'app', 'pass') }))
     const user = open()
     const button = await screen.findByRole('button', { name: 'Test rules' })
     expect(screen.getByText('Sends every rule checked by an AI, on or off, with its examples, to Jev, an outside service.')).toBeInTheDocument()
+    const rowOf = (id) => screen.getByText(rules().find((rule) => rule.id === id).title).closest('li')
     await user.click(button)
     expect(await within(screen.getByRole('region', { name: 'Voice' })).findByText('Not sure')).toBeInTheDocument()
     expect(writingRulesApi.test).toHaveBeenCalledWith(rules().filter((rule) => rule.check_type === 'llm_eval').map((rule) => rule.id), { judge: true })
 
     writingRulesApi.test.mockImplementation(async (ids, options) => {
-      if (options?.judge) throw Object.assign(failure(429, 'Your limit of 200 judge calls a day is reached.'), { code: 'judge_limit' })
-      return result(OWN.id, 'app', 'pass')
+      const refused = Object.assign(failure(429, 'Your limit of 200 judge calls a day is reached.'), { code: 'judge_limit' })
+      return options?.judge ? { results: result('default:clarity', 'jev', 'pass'), error: refused } : { results: result(OWN.id, 'app', 'pass') }
     })
     await user.click(button)
     expect(await screen.findByRole('alert')).toHaveTextContent('Your limit of 200 judge calls a day is reached.')
     expect(within(screen.getByRole('region', { name: 'הכללים שלי' })).getByText('Test passed')).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Voice' })).queryByText('Not sure')).toBeNull()
+    // One request to Jev worked and one did not: its results stay, and the rules of the other say that they were not tested.
+    expect(rowOf('default:clarity')).toHaveTextContent('Test passed')
+    expect(rowOf('default:voice')).toHaveTextContent('Not tested')
+    expect(screen.getByText(`2 rules passed. ${rules().length - 2} rules not tested.`)).toBeInTheDocument()
 
     // Jev's calls are counted: when the app cannot test, Jev is not asked.
     writingRulesApi.test.mockClear()
-    writingRulesApi.test.mockRejectedValue(failure(404, 'gone'))
+    writingRulesApi.test.mockResolvedValue({ results: {}, error: failure(404, 'gone') })
     await user.click(button)
     expect(await screen.findByText('Your rules changed elsewhere. Load the page again.')).toBeInTheDocument()
     expect(writingRulesApi.test).toHaveBeenCalledTimes(1)

@@ -148,8 +148,9 @@ export function testOf({ judge, score, examples }) {
 
 const rulesIn = (count) => (count === 1 ? '1 rule' : `${count} rules`)
 
-/** The outcome of a test of all the rules, for the message above the list. `byAi` counts the rules for an AI that were not tested. */
-export function testSummary(tests, byAi) {
+/** The outcome of a test of all the rules, for the message above the list. `untested` counts the rules with no result: those for an AI when Jev
+ * was not asked, or, with `failed`, those of a request that did not work. */
+export function testSummary(tests, untested, failed = false) {
   const count = (state) => tests.filter((test) => test.state === state).length
   const wrong = count('wrong')
   const parts = [
@@ -158,7 +159,7 @@ export function testSummary(tests, byAi) {
     count('unsure') > 0 && `${rulesIn(count('unsure'))} without a clear answer.`,
     count('unfinished') > 0 && `${rulesIn(count('unfinished'))} did not finish.`,
     count('none') > 0 && `${rulesIn(count('none'))} without examples.`,
-    byAi > 0 && `${rulesIn(byAi)} checked by an AI: not tested here.`
+    untested > 0 && `${rulesIn(untested)} ${failed ? 'not tested.' : 'checked by an AI: not tested here.'}`
   ].filter(Boolean)
-  return { tone: wrong + count('unsure') + count('unfinished') > 0 ? 'warning' : count('right') > 0 ? 'success' : 'info', text: parts.join(' ') }
+  return { tone: failed || wrong + count('unsure') + count('unfinished') > 0 ? 'warning' : count('right') > 0 ? 'success' : 'info', text: parts.join(' ') }
 }

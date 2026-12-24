@@ -122,7 +122,7 @@ jobs:
           echo "::add-mask::$token"
           XT_BASE_URL=http://127.0.0.1:8787 XT_TOKEN="$token" npm run smoke
 
-  # The unit and API tests run in six shards (#490: two shards were over their budget again; #634: with three, runner speed varied 1.8x and 5 of 90 shard jobs ran over 52 s; #881: with four, one shard ran 49.9 s; with five, 3 of 8 runs on main had a shard above 49 s and one ran 55.2 s) (vitest --shard), each under its own time budget.
+  # The unit and API tests run in six shards (#490: two shards were over their budget again; #634: with three, runner speed varied 1.8x and 5 of 90 shard jobs ran over 52 s; #881: with four, one shard ran 49.9 s; with five, 4 of 8 runs on main had a shard above 49 s and one ran 55.2 s) (vitest --shard), each under its own time budget.
   # Each shard builds too: some tests read dist/ and build-info.
   unit-shard:
     name: Unit tests shard ${{ matrix.shard }}/6

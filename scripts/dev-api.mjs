@@ -4,6 +4,7 @@
 //
 //   npm run dev:api                      # http://127.0.0.1:8787 (PORT to change)
 //   npm run dev:api -- --fake-github     # device flow auto-approves without github.com
+//   npm run dev:api -- --fake-jev       # the judge of writing rules answers without typesafe.ai: a post with "jev-fail" fails
 //   npm run dev:api -- --data-dir .dev-db
 //
 // Dev-only routes (/api/dev/*) are answered here, before route() runs. Nothing under server/
@@ -28,6 +29,7 @@ if (process.env.VERCEL) {
 
 const args = process.argv.slice(2)
 const fakeGithub = args.includes('--fake-github')
+const fakeJev = args.includes('--fake-jev')
 const dataDirIndex = args.indexOf('--data-dir')
 const dataDir = dataDirIndex === -1 ? null : args[dataDirIndex + 1]
 const port = Number(process.env.PORT || 8787)
@@ -105,6 +107,23 @@ if (fakeGithub) {
       return json({ id: 9001, login: 'dev-agent', name: 'Dev Agent', avatar_url: null })
     }
     return realFetch(input, init)
+  }
+}
+
+// --- Jev: optional stand-in for the judge of writing rules (server/judge/jev.js) ---
+// Says yes to every question, except when a post that the question names has the word "jev-fail" in it.
+if (fakeJev) {
+  process.env.TYPESAFE_API_KEY = 'fake-key-for-dev'
+  const realFetch = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    if (new URL(String(input?.url ?? input)).host !== 'api.typesafe.ai') return realFetch(input, init)
+    const { model, state, questions } = JSON.parse(init.body)
+    const chance = ([name, { instructions }]) => {
+      if (name.startsWith('skip')) return 0.1
+      const [about] = instructions.split('. ', 1)
+      return (about.match(/post_\d+_\d+/g) ?? []).some((post) => state[post]?.text.includes('jev-fail')) ? 0.1 : 0.9
+    }
+    return Response.json({ model, answers: Object.fromEntries(Object.entries(questions).map((one) => [one[0], { type: 'noul', noul: chance(one) }])) })
   }
 }
 
@@ -205,5 +224,5 @@ function mimeFor(file) {
 }
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`[dev-api] listening on ${base}${fakeGithub ? ' (fake GitHub device flow)' : ''}${dataDir ? ` data=${dataDir}` : ' (in-memory database)'}`)
+  console.log(`[dev-api] listening on ${base}${fakeGithub ? ' (fake GitHub device flow)' : ''}${fakeJev ? ' (fake Jev)' : ''}${dataDir ? ` data=${dataDir}` : ' (in-memory database)'}`)
 })

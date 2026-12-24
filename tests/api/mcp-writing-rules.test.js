@@ -30,6 +30,11 @@ const jev = vi.fn(async (_url, init) => {
 const setFlag = (audience, value) =>
   db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', $1, $2) on conflict (name) do update set audience = $1, value = $2", [audience, value])
 
+async function tokenOf(user) {
+  const { rows } = await db.pg.query("insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_rules', 'drafts', $2) returning id", [user.id, MCP])
+  return (await issuePair(rows[0].id)).access_token
+}
+
 beforeAll(async () => {
   db = await setupTestDb()
 })
@@ -37,8 +42,7 @@ beforeEach(async () => {
   await db.reset()
   await db.pg.query("insert into oauth_clients (client_id, kind, client_name) values ('xtc_rules', 'registered', 'Test') on conflict do nothing")
   alice = await db.insertUser({ github_id: 1, login: 'alice' })
-  const { rows } = await db.pg.query("insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_rules', 'drafts', $2) returning id", [alice.id, MCP])
-  token = (await issuePair(rows[0].id)).access_token
+  token = await tokenOf(alice)
   await setFlag('all', 'on')
   draft = await db.insertDraft(alice.id, { title: 'secret-title', posts: POSTS })
   vi.stubGlobal('fetch', jev)
@@ -240,6 +244,21 @@ describe('Jev', () => {
     expect(body.results[0].wrong.map((one) => one.result)).toEqual(['unsure', 'unsure', 'unsure'])
     expect(say).toContain('have no answer')
   })
+})
+
+it('two accounts that both have the flag on never see, change, check or test what the other has', async () => {
+  const { body: made } = await call('edit_writing_rules', { save: [banned] })
+  const alices = token
+  const bob = await db.insertUser({ github_id: 2, login: 'bob' })
+  token = await tokenOf(bob)
+  expect((await call('get_writing_rules')).texts[0]).not.toContain('No synergy')
+  const { id } = made.saved[0]
+  for (const [name, args] of [['edit_writing_rules', { save: [{ id, title: 'mine' }] }], ['edit_writing_rules', { delete: [id] }], ['test_writing_rules', { ids: [id] }], ['check_writing_rules', { id: draft.id }]]) {
+    expect((await call(name, args)).isError, name).toBe(true)
+  }
+  expect((await call('check_writing_rules', { posts: ['pure synergy'] })).body.findings).toEqual([])
+  token = alices
+  expect((await call('get_writing_rules', { ids: [id] })).body.rules).toEqual([expect.objectContaining({ id, title: 'No synergy', version: 1 })])
 })
 
 it('an app tests a question rule itself in two calls, and is not told what each example should give', async () => {

@@ -222,14 +222,14 @@ describe('an answer and a lock at the same time', () => {
     expect([...statuses].sort()).toEqual([200, 409])
   })
 
-  it('takes the row lock of the draft first, then reads it, in one transaction', async () => {
+  it('holds the rules of the user, then takes the row lock of the draft, then reads it, in one transaction', async () => {
     const seen = []
     const spy = vi.spyOn(db.pg, 'query')
     await judge([pass('default:voice')])
     for (const [text] of spy.mock.calls) seen.push(text.trim().split(/\s+/).slice(0, 3).join(' '))
     spy.mockRestore()
     const at = seen.indexOf('BEGIN')
-    expect(seen.slice(at)).toEqual(['BEGIN', 'select d.id from', 'select d.id, d.title,', 'insert into draft_rule_verdicts', 'COMMIT'])
+    expect(seen.slice(at)).toEqual(['BEGIN', 'select u.id from', 'select d.id from', 'select d.id, d.title,', 'insert into draft_rule_verdicts', 'COMMIT'])
   })
 })
 
