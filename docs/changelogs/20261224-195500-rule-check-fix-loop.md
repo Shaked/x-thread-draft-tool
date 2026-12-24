@@ -5,7 +5,7 @@
 - When Jev was unsure about some posts only, the app is asked about those posts and not the whole thread.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUMBER
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1083
 Use: Ask your AI app to check a draft against your writing rules. It should fix what failed and tell you in a few lines what it changed.
 Screenshot: not needed, only what AI apps get changed
 
