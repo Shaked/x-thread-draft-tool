@@ -219,7 +219,7 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
                 <Input value={form.newCategory} maxLength={RULE_LIMITS.category} onChange={set('newCategory')} />
               </Field>
             )}
-            <Field label="Presets (optional)" help="One kind of writing per line. Empty: the rule is for every kind." error={errorAt('presets')}>
+            <Field label="Presets (optional)" help="One kind of writing per line; leave empty for every kind." error={errorAt('presets')}>
               <Textarea value={form.presets} onChange={set('presets')} />
             </Field>
             <Field label="Description (optional)" error={errorAt('description')}>

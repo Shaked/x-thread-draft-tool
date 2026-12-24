@@ -120,7 +120,7 @@ export function errorOf(message) {
   const found = /^(?:save\[0\]: )?((?:config\.)?[a-z_]+)((?:\[\d+\]|\.[a-z_]+)*) ((?:must|cannot|has) .+)$/s.exec(message)
   if (!found || found[1] === 'rule') return { field: null, text: message.replace(/^save\[0\]: /, '') }
   const [, name, rest, problem] = found
-  const entry = name.startsWith('config.') ? /^\[(\d+)\]$/.exec(rest) : null
+  const entry = name.startsWith('config.') || name === 'presets' ? /^\[(\d+)\]$/.exec(rest) : null
   if (entry) return { field: name, text: `Entry ${Number(entry[1]) + 1} ${problem}.` }
   return { field: name + rest, text: `${problem[0].toUpperCase()}${problem.slice(1)}.` }
 }

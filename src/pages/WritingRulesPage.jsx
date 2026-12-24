@@ -152,7 +152,7 @@ function Categories({ rules, setRules, judgeOn }) {
                   key={rule.id}
                   title={rule.title}
                   to={`${RULES}/${encodeURIComponent(rule.id)}`}
-                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(rule.presets?.length ? [`Only for ${rule.presets.join(', ')}`] : []), ...(tests?.[rule.id]?.lines ?? [])]}
+                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(rule.presets?.length ? [`Only for ${rule.presets.join('; ')}`] : []), ...(tests?.[rule.id]?.lines ?? [])]}
                   badge={tests && <Badge tone={tests[rule.id]?.tone}>{tests[rule.id]?.badge ?? 'Not tested'}</Badge>}
                   actionsInline
                   actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} busy={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}

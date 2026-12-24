@@ -25,12 +25,12 @@ describe('the list of rules', () => {
   })
 
   it('with presets, says which rules are only for one, and can show the rules of one preset', async () => {
-    const hebrew = { ...OWN, id: 'r-he', title: 'Hebrew only', presets: ['X thread, Hebrew'] }
+    const hebrew = { ...OWN, id: 'r-he', title: 'Hebrew only', presets: ['X thread, Hebrew', 'Blog'] }
     const other = { ...OWN, id: 'r-li', title: 'LinkedIn only', presets: ['LinkedIn'] }
     writingRulesApi.list.mockResolvedValue({ rules: [...rules(), hebrew, other], judge_on: false })
     const user = open()
     const own = await screen.findByRole('region', { name: 'הכללים שלי' })
-    expect(own).toHaveTextContent('Only for X thread, Hebrew')
+    expect(own).toHaveTextContent('Only for X thread, Hebrew; Blog')
     await user.selectOptions(screen.getByLabelText('Show'), 'Rules for LinkedIn')
     expect(within(own).queryByRole('link', { name: 'Hebrew only' })).toBeNull()
     for (const name of ['LinkedIn only', 'בלי הייפ']) expect(within(own).getByRole('link', { name })).toBeInTheDocument()

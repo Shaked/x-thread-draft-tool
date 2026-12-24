@@ -112,6 +112,23 @@ describe('Check rules', () => {
     for (const call of [flush, ruleCheckApi.read, ruleCheckApi.ask]) expect(call).not.toHaveBeenCalled()
   })
 
+  it('drops an answer of Jev that comes back after another preset was chosen', async () => {
+    const withPresets = { ...CHECK, judge_on: true, presets: ['LinkedIn'] }
+    ruleCheckApi.read.mockImplementation(async (id, preset) => (preset ? { ...withPresets, preset, findings: [] } : withPresets))
+    let answer
+    ruleCheckApi.ask.mockReturnValue(new Promise((resolve) => { answer = resolve }))
+    const user = open({ draftId: 'd-late' })
+    await check(user)
+    await user.click(await screen.findByRole('button', { name: 'Judge' }))
+    await user.selectOptions(screen.getByLabelText('Preset'), 'LinkedIn')
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Post 2' })).toBeNull())
+    await screen.findByRole('button', { name: 'Judge' })
+    answer(withPresets)
+    await new Promise((done) => setTimeout(done, 20))
+    expect(screen.queryByRole('region', { name: 'Post 2' })).toBeNull()
+    expect(screen.getByLabelText('Preset')).toHaveValue('LinkedIn')
+  })
+
   it('offers the presets of the account, checks again with the one chosen, keeps it for the draft, and asks Jev with it', async () => {
     const withPresets = { ...CHECK, judge_on: true, presets: ['X thread, Hebrew', 'LinkedIn'] }
     ruleCheckApi.read.mockResolvedValue(withPresets)
@@ -121,12 +138,19 @@ describe('Check rules', () => {
     expect(await screen.findByLabelText('Preset')).toHaveValue('')
     expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets', '')
     await user.selectOptions(screen.getByLabelText('Preset'), 'LinkedIn')
+    // The chooser stays while the check loads, so the keyboard keeps its place.
+    expect(screen.getByLabelText('Preset')).toHaveFocus()
     await waitFor(() => expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets', 'LinkedIn'))
     await user.click(await screen.findByRole('button', { name: 'Judge' }))
     expect(ruleCheckApi.ask).toHaveBeenCalledWith('d-presets', { version: 3, preset: 'LinkedIn' })
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await check(user)
     expect(await screen.findByLabelText('Preset')).toHaveValue('LinkedIn')
+    // The account now writes the name in another case: the chooser still shows it.
+    ruleCheckApi.read.mockResolvedValueOnce({ ...withPresets, presets: ['linkedin'] })
+    await user.click(screen.getByRole('button', { name: 'Close' }))
+    await check(user)
+    expect(await screen.findByLabelText('Preset')).toHaveValue('linkedin')
     // The preset is gone: the check falls back to the general rules by itself.
     ruleCheckApi.read.mockRejectedValueOnce(failure(400, 'preset must be one of: X', 'unknown_preset'))
     await user.click(screen.getByRole('button', { name: 'Close' }))

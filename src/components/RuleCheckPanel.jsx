@@ -39,6 +39,10 @@ function useCheck({ draftId, posts, locked, flush }) {
   // The posts that were checked: another app can change the draft while the panel is open.
   const [checked, setChecked] = useState(null)
   const [preset, setPreset] = useState(() => presetFor(draftId))
+  // The names from the last answer: the chooser stays while a check loads.
+  const [presets, setPresets] = useState([])
+  // Goes up with every check that starts. An answer that comes back after a later check started is dropped.
+  const run = useRef(0)
   const choose = useCallback((name) => {
     choosePreset(draftId, name)
     setPreset(name)
@@ -48,15 +52,19 @@ function useCheck({ draftId, posts, locked, flush }) {
     latest.current = { posts, flush }
   })
   const load = useCallback(async () => {
+    const mine = (run.current += 1)
     setCheck(null)
     setFailure(null)
     try {
       if (!locked && (await latest.current.flush()) !== true) return setFailure('Your edits are not saved yet, so nothing was checked. Try again, or close this to see why.')
       const { posts: now } = latest.current
       const answer = await (locked ? checkHere(now, preset) : ruleCheckApi.read(draftId, preset))
+      if (mine !== run.current) return undefined
       setChecked(contentOf(now))
+      setPresets(answer.presets ?? [])
       setCheck(answer)
     } catch (failed) {
+      if (mine !== run.current) return undefined
       // The preset was renamed or its last rule is gone: check with the general rules, which loads again.
       if (failed.code === 'unknown_preset' && preset !== '') return choose('')
       setFailure(wordsOf(failed, 'Could not check the draft.'))
@@ -67,13 +75,18 @@ function useCheck({ draftId, posts, locked, flush }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the check runs when the panel opens
     load()
   }, [load])
-  return { check, setCheck, failure, load, preset, choose, changed: check !== null && checked !== contentOf(posts) }
+  /** For an answer that takes long (Jev): a function that shows it, unless another check started meanwhile. */
+  const whenCurrent = useCallback(() => {
+    const mine = run.current
+    return (answer) => mine === run.current && setCheck(answer)
+  }, [])
+  return { check, whenCurrent, failure, load, preset, presets, choose, changed: check !== null && checked !== contentOf(posts) }
 }
 
 /** What the panel of "Check rules" shows. `onGo({ index, range })` closes it and goes to that post. */
 export default function RuleCheckPanel({ draftId, posts, locked, flush, onGo }) {
   const toast = useToast()
-  const { check, setCheck, failure, load, preset, choose, changed } = useCheck({ draftId, posts, locked, flush })
+  const { check, whenCurrent, failure, load, preset, presets, choose, changed } = useCheck({ draftId, posts, locked, flush })
   const go = (row) => {
     const place = placeIn(posts, row)
     if (place) onGo(place)
@@ -87,21 +100,27 @@ export default function RuleCheckPanel({ draftId, posts, locked, flush, onGo }) 
   }
   return (
     <div ref={box} tabIndex={-1} className="rule-check">
-      {changed ? <RetryBanner onRetry={again}>The draft changed after this check.</RetryBanner> : failure ? <RetryBanner onRetry={again}>{failure}</RetryBanner> : check === null ? <Skeleton lines={4} /> : <Result {...{ draftId, posts, check, setCheck, preset, choose }} onGo={go} />}
+      <Stack gap={6}>
+        {presets.length > 0 && (
+          <Field label="Preset" help="The rules for one kind of writing, added to the general rules.">
+            <Select
+              // The name as the account writes it now: the kept choice can differ by case.
+              value={presets.find((name) => name.toLowerCase() === preset.toLowerCase()) ?? preset}
+              options={[{ value: '', label: 'General rules only' }, ...presets.map((name) => ({ value: name, label: name }))]}
+              onChange={choose}
+            />
+          </Field>
+        )}
+        {changed ? <RetryBanner onRetry={again}>The draft changed after this check.</RetryBanner> : failure ? <RetryBanner onRetry={again}>{failure}</RetryBanner> : check === null ? <Skeleton lines={4} /> : <Result {...{ draftId, posts, check, whenCurrent, preset }} onGo={go} />}
+      </Stack>
     </div>
   )
 }
 
-function Result({ draftId, posts, check, setCheck, preset, choose, onGo }) {
+function Result({ draftId, posts, check, whenCurrent, preset, onGo }) {
   const outcome = outcomeOf(check)
-  const presets = check.presets ?? []
   return (
     <Stack gap={6}>
-      {presets.length > 0 && (
-        <Field label="Preset" help="The rules for one kind of writing, added to the general rules.">
-          <Select value={preset} options={[{ value: '', label: 'General rules only' }, ...presets.map((name) => ({ value: name, label: name }))]} onChange={choose} />
-        </Field>
-      )}
       <Banner tone={outcome.tone}>{outcome.text}</Banner>
       {findingsByPost(check.findings).map(({ index, findings }) => (
         <Section key={index ?? 'thread'} title={index === null ? 'The whole thread' : `Post ${index}`} headingLevel={3}>
@@ -111,7 +130,7 @@ function Result({ draftId, posts, check, setCheck, preset, choose, onGo }) {
       {check.notAsked > 0 && <p className="rule-check__note">This draft is locked, so {check.notAsked === 1 ? '1 question for an AI was' : `${check.notAsked} questions for an AI were`} not asked.</p>}
       {check.questions.length > 0 && (
         <Section title="Questions for an AI" headingLevel={3}>
-          {check.judge_on && <Judge draftId={draftId} version={check.version} posts={posts} preset={preset} onAnswer={setCheck} />}
+          {check.judge_on && <Judge draftId={draftId} version={check.version} posts={posts} preset={preset} whenCurrent={whenCurrent} />}
           {check.questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={onGo} />)}
         </Section>
       )}
@@ -120,7 +139,7 @@ function Result({ draftId, posts, check, setCheck, preset, choose, onGo }) {
 }
 
 /** Asks Jev about the whole thread or one post. */
-function Judge({ draftId, version, posts, preset, onAnswer }) {
+function Judge({ draftId, version, posts, preset, whenCurrent }) {
   const [post, setPost] = useState(ALL)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
@@ -128,8 +147,9 @@ function Judge({ draftId, version, posts, preset, onAnswer }) {
     if (busy) return
     setBusy(true)
     setFailure(null)
+    const show = whenCurrent()
     try {
-      onAnswer(await ruleCheckApi.ask(draftId, { version, ...(preset ? { preset } : {}), ...(post === ALL ? {} : { post_id: post }) }))
+      show(await ruleCheckApi.ask(draftId, { version, ...(preset ? { preset } : {}), ...(post === ALL ? {} : { post_id: post }) }))
     } catch (failed) {
       setFailure(wordsOf(failed, 'Jev did not answer. Try again.'))
     } finally {
