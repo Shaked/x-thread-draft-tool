@@ -15,3 +15,22 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
 }
+
+/* The editor's tools row: one line at every width. On a phone it keeps the page gutter, like the header above it, and the text buttons share
+   the width left by the Lock icon button. */
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (width < 768px) {
+  .editor-tools {
+    padding-inline: var(--page-gutter);
+  }
+
+  .editor-tools > .ui-button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+}

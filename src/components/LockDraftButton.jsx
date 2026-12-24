@@ -107,10 +107,11 @@ export default function LockDraftButton({ draftId, locked, off = false, disabled
   }
 
   if (off) return null
-  // A text button in the editor body, not the header: the phone bar holds at most 5 icons and Publish (ui-design skill).
+  // In the editor's tools row, not the header: the phone bar holds at most 5 icons and Publish (ui-design skill). On a phone the row
+  // shows the icon only (LockDraftButton.css), so the name is on the button too.
   return (
     <div className="lock-draft" lang={lang} dir={lang === 'he' ? 'rtl' : 'ltr'}>
-      <Button size="sm" icon="lock" haspopup="dialog" loading={busy} disabled={disabled} onClick={run}>{locked ? text.unlock : text.lock}</Button>
+      <Button size="sm" icon="lock" haspopup="dialog" loading={busy} disabled={disabled} onClick={run} ariaLabel={locked ? text.unlock : text.lock} title={locked ? text.unlock : text.lock}>{locked ? text.unlock : text.lock}</Button>
     </div>
   )
 }
