@@ -4,8 +4,10 @@ import { urlSpans, xLength } from '../xLength.js'
 import { PatternError, compilePattern } from './pattern.js'
 
 const MAX_FINDINGS = 200
-// For all the rules of one check. It is looked at between searches: a single search cannot be stopped, but its time is bounded (pattern.js).
+// For all the rules of one check, or all the examples of one rule. It is looked at between searches: a single search cannot be stopped,
+// but its time is bounded (pattern.js).
 const BUDGET_MS = 1000
+const clock = () => performance.now()
 
 /** Thrown inside a check to leave it: the time is up, or there are MAX_FINDINGS findings. */
 class Stop extends Error {}
@@ -27,33 +29,51 @@ function inScope(posts, scope) {
 // Each one gets a run: { config, scope, posts (the ones in scope), total (posts in the draft), marks, tick, found }.
 // tick() stops the check when the time is up. found(message, at, start, end) records a finding: `at` is an entry of posts, or null for the thread.
 
-const LETTER = /[\p{L}\p{N}\p{M}]/u
+// A letter, digit or combining mark. The emoji selector (U+FE0F) and the keycap (U+20E3) are marks too, but belong to a symbol.
+const LETTER = /[\p{L}\p{N}]|(?![\uFE0F\u20E3])\p{M}/u
 const HEBREW_PREFIXES = new Set('והבכלמש')
-const escaped = (word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
+const escaped = (word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\s+/g, '\\s+')
 
 /** The whole character that ends right before `at`, or ''. */
 const charBefore = (text, at) => [...text.slice(Math.max(0, at - 2), at)].at(-1) ?? ''
 const charAt = (text, at) => (at < text.length ? String.fromCodePoint(text.codePointAt(at)) : '')
 
-/** True when no letter, digit or combining mark touches [start, end). With `prefixes`, up to three Hebrew prefix letters may stand before it. */
+/**
+ * True when [start, end) is not a part of a longer word. A side that is itself no letter (a dash, an emoji) can touch anything: "tool—it".
+ * With `prefixes`, up to three Hebrew prefix letters may stand before the word.
+ */
 function isWord(text, start, end, prefixes) {
-  if (LETTER.test(charAt(text, end))) return false
+  if (LETTER.test(charBefore(text, end)) && LETTER.test(charAt(text, end))) return false
+  if (!LETTER.test(charAt(text, start))) return true
   for (let at = start; ; at -= 1) {
     if (!LETTER.test(charBefore(text, at))) return true
     if (!prefixes || start - at === 3 || !HEBREW_PREFIXES.has(text[at - 1])) return false
   }
 }
 
-/** Where `word` is in the text, ignoring case. The pattern is the word's own characters, so JavaScript's RegExp is safe here. */
+/**
+ * Where `word` is in the text, ignoring case, with any white space between its parts and accents in either Unicode form.
+ * The pattern is the word's own characters, so JavaScript's RegExp is safe here.
+ */
 function wordSpans(text, word, { match, hebrew_prefixes: prefixes }) {
   const spans = []
-  const re = new RegExp(escaped(word), 'giu')
+  const re = new RegExp([...new Set([word, word.normalize('NFC'), word.normalize('NFD')])].map(escaped).join('|'), 'giu')
   for (let hit = re.exec(text); hit; hit = re.exec(text)) {
     const [start, end] = [hit.index, hit.index + hit[0].length]
     if (match === 'part' || isWord(text, start, end, prefixes)) spans.push([start, end])
     else re.lastIndex = start + charAt(text, start).length
   }
   return spans
+}
+
+/** The spans in text order, without those that overlap one before them. Of two that start together the longer stays: "game changer", not "game". */
+function withoutOverlaps(spans) {
+  let last = 0
+  return spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]).filter(([start, end]) => {
+    if (start < last) return false
+    last = end
+    return true
+  })
 }
 
 function bannedWords({ config, posts, tick, found }) {
@@ -64,13 +84,7 @@ function bannedWords({ config, posts, tick, found }) {
       tick()
       spans.push(...wordSpans(text, word, config))
     }
-    // "game changer" and "game" are both listed: the longer one that starts first is the finding.
-    let last = 0
-    for (const [start, end] of spans.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
-      if (start < last) continue
-      found('This word or phrase is on the banned list.', at, start, end)
-      last = end
-    }
+    for (const [start, end] of withoutOverlaps(spans)) found('This word or phrase is on the banned list.', at, start, end)
   }
 }
 
@@ -106,12 +120,13 @@ function maxLength({ config, posts, tick, found }) {
   }
 }
 
-// Endings that are common in posts and are not also everyday English words, so "end of line.So" is not taken for a domain.
+// Endings that are common in posts. Those that are also everyday words (me, link, page, news) are left out: "trust.me" is more often a
+// missing space than a domain.
 const DOMAIN_ENDINGS = new Set(
-  'com net org edu gov io co ai dev app me tv gg xyz info biz tech site online store blog news cloud link page il uk eu de fr nl ca au jp ch se'.split(' ')
+  'com net org edu gov io co ai dev app tv gg xyz info biz il uk eu de fr nl ca au jp ch se'.split(' ')
 )
 
-/** The domains written with no https:// or www., as [start, end). Domains inside an address or an email are left out. */
+/** The domains written with no https:// or www., as [start, end). Domains inside an address or an email, and file names after a slash, are left out. */
 function bareDomains(text) {
   const links = urlSpans(text)
   const spans = []
@@ -122,20 +137,21 @@ function bareDomains(text) {
     const end = start + domain.length
     const labels = domain.split('.')
     if (labels.length < 2 || labels.includes('') || !DOMAIN_ENDINGS.has(labels.at(-1).toLowerCase())) continue
-    if (text[start - 1] === '@' || text[end] === '@' || links.some((link) => start < link.end && end > link.start)) continue
+    if ('@/'.includes(text[start - 1] ?? ' ') || text[end] === '@' || links.some((link) => start < link.end && end > link.start)) continue
     spans.push([start, end])
   }
   return spans
 }
 
-const BULLET = /^([ \t]*)([-*•‣⁃·∙▪▫●○◦–—→➤►▶✅✔✓☑]|👉|🔹|🔸)\uFE0F?(?=[ \t])/gmu
+// Not the long dash: at the start of a line it is more often a line of dialogue or the name after a quote.
+const BULLET = /^([ \t]*)([-*•‣⁃·∙▪▫●○◦–→➤►▶✅✔✓☑]|👉|🔹|🔸)\uFE0F?(?=[ \t])/gmu
 const plainMarker = (marker) => marker.replaceAll('\uFE0F', '')
 
-/** Every place any of `markers` is in the text, as [start, end). */
+/** Where any of `markers` is in the text, as [start, end). */
 function markerSpans(text, markers) {
   const spans = []
   for (const marker of markers) for (let at = text.indexOf(marker); at !== -1; at = text.indexOf(marker, at + marker.length)) spans.push([at, at + marker.length])
-  return spans
+  return withoutOverlaps(spans)
 }
 
 /** An assert that looks at one post at a time: `check(post text, at, run)` is called for each post in scope. */
@@ -197,25 +213,24 @@ const byPlace = (a, b) => orLast(a.post_index) - orLast(b.post_index) || (a.star
 
 /**
  * Runs every enabled rule on a draft ({ posts }). `openMarks` are its marks as `marksOf` (src/utils/markAnchor.js) gives them, or null when
- * marks are not available. The answer:
+ * marks are not available. `deadline` is the time (of performance.now) at which it stops. The answer:
  * - findings: what broke a mechanical rule, in post order. `post_index` starts at 1; `start` and `end` are UTF-16 offsets of the stored
  *   text and `match` is the text between them. A finding with no place in the text has null in all three; one about the thread has no post.
  * - questions: the question rules that apply, for a judge. `post_ids` is null when the question is about the whole thread.
  * - unfinished: rules that ran out of time, or of room for findings. They may have broken more than is listed, so they never count as passed.
  */
-export function runRules(rules, draft, { openMarks = null, budgetMs = BUDGET_MS, now = () => performance.now() } = {}) {
+export function runRules(rules, draft, { openMarks = null, maxFindings = MAX_FINDINGS, now = clock, deadline = now() + BUDGET_MS } = {}) {
   const posts = Array.isArray(draft?.posts) ? draft.posts : []
   const findings = []
   const questions = []
   const unfinished = []
-  const deadline = now() + budgetMs
   let truncated = false
   const tick = () => {
     if (truncated || now() > deadline) throw new Stop()
   }
   const check = (rule, covered) => {
     const found = (message, at, start = null, end = null) => {
-      if (findings.length === MAX_FINDINGS) {
+      if (findings.length === maxFindings) {
         truncated = true
         throw new Stop()
       }
@@ -234,7 +249,7 @@ export function runRules(rules, draft, { openMarks = null, budgetMs = BUDGET_MS,
     if (rule.check_type === 'deterministic') mechanical.push([rule, covered])
     else if (covered.length > 0) questions.push({ rule_id: rule.id, title: rule.title, severity: rule.severity, question: rule.config.question, post_ids: rule.scope === 'thread' ? null : covered.map(({ post }) => post?.id ?? null) })
   }
-  // Patterns go last: a slow one then takes no time from the rules that are always fast.
+  // Patterns go last: they are the slowest, so they take no time from the other rules.
   const isPattern = ([rule]) => Number(rule.config.matcher === 'regex')
   for (const [rule, covered] of mechanical.sort((a, b) => isPattern(a) - isPattern(b))) {
     try {
@@ -250,13 +265,16 @@ export function runRules(rules, draft, { openMarks = null, budgetMs = BUDGET_MS,
 
 // ---- Rule tests --------------------------------------------------------------------------------------------------
 
-/** What a mechanical rule says about each of its examples: 'pass', 'fail', or null when it did not finish. A disabled rule is tested too. */
-export function runExamples(rule, options) {
+/**
+ * What a mechanical rule says about each of its examples: 'pass', 'fail', or null when it did not finish. A disabled rule is tested too.
+ * All examples share one `deadline`; a caller that tests many rules passes the same one for each.
+ */
+export function runExamples(rule, { now = clock, deadline = now() + BUDGET_MS } = {}) {
   return rule.examples.map((example) => {
     const posts = example.posts.map((text, i) => ({ id: String(i + 1), text }))
     const marked = inScope(posts, rule.scope)[0]?.post.id
     const openMarks = Array.from({ length: example.open_marks ?? 0 }, () => ({ post_id: marked, status: 'stale' }))
-    const { findings, unfinished } = runRules([{ ...rule, enabled: true }], { posts }, { ...options, openMarks })
+    const { findings, unfinished } = runRules([{ ...rule, enabled: true }], { posts }, { now, deadline, openMarks, maxFindings: 1 })
     if (findings.length > 0) return 'fail'
     return unfinished.length > 0 ? null : 'pass'
   })

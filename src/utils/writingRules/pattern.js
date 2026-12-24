@@ -1,7 +1,7 @@
 // The one place that compiles a user's regular expression (#1053). Never give a user's pattern to JavaScript's RegExp: one bad pattern
 // could then hold the server or the page for minutes. re2js searches in linear time, but the time also grows with the size of the
-// compiled pattern: `a{0,1000}` written 55 times took 35 s for one search of a 4,000-character post. So a pattern over MAX_PROGRAM is
-// refused; under it, the slowest single search found took about 0.2 s.
+// compiled pattern: `a{0,1000}` written 55 times and then `b`, ignoring case, took 35 s for one search of a 4,000-character post. So a
+// pattern over MAX_PROGRAM is refused; under it, the slowest single search found took about 0.2 s.
 import { RE2JS } from 're2js'
 
 const MAX_PROGRAM = 1000

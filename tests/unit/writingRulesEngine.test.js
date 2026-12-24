@@ -31,6 +31,26 @@ describe('banned_words', () => {
     expect(hits(words(['שלום']), 'שלומות שָׁלוֹם שלוםָ')).toEqual([])
   })
 
+  it.each([
+    ['—', 'This is not a tool—it is a revolution'],
+    ['—', 'זה לא כלי—זו מהפכה'],
+    ['...', 'wait for it...'],
+    ['!!', 'וואו!!'],
+    ['🚀', 'Launching today🚀'],
+    ['🚀', '❤️🚀'],
+    ['❤', 'I ❤️ this'],
+    ['revolution', '⚠️revolution'],
+    ['מהפכה', '✔️מהפכה'],
+    ['1️⃣', 'step 1️⃣']
+  ])('finds %s in "%s": a symbol may touch a letter, and a letter may touch a symbol', (word, text) => {
+    expect(hits(words([word]), text)).toEqual([[1, word]])
+  })
+
+  it('finds a phrase across a line break or a no-break space, and an accent in either Unicode form', () => {
+    expect(hits(words(['game changer', 'café']), 'game\u00a0changer, game\nchanger, cafe\u0301')).toHaveLength(3)
+    expect(hits(words(['cafe']), 'cafe\u0301')).toEqual([])
+  })
+
   it('finds a part of a word only with match part, and treats every character of a word as itself', () => {
     expect(hits(words(['cat'], { match: 'part' }), 'concatenate')).toEqual([[1, 'cat']])
     expect(hits(words(['a.b*(c)', 'x-y', '$1/2^', '\\d']), 'a.b*(c) aab x-y $1/2^ \\d 5')).toEqual([[1, 'a.b*(c)'], [1, 'x-y'], [1, '$1/2^'], [1, '\\d']])
@@ -92,13 +112,13 @@ describe('max_length and structure', () => {
 
   it('no_bare_domains leaves out addresses, emails, file names and sentences', () => {
     const one = structure('no_bare_domains')
-    expect(hits(one, 'https://example.com www.example.com me@example.com Node.js v1.2 etc. end.So ... a..com')).toEqual([])
-    expect(hits(one, '🎉 see example.com.', 'באתר shop.example.co.il/page', '(Example.COM) https://a.com b.io')).toEqual([[1, 'example.com'], [2, 'shop.example.co.il'], [3, 'Example.COM'], [3, 'b.io']])
+    expect(hits(one, 'https://example.com www.example.com me@example.com Node.js v1.2 etc. end.So ... a..com trust.me https://github.com/me/foo.io')).toEqual([])
+    expect(hits(one, '🎉 see example.com.', 'באתר shop.example.co.il/page', '(Example.COM) https://a.com b.io', 'github.com/me/foo.io')).toEqual([[1, 'example.com'], [2, 'shop.example.co.il'], [3, 'Example.COM'], [3, 'b.io'], [4, 'github.com']])
   })
 
   it('bullet_style finds every other bullet at the start of a line', () => {
     const one = structure('bullet_style', { marker: '•' })
-    expect(hits(one, '• a\n • ב\nx - y\n-5 degrees')).toEqual([])
+    expect(hits(one, '• a\n • ב\nx - y\n-5 degrees\n— Steve')).toEqual([])
     expect(hits(one, 'list:\n- a\n  * ב\n👉 c\n• d')).toEqual([[1, '-'], [1, '*'], [1, '👉']])
     expect(hits(structure('bullet_style', { marker: '✔️' }), '✔️ a\n✔ b')).toEqual([])
   })
@@ -108,7 +128,8 @@ describe('max_length and structure', () => {
     expect(hits(needed, 'a 👇', 'b >>', 'c')).toEqual([])
     expect(hits(needed, 'a 👇', 'b', 'c')).toEqual([[2, null]])
     expect(hits(needed, 'alone')).toEqual([])
-    expect(hits(structure('continuation_marker', { markers: ['👇'], presence: 'forbidden' }), 'a 👇👇', 'b')).toEqual([[1, '👇'], [1, '👇']])
+    expect(hits(structure('continuation_marker', { markers: ['👇'], presence: 'forbidden' }), 'א 👇👇', 'b')).toEqual([[1, '👇'], [1, '👇']])
+    expect(hits(structure('continuation_marker', { markers: ['>', '>>'], presence: 'forbidden' }), 'a >>>')).toEqual([[1, '>>'], [1, '>']])
   })
 
   it('no_open_marks shows where each mark is, and says nothing when marks are not available', () => {
@@ -167,7 +188,7 @@ describe('runRules', () => {
   it('runs patterns last, and lists every rule that had no time left as unfinished', () => {
     let time = 0
     const now = () => (time += 10)
-    const result = runRules([{ ...pattern('b'), id: 'slow' }, { ...words(['bad']), id: 'fast' }], draft('bad', 'b', 'b', 'b', 'b'), { now, budgetMs: 100 })
+    const result = runRules([{ ...pattern('b'), id: 'slow' }, { ...words(['bad']), id: 'fast' }], draft('bad', 'b', 'b', 'b', 'b'), { now, deadline: 100 })
     expect(result.unfinished).toEqual(['slow'])
     expect(result.findings.filter((one) => one.rule_id === 'fast')).toHaveLength(1)
   })
@@ -184,7 +205,7 @@ describe('runRules', () => {
     ['the largest program that is allowed', '(?:\\pL*\\pL){330}!|a']
   ])('a hostile pattern ends in time and never passes: %s', (_name, source) => {
     const started = performance.now()
-    const { findings, unfinished } = runRules([pattern(source, { ignore_case: true })], draft('a'.repeat(4000)), { budgetMs: 300 })
+    const { findings, unfinished } = runRules([pattern(source, { ignore_case: true })], draft('a'.repeat(4000)), { deadline: started + 300 })
     expect(performance.now() - started).toBeLessThan(2000)
     expect(findings.length > 0 || unfinished.length > 0).toBe(true)
   })
@@ -207,8 +228,16 @@ describe('rule tests', () => {
 
   it('gives no answer for an example that ran out of time', () => {
     const one = pattern('b', {}, { examples: [{ expect: 'pass', posts: ['a'] }] })
-    expect(runExamples(one, { budgetMs: -1 })).toEqual([null])
+    expect(runExamples(one, { deadline: -1 })).toEqual([null])
     expect(scoreExamples(one, [null]).unscored).toBe(1)
+  })
+
+  it('shares one deadline between the examples: 15 hostile ones do not take 15 budgets', () => {
+    const one = pattern('(?:\\pL*\\pL){330}!|a', { ignore_case: true }, { examples: Array(15).fill({ expect: 'pass', posts: ['b'.repeat(2000)] }) })
+    const started = performance.now()
+    const results = runExamples(one, { deadline: started + 300 })
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(results.at(-1)).toBeNull()
   })
 
   it('passes the examples of every mechanical default', () => {
