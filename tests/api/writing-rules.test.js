@@ -96,16 +96,18 @@ describe('changing', () => {
     expect((await change({ save: [{ id: rule.id, presets: ['X Hebrew'] }] })).saved[0]).toMatchObject({ presets: ['X Hebrew'], version: 2 })
   })
 
-  it('lists the presets, and with ?preset= only the general rules and the rules of that preset', async () => {
+  it('lists the presets, the default one first, and with ?preset= only the rules of that preset', async () => {
     const hebrew = await make({ presets: ['X Hebrew'] })
     const other = await make({ presets: ['LinkedIn'] })
-    const general = await make()
+    const plain = await make()
+    const both = await make({ presets: ['default', 'X Hebrew'] })
     const all = await send('GET')
-    expect(all.presets).toEqual([{ name: 'X Hebrew', rules: 1 }, { name: 'LinkedIn', rules: 1 }])
-    expect(all.rules.map((rule) => rule.id)).toEqual(expect.arrayContaining([hebrew.id, other.id, general.id]))
-    const chosen = (await list({ search: '?preset=x%20hebrew' })).map((rule) => rule.id)
-    expect(chosen).toEqual([...defaultRules().map((rule) => rule.id), hebrew.id, general.id])
-    expect(await send('GET', undefined, { search: '?preset=Blog' })).toMatchObject({ status: 400, code: 'unknown_preset', error: expect.stringContaining('X Hebrew; LinkedIn') })
+    const inDefault = defaultRules().length + 2
+    expect(all.presets).toEqual([{ name: 'Default', rules: inDefault, default: true }, { name: 'X Hebrew', rules: 2 }, { name: 'LinkedIn', rules: 1 }])
+    expect(all.rules.map((rule) => rule.id)).toEqual(expect.arrayContaining([hebrew.id, other.id, plain.id, both.id]))
+    expect((await list({ search: '?preset=x%20hebrew' })).map((rule) => rule.id)).toEqual([hebrew.id, both.id])
+    expect((await list({ search: '?preset=Default' })).map((rule) => rule.id)).toEqual([...defaultRules().map((rule) => rule.id), plain.id, both.id])
+    expect(await send('GET', undefined, { search: '?preset=Blog' })).toMatchObject({ status: 400, code: 'unknown_preset', error: expect.stringContaining('Default; X Hebrew; LinkedIn') })
     expect(await send('GET', undefined, { search: '?preset=' })).toMatchObject({ status: 400 })
   })
 
@@ -180,7 +182,11 @@ describe('changing', () => {
     [{}, 'Send 1 to 20 changes'],
     [{ save: Array(15).fill(words()), delete: Array(6).fill('default:voice') }, 'Send 1 to 20 changes'],
     [{ save: words() }, 'save and delete must be lists'],
-    [{ saves: [] }, 'Body takes only save and delete'],
+    [{ saves: [] }, 'Body takes only save, delete and presets'],
+    [{ presets: [] }, 'presets takes only save and delete'],
+    [{ presets: { save: [{ name: ' ' }] } }, 'presets.save[0].name: Give the preset a name.'],
+    [{ presets: { save: [{ name: 'A', to: 'B' }] } }, 'presets.save[0] takes only name and from'],
+    [{ presets: { delete: ['*'] } }, 'presets.delete[0]: This name is not allowed.'],
     [{ save: ['a'] }, 'save[0] must be an object'],
     [{ save: [{ id: 'default:nothing', enabled: false }] }, 'save[0].id must be the id of a writing rule'],
     [{ delete: [7] }, 'delete[0] must be the id of a writing rule'],
@@ -199,6 +205,77 @@ describe('changing', () => {
     expect((await change({ save: [words()], delete: [last.id] })).status).toBe(200)
     expect((await change({ save: [{ id: 'default:clarity', enabled: false }] })).status).toBe(200)
     expect(await own()).toHaveLength(100)
+  })
+})
+
+describe('presets', () => {
+  const presets = async (options) => (await send('GET', undefined, options)).presets
+  const draftOf = async (user, preset) => (await db.pg.query('insert into drafts (user_id, title, posts, rules_preset) values ($1, $2, $3, $4) returning id', [user.id, 'd', '[]', preset])).rows[0].id
+  const kept = async (user = alice) => JSON.parse((await rows(user)).find((row) => row.default_key === '@presets').body)
+
+  it('makes a preset that has no rule yet, keeps it, and makes it once', async () => {
+    const made = await change({ presets: { save: [{ name: ' X Hebrew ' }] } })
+    expect(made).toMatchObject({ status: 200, saved: [], presets: [{ name: 'Default', rules: defaultRules().length, default: true }, { name: 'X Hebrew', rules: 0 }] })
+    await change({ presets: { save: [{ name: 'x hebrew' }, { name: 'default' }] } })
+    expect(await presets()).toEqual(made.presets)
+    expect(await list()).toHaveLength(defaultRules().length)
+    expect(await presets({ as: 'bob' })).toEqual([{ name: 'Default', rules: defaultRules().length, default: true }])
+  })
+
+  it('a rule that names a new preset makes it, and the list keeps it when the rule leaves', async () => {
+    const rule = await make({ presets: ['LinkedIn'] })
+    await change({ save: [{ id: rule.id, presets: [] }] })
+    expect(await presets()).toEqual([{ name: 'Default', rules: defaultRules().length + 1, default: true }, { name: 'LinkedIn', rules: 0 }])
+  })
+
+  it('renames a preset on every rule that names it, after the rules of the same request, and keeps its drafts', async () => {
+    const one = await make({ presets: ['X Hebrew', 'LinkedIn'] })
+    const two = await make()
+    await answer({ id: await draftOf(alice, null) }, alice, one.id)
+    const [{ id }] = (await kept()).filter((entry) => entry.name === 'X Hebrew')
+    const draft = await draftOf(alice, id)
+    const done = await change({ save: [{ id: two.id, version: 1, presets: ['x hebrew'] }], presets: { save: [{ name: 'X עברית', from: 'X HEBREW' }] } })
+    expect(done.saved).toMatchObject([{ id: two.id, presets: ['X עברית'], version: 2 }])
+    expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length], ['X עברית', 2], ['LinkedIn', 1]])
+    expect(await find(one.id)).toMatchObject({ presets: ['X עברית', 'LinkedIn'], version: 2 })
+    // The answer was given for the rule as it was.
+    expect(await answers()).toEqual([])
+    expect((await db.pg.query('select rules_preset from drafts where id = $1', [draft])).rows[0].rules_preset).toBe(id)
+    expect(await change({ presets: { save: [{ name: 'linkedin', from: 'X עברית' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
+    expect(await change({ presets: { save: [{ name: 'Blog', from: 'Nothing' }] } })).toMatchObject({ status: 404 })
+  })
+
+  it('gives the default preset another name: the rules that name none are still in it, and one that named it follows', async () => {
+    const named = await make({ presets: ['Default', 'LinkedIn'] })
+    const done = await change({ presets: { save: [{ name: 'Everything', from: 'default' }] } })
+    expect(done.presets).toEqual([{ name: 'Everything', rules: defaultRules().length + 1, default: true }, { name: 'LinkedIn', rules: 1 }])
+    expect(await find(named.id)).toMatchObject({ presets: ['Everything', 'LinkedIn'] })
+    expect((await list({ search: '?preset=everything' })).map((rule) => rule.id)).toEqual([...defaultRules().map((rule) => rule.id), named.id])
+    expect(await send('GET', undefined, { search: '?preset=Default' })).toMatchObject({ status: 400, code: 'unknown_preset' })
+    expect(await change({ presets: { save: [{ name: 'LinkedIn', from: 'Everything' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
+    expect(await change({ presets: { delete: ['Everything'] } })).toMatchObject({ status: 400, error: expect.stringContaining('cannot be deleted') })
+  })
+
+  it('deletes a preset: its rules stay, one in no other preset is in the default one, and its drafts too', async () => {
+    const only = await make({ presets: ['LinkedIn'] })
+    const both = await make({ presets: ['LinkedIn', 'X Hebrew'] })
+    const [{ id }] = (await kept()).filter((entry) => entry.name === 'LinkedIn')
+    const draft = await draftOf(alice, id)
+    const done = await change({ presets: { delete: ['linkedin'] } })
+    expect(done.presets).toEqual([{ name: 'Default', rules: defaultRules().length + 1, default: true }, { name: 'X Hebrew', rules: 1 }])
+    expect(await find(only.id)).toMatchObject({ presets: [], version: 2 })
+    expect(await find(both.id)).toMatchObject({ presets: ['X Hebrew'], version: 2 })
+    expect((await db.pg.query('select rules_preset from drafts where id = $1', [draft])).rows[0].rules_preset).toBeNull()
+    expect(await change({ presets: { delete: ['LinkedIn'] } })).toMatchObject({ status: 404 })
+  })
+
+  it('counts a change of presets in the 20 of a request, stops at 30 presets, and seals the list like a rule', async () => {
+    const names = (from, count) => Array.from({ length: count }, (_, i) => ({ name: `P${from + i}` }))
+    expect((await change({ presets: { save: names(0, 21) } })).status).toBe(400)
+    expect((await change({ presets: { save: names(0, 20) } })).status).toBe(200)
+    expect(await change({ presets: { save: names(20, 10) } })).toMatchObject({ status: 409, code: 'too_many_presets' })
+    expect((await change({ presets: { save: names(20, 9) } })).status).toBe(200)
+    expect(await presets()).toHaveLength(30)
   })
 })
 

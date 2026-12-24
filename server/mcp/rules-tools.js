@@ -3,7 +3,7 @@
 // the assistant pays for every word. The last text part says the next step in English and Hebrew, for apps that show text only.
 import { json } from '../http.js'
 import { judgeOn } from '../judge/jev.js'
-import { CHECK_TYPES, SCOPES, SEVERITIES } from '../../src/utils/writingRules/format.js'
+import { CHECK_TYPES, SCOPES, SEVERITIES, rulesFor } from '../../src/utils/writingRules/format.js'
 
 const MAX_FINDINGS_SHOWN = 50
 const MAX_MATCH = 100 // characters: a wide pattern can match a whole post, and the check does not repeat the draft
@@ -11,7 +11,7 @@ const RESULT = { type: 'string', enum: ['pass', 'fail', 'not_applicable'] }
 const RULE_ID = { type: 'string', description: 'A rule id from get_writing_rules.' }
 const RULE_VERSION = { type: 'integer' }
 const JUDGE = { type: 'boolean', description: 'true: Jev, an outside service, answers the questions now. Only when judge_on is true.' }
-const PRESET = { type: 'string', description: 'The kind of writing, a name from presets: adds the rules of that preset to the general ones.' }
+const PRESET = { type: 'string', description: 'The kind of writing, a name from presets: only the rules of that preset are used.' }
 const enc = encodeURIComponent
 
 const RULE = {
@@ -23,7 +23,7 @@ const RULE = {
     description: { type: 'string' },
     enabled: { type: 'boolean', description: 'false turns the rule off.' },
     category: { type: 'string', description: 'For example vocabulary, formatting, structure, voice, sources_media, workflow.' },
-    presets: { type: 'array', items: { type: 'string' }, description: 'Replaces the list. The kinds of writing the rule is for, for example "X thread, Hebrew". A new name makes a preset. Empty: every kind.' },
+    presets: { type: 'array', items: { type: 'string' }, description: 'Replaces the list. The kinds of writing the rule is for, for example "X thread, Hebrew". A new name makes a preset. Empty: the default preset.' },
     scope: { type: 'string', enum: SCOPES },
     check_type: { type: 'string', enum: CHECK_TYPES, description: 'deterministic: the app checks it. llm_eval: a yes/no question.' },
     severity: { type: 'string', enum: SEVERITIES },
@@ -48,11 +48,13 @@ const REFUSED_HE = {
   writing_rules_off: 'כללי הכתיבה לא פעילים בחשבון הזה.',
   locked: 'הטיוטה נעולה. אפשר לבדוק רק טיוטה שאינה נעולה.',
   draft_changed: 'הטיוטה השתנתה מאז שקראת אותה: להריץ את הבדיקה שוב.',
-  rule_changed: 'הכלל השתנה מאז שקראת אותו, או שהוא שייך ל-preset שלא נשלח: לקרוא שוב, עם אותו preset.',
+  rule_changed: 'הכלל השתנה מאז שקראת אותו, או שהוא לא שייך ל-preset של הבדיקה: לקרוא שוב.',
   too_many: 'יש יותר מדי כללים: למחוק כמה מהם קודם.',
   too_long_to_judge: 'הטקסט ארוך מדי לשופט החיצוני: לענות על השאלות בעצמך.',
   judge_off: 'השופט החיצוני לא מוגדר בשרת: לענות על השאלות בעצמך.',
   unknown_preset: 'אין preset בשם הזה: לבחור שם מהרשימה, או לא לשלוח preset.',
+  preset_exists: 'כבר יש preset בשם הזה: לבחור שם אחר.',
+  too_many_presets: 'יש יותר מדי presets: למחוק כמה מהם קודם.',
   judge_limit: 'המכסה היומית של השופט החיצוני נגמרה: לענות על השאלות בעצמך.',
   judge_failed: 'השופט החיצוני לא ענה, ושום דבר לא נשמר: לנסות שוב, או לענות על השאלות בעצמך.'
 }
@@ -99,7 +101,7 @@ const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, me
 })
 
 /** What needs work, and only a count of what passed: the assistant pays for every answer it reads. */
-function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, preset, presets }) {
+function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, preset, presets }, named = false) {
   return {
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
@@ -108,8 +110,9 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
     // Rules, not answers: a rule that one judge failed is not counted, whatever another said.
     passed: questions.filter((one) => !isOpen(one) && !live(one).some((answer) => answer.result === 'fail')).length,
     ...(questions.some((one) => live(one).some((answer) => answer.judge === 'jev')) ? { judged_by: 'jev' } : {}),
-    // The names only when no preset was sent: then the assistant has to choose one.
-    judge_on: judgeOn(), ...(preset === undefined ? unlessEmpty('presets', presets) : { preset })
+    // With one preset in the account, nothing. The names only while the default preset is used and none was named: then the
+    // assistant has to choose one. Otherwise the one that was used.
+    judge_on: judgeOn(), ...(!presets ? {} : !named && preset === presets[0] ? { presets } : { preset })
   }
 }
 
@@ -134,12 +137,13 @@ export const CHECK_NEW_DRAFT = lines([
   ['Before you show this draft, check it with check_writing_rules, this id and the preset you wrote with, and fix what fails.', 'לפני שמציגים את הטיוטה הזאת, לבדוק אותה מול כללי הכתיבה עם המזהה הזה ועם ה-preset שלפיו כתבת, ולתקן מה שנכשל.']
 ])
 
-const NO_PRESET = ['Only the general rules were used. If one of presets fits this writing, call again with preset.', 'נבדקו רק הכללים הכלליים. אם אחד מה-presets מתאים לכתיבה הזאת, לקרוא שוב עם preset.']
+const NO_PRESET = ['The rules of the default preset, the first of presets, were used. If another fits this writing, call again with preset: a draft keeps it.', 'נבדקו כללי ה-preset הראשי, הראשון ב-presets. אם אחר מתאים לכתיבה הזאת, לקרוא שוב עם preset: הטיוטה שומרת אותו.']
 
 /** The next step. The order is the order of the work: answer on this version, fix everything in one go, check once more. */
 function checkText({ draft_id: draftId, version, findings, unfinished, questions, failed, judged_by: judgedBy, judge_on: canAskJev, preset, presets }) {
   const pairs = presets ? [NO_PRESET] : []
-  const same = preset === undefined ? ['', ''] : [', the same preset', ', אותו preset']
+  // A draft keeps its preset; text that is not saved has to name it again.
+  const same = preset === undefined || draftId ? ['', ''] : [', the same preset', ', אותו preset']
   const broken = findings.length > 0 || failed.length > 0
   if (questions.length > 0 && draftId) {
     pairs.push([
@@ -155,8 +159,8 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (broken || questions.length > 0) {
     const what = [...(broken ? [['what findings and failed name (a post, or the whole thread)', 'את מה ש-findings ו-failed מציינים (פוסט, או כל השרשור)']] : []), ...(questions.length > 0 ? [['the posts you answer fail for', 'את הפוסטים שעליהם ענית fail']] : [])]
     pairs.push([
-      `Unless the user asked only for a report, do not ask whether to fix: rewrite ${what.map((one) => one[0]).join(' and ')} now, check again once${preset === undefined ? '' : ' with the same preset'}, then tell the user in at most three lines what you changed and what still fails. If this is the check after your fix, do not rewrite again: report.`,
-      `אלא אם המשתמש ביקש רק דוח, לא לשאול אם לתקן: לשכתב עכשיו ${what.map((one) => one[1]).join(' ו')}, לבדוק שוב פעם אחת${preset === undefined ? '' : ' עם אותו preset'}, ואז לכתוב למשתמש עד שלוש שורות: מה שינית ומה עדיין נכשל. אם זו כבר הבדיקה שאחרי התיקון, לא לשכתב שוב: לדווח.`
+      `Unless the user asked only for a report, do not ask whether to fix: rewrite ${what.map((one) => one[0]).join(' and ')} now, check again once${same[0] && ' with the same preset'}, then tell the user in at most three lines what you changed and what still fails. If this is the check after your fix, do not rewrite again: report.`,
+      `אלא אם המשתמש ביקש רק דוח, לא לשאול אם לתקן: לשכתב עכשיו ${what.map((one) => one[1]).join(' ו')}, לבדוק שוב פעם אחת${same[1] && ' עם אותו preset'}, ואז לכתוב למשתמש עד שלוש שורות: מה שינית ומה עדיין נכשל. אם זו כבר הבדיקה שאחרי התיקון, לא לשכתב שוב: לדווח.`
     ])
   } else if (!unfinished) {
     pairs.push(['Every rule passes.', 'כל הכללים עוברים.'])
@@ -193,29 +197,35 @@ async function checkRules(args, { rest }) {
   const problem = checkProblem(args)
   if (problem) return refused(problem)
   const { id, version, posts, judge, post_id, verdicts, preset } = args
-  if (posts) return shortened(await rest('POST', '/writing-rules/check', { posts, preset, ...(judge ? { judge } : {}) }), shortCheck)
+  const short = (body) => shortCheck(body, preset !== undefined)
+  if (posts) return shortened(await rest('POST', '/writing-rules/check', { posts, preset, ...(judge ? { judge } : {}) }), short)
   const path = `/drafts/${enc(id)}/rule-check`
-  const read = `${path}${preset === undefined ? '' : `?preset=${enc(preset)}`}`
-  if (verdicts) return shortened(await rest('POST', `${path}/verdicts`, { version, verdicts, preset }), shortCheck)
-  if (!judge) return shortened(await rest('GET', read), shortCheck)
+  // A named preset is kept on the draft, so the calls after it need no name.
+  if (preset !== undefined) {
+    const attached = await rest('PUT', `${path}/preset`, { preset })
+    if (attached.status >= 400) return shortened(attached)
+  }
+  if (verdicts) return shortened(await rest('POST', `${path}/verdicts`, { version, verdicts }), short)
+  if (!judge) return shortened(await rest('GET', path), short)
   let judged = version
   if (judged === undefined) {
-    const res = await rest('GET', read)
+    const res = await rest('GET', path)
     if (res.status >= 400) return shortened(res)
     judged = (await res.json()).version
   }
-  return shortened(await rest('POST', `${path}/judge`, { version: judged, preset, ...(post_id === undefined ? {} : { post_id }) }), shortCheck)
+  return shortened(await rest('POST', `${path}/judge`, { version: judged, ...(post_id === undefined ? {} : { post_id }) }), short)
 }
 
-const GET_PRESET = ['These are the general rules. If one of presets fits what you write, call again with preset, and check with the same one.', 'אלה הכללים הכלליים. אם אחד מה-presets מתאים למה שכותבים, לקרוא שוב עם preset, ולבדוק עם אותו אחד.']
+const GET_PRESET = ['These are the rules of the default preset, the first of presets. If another fits what you write, call again with preset, and check the draft with it.', 'אלה כללי ה-preset הראשי, הראשון ב-presets. אם אחר מתאים למה שכותבים, לקרוא שוב עם preset, ולבדוק את הטיוטה איתו.']
 
-/** Without a preset or ids: the general rules and the names of the presets, so an assistant reads only the rules of what it writes. */
+/** Without a preset or ids: the rules of the default preset and the names of the presets, so an assistant reads only the rules of what it writes. */
 async function getRules({ preset, ids, full = false }, { rest }) {
   const one = preset !== undefined && preset !== '*'
   const params = [...(full ? ['examples=1'] : []), ...(one ? [`preset=${enc(preset)}`] : [])]
   return shortened(await rest('GET', `/writing-rules${params.length > 0 ? `?${params.join('&')}` : ''}`), ({ rules, presets, judge_on }) => {
-    const chosen = ids ? rules.filter((rule) => ids.includes(rule.id)) : preset === undefined ? rules.filter((rule) => rule.presets.length === 0) : rules
-    return { rules: chosen.map(shortRule(full, one ? preset.trim() : undefined)), ...(preset === undefined && !ids ? unlessEmpty('presets', presets.map(({ name }) => name)) : {}), judge_on }
+    const chosen = ids ? rules.filter((rule) => ids.includes(rule.id)) : preset === undefined ? rulesFor(rules, undefined, presets[0].name) : rules
+    // The names only when there is more than the default preset to choose from.
+    return { rules: chosen.map(shortRule(full, one ? preset.trim() : undefined)), ...(preset === undefined && !ids && presets.length > 1 ? { presets: presets.map(({ name }) => name) } : {}), judge_on }
   })
 }
 
@@ -230,7 +240,7 @@ const RULES_TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        preset: { ...PRESET, description: `${PRESET.description} Without it: the general rules and the preset names. "*": every rule.` },
+        preset: { ...PRESET, description: `${PRESET.description} Without it: the rules of the default preset, and the preset names. "*": every rule.` },
         ids: { type: 'array', items: RULE_ID, description: 'Only these rules.' },
         full: { type: 'boolean', description: 'true adds descriptions, examples and test scores. Default false.' }
       }
@@ -251,12 +261,20 @@ const RULES_TOOLS = [
       type: 'object',
       properties: {
         save: { type: 'array', items: RULE, description: 'New rules need title, category, check_type and config. A change sends id, version and only what changes.' },
-        delete: { type: 'array', items: RULE_ID }
+        delete: { type: 'array', items: RULE_ID },
+        presets: {
+          type: 'object',
+          description: 'Presets, each a kind of writing with its own rules: make, rename or delete one.',
+          properties: {
+            save: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, from: { type: 'string', description: 'To rename: its name now.' } }, required: ['name'] } },
+            delete: { type: 'array', items: { type: 'string' }, description: 'Names. Its rules go to the default preset when they are in no other.' }
+          }
+        }
       }
     },
-    run: async ({ save, delete: remove }, { rest }) =>
-      shortened(await rest('PATCH', '/writing-rules', { save, delete: remove }), ({ saved, deleted, reset }) => ({
-        ...unlessEmpty('saved', saved.map(savedRule)), ...unlessEmpty('deleted', deleted), ...unlessEmpty('reset', reset.map(savedRule))
+    run: async ({ save, delete: remove, presets }, { rest }) =>
+      shortened(await rest('PATCH', '/writing-rules', { save, delete: remove, presets }), ({ saved, deleted, reset, presets: now }) => ({
+        ...unlessEmpty('saved', saved.map(savedRule)), ...unlessEmpty('deleted', deleted), ...unlessEmpty('reset', reset.map(savedRule)), ...unlessEmpty('presets', now?.map(({ name }) => name))
       })),
     markdown: ({ saved }) => (saved ? lines([['Saved. Test the rules with test_writing_rules.', 'נשמר. לבדוק את הכללים על הדוגמאות שלהם.']]) : null)
   },
@@ -264,7 +282,7 @@ const RULES_TOOLS = [
     name: 'check_writing_rules',
     title: 'Check against writing rules',
     hints: [false, false, true, true],
-    routes: ['GET /drafts/:id/rule-check', 'POST /drafts/:id/rule-check/verdicts', 'POST /drafts/:id/rule-check/judge', 'POST /writing-rules/check'],
+    routes: ['GET /drafts/:id/rule-check', 'PUT /drafts/:id/rule-check/preset', 'POST /drafts/:id/rule-check/verdicts', 'POST /drafts/:id/rule-check/judge', 'POST /writing-rules/check'],
     triggers: ['style check, which rules break', 'בדיקת סגנון, לבדוק מול הכללים, עומד בכללים'],
     description: "Check a draft (id) or unsaved posts against the user's writing rules. Returns failures and open questions: answer by calling again with verdicts, or use judge (Jev).",
     inputSchema: {
@@ -272,7 +290,7 @@ const RULES_TOOLS = [
       properties: {
         id: { type: 'string', format: 'uuid', description: 'The draft.' },
         posts: { type: 'array', items: { type: 'string' }, description: 'Text that is not a draft. Nothing is stored.' },
-        preset: { ...PRESET, description: `${PRESET.description} Send it on every call for the draft.` },
+        preset: { ...PRESET, description: `${PRESET.description} Send it once for a draft: the draft keeps it.` },
         judge: JUDGE,
         post_id: { type: 'string', description: 'With judge: only this post.' },
         version: { type: 'integer', description: 'The draft version you judged. Needed with verdicts.' },

@@ -134,7 +134,8 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   },
   // The writing rules (flag writing_rules, #1053): the list, and the form of a rule with examples.
   { name: 'rules', path: '/settings/rules', rules: true, wait: '.ui-switch' },
-  { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' }
+  { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' },
+  { name: 'rule-preset', path: '/settings/rules/preset', rules: true, wait: '.ui-checkbox' }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.
@@ -270,7 +271,7 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
     }
     if (extra.rules && new URL(route.request().url()).pathname === '/api/writing-rules') {
       const rules = defaultRules().map((rule) => ({ ...rule, changed: true }))
-      return route.fulfill({ json: { rules: [...rules, { ...rules[0], id: 'own', default_key: null, title: 'בלי מילים שחוקות', category: 'הכללים שלי', enabled: false, presets: ['שרשור X בעברית', 'LinkedIn'] }] } })
+      return route.fulfill({ json: { rules: [...rules, { ...rules[0], id: 'own', default_key: null, title: 'בלי מילים שחוקות', category: 'הכללים שלי', enabled: false, presets: ['שרשור X בעברית', 'LinkedIn'] }], presets: [{ name: 'Default', rules: rules.length, default: true }, { name: 'שרשור X בעברית', rules: 1 }, { name: 'LinkedIn', rules: 1 }] } })
     }
     // The admin pages and the Rare UI flags (admin only, #483) need the admin's browser session (a bearer token never passes):
     // answer the calls they make. The flags answer from the seeded skin and kit, as the account would.

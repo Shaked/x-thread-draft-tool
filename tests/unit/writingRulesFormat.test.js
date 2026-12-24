@@ -1,7 +1,7 @@
 // @vitest-environment node
 // #1053 Task 1: the rule format and the default rules (src/utils/writingRules/).
 import { describe, expect, it } from 'vitest'
-import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule, presetsOf, rulesFor } from '../../src/utils/writingRules/format.js'
+import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule, presetsOf, rulesFor, inPreset, onlyInDefault, presetChanges, presetNameProblem, presetNamed } from '../../src/utils/writingRules/format.js'
 import { scoreExamples } from '../../src/utils/writingRules/engine.js'
 import { errorOf, formOf, ruleOf, testOf, testSummary } from '../../src/utils/writingRules/form.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
@@ -28,14 +28,29 @@ describe('checkRule', () => {
     for (const presets of ['A', [''], [long(41)], [1], ['a', 'b', 'c', 'd', 'e', 'f'], ['a', '*'], ['two\nlines'], null]) expect(() => checkRule(words({ presets })), JSON.stringify(presets)).toThrow(/^presets/)
   })
 
-  it('chooses the general rules, and with a preset its rules too, whatever the case; a rule stored before presets is general', () => {
-    const rules = [{ id: 'old' }, { id: 'general', presets: [] }, { id: 'he', presets: ['X Hebrew'] }, { id: 'both', presets: ['LinkedIn', 'x hebrew'] }]
+  it('chooses the rules of one preset and no other, whatever the case; a rule that names none is in the default preset', () => {
+    const rules = [{ id: 'old' }, { id: 'none', presets: [] }, { id: 'he', presets: ['X Hebrew'] }, { id: 'both', presets: ['LinkedIn', 'x hebrew'] }, { id: 'main', presets: ['default', 'LinkedIn'] }]
     const ids = (chosen) => chosen.map((rule) => rule.id)
-    expect(ids(rulesFor(rules))).toEqual(['old', 'general'])
-    expect(ids(rulesFor(rules, 'x HEBREW'))).toEqual(['old', 'general', 'he', 'both'])
-    expect(ids(rulesFor(rules, 'linkedin'))).toEqual(['old', 'general', 'both'])
-    expect(rulesFor(rules, 'Blog')).toBeNull()
-    expect(presetsOf(rules)).toEqual([{ name: 'X Hebrew', rules: 2 }, { name: 'LinkedIn', rules: 1 }])
+    expect(ids(rulesFor(rules))).toEqual(['old', 'none', 'main'])
+    expect(ids(rulesFor(rules, 'DEFAULT'))).toEqual(['old', 'none', 'main'])
+    expect(ids(rulesFor(rules, 'x HEBREW'))).toEqual(['he', 'both'])
+    expect(ids(rulesFor(rules, 'linkedin'))).toEqual(['both', 'main'])
+    expect(rulesFor(rules, 'Blog')).toEqual([])
+    // The default preset under a name of its own: "default" is then a preset like any other.
+    expect(ids(rulesFor(rules, undefined, 'Everything'))).toEqual(['old', 'none'])
+    expect(ids(rulesFor(rules, 'Default', 'Everything'))).toEqual(['main'])
+    expect(inPreset(rules[1], 'everything', 'Everything')).toBe(true)
+    expect(rules.map((rule) => onlyInDefault(rule))).toEqual([true, true, false, false, false])
+  })
+
+  it('lists the presets, the default one first, then the stored ones, then a name that only a rule has, each with its rules', () => {
+    const rules = [{ id: 'none', presets: [] }, { id: 'he', presets: ['X Hebrew'] }, { id: 'both', presets: ['LinkedIn', 'x hebrew'] }]
+    expect(presetsOf(rules)).toEqual([{ name: 'Default', default: true, rules: 1 }, { name: 'X Hebrew', rules: 2 }, { name: 'LinkedIn', rules: 1 }])
+    expect(presetsOf(rules, [{ id: 'p1', name: 'Empty' }, { default: true, name: 'Everything' }, { id: 'p2', name: 'linkedin' }])).toEqual([
+      { name: 'Everything', default: true, rules: 1 }, { id: 'p1', name: 'Empty', rules: 0 }, { id: 'p2', name: 'linkedin', rules: 1 }, { name: 'X Hebrew', rules: 2 }
+    ])
+    expect(presetNamed(presetsOf(rules), 'x hebrew')).toMatchObject({ name: 'X Hebrew' })
+    expect(presetNamed(presetsOf(rules), 'Blog')).toBeUndefined()
   })
 
   it('accepts every matcher, assert, scope and category, and a category of the user', () => {
@@ -209,5 +224,35 @@ describe('a rule test in words', () => {
     expect(testSummary([right, test(['fail', 'pass']), test(['pass', null]), test()], 0)).toEqual({ tone: 'warning', text: '1 rule failed. 1 rule passed. 1 rule did not finish. 1 rule without examples.' })
     expect(testSummary([right, right], 1, true)).toEqual({ tone: 'warning', text: '2 rules passed. 1 rule not tested.' })
     expect(testSummary([], 7)).toEqual({ tone: 'info', text: '7 rules checked by an AI: not tested here.' })
+  })
+})
+
+describe('a preset changed for several rules at once', () => {
+  const rules = [
+    { id: 'a', version: 1, presets: [] },
+    { id: 'b', version: 2, presets: ['Blog', 'LinkedIn'] },
+    { id: 'c', version: 3, presets: ['blog'] },
+    { id: 'd', version: 4 }
+  ]
+
+  it('puts the chosen rules in the preset, takes the others out, and leaves out a rule that has it right', () => {
+    expect(presetChanges(rules, { name: 'Blog', ids: ['a', 'b'] })).toEqual([{ id: 'a', version: 1, presets: ['Blog'] }, { id: 'c', version: 3, presets: [] }])
+    expect(presetChanges(rules, { name: 'New', ids: [] })).toEqual([])
+    expect(presetChanges(rules, { name: 'New', ids: ['b', 'd'] })).toEqual([{ id: 'b', version: 2, presets: ['Blog', 'LinkedIn', 'New'] }, { id: 'd', version: 4, presets: ['New'] }])
+  })
+
+  it('the default preset: a rule of another preset joins by its name, one in both can leave, and one in no other stays', () => {
+    const both = { id: 'e', version: 5, presets: ['Everything', 'Blog'] }
+    const named = { id: 'f', version: 6, presets: ['everything'] }
+    expect(presetChanges([...rules, both, named], { name: 'Everything', main: 'Everything', ids: ['c'] })).toEqual([{ id: 'c', version: 3, presets: ['blog', 'Everything'] }, { id: 'e', version: 5, presets: ['Blog'] }])
+    expect(presetChanges([...rules, both, named], { name: 'Everything', main: 'Everything', ids: ['a', 'd', 'e', 'f'] })).toEqual([])
+  })
+
+  it('refuses a name that is empty, too long, a star, or another preset', () => {
+    expect(presetNameProblem('', [])).toMatch(/name/)
+    expect(presetNameProblem('x'.repeat(RULE_LIMITS.preset + 1), [])).toMatch(/at most 40/)
+    expect(presetNameProblem('*', [])).toMatch(/not allowed/)
+    expect(presetNameProblem('blog', ['Blog'])).toMatch(/exists/)
+    expect(presetNameProblem('Blog', ['LinkedIn'])).toBeNull()
   })
 })

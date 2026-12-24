@@ -386,12 +386,22 @@ export const keysApi = {
 
 /** The check of a draft against the writing rules (#1053). Both answer the whole check; `ask` first sends the text of the posts to Jev. */
 export const ruleCheckApi = {
-  /** With `preset`: the general rules and the rules of that preset. Without: the general rules. */
-  read(id, preset) {
-    return request(`/drafts/${encodeURIComponent(id)}/rule-check${preset ? `?preset=${encodeURIComponent(preset)}` : ''}`)
+  /** The check with the rules of the draft's preset: `preset` is its name, and `presets` every name when there is more than one. */
+  read(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check`)
   },
 
-  /** `{ version, post_id?, preset? }`: every post, or one. */
+  /** `{ preset, presets? }`: the preset the draft is attached to. Works for a locked draft too. */
+  preset(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check/preset`)
+  },
+
+  /** Attaches the draft to the preset with this name: every later check uses its rules. */
+  attach(id, preset) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check/preset`, { method: 'PUT', body: { preset } })
+  },
+
+  /** `{ version, post_id? }`: every post, or one. */
   ask(id, body) {
     return request(`/drafts/${encodeURIComponent(id)}/rule-check/judge`, { method: 'POST', body })
   }
@@ -399,6 +409,7 @@ export const ruleCheckApi = {
 
 // A user's own writing rules (#1053), behind the flag `writing_rules`.
 const TEST_BATCH = 20 // the most rules one test request takes
+const SAVE_BATCH = 20 // the most changes one save request takes
 
 export const writingRulesApi = {
   /** `{ rules, presets, judge_on }`: `judge_on` is true when the server can ask Jev. */
@@ -409,6 +420,23 @@ export const writingRulesApi = {
   /** Adds a rule, or changes the fields sent of the rule with this `id`. A `version` that is old answers 412. */
   save(rule) {
     return request('/writing-rules', { method: 'PATCH', body: { save: [rule] } })
+  },
+
+  /**
+   * Changes several rules, each with its `id` and `version`, and with `presets` (`{ save: [{ name, from? }], delete: [name] }`) the
+   * presets too. The server takes 20 changes in one request, all or nothing, so more go in turn: when a later request fails, the
+   * earlier ones stay saved. The change of presets goes with the last one, after every rule. Resolves with every saved rule.
+   */
+  async saveAll(rules, presets) {
+    const saved = []
+    const room = presets ? SAVE_BATCH - 1 : SAVE_BATCH
+    for (let at = 0; at < rules.length || (presets && at === 0); at += room) {
+      const last = at + room >= rules.length
+      const save = rules.slice(at, at + room)
+      const answer = await request('/writing-rules', { method: 'PATCH', body: { ...(save.length > 0 ? { save } : {}), ...(presets && last ? { presets } : {}) } })
+      saved.push(...answer.saved)
+    }
+    return saved
   },
 
   /**

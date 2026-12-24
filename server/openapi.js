@@ -44,7 +44,7 @@ const RULE_INPUT = {
   description: { type: 'string', maxLength: RULE_LIMITS.description },
   enabled: { type: 'boolean', default: true },
   category: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.category, description: `${CATEGORIES.join(', ')}, or a name of your own.` },
-  presets: { type: 'array', maxItems: RULE_LIMITS.presets, default: [], items: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.preset }, description: 'The kinds of writing the rule is for, by name, for example "X thread, Hebrew". Names compare without case. None: the rule is general, for every kind.' },
+  presets: { type: 'array', maxItems: RULE_LIMITS.presets, default: [], items: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.preset }, description: 'The presets the rule is in, by name, for example "X thread, Hebrew". Names compare without case, and a new name makes a preset. None: the rule is in the default preset.' },
   scope: { type: 'string', enum: SCOPES, description: 'Which posts the rule looks at. A scope the draft does not have (a second post in a thread of one) gives nothing.' },
   check_type: { type: 'string', enum: CHECK_TYPES, description: 'deterministic: the app checks it. llm_eval: a question that an AI answers.' },
   severity: { type: 'string', enum: SEVERITIES, default: 'warning' },
@@ -59,11 +59,13 @@ const RULE_INPUT = {
 }
 const RULE_ID = { type: 'string', description: 'A uuid, or default:<key> for a default rule.' }
 const EXAMPLES_PARAM = { name: 'examples', in: 'query', required: false, description: '1: send the examples of each rule too. Without it there are only their counts.', schema: { type: 'string', enum: ['1'] } }
-const PRESET = { type: 'string', minLength: 1, description: 'A preset name: the check then uses the general rules (those with no preset) and the rules of this preset. Without it: only the general rules. A name that no rule has is a 400 (code unknown_preset) that lists the names.' }
+const PRESET = { type: 'string', minLength: 1, description: 'A preset name: the check uses only the rules of this preset, this once. Without it: the rules of the preset the draft is attached to (PUT /drafts/{id}/rule-check/preset), which is the default preset until it is set. A name that is not a preset is a 400 (code unknown_preset) that lists the names.' }
+const PRESETS_OF = { type: 'array', description: 'Every preset of the account, the default one first, with how many rules are in it.', items: { type: 'object', properties: { name: { type: 'string' }, rules: { type: 'integer' }, default: { type: 'boolean', description: 'true on the default preset.' } } } }
+const PRESET_NAME = { type: 'string', minLength: 1, maxLength: RULE_LIMITS.preset }
 const PRESET_PARAM = { name: 'preset', in: 'query', required: false, description: PRESET.description, schema: { type: 'string' } }
 const PRESET_RESULT = {
-  preset: { type: 'string', description: 'The preset that was sent.' },
-  presets: { type: 'array', items: { type: 'string' }, description: 'Only when the account has presets: their names. With no preset sent, the rules of a preset were not used.' }
+  preset: { type: 'string', description: 'The preset whose rules were used.' },
+  presets: { type: 'array', items: { type: 'string' }, description: 'Only when the account has more than one preset: their names, the default one first.' }
 }
 const RULES_OFF_RESPONSE = { description: 'Writing rules are not turned on for this account (code writing_rules_off), or the caller is viewing as another user.', content: errorContent() }
 const BODY_TOO_LARGE = { description: 'The body is over 1 MB.', content: errorContent() }
@@ -724,16 +726,16 @@ export const OPENAPI = {
       get: {
         summary: 'The writing rules of the account: the default rules first (each as the user changed it), then the rules of the user in the order they were made. Private to the user.',
         security: BEARER,
-        parameters: [EXAMPLES_PARAM, { ...PRESET_PARAM, description: 'A preset name: only the general rules and the rules of this preset. Without it: every rule. A name that no rule has is a 400 (code unknown_preset).' }],
-        responses: { ...json({ type: 'object', properties: { rules: rulesOf, presets: { type: 'array', description: 'Every preset name that a rule of the account has, with how many rules have it.', items: { type: 'object', properties: { name: { type: 'string' }, rules: { type: 'integer' } } } }, judge_on: JUDGE_ON } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
+        parameters: [EXAMPLES_PARAM, { ...PRESET_PARAM, description: 'A preset name: only the rules of this preset. Without it: every rule. A name that is not a preset is a 400 (code unknown_preset).' }],
+        responses: { ...json({ type: 'object', properties: { rules: rulesOf, presets: PRESETS_OF, judge_on: JUDGE_ON } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
       },
       patch: {
-        summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule.`,
+        summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule. presets makes, renames and deletes presets, after the rules of the same request: a preset with a new name keeps its rules and its drafts; the rules of a deleted preset that are in no other go to the default preset, as do its drafts; the default preset can be renamed and not deleted. An account has up to ${RULE_LIMITS.accountPresets} presets.`,
         security: BEARER,
         parameters: [EXAMPLES_PARAM],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { id: RULE_ID, version: { type: 'integer', minimum: 1 }, ...RULE_INPUT } } }, delete: { type: 'array', maxItems: 20, items: RULE_ID } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { id: RULE_ID, version: { type: 'integer', minimum: 1 }, ...RULE_INPUT } } }, delete: { type: 'array', maxItems: 20, items: RULE_ID }, presets: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: PRESET_NAME, from: { ...PRESET_NAME, description: 'To rename: the name the preset has now.' } } } }, delete: { type: 'array', maxItems: 20, items: PRESET_NAME } } } } } } } },
         responses: {
-          ...json({ type: 'object', properties: { saved: rulesOf, deleted: { type: 'array', items: { type: 'string', format: 'uuid' } }, reset: { ...rulesOf, description: 'The default rules that were deleted, as they are now.' } } }),
+          ...json({ type: 'object', properties: { saved: rulesOf, deleted: { type: 'array', items: { type: 'string', format: 'uuid' } }, reset: { ...rulesOf, description: 'The default rules that were deleted, as they are now.' }, presets: { ...PRESETS_OF, description: `Only after a change of presets. ${PRESETS_OF.description}` } } }),
           400: BAD_REQUEST,
           401: UNAUTHORIZED,
           403: RULES_OFF_RESPONSE,
@@ -792,6 +794,21 @@ export const OPENAPI = {
         security: BEARER,
         parameters: [ID, PRESET_PARAM],
         responses: { ...json(CHECKED_DRAFT), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, 404: NOT_FOUND, 409: { description: 'The draft is locked (code locked): the check works only on drafts that are not locked.', content: errorContent() }, 503: RULES_UNAVAILABLE }
+      }
+    },
+    '/drafts/{id}/rule-check/preset': {
+      get: {
+        summary: 'The preset of writing rules the draft is attached to (owner only): the default preset until it is set. Works for a locked draft too.',
+        security: BEARER,
+        parameters: [ID],
+        responses: { ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, ...PRESET_RESULT } }), 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, 404: NOT_FOUND }
+      },
+      put: {
+        summary: 'Attach the draft to a preset (owner only): every later check of the draft uses the rules of that preset. Changes nothing else of the draft, and not its version.',
+        security: BEARER,
+        parameters: [ID],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['preset'], additionalProperties: false, properties: { preset: PRESET_NAME } } } } },
+        responses: { ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, preset: { type: 'string' } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, 404: NOT_FOUND }
       }
     },
     '/drafts/{id}/rule-check/verdicts': {

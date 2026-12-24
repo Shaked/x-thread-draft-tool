@@ -117,6 +117,76 @@ const connect = async (request: APIRequestContext, cookie: string) => {
   return (await answer.json()).access_token as string
 }
 
+test('a preset is made on the rules page, takes rules in one save, a draft is attached to it and keeps it, it is renamed and deleted, at 390 px', async ({ browser, request }) => {
+  const cookie = await cookieOf(request, 'rules-admin', true)
+  const context = await phoneOf(browser, cookie)
+  const headers = { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` }
+  const named = async (title: string) => (await (await request.get(`${BASE}/api/writing-rules`, { headers })).json()).rules.find((rule: { title: string }) => rule.title === title).presets
+  try {
+    await setFlag(request, cookie, 'on')
+    const page = await context.newPage()
+    const name = `שרשור X ${Date.now()}`
+    await page.goto(`${BASE}/settings/rules`)
+    const presets = page.getByRole('region', { name: 'Presets' })
+    const make = presets.getByRole('link', { name: 'New preset' })
+    const box = await make.boundingBox()
+    expect(box!.y + box!.height, 'New preset is on the first screen').toBeLessThanOrEqual(608)
+    await expect(presets.getByRole('link', { name: 'Default' })).toBeVisible()
+    await make.click()
+
+    // A preset can be made before it has a rule.
+    await page.getByLabel('Name').fill(name)
+    await page.getByRole('button', { name: 'Save preset' }).click()
+    await expect(presets.getByRole('listitem').filter({ hasText: name })).toContainText('0 rules')
+    await presets.getByRole('link', { name }).click()
+    await page.getByRole('checkbox', { name: 'Sounds like a person' }).check()
+    await page.getByRole('checkbox', { name: 'No open marks' }).check()
+    await page.getByRole('button', { name: 'Save preset' }).click()
+    await expect(presets.getByRole('listitem').filter({ hasText: name })).toContainText('2 rules')
+    expect(await named('Sounds like a person')).toEqual([name])
+    expect(await fits(page)).toBe(true)
+
+    // A draft starts on the default preset; the chooser attaches it, and the next time the panel opens the server says so.
+    const made = await request.post(`${BASE}/api/drafts`, { data: { title: 'Presets', posts: [{ id: 'p1', text: 'שלום' }] }, headers })
+    const draft = (await made.json()).draft?.id ?? ''
+    const attached = async () => (await (await request.get(`${BASE}/api/drafts/${draft}/rule-check`, { headers })).json()).preset
+    await page.goto(`${BASE}/draft/${draft}`)
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    const chooser = page.getByRole('dialog').getByLabel('Preset')
+    await expect(chooser).toHaveValue('Default')
+    await chooser.selectOption(name)
+    await expect.poll(attached).toBe(name)
+    expect(await page.getByRole('dialog').evaluate((panel) => panel.scrollWidth <= panel.clientWidth), 'the check at 390 px').toBe(true)
+    await page.reload()
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    await expect(page.getByRole('dialog').getByLabel('Preset')).toHaveValue(name)
+
+    // A new name, and one rule fewer: the draft follows the name.
+    await page.goto(`${BASE}/settings/rules`)
+    await presets.getByRole('link', { name }).click()
+    await expect(page.getByRole('checkbox', { name: 'No open marks' })).toBeChecked()
+    await page.getByLabel('Name').fill(`${name} חדש`)
+    await page.getByRole('checkbox', { name: 'No open marks' }).uncheck()
+    await page.getByRole('button', { name: 'Save preset' }).click()
+    await expect(presets.getByRole('listitem').filter({ hasText: `${name} חדש` })).toContainText('1 rule')
+    expect(await named('No open marks')).toEqual([])
+    expect(await named('Sounds like a person')).toEqual([`${name} חדש`])
+    expect(await attached()).toBe(`${name} חדש`)
+
+    // Deleted: its rule and its draft are of the default preset again.
+    await presets.getByRole('link', { name: `${name} חדש` }).click()
+    await page.getByRole('button', { name: 'Delete preset' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete preset' }).click()
+    await expect(presets.getByRole('link', { name: 'New preset' })).toBeVisible()
+    await expect(presets.getByRole('link', { name: `${name} חדש` })).toHaveCount(0)
+    expect(await named('Sounds like a person')).toEqual([])
+    expect(await attached()).toBe('Default')
+  } finally {
+    await setFlag(request, cookie, 'off')
+    await context.close()
+  }
+})
+
 test('full run: an AI app adds a rule and checks a draft, its owner sees both on the web and asks Jev, and another account sees none of it', async ({ browser, request }) => {
   const cookie = await cookieOf(request, 'rules-admin', true)
   const other = await cookieOf(request, 'rules-other', false)

@@ -106,6 +106,7 @@ function App() {
   }
 
   const rulesPage = user ? lazyPage(<WritingRulesPage />) : <LoginPage suspended={suspended} signInError={signInError} />
+  const presetPage = user ? lazyPage(<WritingRulesPage presets />) : <LoginPage suspended={suspended} signInError={signInError} />
   return (
     <CurrentUserContext.Provider value={user}>
     <ViewAsContext.Provider value={user?.view_as ?? null}>
@@ -147,6 +148,8 @@ function App() {
           {(!user || hasWritingRules(user)) && (
             <>
               <Route path="/settings/rules" element={rulesPage} />
+              <Route path="/settings/rules/preset" element={presetPage} />
+              <Route path="/settings/rules/preset/:preset" element={presetPage} />
               <Route path="/settings/rules/:id" element={rulesPage} />
             </>
           )}

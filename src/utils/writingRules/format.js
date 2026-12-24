@@ -21,6 +21,7 @@ export const RULE_LIMITS = {
   openMarks: 100,
   presets: 5,
   preset: 40,
+  accountPresets: 30,
   bytes: 32 * 1024
 }
 
@@ -156,33 +157,69 @@ function checkExample(value, field, assert) {
 
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
 
-/** The presets of a rule: the kinds of writing it is for. Names differ by more than their case. None: the rule is for every kind. */
+/** The presets of a rule, by name. Names differ by more than their case. None: the rule is in the default preset. */
 function checkPresets(value) {
   const names = listOf(value, 'presets', RULE_LIMITS.presets, (one, at) => filled(one, at, RULE_LIMITS.preset))
   if (names.some((name) => /[\r\n]/.test(name))) fail('presets', 'must be names of one line')
-  if (names.includes('*')) fail('presets', 'cannot name *: leave it empty for a rule that is for every kind of writing')
+  if (names.includes('*')) fail('presets', 'cannot name *: leave it empty for a rule of the default preset')
   return names.filter((name, i) => names.findIndex((other) => sameName(other, name)) === i)
 }
 
-/** The preset names that rules use, each as it was first written, with how many rules name it. */
-export function presetsOf(rules) {
-  const found = []
-  for (const name of rules.flatMap((rule) => rule.presets ?? [])) {
-    const known = found.find((one) => sameName(one.name, name))
-    if (known) known.rules += 1
-    else found.push({ name, rules: 1 })
-  }
-  return found
+/** The name of the default preset until the user gives it another. */
+export const DEFAULT_PRESET = 'Default'
+
+/**
+ * Whether a rule is in a preset. A rule lists the presets it is in by name; a rule that lists none is in the default preset, and so
+ * is one that names it. `main` is the name of the default preset.
+ */
+export function inPreset(rule, preset, main = DEFAULT_PRESET) {
+  const names = rule.presets ?? []
+  return names.some((name) => sameName(name, preset)) || (names.length === 0 && sameName(preset, main))
+}
+
+/** A rule that is in the default preset and in no other: it cannot leave it, because a rule is always in a preset. */
+export const onlyInDefault = (rule, main = DEFAULT_PRESET) => (rule.presets ?? []).every((name) => sameName(name, main))
+
+/** The rules of one preset, and of no other. Without `preset`: those of the default preset, whose name is `main`. */
+export function rulesFor(rules, preset, main = DEFAULT_PRESET) {
+  return rules.filter((rule) => inPreset(rule, preset ?? main, main))
 }
 
 /**
- * The rules for one kind of writing: the general rules (no preset), and with `preset` those that name it too.
- * Null when no rule names `preset`.
+ * The presets of an account, the default one first, each with how many rules it has: `{ name, rules, default?, id? }`. `kept` is the
+ * stored list. A name that only a rule has, from before presets were stored, comes last.
  */
-export function rulesFor(rules, preset) {
-  const named = (rule) => (rule.presets ?? []).some((name) => sameName(name, preset))
-  if (preset !== undefined && !rules.some(named)) return null
-  return rules.filter((rule) => !rule.presets?.length || (preset !== undefined && named(rule)))
+export function presetsOf(rules, kept = []) {
+  const main = { name: DEFAULT_PRESET, ...kept.find((one) => one.default), default: true }
+  const list = [main, ...kept.filter((one) => !one.default)]
+  for (const name of rules.flatMap((rule) => rule.presets ?? [])) if (!list.some((one) => sameName(one.name, name))) list.push({ name })
+  return list.map((one) => ({ ...one, rules: rulesFor(rules, one.name, main.name).length }))
+}
+
+/** The preset of a list with this name, compared without case. */
+export const presetNamed = (list, name) => list.find((one) => sameName(one.name, name))
+
+/**
+ * What to save so that the rules in `ids`, and only those, are in the preset `name`. A rule that already has it right is left out, and
+ * so is one that is only in the default preset (`main`) and would leave it. The other presets of a rule stay.
+ */
+export function presetChanges(rules, { name, ids, main = DEFAULT_PRESET }) {
+  return rules.flatMap((rule) => {
+    const now = rule.presets ?? []
+    const isIn = inPreset(rule, name, main)
+    if (ids.includes(rule.id) === isIn) return []
+    if (isIn && onlyInDefault(rule, main)) return []
+    return [{ id: rule.id, version: rule.version, presets: isIn ? now.filter((one) => !sameName(one, name)) : [...now, name] }]
+  })
+}
+
+/** What is wrong with a new name for a preset, or null. `taken`: the names of the other presets. */
+export function presetNameProblem(name, taken) {
+  if (name === '') return 'Give the preset a name.'
+  if (name.length > RULE_LIMITS.preset) return `A name is at most ${RULE_LIMITS.preset} characters.`
+  if (name === '*' || /[\r\n]/.test(name)) return 'This name is not allowed.'
+  if (taken.some((one) => sameName(one, name))) return 'A preset with this name exists. Open that one to change it.'
+  return null
 }
 
 /** The content of a rule: what a user writes. The server adds id, default_key and version. */
