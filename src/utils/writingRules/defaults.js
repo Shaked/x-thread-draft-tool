@@ -1,6 +1,6 @@
 // The writing rules every account starts with (#1053). They live in code: a row is written only when a user changes one, so a new
 // account costs no write. A default can be changed, turned off and reset, never deleted. Its public id is always `default:<key>`.
-// Raise `version` when any text of a default changes: an answer an AI app gave for the older text is then shown as outdated.
+// Raise `version` when any text of a default changes: an answer given for the older text is then shown as outdated.
 import { checkRule } from './format.js'
 
 const PREFIX = 'default:'

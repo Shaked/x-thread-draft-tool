@@ -4,7 +4,7 @@
 
 Area: Drafts
 Screens: /admin/flags
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1055
 
 ## Technical details
 

@@ -129,7 +129,7 @@ async function seedContent(user) {
   await db.pg.query('insert into share_tokens (draft_id, created_by) values ($1, $2)', [draft.id, user.id])
   await db.pg.query("insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, 'p1', 'hebrew', 0, 5, 'hello')", [draft.id, user.id])
   await db.pg.query("insert into writing_rules (user_id, body) values ($1, '{}')", [user.id])
-  await db.pg.query("insert into draft_rule_verdicts (draft_id, user_id, rule_ref, rule_version, body) values ($1, $2, 'default:voice', 1, '{}')", [draft.id, user.id])
+  await db.pg.query("insert into draft_rule_verdicts (draft_id, user_id, rule_ref, judge, rule_version, body) values ($1, $2, 'default:voice', 'jev', 1, '{}')", [draft.id, user.id])
   await db.pg.query("insert into mcp_rate_limits (user_id, minute, calls) values ($1, date_trunc('minute', now()), 1)", [user.id])
   const { token: xt } = await createApiToken(user.id, { name: 'seed' })
   const pair = await issuePair(await grantFor(user))

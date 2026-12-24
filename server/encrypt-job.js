@@ -702,7 +702,7 @@ const NOT_USER_TEXT = new Set([
   'share_link_views.ip_prefix', 'share_link_views.link_ref', 'share_link_views.ua_summary', 'share_tokens.snapshot', 'user_data_keys.wrapped', 'user_keys.proof_hash',
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
   'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value',
-  'draft_marks.post_id', 'draft_marks.kind', 'writing_rules.default_key', 'writing_rules.test_result', 'draft_rule_verdicts.rule_ref'
+  'draft_marks.post_id', 'draft_marks.kind', 'writing_rules.default_key', 'writing_rules.test_result', 'draft_rule_verdicts.rule_ref', 'draft_rule_verdicts.judge'
 ])
 
 // The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list
