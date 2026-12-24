@@ -3,7 +3,7 @@
 - The keys this app keeps in GitHub can now be copied to the owner's password vault without anyone seeing them.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1078
 
 ## Technical details
 
