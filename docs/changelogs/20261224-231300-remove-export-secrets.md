@@ -3,7 +3,7 @@
 - The job that copied stored keys to the password vault did its work once and is removed.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1085
 
 ## Technical details
 
