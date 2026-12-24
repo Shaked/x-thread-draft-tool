@@ -88,7 +88,7 @@ const CHECK_RESULT = {
   truncated: { type: 'boolean', description: 'true when there are more than 200 findings: counts is then a lower bound.' },
   unfinished: { type: 'array', items: RULE_ID, description: 'Rules that ran out of time, or of room for findings. They did not pass.' }
 }
-const RULE_QUESTION = { type: 'object', properties: { rule_id: RULE_ID, rule_version: { type: 'integer' }, title: { type: 'string' }, severity: { type: 'string', enum: SEVERITIES }, question: { type: 'string', description: 'Yes means that the post passes.' }, post_ids: { type: ['array', 'null'], items: { type: 'string' }, description: 'The posts to judge, each by itself. null: judge the whole thread.' } } }
+const RULE_QUESTION = { type: 'object', properties: { rule_id: RULE_ID, rule_version: { type: 'integer' }, title: { type: 'string' }, severity: { type: 'string', enum: SEVERITIES }, scope: { type: 'string', enum: SCOPES }, question: { type: 'string', description: 'Yes means that the post passes.' }, post_ids: { type: ['array', 'null'], items: { type: 'string' }, description: 'The posts to judge, each by itself. null: judge the whole thread.' } } }
 const RULE_ANSWER = {
   type: 'object',
   properties: {

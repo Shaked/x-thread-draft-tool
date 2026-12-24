@@ -249,7 +249,7 @@ export function runRules(rules, draft, { openMarks = null, maxFindings = MAX_FIN
   for (const rule of rules.filter((one) => one.enabled)) {
     const covered = inScope(posts, rule.scope)
     if (rule.check_type === 'deterministic') mechanical.push([rule, covered])
-    else if (covered.length > 0) questions.push({ rule_id: rule.id, title: rule.title, severity: rule.severity, question: rule.config.question, post_ids: rule.scope === 'thread' ? null : covered.map(({ post }) => post?.id ?? null) })
+    else if (covered.length > 0) questions.push({ rule_id: rule.id, title: rule.title, severity: rule.severity, scope: rule.scope, question: rule.config.question, post_ids: rule.scope === 'thread' ? null : covered.map(({ post }) => post?.id ?? null) })
   }
   // Patterns go last: they are the slowest, so they take no time from the other rules.
   const isPattern = ([rule]) => Number(rule.config.matcher === 'regex')

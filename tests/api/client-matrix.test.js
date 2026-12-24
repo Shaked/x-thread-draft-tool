@@ -4,6 +4,7 @@
 // for the same key. No model, no network, no database.
 import { describe, expect, it } from 'vitest'
 import { listTools } from '../../server/mcp/tools.js'
+import { listRulesTools } from '../../server/mcp/rules-tools.js'
 import { listAdminTools } from '../../server/mcp/admin-tools.js'
 import { listPrompts } from '../../server/mcp/prompts.js'
 import { listSkillResources } from '../../server/mcp/skills.js'
@@ -18,7 +19,7 @@ const real = () => ({ ...loadMatrix(), views })
 const texts = () => [
   { key: 'instructions', text: INSTRUCTIONS, kind: 'mixed' },
   { key: 'skill description', text: listSkillResources()[0].description, kind: 'mixed' },
-  ...[...listTools(), ...listAdminTools()].map((t) => ({ key: `tool ${t.name}`, text: t.description, kind: 'pair' })),
+  ...[...listTools(), ...listRulesTools(), ...listAdminTools()].map((t) => ({ key: `tool ${t.name}`, text: t.description, kind: 'pair' })),
   ...listPrompts().map((p) => ({ key: `prompt ${p.name}`, text: p.description, kind: 'pair' }))
 ]
 /** The real matrix with one cell replaced: row `feature` of table `lang`, column index `col`. */

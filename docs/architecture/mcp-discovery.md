@@ -23,6 +23,21 @@ The scoring is BM25 (k1 1.2, b 0.75) over one document per tool: the name split 
 - Adding phrases is allowed. A new phrase that misses the top 3 must either be fixed or added to `known_failures` with a reason. Do not change expected tools to make a phrase pass.
 - Known failures carry `kind`: `top3` (missed the top 3) or `admin_first` (an admin tool ranks first for a normal phrase in the admin pool).
 
+## Tools behind a flag
+
+The four writing rules tools (#1053) are listed only for an account with the flag `writing_rules` on, so they are not in the normal pool and its floors do not know them. The list with them is scored apart: `node tests/eval/discovery/rules.mjs`, phrases in `rules-intents.json` (added to the normal corpus), statistics in `rules-stats.json`, floors in `rules-baseline.json`. The rules for the baseline above hold here too. `--record` rewrites both files and refuses to lower a floor without `--allow-lower`.
+
+Recorded 2026-12-24, top-1 / top-3 / all phrases. "Taken" counts the normal phrases for which a writing rules tool ranks first.
+
+| Mode | Language | Normal phrases, normal list | Normal phrases, with the four | Taken | Phrases about rules |
+|---|---|---|---|---|---|
+| with_instructions | en | 72 / 87 / 110 | 69 / 87 / 110 | 1 | 12 / 13 / 16 |
+| with_instructions | he | 50 / 75 / 110 | 50 / 75 / 110 | 2 | 10 / 13 / 16 |
+| tools_only | en | 72 / 87 / 110 | 69 / 88 / 110 | 1 | 12 / 13 / 16 |
+| tools_only | he | 51 / 74 / 110 | 51 / 74 / 110 | 2 | 10 / 13 / 16 |
+
+Adding the four to the normal list changes the statistics of every tool, so before the flag goes to everyone (or the flag is removed) read this table: the normal floors would have to be recorded again.
+
 ## Clients
 
 `clients.json` lists what each AI app shows (server instructions, prompts, resources, UI views, tool title), and the supported languages. Every value is `true`, `false` or `"not checked"`, with a source URL that was read (a page, or an issue that records what Shaked saw). A value stays `"not checked"` until such a source states it. The test checks its shape. Negative thresholds are ceilings: a negative passes when its best write-tool score is at or below the threshold.

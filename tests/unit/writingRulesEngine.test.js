@@ -174,7 +174,7 @@ describe('runRules', () => {
         { rule_id: 'r2', title: 'Rule', severity: 'error', post_id: 'p2', post_index: 2, start: 3, end: 6, match: 'bad', message: 'This word or phrase is on the banned list.' },
         { rule_id: 'r1', title: 'Rule', severity: 'warning', post_id: null, post_index: null, start: null, end: null, match: null, message: 'The thread has 2 posts. The limit is 1.' }
       ],
-      questions: [{ rule_id: 'q1', title: 'Tone', severity: 'warning', question: 'Is it calm?', post_ids: ['p1', 'p2'] }],
+      questions: [{ rule_id: 'q1', title: 'Tone', severity: 'warning', scope: 'post', question: 'Is it calm?', post_ids: ['p1', 'p2'] }],
       counts: { errors: 1, warnings: 1 }, truncated: false, unfinished: []
     })
     expect(runRules([], { posts: null })).toMatchObject({ findings: [], questions: [] })

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { ROUTES } from '../../server/router.js'
 import { listTools } from '../../server/mcp/tools.js'
+import { listRulesTools } from '../../server/mcp/rules-tools.js'
 import { ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { listPrompts } from '../../server/mcp/prompts.js'
 
@@ -138,7 +139,7 @@ function uiPathsFromSrc() {
   return [...paths]
 }
 
-const toolNames = [...listTools(null, 'https://app.example').map((t) => t.name), ...ADMIN_TOOLS.map((t) => t.name)]
+const toolNames = [...listTools(null, 'https://app.example').map((t) => t.name), ...listRulesTools().map((t) => t.name), ...ADMIN_TOOLS.map((t) => t.name)]
 const promptNames = listPrompts().map((p) => p.name)
 const real = () => ({
   tables: parseTables(TABLE),
