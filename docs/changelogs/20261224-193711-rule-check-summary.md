@@ -6,7 +6,7 @@
 
 Use: Open a draft, tap Check rules, then Judge, and read the box at the top.
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1079
 
 ## Technical details
 
