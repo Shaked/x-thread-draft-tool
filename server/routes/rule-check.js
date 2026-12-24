@@ -10,7 +10,7 @@ import { marksOf } from '../../src/utils/markAnchor.js'
 import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRules/engine.js'
 import { RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
-import { notFound } from './drafts.js'
+import { isUuid, notFound } from './drafts.js'
 import { READ_RULES, openRules, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
 
 const RESULTS = ['pass', 'fail', 'not_applicable']
@@ -59,23 +59,26 @@ function checkedList(value, item, min, max) {
   return value
 }
 
+/** An id as the server writes it: a uuid in lower case. */
+const ruleIdOf = (id) => (isUuid(id) ? id.toLowerCase() : id)
+
 /** The rule_id, rule_version and result that every answer has. */
 function checkedAnswer(value, item, keys) {
   checkedObject(value, item, ['rule_id', 'rule_version', 'result', ...keys])
   if (typeof value.rule_id !== 'string') throw bad(`${item}.rule_id must be the id of a writing rule`)
   if (!Number.isInteger(value.rule_version)) throw bad(`${item}.rule_version must be the version of the rule that you judged`)
   if (!RESULTS.includes(value.result)) throw bad(`${item}.result must be one of ${RESULTS.join(', ')}`)
-  return value
+  return { ...value, rule_id: ruleIdOf(value.rule_id) }
 }
 
 // ---- The check of a draft ----------------------------------------------------------------------------------------
 
 /** The posts a question is about: null (the whole thread) or the ids of the posts in its scope. */
-const postsOf = (draft, postIds) => (postIds === null ? draft.posts : draft.posts.filter((post) => postIds.includes(post.id)))
+const postsOf = (draft, postIds) => (postIds === null ? draft.posts : draft.posts.filter((post) => postIds.includes(post?.id)))
 
-/** Changes when anything that a judge of these posts looked at changes: text, order, images or the embedded post. */
+/** Changes when anything that a judge of these posts looked at changes: text, order, images (an address or { url }) or the embedded post. */
 const digestOf = (posts) =>
-  createHash('sha256').update(JSON.stringify(posts.map((post) => [post.id, post.text ?? '', (post.images ?? []).map((image) => image?.url ?? null), post.embeddedTweet ?? null]))).digest('base64url')
+  createHash('sha256').update(JSON.stringify(posts.map((post) => [post?.id, post?.text ?? '', (post?.images ?? []).map((image) => image?.url ?? image), post?.embeddedTweet ?? null]))).digest('base64url')
 
 /** The row of READ_CHECK, opened, or the refusal: 404 (another user's draft too), 403 when the flag is off, 409 locked. */
 async function openCheck(session, stored, run = query) {
@@ -149,10 +152,10 @@ function answerFor({ item, ruleId, ruleVersion, result, failures }, { draft, que
   if (!question || question.rule_version !== ruleVersion) throw new HttpError(409, `${item} ${RULE_CHANGED}`, 'rule_changed')
   const covered = postsOf(draft, question.post_ids)
   for (const { item: at, post_id: postId, evidence } of failures) {
-    const about = covered.filter((post) => post.id === postId)
+    const about = covered.filter((post) => post?.id === postId)
     if (about.length === 0 && (postId !== null || question.post_ids !== null)) throw bad(`${at}.post_id must be the id of a post that the rule covers`)
     // This stops an invented quote. A failure with nothing to quote (a picture, something missing) sends none.
-    if (!(postId === null ? covered : about).some((post) => (post.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
+    if (!(postId === null ? covered : about).some((post) => (post?.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
   }
   const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered) }
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
@@ -207,8 +210,11 @@ async function checkTexts({ request }) {
 /** { ids, verdicts } of a body: which rules to test, and the answers of a judge by rule id. */
 function checkedTest(body) {
   checkedObject(body, 'Body', ['ids', 'verdicts'])
-  const { ids, verdicts = [] } = body
-  if (ids !== undefined) checkedList(ids, 'ids', 1, MAX_TEST_RULES).forEach((id, i) => { if (typeof id !== 'string') throw bad(`ids[${i}] must be the id of a writing rule`) })
+  const { verdicts = [] } = body
+  const ids = body.ids === undefined ? undefined : checkedList(body.ids, 'ids', 1, MAX_TEST_RULES).map((id, i) => {
+    if (typeof id !== 'string') throw bad(`ids[${i}] must be the id of a writing rule`)
+    return ruleIdOf(id)
+  })
   const byRule = new Map()
   checkedList(verdicts, 'verdicts', 0, MAX_TEST_RULES * RULE_LIMITS.examples).forEach((verdict, i) => {
     const item = `verdicts[${i}]`

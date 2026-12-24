@@ -125,11 +125,11 @@ describe('answering the questions', () => {
     expect(answersOf(await read(), 'default:voice')[0].status).toBe('current')
   })
 
-  it('shows an answer as outdated once an image is swapped, and keeps it current for a rule about other posts', async () => {
-    const image = async (name) => db.pg.query("update drafts set posts = jsonb_set(posts, '{0,images}', $2::jsonb) where id = $1", [draft.id, JSON.stringify([{ url: `https://example.com/${name}.png` }])])
+  it.each([['an object', (url) => ({ url })], ['an address', (url) => url]])('shows an answer as outdated once an image (%s) is swapped, and keeps it current for a rule about other posts', async (_name, stored) => {
+    const image = async (name) => db.pg.query("update drafts set posts = jsonb_set(posts, '{0,images}', $2::jsonb) where id = $1", [draft.id, JSON.stringify([stored(`https://example.com/${name}.png`)])])
     await image('one')
     const last = await make({ scope: 'last_post' })
-    await judge([pass('default:media_consistency'), pass(last.id)])
+    await judge([pass('default:media_consistency'), pass(last.id.toUpperCase())])
     await image('two')
     const check = await read()
     expect([answersOf(check, 'default:media_consistency')[0].status, answersOf(check, last.id)[0].status]).toEqual(['outdated', 'current'])
@@ -256,7 +256,7 @@ describe('testing rules on their examples', () => {
   it('scores a mechanical rule that misses and one that flags too much, and keeps the counts with the version tested', async () => {
     const rule = await make({ check_type: 'deterministic', config: { matcher: 'banned_words', words: ['game changer'] }, examples: EXAMPLES })
     const score = { caught: 1, missed: 1, passed: 1, false_alarms: 1, unscored: 0 }
-    const res = await test({ ids: [rule.id] })
+    const res = await test({ ids: [rule.id.toUpperCase()] })
     expect(res).toMatchObject({ status: 200, questions: [], not_tested: [], results: [{ rule_id: rule.id, rule_version: 1, judge: 'app', score }] })
     expect(res.results[0].examples.map((one) => [one.example_index, one.expect, one.result])).toEqual([[0, 'fail', 'fail'], [1, 'fail', 'pass'], [2, 'pass', 'pass'], [3, 'pass', 'fail']])
     expect(await stored(rule.id)).toEqual({ app: { ...score, rule_version: 1, tested_at: expect.stringMatching(/Z$/) } })
