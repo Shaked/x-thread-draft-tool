@@ -24,9 +24,8 @@ const contentOf = (posts) => JSON.stringify(posts.map(({ id, text, images, embed
 
 /** A locked draft is checked in this browser: its text is never sent, so the questions for an AI are only counted. */
 async function checkHere(posts) {
-  const [{ rules }, { runRules }, { rulesFor }] = await Promise.all([writingRulesApi.list(), import('../utils/writingRules/engine'), import('../utils/writingRules/format')])
-  // The general rules, as the server's check with no preset.
-  const { questions, ...result } = runRules(rulesFor(rules), { posts })
+  const [{ rules }, { runRules }] = await Promise.all([writingRulesApi.list(), import('../utils/writingRules/engine')])
+  const { questions, ...result } = runRules(rules, { posts })
   return { ...result, questions: [], notAsked: questions.length, judge_on: false }
 }
 
