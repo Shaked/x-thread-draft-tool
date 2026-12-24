@@ -2,21 +2,17 @@ name: Encrypt drafts
 
 # E273 task H14 (#391), changed by #771: counts only. The job itself runs in the app (admin Keys page, POST /api/admin/encryption/job,
 # admin_encrypt_drafts), with the master keys that live only in Vercel (docs/operations/encrypt-drafts.md). This workflow keeps the
-# dry run: scripts/encrypt-drafts.mjs --dry-run against one environment's database. It changes nothing and needs no master key.
+# dry run: scripts/encrypt-drafts.mjs --dry-run against the production database. It changes nothing and needs no master key.
 # No DRAFT_MASTER_KEY_* secret is read here; the owner can delete any that are still set in the GitHub environments.
 #
-# Each environment (GitHub environments `preview` and `production`) holds its own secret, set by the owner:
-#   DATABASE_URL_UNPOOLED   direct Neon connection of that environment's database
-# The job checks out the default branch, so a pull request never runs with this secret.
+# The database address comes from 1Password (docs/operations/secrets.md): the item x-thread-draft-tool-DATABASE_URL_UNPOOLED,
+# the direct Neon connection of the production database. There is one target: on 2026-12-24 the GitHub environments
+# `preview` and `production` and the repository all held this same address, so "preview" counted production drafts.
+# The job runs on main only and checks out the default branch, so a pull request never runs with the vault.
 
 on:
   workflow_dispatch:
     inputs:
-      target:
-        description: 'Which database'
-        type: choice
-        options: [preview, production]
-        default: preview
       batch:
         description: 'Drafts per batch (1 to 1000)'
         type: string
@@ -30,15 +26,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: encrypt-drafts-${{ inputs.target }}
+  group: encrypt-drafts
   cancel-in-progress: false
 
 jobs:
   encrypt:
-    name: dry-run on ${{ inputs.target }}
+    name: dry-run on production
+    # main only, so that no other branch's code runs with the vault.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ${{ inputs.target }}
+    environment:
+      name: vault
+      deployment: false
     steps:
       - name: Check out the default branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -64,15 +64,29 @@ jobs:
           case "$BATCH" in ''|*[!0-9]*) echo "::error::batch must be a whole number"; exit 1;; esac
           case "$MAX_BATCHES" in *[!0-9]*) echo "::error::max_batches must be a whole number or empty"; exit 1;; esac
 
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      # The address goes to the dry run step only, as a masked step output, not to the whole job.
+      - name: Read the database address
+        id: vault
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          set -euo pipefail
+          address=$(.github/op-secret.sh x-thread-draft-tool-DATABASE_URL_UNPOOLED)
+          echo "::add-mask::${address//'%'/%25}"
+          echo "address=$address" >> "$GITHUB_OUTPUT"
+
       # The dry run opens no key: it gets the database address only.
       - name: Dry run (counts only in the log)
         env:
-          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          DATABASE_URL_UNPOOLED: ${{ steps.vault.outputs.address }}
           BATCH: ${{ inputs.batch }}
           MAX_BATCHES: ${{ inputs.max_batches }}
         run: |
           set -euo pipefail
-          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::This environment has no DATABASE_URL_UNPOOLED secret"; exit 1; }
+          [ -n "${DATABASE_URL_UNPOOLED:-}" ] || { echo "::error::1Password gave no database address"; exit 1; }
           args=(--dry-run --batch "$BATCH")
           if [ -n "$MAX_BATCHES" ]; then args+=(--max-batches "$MAX_BATCHES"); fi
           node scripts/encrypt-drafts.mjs "${args[@]}"
