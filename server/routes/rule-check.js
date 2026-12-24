@@ -1,6 +1,7 @@
 // Checking a draft against the user's writing rules, and testing the rules on their own examples (#1053; docs/features/writing-rules.md).
 // The app answers the mechanical rules itself (src/utils/writingRules/engine.js). The question rules are for a judge: these routes hand
 // the questions out, and store what the judge answered. An answer quotes the draft, so it is sealed like draft text, and a lock deletes it.
+// The caller can be the judge, or can ask for Jev (server/judge/jev.js). Only then does text leave for an outside service.
 import { createHash } from 'node:crypto'
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
@@ -9,6 +10,9 @@ import { seal } from '../data-crypto.js'
 import { marksOf } from '../../src/utils/markAnchor.js'
 import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRules/engine.js'
 import { RULE_LIMITS } from '../../src/utils/writingRules/format.js'
+import { judge as askJev, judgeOn } from '../judge/jev.js'
+import { countJudgeCalls } from '../judge/limits.js'
+import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
 import { READ_RULES, openRules, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
@@ -91,8 +95,54 @@ async function openCheck(session, stored, run = query) {
   return { stored, draft, rules, questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) }
 }
 
+// ---- Jev ---------------------------------------------------------------------------------------------------------
+
+const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
+
+/**
+ * Asks Jev, and gives the entries of a stored answer by rule id. Each post has its own digest, so that one post can be judged again alone.
+ * `thread` is the digest of the whole draft when Jev saw other posts next to it, and null when it saw this post alone.
+ */
+async function jevEntries(session, draft, questions) {
+  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft)), count: counterOf(session) })
+  const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
+  const thread = alone ? null : digestOf(draft.posts)
+  const byRule = new Map()
+  for (const { id, index, result, probability } of answers) {
+    const post = index === null ? null : draft.posts[index]
+    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread }])
+  }
+  return byRule
+}
+
+/** The entries of a stored answer of Jev that are still about this rule and this text, in post order. */
+function liveEntries({ rule_version, body }, question, draft) {
+  if (rule_version !== question.rule_version) return []
+  const current = (id) => body.posts.find((one) => one.post_id === id && one.digest === digestOf(postsOf(draft, id === null ? null : [id])))
+  return (question.post_ids ?? [null]).map(current).filter(Boolean)
+}
+
+/**
+ * Jev's answer as the API shows it. It has no words, so `failures` is empty. `partial`: some posts in scope have no current result, or
+ * were judged next to other posts that changed since, such as a source. Then the question is still open.
+ */
+function shownJev(answer, question, draft) {
+  const live = liveEntries(answer, question, draft)
+  const whole = digestOf(draft.posts)
+  const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
+  const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
+  return {
+    judge: answer.judge, rule_version: answer.rule_version, status, result: overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result)), failures: [],
+    probability: question.post_ids === null ? live[0]?.probability ?? null : null,
+    posts: question.post_ids && live.length > 0 ? live.map(({ post_id, result, probability }) => ({ post_id, result, probability })) : null,
+    answered_at: new Date(answer.created_at).toISOString()
+  }
+}
+
 /** A stored answer as the API shows it. With a current one, `posts` has the result of each post in scope: a post with no failure passed. */
-function shownAnswer({ rule_version, judge, created_at: at, body }, question, draft) {
+function shownAnswer(answer, question, draft) {
+  if (answer.judge === 'jev') return shownJev(answer, question, draft)
+  const { rule_version, judge, created_at: at, body } = answer
   const { result, failures, digest } = body
   const current = rule_version === question.rule_version && digest === digestOf(postsOf(draft, question.post_ids))
   const failed = new Set(failures.map((one) => one.post_id))
@@ -105,8 +155,9 @@ async function checkAnswer(session, { stored, draft, rules, questions }, verdict
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
   const answered = questions.map((question) => ({ ...question, answers: verdicts.filter((one) => one.rule_ref === question.rule_id).map((one) => shownAnswer(one, question, draft)) }))
-  const unanswered = answered.filter((one) => !one.answers.some((answer) => answer.status === 'current')).map((one) => one.rule_id)
-  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered })
+  const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
+  const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
+  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn() })
 }
 
 async function openVerdicts(session, draftId, verdicts, run = query) {
@@ -161,27 +212,30 @@ function answerFor({ item, ruleId, ruleVersion, result, failures }, { draft, que
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
 }
 
-/** POST /api/drafts/:id/rule-check/verdicts with { version, verdicts }: replaces this judge's answers to the rules sent, all or nothing. */
-async function writeVerdicts({ request, params }) {
-  const session = await ownerSession(request, params)
-  const body = await readJson(request)
-  const sent = checkedVerdicts(body)
-  const judge = judgeOf(session)
+function refuseOldVersion(stored, version) {
+  if (stored.version !== version) throw new HttpError(412, `The draft changed since you read it. It is now version ${stored.version}: read the check again.`, 'draft_changed')
+}
+
+/**
+ * Stores the answers of one judge, all or nothing, and gives the whole check. `makeAnswers(check, before)` gives { rule_ref, rule_version,
+ * body } for each, or throws; it gets the draft as the lock found it, and the answers stored before.
+ */
+async function storeAnswers(session, draftId, version, judge, makeAnswers) {
   // Before the transaction, which holds the pool's one connection (as in server/routes/marks.js).
   const sealer = await ruleSealer(session)
   const { check, verdicts } = await transaction(async (q) => {
     // The lock comes first and the read is its own statement: under Read Committed it then sees the draft as the lock found it.
-    await q(LOCK_DRAFT, [params.id, session.uid])
-    const { rows } = await q(READ_CHECK, [params.id, session.uid])
+    await q(LOCK_DRAFT, [draftId, session.uid])
+    const { rows } = await q(READ_CHECK, [draftId, session.uid])
     const opened = await openCheck(session, rows[0], q)
-    if (opened.stored.version !== body.version) throw new HttpError(412, `The draft changed since you read it. It is now version ${opened.stored.version}: read the check again.`, 'draft_changed')
-    const answers = sent.map((verdict) => ({ ...answerFor(verdict, opened), judge }))
-    const before = await openVerdicts(session, params.id, rows[0].verdicts, q)
+    refuseOldVersion(opened.stored, version)
+    const before = await openVerdicts(session, draftId, rows[0].verdicts, q)
+    const answers = makeAnswers(opened, before).map((answer) => ({ ...answer, judge }))
     const stored = await Promise.all(answers.map(async (answer) => {
       const text = JSON.stringify(answer.body)
-      return { ...answer, body: sealer ? await seal(sealer, where(session, params.id, answer.rule_ref), text) : text }
+      return { ...answer, body: sealer ? await seal(sealer, where(session, draftId, answer.rule_ref), text) : text }
     }))
-    const { rows: written } = await q(WRITE_VERDICTS, [params.id, session.uid, JSON.stringify(stored)])
+    const { rows: written } = await q(WRITE_VERDICTS, [draftId, session.uid, JSON.stringify(stored)])
     const replaced = (one) => one.judge === judge && answers.some((answer) => answer.rule_ref === one.rule_ref)
     const now = answers.map((answer) => ({ ...answer, created_at: written.find((one) => one.rule_ref === answer.rule_ref).created_at }))
     return { check: opened, verdicts: [...before.filter((one) => !replaced(one)), ...now] }
@@ -189,28 +243,86 @@ async function writeVerdicts({ request, params }) {
   return checkAnswer(session, check, verdicts)
 }
 
+/** POST /api/drafts/:id/rule-check/verdicts with { version, verdicts }: replaces this judge's answers to the rules sent. */
+async function writeVerdicts({ request, params }) {
+  const session = await ownerSession(request, params)
+  const body = await readJson(request)
+  const sent = checkedVerdicts(body)
+  return storeAnswers(session, params.id, body.version, judgeOf(session), (check) => sent.map((verdict) => answerFor(verdict, check)))
+}
+
+/** The questions that a body of the judge route asks about: all, or those of `rule_ids`, and with `post_id` only about that post. */
+function chosenQuestions({ post_id: postId, rule_ids: ruleIds }, { draft, questions }) {
+  if (postId !== undefined && !draft.posts.some((post) => post?.id === postId)) throw bad('post_id must be the id of a post of this draft')
+  const about = postId === undefined ? questions : questions.filter((one) => one.post_ids?.includes(postId)).map((one) => ({ ...one, post_ids: [postId] }))
+  if (ruleIds === undefined) return about
+  const chosen = checkedList(ruleIds, 'rule_ids', 1, MAX_VERDICTS).map((id, i) => {
+    const question = about.find((one) => one.rule_id === ruleIdOf(id))
+    if (!question) throw bad(`rule_ids[${i}] must be the id of a question in the check of this draft${postId === undefined ? '' : ' that is about this post by itself'}`)
+    return question
+  })
+  return [...new Set(chosen)]
+}
+
+/** POST /api/drafts/:id/rule-check/judge with { version, post_id?, rule_ids? }: asks Jev now, and stores what it answers. */
+async function judgeDraft({ request, params }) {
+  const session = await ownerSession(request, params)
+  const body = checkedObject(await readJson(request), 'Body', ['version', 'post_id', 'rule_ids'])
+  if (!Number.isInteger(body.version)) throw bad('version must be the draft version that you want to judge')
+  const { rows } = await query(READ_CHECK, [params.id, session.uid])
+  const read = await openCheck(session, rows[0])
+  refuseOldVersion(read.stored, body.version)
+  const asked = chosenQuestions(body, read)
+  // Outside a transaction: Jev can take seconds. The draft and the rules are looked at again before anything is stored.
+  const entries = await jevEntries(session, read.draft, asked)
+  if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts))
+  return storeAnswers(session, params.id, body.version, 'jev', ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
+    const question = questions.find((one) => one.rule_id === id && one.rule_version === version)
+    if (!question) throw new HttpError(409, `${id} ${RULE_CHANGED}`, 'rule_changed')
+    const fresh = entries.get(id)
+    const old = before.find((one) => one.judge === 'jev' && one.rule_ref === id)
+    const kept = old ? liveEntries(old, question, draft).filter((one) => !fresh.some((entry) => entry.post_id === one.post_id)) : []
+    return { rule_ref: id, rule_version: version, body: { posts: [...kept, ...fresh] } }
+  }))
+}
+
 // ---- Text that is not a draft ------------------------------------------------------------------------------------
 
-/** POST /api/writing-rules/check with { posts: [text] }. Stores nothing. */
+/** The `judge` of a body: true when the caller asks for Jev. */
+function wantsJev({ judge = false }) {
+  if (typeof judge !== 'boolean') throw bad('judge must be true or false')
+  return judge
+}
+
+/** POST /api/writing-rules/check with { posts: [text], judge? }. Stores nothing. */
 async function checkTexts({ request }) {
   const session = await rulesSession(request)
-  const { posts } = checkedObject(await readJson(request), 'Body', ['posts'])
+  const body = checkedObject(await readJson(request), 'Body', ['posts', 'judge'])
+  const { posts } = body
+  const withJev = wantsJev(body)
   checkedList(posts, 'posts', 1, MAX_TEXTS).forEach((text, i) => {
     if (typeof text !== 'string' || text.length > MAX_TEXT) throw bad(`posts[${i}] must be text of at most ${MAX_TEXT} characters`)
   })
   const { rows } = await query(READ_RULES, [session.uid])
   refuseUnlessOn(rows[0])
   const rules = await openRules(session, rows[0].rules)
-  const { questions, ...result } = runRules(rules, { posts: posts.map((text, i) => ({ id: String(i + 1), text })) })
-  return json({ ...result, questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) })
+  const draft = { posts: posts.map((text, i) => ({ id: String(i + 1), text })) }
+  const { questions: found, ...result } = runRules(rules, draft)
+  const questions = found.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version }))
+  if (!withJev) return json({ ...result, questions })
+  const entries = await jevEntries(session, draft, questions)
+  const answersTo = (one) => (entries.has(one.rule_id) ? [shownJev({ judge: 'jev', rule_version: one.rule_version, created_at: Date.now(), body: { posts: entries.get(one.rule_id) } }, one, draft)] : [])
+  return json({ ...result, questions: questions.map((one) => ({ ...one, answers: answersTo(one) })) })
 }
 
 // ---- Testing rules on their examples -----------------------------------------------------------------------------
 
-/** { ids, verdicts } of a body: which rules to test, and the answers of a judge by rule id. */
+/** { ids, verdicts, judge } of a body: which rules to test, the answers of a judge by rule id, and whether to ask Jev. */
 function checkedTest(body) {
-  checkedObject(body, 'Body', ['ids', 'verdicts'])
+  checkedObject(body, 'Body', ['ids', 'verdicts', 'judge'])
   const { verdicts = [] } = body
+  const withJev = wantsJev(body)
+  if (withJev && body.verdicts !== undefined) throw bad('Send verdicts, or judge: true, not both')
   const ids = body.ids === undefined ? undefined : checkedList(body.ids, 'ids', 1, MAX_TEST_RULES).map((id, i) => {
     if (typeof id !== 'string') throw bad(`ids[${i}] must be the id of a writing rule`)
     return ruleIdOf(id)
@@ -226,7 +338,7 @@ function checkedTest(body) {
   })
   if (ids && [...byRule.keys()].some((id) => !ids.includes(id))) throw bad('verdicts must be about the rules in ids')
   if (byRule.size > MAX_TEST_RULES) throw bad(`verdicts can be about at most ${MAX_TEST_RULES} rules`)
-  return { ids: ids ? [...new Set(ids)] : byRule.size > 0 ? [...byRule.keys()] : undefined, byRule }
+  return { ids: ids ? [...new Set(ids)] : byRule.size > 0 ? [...byRule.keys()] : undefined, byRule, withJev }
 }
 
 /** The results of one question rule, in the order of its examples, from the answers of a judge. */
@@ -253,12 +365,13 @@ const forJudge = (rule) => ({
 })
 
 /**
- * POST /api/writing-rules/test with { ids?, verdicts? }. The app scores its own rules at once. A question comes back with its examples,
- * and a second call with the answers scores it. With no ids it takes the first rules that are on; `not_tested` has the ids of the rest.
+ * POST /api/writing-rules/test with { ids?, verdicts?, judge? }. The app scores its own rules at once. A question comes back with its
+ * examples, and a second call with the answers scores it; with judge: true Jev answers it at once. With no ids it takes the first
+ * rules that are on; `not_tested` has the ids of the rest.
  */
 async function testRules({ request }) {
   const session = await rulesSession(request)
-  const { ids, byRule } = checkedTest(await readJson(request))
+  const { ids, byRule, withJev } = checkedTest(await readJson(request))
   const { rows } = await query(READ_RULES, [session.uid])
   refuseUnlessOn(rows[0])
   const rules = await openRules(session, rows[0].rules)
@@ -267,12 +380,14 @@ async function testRules({ request }) {
   const wanted = ids ? ids.map((id) => rules.find((rule) => rule.id === id)) : rules.filter((rule) => rule.enabled)
   const tested = wanted.slice(0, MAX_TEST_RULES)
 
+  const byJev = withJev ? await judgeExamples(tested.filter(isQuestion), counterOf(session)) : new Map()
   const deadline = performance.now() + TEST_MS
   const results = []
   const questions = []
   for (const rule of tested) {
     const answers = byRule.get(rule.id)
     if (answers) results.push([rule, scored(rule, judgeOf(session), judgedResults(rule, answers))])
+    else if (byJev.has(rule.id)) results.push([rule, scored(rule, 'jev', byJev.get(rule.id))])
     else if (isQuestion(rule)) questions.push(forJudge(rule))
     else results.push([rule, scored(rule, 'app', runExamples(rule, { deadline }))])
   }
@@ -287,5 +402,6 @@ export const ruleCheckRoutes = [
   { method: 'POST', path: '/writing-rules/check', handler: checkTexts, ci: true },
   { method: 'POST', path: '/writing-rules/test', handler: testRules, ci: true },
   { method: 'GET', path: '/drafts/:id/rule-check', handler: readCheck, ci: true },
-  { method: 'POST', path: '/drafts/:id/rule-check/verdicts', handler: writeVerdicts, ci: true }
+  { method: 'POST', path: '/drafts/:id/rule-check/verdicts', handler: writeVerdicts, ci: true },
+  { method: 'POST', path: '/drafts/:id/rule-check/judge', handler: judgeDraft, ci: true }
 ]

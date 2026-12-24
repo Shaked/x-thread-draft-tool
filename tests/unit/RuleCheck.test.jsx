@@ -104,7 +104,7 @@ describe('Check rules', () => {
     await user.click(judge)
     expect(await screen.findByText('Failed. The chance that it passes is 12%.')).toBeInTheDocument()
     expect(ruleCheckApi.ask).toHaveBeenLastCalledWith('d1', { version: 3, post_id: 'p2' })
-    expect(screen.getByText('Some answers are missing or older than the draft')).toBeInTheDocument()
+    expect(screen.getByText('Judge the whole thread to complete this')).toBeInTheDocument()
     expect(screen.getByText('Out of date')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Too stiff/ }))
     await waitFor(() => expect(screen.getByLabelText('p1')).toHaveFocus())

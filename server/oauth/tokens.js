@@ -83,6 +83,11 @@ export async function cleanupExpired() {
   } catch (err) {
     console.error('[mcp] rate limit cleanup failed', err)
   }
+  try {
+    await query(`delete from judge_calls where day < now() - interval '8 days'`)
+  } catch (err) {
+    console.error('[judge] limit cleanup failed', err)
+  }
 }
 
 /**

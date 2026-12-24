@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { outcomeOf, placeIn } from '../../src/utils/writingRules/check.js'
+import { answerOf, outcomeOf, placeIn } from '../../src/utils/writingRules/check.js'
 
 describe('the rule check in words (#1053 Task 7)', () => {
   const none = { findings: [], counts: { errors: 0, warnings: 0 }, unfinished: [], truncated: false }
@@ -10,6 +10,15 @@ describe('the rule check in words (#1053 Task 7)', () => {
     expect(outcomeOf({ ...none, unfinished: ['r1'] })).toEqual({ tone: 'warning', text: '1 rule did not finish, so there may be more.' })
     expect(outcomeOf({ findings: [{}], counts: { errors: 1, warnings: 199 }, unfinished: ['r1', 'r2'], truncated: true }).text)
       .toBe('The app found at least 1 error and 199 warnings. 2 rules did not finish, so there may be more.')
+  })
+
+  it('never shows an answer that is open as passed', () => {
+    const jev = (status, result, one = result) => answerOf({ judge: 'jev', status, result, failures: [], posts: [{ post_id: 'a', result: one, probability: 0.95 }] }, [{ id: 'a', text: 'x' }])
+    expect(jev('current', 'pass')).toMatchObject({ judge: 'Jev', badge: 'Passed', partial: false, rows: [] })
+    expect(jev('partial', 'pass')).toMatchObject({ badge: 'Not complete', tone: 'neutral', partial: true })
+    expect(jev('partial', 'fail')).toMatchObject({ badge: 'Failed', partial: true })
+    expect(jev('outdated', 'pass', 'fail')).toMatchObject({ badge: 'Out of date', rows: [] })
+    expect(jev('current', 'unsure')).toMatchObject({ badge: 'Not sure', rows: [{ post_index: 1, text: 'Not sure if it passes.' }] })
   })
 
   it('finds the post and the words where they are now', () => {

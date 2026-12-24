@@ -14,6 +14,9 @@ export function findingsByPost(findings) {
 export function answerOf(answer, posts) {
   const placeOf = (id) => posts.findIndex((post) => post.id === id) + 1 || null
   const outdated = answer.status === 'outdated'
+  // Some posts were not judged, or were judged next to text that changed since: this is never shown as passed.
+  const partial = answer.status === 'partial'
+  const open = partial && answer.result !== 'fail'
   const fromWords = answer.failures.map(({ post_id, evidence, feedback }) => ({ post_id, post_index: placeOf(post_id), quote: evidence, text: feedback }))
   // Jev has no words, only how likely "yes" is.
   const fromPosts = (answer.judge === 'jev' ? answer.posts ?? [] : [])
@@ -21,9 +24,9 @@ export function answerOf(answer, posts) {
     .map(({ post_id, result, probability }) => ({ post_id, post_index: placeOf(post_id), quote: '', text: result === 'fail' ? `Failed. The chance that it passes is ${Math.round(probability * 100)}%.` : 'Not sure if it passes.' }))
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
-    badge: outdated ? 'Out of date' : RESULTS[answer.result],
-    tone: outdated ? 'neutral' : TONES[answer.result],
-    partial: answer.status === 'partial',
+    badge: outdated ? 'Out of date' : open ? 'Not complete' : RESULTS[answer.result],
+    tone: outdated || open ? 'neutral' : TONES[answer.result],
+    partial,
     rows: outdated ? [] : [...fromWords, ...fromPosts]
   }
 }

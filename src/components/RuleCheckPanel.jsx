@@ -139,7 +139,7 @@ function Question({ question, posts, onGo }) {
             <Inline>
               <span>{judge}</span>
               <Badge tone={tone}>{badge}</Badge>
-              {partial && <span className="rule-check__note">Some answers are missing or older than the draft</span>}
+              {partial && <span className="rule-check__note">Judge the whole thread to complete this</span>}
             </Inline>
             {rows.length > 0 && <Rows rows={rows.map((row) => ({ ...row, title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}` }))} onGo={onGo} />}
           </div>
