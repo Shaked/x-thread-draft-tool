@@ -225,6 +225,20 @@ describe('when Jev may not be asked, or does not answer', () => {
     expect(requests).toEqual([])
   })
 
+  it('signs in with the token of the request being answered, never an older one', async () => {
+    delete process.env.VERCEL_OIDC_TOKEN
+    const context = Symbol.for('@vercel/request-context')
+    try {
+      for (const token of ['token-of-one', 'token-of-two']) {
+        globalThis[context] = { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) }
+        expect((await judge()).status).toBe(200)
+      }
+    } finally {
+      delete globalThis[context]
+    }
+    expect(requests.map(({ init }) => init.headers.authorization)).toEqual(['Bearer token-of-one', 'Bearer token-of-two'])
+  })
+
   it('with no token the judge is off, says so, and the rest works', async () => {
     delete process.env.VERCEL_OIDC_TOKEN
     expect(await judge()).toMatchObject({ status: 503, code: 'judge_off' })

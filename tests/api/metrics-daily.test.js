@@ -265,7 +265,7 @@ describe('POST /api/ops/judge-examples: who may ask for the scores (#1053)', () 
 })
 
 describe('opsPathOpen: the /ops gate', () => {
-  it('returns exactly false for a caller that is not the metrics-daily workflow', async () => {
+  it('returns exactly false for a caller that is not the workflow of its path', async () => {
     const plain = new Request(`${BASE}/ops/metrics-daily`, { method: 'POST' })
     expect(await opsPathOpen(plain, '/ops/metrics-daily')).toBe(false)
     const wrongPath = new Request(`${BASE}/ops/other`, { method: 'POST', headers: { authorization: `Bearer ${await mint()}` } })

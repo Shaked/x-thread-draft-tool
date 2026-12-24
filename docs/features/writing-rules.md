@@ -29,7 +29,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - `POST /writing-rules/check` checks loose text and stores nothing.
   - `POST /writing-rules/test` scores rules on their examples, at most 20 in a call and all within one second for the app's own rules. A judge gets the examples of a question without what each should give. Counts are kept in `test_result` with the rule version tested, not for an unchanged default, and a reset clears them.
 - **Jev** (`server/judge/jev.js`, the only file that knows its API): TypeSafe's yes or no model, asked only when the caller asks. `POST /drafts/:id/rule-check/judge`, and `judge: true` on the check of loose text and on rule tests.
-  - No key: the call goes through Vercel's AI Gateway with the short-lived token that Vercel gives each request (project setting "OIDC"), and the Vercel team pays for it ($0.021 for a million tokens on 2026-12-24). Outside Vercel, where there is no token, these answer 503 `judge_off`, `judge_on` is false in `GET /writing-rules` and in a check, and all else works. The model is pinned.
+  - No key: the call goes through Vercel's AI Gateway with the short-lived token that Vercel gives each request (project setting "OIDC"), and the Vercel team pays for it from bought AI Gateway credits (Jev is not in the free tier; $0.021 for a million tokens until the end of 2026, then $0.042 by TypeSafe's list). Outside Vercel, where there is no token, these answer 503 `judge_off`, `judge_on` is false in `GET /writing-rules` and in a check, and all else works. The model is pinned.
   - It gives a probability and no words. 0.7 and up is `pass`, 0.3 and down is `fail`, between is `unsure`: never a pass, and the question stays in `unanswered`. A question that names `not_applicable` is asked twice, the second time whether that case applies.
   - A request holds only the text of the posts its questions are about, that an image or a quoted post is attached, and those questions. No title, picture, id or account. A one-post check sends one post, so Jev does not see what the thread explains elsewhere. A long thread takes more requests, at most 10 in a call, and then a question may see only some of the other posts.
   - Each post keeps its own result and digest, so one post can be judged again alone. `partial`: some posts in scope have no current result, or were judged next to posts that changed since (a source in the first post). The question stays in `unanswered` until the whole draft is judged again.
@@ -59,10 +59,11 @@ A user keeps a private list of writing rules, and a draft can be checked against
 Only the admin does these steps, on `/admin/flags`, section "Writing rules". No agent sets the audience to Everyone on Production.
 
 1. Set the value to on and leave the audience at Admin only.
-2. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
-3. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
-4. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
-5. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
+2. See that the Vercel team has AI Gateway credits. Without them every question to Jev ends in 502 `judge_failed`.
+3. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
+4. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
+5. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
+6. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
 
 To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
 

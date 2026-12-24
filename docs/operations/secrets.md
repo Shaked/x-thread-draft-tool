@@ -8,4 +8,5 @@ Before you add a key, look for a way without one, in this order:
 2. **A key that its owner replaces.** Vercel's integrations set and change `DATABASE_*` and `BLOB_*`.
 3. **A stored key**, only when the service offers nothing else. Ask Shaked first.
 
-This repository is public, so no workflow here reads a password vault: anyone who can push a workflow could read all of it.
+No workflow here reads the 1Password vault now. One that has to should get the vault's token from a GitHub environment that
+only `main` can use: this repository is public, and anyone who can push a branch can use a plain repository secret.
