@@ -1,6 +1,4 @@
 import { route } from '../server/router.js'
 
-export const GET = route
-export const POST = route
-export const PATCH = route
-export const DELETE = route
+// Vercel answers 405 itself for a method that is not exported here.
+export { route as GET, route as POST, route as PUT, route as PATCH, route as DELETE }
