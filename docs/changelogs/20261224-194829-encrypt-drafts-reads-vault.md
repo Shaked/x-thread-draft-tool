@@ -3,7 +3,7 @@
 - A check that the owner starts by hand now reads its database key from the password vault instead of a copy in GitHub.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pulls
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1081
 
 ## Technical details
 
