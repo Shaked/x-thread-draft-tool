@@ -1,0 +1,206 @@
+// A user's own writing rules (#1053; docs/features/writing-rules.md). Private to the user: every statement filters by the session's user id,
+// and another user's rule id is 404. The rule text is user text: sealed with the user's key on write when sealing is on, and bound to the
+// row's id. The default rules live in code (src/utils/writingRules/defaults.js): reading merges them in, and a row is written only when
+// the user changes one. Such a row's own id is never shown: a default is always `default:<key>`.
+import { query, transaction } from '../db.js'
+import { HttpError, json, readJson } from '../http.js'
+import { requireUser } from '../session.js'
+import { readValues, sealerFor } from '../data-keys.js'
+import { seal } from '../data-crypto.js'
+import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
+import { RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule } from '../../src/utils/writingRules/format.js'
+import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
+import { PatternError, compilePattern } from '../../src/utils/writingRules/pattern.js'
+import { isUuid } from './drafts.js'
+
+const MAX_CHANGES = 20
+const RULES_OFF = 'Writing rules are not turned on for this account.'
+const NO_RULE = 'is not a writing rule of this account'
+
+const FLAG = (userId) => `(select ${flagValueSql('off')} from users u ${flagJoin('writing_rules')} where u.id = ${userId})`
+const COLUMNS = ['id', 'default_key', 'enabled', 'body', 'version', 'test_result', 'position']
+// The flag and every rule, in one statement. A rule made later has a higher position.
+const READ_RULES = `select ${FLAG('$1')} as flag,
+  coalesce((select jsonb_agg(jsonb_build_object(${COLUMNS.map((name) => `'${name}', r.${name}`).join(', ')}) order by r.position, r.created_at, r.id)
+    from writing_rules r where r.user_id = $1), '[]'::jsonb) as rules`
+// Held for the whole change, so two changes sent together cannot pass the limit of rules or both write the first row of one default.
+const LOCK_USER = `select ${FLAG('o.id')} as flag from users o where o.id = $1 for no key update`
+const WRITE_RULES = `insert into writing_rules (id, user_id, default_key, enabled, body, version, position)
+  select x.id, $1, x.default_key, x.enabled, x.body, x.version, x.position
+    from jsonb_to_recordset($2::jsonb) as x(id uuid, default_key text, enabled boolean, body text, version int, position int)
+  on conflict (id) do update set enabled = excluded.enabled, body = excluded.body, version = excluded.version, updated_at = now()
+    where writing_rules.user_id = excluded.user_id`
+
+const bad = (message) => new HttpError(400, message)
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+const where = (session, rowId) => ({ userId: session.uid, draftId: '', postId: rowId, field: 'ruleBody' })
+
+async function rulesSession(request) {
+  const session = await requireUser(request)
+  if (session.viewAs) throw new HttpError(403, 'Viewing as cannot open writing rules.')
+  return session
+}
+
+function refuseUnlessOn(row) {
+  if (row?.flag !== 'on') throw new HttpError(403, RULES_OFF, 'writing_rules_off')
+}
+
+/** The checked content of a rule (every field of the format), with nothing the server adds. */
+const contentOf = (rule) => Object.fromEntries(RULE_FIELDS.map((key) => [key, rule[key]]))
+
+/** The rules of rows, opened: { rowId, id, default_key, ...content, version, test_result, position }. `run` is the transaction's own query inside one. */
+async function openRows(session, rows, run = query) {
+  const bodies = await readValues(session, rows.map((row) => [row.body, where(session, row.id)]), run)
+  return rows.map((row, i) => ({
+    rowId: row.id, id: row.default_key ? `default:${row.default_key}` : row.id, default_key: row.default_key,
+    ...JSON.parse(bodies[i]), enabled: row.enabled, version: row.version, test_result: row.test_result, position: row.position
+  }))
+}
+
+/** A rule as the API shows it. `changed` is true for a default the user changed, which can then be reset. */
+function shown(rule, withExamples) {
+  const { examples, ...content } = contentOf(rule)
+  const count = (expect) => examples.filter((one) => one.expect === expect).length
+  return {
+    id: rule.id, default_key: rule.default_key, ...content, example_counts: { pass: count('pass'), fail: count('fail') }, ...(withExamples ? { examples } : {}),
+    version: rule.version, changed: rule.default_key !== null && rule.rowId !== undefined, test_result: rule.test_result ?? null
+  }
+}
+
+const wantsExamples = (url) => url.searchParams.get('examples') === '1'
+
+/** GET /api/writing-rules: the defaults first, each as the user changed it, then the user's own rules in the order they were made. */
+async function listRules({ request, url }) {
+  const session = await rulesSession(request)
+  const { rows } = await query(READ_RULES, [session.uid])
+  refuseUnlessOn(rows[0])
+  const stored = await openRows(session, rows[0].rules)
+  const rules = [...defaultRules().map((rule) => stored.find((one) => one.default_key === rule.default_key) ?? rule), ...stored.filter((rule) => rule.default_key === null)]
+  return json({ rules: rules.map((rule) => shown(rule, wantsExamples(url))) })
+}
+
+// ---- Changing rules ----------------------------------------------------------------------------------------------
+
+/** The id of an item as the server knows it (a uuid in lower case), or a 400 that names the item. */
+function checkedId(id, item) {
+  if (typeof id !== 'string' || !(isUuid(id) || defaultKeyOf(id))) throw bad(`${item} must be the id of a writing rule`)
+  return defaultKeyOf(id) ? id : id.toLowerCase()
+}
+
+/** { save: [{ item, id?, version?, fields }], remove: [{ item, id }] } of a body. `item` is the place in the request, for errors. */
+function checkedChanges(body) {
+  if (!isObject(body)) throw bad('Body must be a JSON object')
+  const unknown = Object.keys(body).find((key) => key !== 'save' && key !== 'delete')
+  if (unknown !== undefined) throw bad('Body takes only save and delete')
+  const { save = [], delete: remove = [] } = body
+  if (!Array.isArray(save) || !Array.isArray(remove)) throw bad('save and delete must be lists')
+  if (save.length + remove.length < 1 || save.length + remove.length > MAX_CHANGES) throw bad(`Send 1 to ${MAX_CHANGES} changes in save and delete together`)
+  const changes = {
+    save: save.map((rule, i) => {
+      const item = `save[${i}]`
+      if (!isObject(rule)) throw bad(`${item} must be an object`)
+      const { id, version, ...fields } = rule
+      if (version !== undefined && (id === undefined || !Number.isInteger(version))) throw bad(`${item}.version must be the whole number you read, with the id of the rule`)
+      return { item, id: id === undefined ? undefined : checkedId(id, `${item}.id`), version, fields }
+    }),
+    remove: remove.map((id, i) => ({ item: `delete[${i}]`, id: checkedId(id, `delete[${i}]`) }))
+  }
+  const seen = new Set()
+  for (const { item, id } of [...changes.save, ...changes.remove]) {
+    if (id !== undefined && seen.has(id)) throw bad(`${item} names a rule that is already in this request`)
+    seen.add(id)
+  }
+  return changes
+}
+
+/** The new content of a rule, or a 400 that names the item and the field. */
+function checkedContent({ item, fields }, current) {
+  try {
+    const rule = checkRule(fields, current)
+    if (rule.config.matcher === 'regex') compilePattern(rule.config.pattern, rule.config.ignore_case)
+    return rule
+  } catch (error) {
+    if (error instanceof RuleFormatError) throw bad(`${item}: ${error.message}`)
+    if (error instanceof PatternError) throw bad(`${item}: config.pattern cannot be used: ${error.message}`)
+    throw error
+  }
+}
+
+/** The caller's key to seal with, or null. The key error of data-keys.js speaks of drafts. */
+async function ruleSealer(session) {
+  try {
+    return await sealerFor(session)
+  } catch (error) {
+    throw error instanceof HttpError && error.status === 503 ? new HttpError(503, 'Rules are briefly unavailable') : error
+  }
+}
+
+/** The rule as it will be after one save: with `write` true when a row has to be written. An unchanged rule keeps its version. */
+function nextRule(change, known, position) {
+  const current = change.id === undefined ? undefined : known.get(change.id)
+  if (change.id !== undefined && !current) throw new HttpError(404, `${change.item}.id ${NO_RULE}`)
+  if (change.version !== undefined && change.version !== current.version) {
+    throw new HttpError(412, `${change.item}: this rule changed since you read it. It is now version ${current.version}: read it again.`, 'rule_changed')
+  }
+  const content = checkedContent(change, current)
+  if (!current) {
+    const id = crypto.randomUUID()
+    return { rowId: id, id, default_key: null, ...content, version: 1, position, write: true }
+  }
+  if (JSON.stringify(content) === JSON.stringify(contentOf(current))) return current
+  return { ...current, rowId: current.rowId ?? crypto.randomUUID(), ...content, version: current.version + 1, position: current.position ?? 0, write: true }
+}
+
+/** The row of a rule, its text sealed for this user and this row when sealing is on. */
+async function rowOf(session, sealer, rule) {
+  const { enabled, ...rest } = contentOf(rule)
+  const body = JSON.stringify(rest)
+  return {
+    id: rule.rowId, default_key: rule.default_key, enabled, version: rule.version, position: rule.position,
+    body: sealer ? await seal(sealer, where(session, rule.rowId), body) : body
+  }
+}
+
+/** PATCH /api/writing-rules with { save: [rule], delete: [id] }: all of it or nothing. */
+async function changeRules({ request, url }) {
+  const session = await rulesSession(request)
+  const changes = checkedChanges(await readJson(request))
+  // Before the transaction, which holds the pool's one connection (as in server/routes/marks.js).
+  const sealer = await ruleSealer(session)
+  const { saved, deleted, reset } = await transaction(async (q) => {
+    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
+    const { rows } = await q(`select ${COLUMNS.join(', ')} from writing_rules where user_id = $1`, [session.uid])
+    const wanted = new Set([...changes.save, ...changes.remove].map((change) => change.id))
+    const stored = await openRows(session, rows.filter((row) => wanted.has(row.default_key ? `default:${row.default_key}` : row.id)), q)
+    const known = new Map([...defaultRules(), ...stored].map((rule) => [rule.id, rule]))
+
+    for (const { item, id } of changes.remove) if (!known.has(id)) throw new HttpError(404, `${item} ${NO_RULE}`)
+    const last = Math.max(0, ...rows.map((row) => row.position))
+    const next = changes.save.map((change, i) => nextRule(change, known, last + 1 + i))
+    const removed = changes.remove.map(({ id }) => known.get(id))
+    const own = (rules) => rules.filter((rule) => rule.default_key === null).length
+    const made = changes.save.filter((change) => change.id === undefined).length
+    if (made > 0 && own(rows) + made - own(removed) > RULE_LIMITS.rules) throw new HttpError(409, `An account can have ${RULE_LIMITS.rules} writing rules of its own. Delete some first.`, 'too_many')
+
+    const gone = removed.filter((rule) => rule.rowId !== undefined)
+    const written = next.filter((rule) => rule.write)
+    if (gone.length > 0) await q('delete from writing_rules where user_id = $1 and id = any($2::uuid[])', [session.uid, gone.map((rule) => rule.rowId)])
+    if (written.length > 0) await q(WRITE_RULES, [session.uid, JSON.stringify(await Promise.all(written.map((rule) => rowOf(session, sealer, rule))))])
+    // An answer was given for the rule as it was.
+    const outdated = [...gone, ...written].map((rule) => rule.id)
+    if (outdated.length > 0) await q('delete from draft_rule_verdicts where user_id = $1 and rule_ref = any($2::text[])', [session.uid, outdated])
+    const isDefault = (rule) => rule.default_key !== null
+    return {
+      saved: next,
+      deleted: removed.filter((rule) => !isDefault(rule)).map((rule) => rule.id),
+      reset: defaultRules().filter((rule) => removed.some((one) => one.id === rule.id))
+    }
+  })
+  const show = (rule) => shown(rule, wantsExamples(url))
+  return json({ saved: saved.map(show), deleted, reset: reset.map(show) })
+}
+
+export const writingRuleRoutes = [
+  { method: 'GET', path: '/writing-rules', handler: listRules, ci: true },
+  { method: 'PATCH', path: '/writing-rules', handler: changeRules, ci: true }
+]

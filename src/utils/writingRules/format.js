@@ -24,8 +24,8 @@ export const RULE_LIMITS = {
 
 export const CATEGORIES = ['vocabulary', 'formatting', 'structure', 'voice', 'sources_media', 'workflow']
 export const SCOPES = ['post', 'thread', 'first_post', 'second_post', 'last_post']
-const CHECK_TYPES = ['deterministic', 'llm_eval']
-const SEVERITIES = ['error', 'warning']
+export const CHECK_TYPES = ['deterministic', 'llm_eval']
+export const SEVERITIES = ['error', 'warning']
 
 /** A rule that does not fit the format. `field` is the path of the wrong value, for example `examples[2].posts`. */
 export class RuleFormatError extends Error {
@@ -152,7 +152,8 @@ function checkExample(value, field, assert) {
   }
 }
 
-const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'scope', 'check_type', 'severity', 'config', 'examples']
+/** The content of a rule: what a user writes. The server adds id, default_key and version. */
+export const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'scope', 'check_type', 'severity', 'config', 'examples']
 
 /**
  * The checked content of a rule: every field of RULE_FIELDS, with the defaults filled in. `input` holds the fields to set; `current`, when

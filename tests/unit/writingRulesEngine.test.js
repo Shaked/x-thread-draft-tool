@@ -41,6 +41,7 @@ describe('banned_words', () => {
     ['❤', 'I ❤️ this'],
     ['revolution', '⚠️revolution'],
     ['מהפכה', '✔️מהפכה'],
+    ['revolution', '✔\uFE0Erevolution'],
     ['1️⃣', 'step 1️⃣']
   ])('finds %s in "%s": a symbol may touch a letter, and a letter may touch a symbol', (word, text) => {
     expect(hits(words([word]), text)).toEqual([[1, word]])

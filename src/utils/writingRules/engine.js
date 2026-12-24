@@ -29,8 +29,9 @@ function inScope(posts, scope) {
 // Each one gets a run: { config, scope, posts (the ones in scope), total (posts in the draft), marks, tick, found }.
 // tick() stops the check when the time is up. found(message, at, start, end) records a finding: `at` is an entry of posts, or null for the thread.
 
-// A letter, digit or combining mark. The emoji selector (U+FE0F) and the keycap (U+20E3) are marks too, but belong to a symbol.
-const LETTER = /[\p{L}\p{N}]|(?![\uFE0F\u20E3])\p{M}/u
+// A letter, digit or combining mark. The two emoji selectors (U+FE0E, U+FE0F) and the keycap (U+20E3) are
+// marks too, but belong to a symbol.
+const LETTER = /[\p{L}\p{N}]|(?![\uFE0E\uFE0F\u20E3])\p{M}/u
 const HEBREW_PREFIXES = new Set('והבכלמש')
 const escaped = (word) => word.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\s+/g, '\\s+')
 
@@ -213,7 +214,8 @@ const byPlace = (a, b) => orLast(a.post_index) - orLast(b.post_index) || (a.star
 
 /**
  * Runs every enabled rule on a draft ({ posts }). `openMarks` are its marks as `marksOf` (src/utils/markAnchor.js) gives them, or null when
- * marks are not available. `deadline` is the time (of performance.now) at which it stops. The answer:
+ * marks are not available. `deadline` is the time (of performance.now) at which it stops, and
+ * `maxFindings` the number of findings at which it does. The answer:
  * - findings: what broke a mechanical rule, in post order. `post_index` starts at 1; `start` and `end` are UTF-16 offsets of the stored
  *   text and `match` is the text between them. A finding with no place in the text has null in all three; one about the thread has no post.
  * - questions: the question rules that apply, for a judge. `post_ids` is null when the question is about the whole thread.

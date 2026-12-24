@@ -128,6 +128,15 @@ describe('view as shows counts only (#385)', () => {
     expect((await db.pg.query('select count(*)::int as n from draft_marks')).rows[0].n).toBe(0)
   })
 
+  it('the writing rules routes answer 403 to a view-as caller, and a write changes nothing (#1053 Task 3)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const read = await call('GET', '/writing-rules', viewing)
+    expect([read.status, (await read.json()).error]).toEqual([403, 'Viewing as cannot open writing rules.'])
+    const write = await route(apiRequest('/api/writing-rules', { method: 'PATCH', body: { save: [{ id: 'default:voice', enabled: false }] }, cookie: viewing, headers: { 'x-xt-admin': '1' } }))
+    expect(write.status).toBe(403)
+    expect((await db.pg.query('select count(*)::int as n from writing_rules')).rows[0].n).toBe(0)
+  })
+
   it('the target\'s own session still sees everything', async () => {
     const own = await (await call('GET', `/drafts/${draft.id}`, aliceCookie, {})).json()
     expect(own.draft.title).toBe(`${MARK} title`)

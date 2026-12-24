@@ -33,6 +33,7 @@ const EXCLUDED = {
   'POST /drafts/:id/unlock': '#400: no tool: unlocking needs the user\'s key, which only the browser has',
   'POST /drafts/:id/marks': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
   'PATCH /drafts/:id/marks/:markId': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
+  '/writing-rules': '#1053: the four writing rules tools come in Task 5',
   'GET /share/:token': 'Public one-time read; the link is the product, not a tool',
   'GET /openapi.json': 'Documentation, not a user function',
   'GET /health': 'Health check, not a user function',

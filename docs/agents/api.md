@@ -449,6 +449,28 @@ The full picture (who sends which version, the editor, the 304 check): [docs/arc
   (`isError`) with the current `version`, telling you to call `get_draft` again. `add_post` takes an optional `post_id`: the same id and text
   again changes nothing; the same id with other text is a 409 tool error.
 
+## Writing rules (docs/features/writing-rules.md)
+
+A user's own rules for how to write, private to the account. Works only while the `writing_rules` flag is on for the account; otherwise `403` with `{"code":"writing_rules_off"}`. A rule is mechanical (`check_type: "deterministic"`) or a question for an AI (`llm_eval`). The format and its limits are in `/api/openapi.json` (`WritingRule`).
+
+```bash
+# The default rules, then the user's own. Examples come as counts; add ?examples=1 for the texts.
+curl -s $BASE/api/writing-rules -H "Authorization: Bearer $TOKEN"
+# → { "rules": [{ "id", "default_key", "title", ..., "example_counts", "version", "changed", "test_result" }] }
+
+# Up to 20 changes, all or nothing: a new rule, a default turned off, a rule deleted.
+curl -s -X PATCH $BASE/api/writing-rules -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "save": [
+    { "title": "No hype", "category": "vocabulary", "check_type": "deterministic", "config": { "matcher": "banned_words", "words": ["game changer"] } },
+    { "id": "default:voice", "enabled": false }
+  ],
+  "delete": ["RULE_ID"]
+}'
+# → { "saved": [rule], "deleted": [ids], "reset": [default rules that were deleted, as they are now] }
+```
+
+An error names the item and the field (`save[0]: config.words must be a list of 1 to 200 items`). `404`: not a rule of this account. `412` `rule_changed`: the optional `version` you sent is old. `409` `too_many`: over 100 rules of your own.
+
 ## Feature flags (#956)
 
 Ten feature flags (`look`, `components`, `share_views`, `encryption`, `header`, `marks`, `mark_brush`, `slim_header`, `writing_rules`, `mcp_write_card`) each have one audience, `none`, the owner's account only, or `all`, and one on-value, stored once on the server. Your account gets the on-value only when the audience covers it; otherwise it gets the flag's default. `GET /api/auth/me` returns `user.flags_covered` (whether the audience includes you) and `user.flags`, for example `{ "look": "default", "components": "default", "share_views": "off", "encryption": "shadow", "header": "right", "marks": "off", "mark_brush": "off", "slim_header": "off", "writing_rules": "off", "mcp_write_card": "get_draft_only" }`: those are the values you get, with the audience already applied. A client never decides the audience. The owner sets the audience and the value; every change is audited. No agent sets an audience to `all` on Production. Test with `tests/api/flag-audience.test.js`.
