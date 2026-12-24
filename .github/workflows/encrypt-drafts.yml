@@ -2,7 +2,7 @@ name: Encrypt drafts
 
 # E273 task H14 (#391), changed by #771: counts only. The job itself runs in the app (admin Keys page, POST /api/admin/encryption/job,
 # admin_encrypt_drafts), with the master keys that live only in Vercel (docs/operations/encrypt-drafts.md). This workflow keeps the
-# dry run: scripts/encrypt-drafts.mjs --dry-run against one environment's database. It changes nothing and needs no master key.
+# dry run: scripts/encrypt-drafts.mjs --dry-run against the production database. It changes nothing and needs no master key.
 # No DRAFT_MASTER_KEY_* secret is read here; the owner can delete any that are still set in the GitHub environments.
 #
 # The database address comes from 1Password (docs/operations/secrets.md): the item x-thread-draft-tool-DATABASE_URL_UNPOOLED,
@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           address=$(.github/op-secret.sh x-thread-draft-tool-DATABASE_URL_UNPOOLED)
-          echo "::add-mask::$address"
+          echo "::add-mask::${address//'%'/%25}"
           echo "address=$address" >> "$GITHUB_OUTPUT"
 
       # The dry run opens no key: it gets the database address only.

@@ -52,13 +52,17 @@ starts on a pull request or on a deployment keeps its stored copy: the vault is 
 
 ## Where each secret is
 
-1Password holds the original of every secret. GitHub keeps a copy only where a run cannot read the vault.
+This table covers only the secrets copied to 1Password on 2026-12-24. For these, the item in 1Password is the original.
 
 | Secret | Read from | Why |
 |---|---|---|
-| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml` | The workflow is started by hand on `main`. |
-| `NEON_API_KEY` | The copy in GitHub | `neon-preview-cleanup.yml` also runs on pull requests. |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | The copy in GitHub | The smoke and image tests start on a deployment. |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | The copy in GitHub | Notices start on pull requests, issues and deployments. The values equal the vault's `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`. |
+| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml`. The copy in GitHub, in `data-migrate.yml` | `encrypt-drafts.yml` is started by hand on `main`. `data-migrate.yml`, the old Supabase move, was not changed. |
+| `NEON_API_KEY` (`x-thread-draft-tool-NEON_API_KEY`) | The copy in GitHub | `neon-preview-cleanup.yml` also runs on pull requests. |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` (`x-thread-draft-tool-VERCEL_AUTOMATION_BYPASS_SECRET`) | The copy in GitHub | The smoke and image tests start on a deployment. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | The copy in GitHub | Most notices start on pull requests, issues and deployments. The values equal the vault's `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`. |
 
-When a value changes, change the item in 1Password first, then the copy.
+When one of these values changes, change the item in 1Password first, then every copy.
+
+Not in 1Password, so never delete one because of this page: the `SUPABASE_*` secrets, `BACKUP_PASSPHRASE` and
+`BLOB_READ_WRITE_TOKEN` (GitHub only, read by `supabase-backup.yml` and `data-migrate.yml`), `XT_SMOKE_TOKEN` and
+`XT_SMOKE_TOKEN_PRODUCTION` (GitHub only), and the `DRAFT_MASTER_KEY_*` keys (Vercel only).

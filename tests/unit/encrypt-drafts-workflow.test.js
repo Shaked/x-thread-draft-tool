@@ -21,7 +21,7 @@ describe('encrypt drafts workflow', () => {
   })
 
   it('masks the address and gives it to the dry run step only', () => {
-    expect(WORKFLOW).toMatch(/echo "::add-mask::\$address"\n\s+echo "address=\$address" >> "\$GITHUB_OUTPUT"/)
+    expect(WORKFLOW).toMatch(/echo "::add-mask::\$\{address\/\/'%'\/%25\}"\n\s+echo "address=\$address" >> "\$GITHUB_OUTPUT"/)
     expect(WORKFLOW).not.toMatch(/GITHUB_ENV/)
     expect(WORKFLOW.match(/steps\.vault\.outputs\.address/g)).toHaveLength(1)
   })

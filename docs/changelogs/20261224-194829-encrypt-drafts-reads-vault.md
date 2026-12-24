@@ -11,4 +11,4 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/1081
 `x-thread-draft-tool-DATABASE_URL_UNPOOLED`) in the `vault` environment, on `main` only, and passes it to the dry run
 step as a masked step output. The `target` input is gone: the GitHub environments `preview` and `production` and the
 repository all held the same address, so "preview" counted production drafts. Still a dry run only.
-`docs/operations/secrets.md` now lists where each secret is read from. No stored secret is deleted.
+`docs/operations/secrets.md` now lists where the secrets copied to 1Password are read from, and which ones are not in 1Password. No stored secret is deleted.
