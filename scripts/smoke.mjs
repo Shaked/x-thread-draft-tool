@@ -309,9 +309,10 @@ if (draft) {
 
     // The loop of a rule check on the deployed app, with nothing stood in (docs/operations/closed-loop.md): its key, the real Jev, its
     // storage. One request to Jev, about the two smoke posts, and a second only when the first got no answer (nothing is stored then).
-    // XT_EXPECT_JUDGE=1 (production) makes a check that cannot run a failure. A skip is printed as a skip, never as a pass.
-    const ruleCheck = await call('GET', `/api/drafts/${draft.id}/rule-check`, { expect: [200, 403], raw: true }).catch((error) => ({ status: 0, text: '{}', error }))
-    const check = JSON.parse(ruleCheck.text)
+    // XT_EXPECT_JUDGE=1 (production) makes a check that cannot run a failure. With the flag or the key off it is printed as a skip, not as a pass.
+    const ruleCheck = await call('GET', `/api/drafts/${draft.id}/rule-check`, { expect: [200, 403], raw: true })
+      .then((read) => ({ ...read, check: JSON.parse(read.text) })).catch((error) => ({ status: 0, check: {}, error }))
+    const { check } = ruleCheck
     const ruleOff = ruleCheck.status === 403 ? 'writing rules are off for this account' : ruleCheck.status === 200 && !check.judge_on && 'this server has no key for Jev'
     if (ruleOff && process.env.XT_EXPECT_JUDGE !== '1') console.log(`SKIP rule check: ${ruleOff}`)
     else await step('rule check: Jev judges the smoke draft, and its answers are stored', async () => {
