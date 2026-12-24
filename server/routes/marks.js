@@ -34,11 +34,13 @@ const MARK_COLUMNS = 'id, post_id, kind, start_at, end_at, quote, note, created_
 // changes). d.id and d.title are selected because openDraft opens sealed title and post values by draft id.
 const FLAG = `(select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = d.user_id) as marks_flag`
 const LOCK_DRAFT = `select d.id, d.title, d.posts, d.locked, d.is_published, ${FLAG} from drafts d where d.id = $1 and d.user_id = $2 for update of d`
-// GET: the draft, the flag and every mark in one statement.
-const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${FLAG},
+/** Two columns for a statement on `drafts d`: the `marks` flag of the owner and every mark, for openMarks. */
+export const MARKS_COLUMNS = `${FLAG},
   coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'post_id', m.post_id, 'kind', m.kind, 'start', m.start_at, 'end', m.end_at,
     'quote', m.quote, 'note', m.note, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.id)
-    from draft_marks m where m.draft_id = d.id), '[]'::jsonb) as marks
+    from draft_marks m where m.draft_id = d.id), '[]'::jsonb) as marks`
+// GET: the draft, the flag and every mark in one statement.
+const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS}
   from drafts d where d.id = $1 and d.user_id = $2`
 // Resolve: the owner check, the delete and the count of what is left, in one statement. The count sees the rows from before the delete.
 const RESOLVE_MARKS = `with owned as (select id from drafts where id = $1 and user_id = $2),
@@ -136,7 +138,7 @@ const shown = (mark) => ({
 })
 
 /** Opens the quote and the note of stored marks ({ id, quote, note, ... }); `run` is the transaction's query function inside one. */
-async function openMarks(session, draftId, marks, run = query) {
+export async function openMarks(session, draftId, marks, run = query) {
   const plain = await readValues(session, marks.flatMap((mark) => [[mark.quote, where(session, draftId, mark.id, 'markQuote')], [mark.note, where(session, draftId, mark.id, 'markNote')]]), run)
   return marks.map((mark, i) => ({ ...mark, quote: plain[2 * i], note: plain[2 * i + 1] }))
 }
@@ -183,7 +185,8 @@ function kindsOf(marks) {
   return kinds
 }
 
-async function ownerSession(request, params) {
+/** The caller, for a route that shows or takes the text of their own draft: view-as is 403, an id that is no uuid 404. */
+export async function ownerSession(request, params) {
   const session = await requireUser(request)
   redactForViewAs(session, 'open')
   if (!isUuid(params.id)) throw notFound()

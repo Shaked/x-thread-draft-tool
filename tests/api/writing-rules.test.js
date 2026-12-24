@@ -93,7 +93,7 @@ describe('changing', () => {
     expect(await rows()).toEqual(before)
   })
 
-  it('keeps a changed default under its own id, above the version in code, and resets it on delete', async () => {
+  it('keeps a changed default under its own id, above the version in code, and resets it on delete with a new version', async () => {
     const [saved] = (await change({ save: [{ id: 'default:voice', enabled: false, version: 1 }] })).saved
     expect(saved).toMatchObject({ id: 'default:voice', default_key: 'voice', enabled: false, version: 2, changed: true })
     const all = await list()
@@ -108,8 +108,19 @@ describe('changing', () => {
 
     const { deleted, reset } = await change({ delete: ['default:voice', 'default:clarity'] })
     expect(deleted).toEqual([])
-    expect(reset.map((rule) => [rule.id, rule.version, rule.changed, rule.enabled])).toEqual([['default:voice', 1, false, true], ['default:clarity', 1, false, true]])
-    expect(await rows()).toEqual([])
+    expect(reset.map((rule) => [rule.id, rule.version, rule.changed, rule.enabled])).toEqual([['default:voice', 4, false, true], ['default:clarity', 1, false, true]])
+    expect((await list())[1]).toEqual(reset[0])
+    expect((await rows()).map((one) => [one.default_key, one.body])).toEqual([['voice', '']])
+  })
+
+  it('never uses the version number of a default again after a reset: an old answer or an old save cannot pass for a current one', async () => {
+    const save = async (rule) => (await change({ save: [{ id: 'default:voice', ...rule }] }))
+    expect((await save({ title: 'First' })).saved[0].version).toBe(2)
+    expect((await change({ delete: ['default:voice'] })).reset[0]).toMatchObject({ version: 3, title: defaultRules()[1].title })
+    expect((await change({ delete: ['default:voice'] })).reset[0].version).toBe(3)
+    expect((await save({ title: 'Second' })).saved[0]).toMatchObject({ version: 4, changed: true })
+    expect(await save({ title: 'Stale', version: 2 })).toMatchObject({ status: 412, code: 'rule_changed' })
+    expect(await find('default:voice')).toMatchObject({ title: 'Second', version: 4 })
   })
 
   it('deletes the stored answers of a rule that was changed, reset or deleted, and of no other rule or user', async () => {

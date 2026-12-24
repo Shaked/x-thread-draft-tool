@@ -43,7 +43,9 @@ const CASES = {
   'GET /drafts/:id/marks': {},
   'POST /drafts/:id/marks': { body: { post_id: POST_ID, start: 0, end: 5, quote: 'hello', kind: 'hebrew' } },
   'POST /drafts/:id/marks/resolve': { body: { ids: ['00000000-0000-4000-8000-0000000000aa'] } },
-  'PATCH /drafts/:id/marks/:markId': { body: { kind: 'voice' } }
+  'PATCH /drafts/:id/marks/:markId': { body: { kind: 'voice' } },
+  'GET /drafts/:id/rule-check': {},
+  'POST /drafts/:id/rule-check/verdicts': { body: { version: 1, verdicts: [{ rule_id: 'default:voice', rule_version: 1, result: 'pass' }] } }
 }
 
 const draftRoutes = ROUTES.filter((entry) => entry.path.startsWith('/drafts/:id'))
@@ -104,6 +106,10 @@ describe('tenant isolation on /drafts/:id routes', () => {
     await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
     await db.pg.query("insert into draft_marks (id, draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, $3, $4, 'hebrew', 0, 5, 'hello')", [MARK_ID, draft.id, alice.id, POST_ID])
     const marks = await db.pg.query('select * from draft_marks where draft_id = $1', [draft.id])
+    // The same for an answer to one of alice's writing rules (#1053).
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into draft_rule_verdicts (draft_id, user_id, rule_ref, judge, rule_version, body) values ($1, $2, 'default:voice', 'web', 1, 'alice answer')", [draft.id, alice.id])
+    const answers = await db.pg.query('select * from draft_rule_verdicts')
     const before = await db.pg.query('select * from drafts where id = $1', [draft.id])
     const shares = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
 
@@ -113,6 +119,7 @@ describe('tenant isolation on /drafts/:id routes', () => {
     const after = await db.pg.query('select * from drafts where id = $1', [draft.id])
     expect(after.rows).toEqual(before.rows)
     expect((await db.pg.query('select * from draft_marks where draft_id = $1', [draft.id])).rows).toEqual(marks.rows)
+    expect((await db.pg.query('select * from draft_rule_verdicts')).rows).toEqual(answers.rows)
     const sharesAfter = await db.pg.query('select count(*)::int as n from share_tokens where draft_id = $1', [draft.id])
     expect(sharesAfter.rows[0].n).toBe(shares.rows[0].n)
     const views = await db.pg.query('select count(*)::int as n from share_link_views where draft_id = $1', [draft.id])
