@@ -4,7 +4,7 @@
 - An AI app can answer the questions that the app cannot measure, and quote the words that need work. Answers are deleted when the draft is locked.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1058
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1059
 Screenshot: not needed, nothing on screen changed
 
 ## Technical details
