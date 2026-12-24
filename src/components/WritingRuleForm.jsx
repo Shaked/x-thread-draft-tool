@@ -6,6 +6,8 @@ import {
   AI, CHECKERS, CHECKS, EXPECTS, LEVELS, MUSTS, NEW_CATEGORY, NUMBERS, PRESENCES, SCOPE_OPTIONS,
   categoryLabel, countsThread, errorOf, formOf, hasMarks, newExample, newPost, ruleOf
 } from '../utils/writingRules/form'
+import { forgetForm, keepForm, keptForm } from '../utils/writingRules/unsaved'
+import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
 import Checkbox from '../ui/Checkbox'
@@ -23,9 +25,57 @@ import Stack from '../ui/Stack'
 import Textarea from '../ui/Textarea'
 import { useToast } from '../ui/Toast'
 
+const NOT_SAVED = 'Rule not saved. Open it again to go on.'
 const REMOVE = {
   delete: { label: 'Delete rule', done: 'Rule deleted', title: 'Delete this rule?', body: 'You cannot undo this.' },
   reset: { label: 'Reset rule', done: 'Rule reset', title: 'Reset this rule?', body: 'Your changes to this rule are lost.' }
+}
+
+// The keys of examples and posts are made anew each time a rule is opened.
+const textOf = (form) => JSON.stringify(form, (key, value) => (key === 'key' ? undefined : value))
+
+/**
+ * The form, kept (unsaved.js) while it differs from the saved rule. Leaving is never asked about: a swipe back on a phone cannot be
+ * stopped, so the text waits for the next time this rule is opened. `send(call)` runs a save or a delete: the text is not kept while it
+ * runs, and is kept again when it fails.
+ */
+function useKeptForm(rule) {
+  const toast = useToast()
+  const id = rule?.id ?? 'new'
+  const [saved] = useState(() => ({ form: formOf(rule), version: rule?.version }))
+  const [kept] = useState(() => keptForm(id))
+  const [form, setForm] = useState((kept ?? saved).form)
+  const [restored, setRestored] = useState(kept !== undefined)
+  const { version } = restored ? kept : saved
+  const changed = textOf(form) !== textOf(saved.form)
+  const open = useRef(false)
+
+  useEffect(() => {
+    if (changed) keepForm(id, { form, version })
+    else forgetForm(id)
+  }, [changed, form, id, version])
+  useEffect(() => {
+    open.current = true
+    return () => {
+      open.current = false
+      if (keptForm(id)) toast({ message: NOT_SAVED })
+    }
+  }, [id, toast])
+
+  const send = async (call) => {
+    const sent = forgetForm(id)
+    try {
+      await call(version)
+    } catch (failed) {
+      if (sent && !keptForm(id)) keepForm(id, sent)
+      throw failed
+    }
+  }
+  const discard = () => {
+    setForm(saved.form)
+    setRestored(false)
+  }
+  return { form, setForm, restored, discard, send, forget: () => forgetForm(id), isOpen: () => open.current }
 }
 
 /** Adds a rule, or edits `rule` (read with its examples). `onReload` reads the rules again after a change made elsewhere. */
@@ -34,7 +84,7 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
   const toast = useToast()
   const navigate = useNavigate()
   const box = useRef(null)
-  const [form, setForm] = useState(() => formOf(rule))
+  const { form, setForm, restored, discard, send, forget, isOpen } = useKeptForm(rule)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const change = (fields) => setForm((now) => ({ ...now, ...fields }))
@@ -46,14 +96,24 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
     if (error) box.current?.querySelector('[aria-invalid="true"]')?.focus()
   }, [error])
 
+  // The button that had the focus goes away with its message.
+  const wasRestored = useRef(restored)
+  useEffect(() => {
+    if (wasRestored.current && !restored) box.current?.querySelector('input')?.focus()
+    wasRestored.current = restored
+  }, [restored])
+
   const refuse = (message) => {
     const found = errorOf(message)
     setError(found)
     if (found.field === null) toast({ message: found.text, tone: 'danger' })
   }
 
+  // The person can leave while the answer is on its way: then the page they are on stays.
   const leave = (message) => {
     toast({ message, tone: 'success' })
+    if (!isOpen()) return
+    forget()
     navigate(listPath)
   }
 
@@ -70,17 +130,26 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
     }
     setBusy(true)
     try {
-      await writingRulesApi.save(rule ? { id: rule.id, version: rule.version, ...fields } : fields)
+      await send((version) => writingRulesApi.save(rule ? { id: rule.id, version, ...fields } : fields))
       leave('Rule saved')
     } catch (failed) {
+      if (!isOpen()) return toast({ message: NOT_SAVED, tone: 'danger' })
       setBusy(false)
       if (failed.status === 412) {
         const newest = await ask({ title: 'This rule changed elsewhere', body: 'Load the newest version? What you typed here is lost.', confirmLabel: 'Load newest', tone: 'danger' })
-        if (newest) onReload()
+        if (newest) {
+          forget()
+          onReload()
+        }
       } else if (failed.status === 404) refuse('This rule does not exist any more.')
       else if (failed.status >= 400 && failed.status < 500) refuse(failed.message)
       else toast({ message: 'Could not save the rule. Try again.', tone: 'danger' })
     }
+  }
+
+  const discardAll = async () => {
+    if (!(await ask({ title: 'Discard your changes?', body: 'You cannot undo this.', confirmLabel: 'Discard changes', tone: 'danger' }))) return
+    discard()
   }
 
   const removal = rule && (rule.default_key === null ? REMOVE.delete : rule.changed ? REMOVE.reset : null)
@@ -88,7 +157,7 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
     if (busy || !(await ask({ title: removal.title, body: removal.body, confirmLabel: removal.label, tone: 'danger' }))) return
     setBusy(true)
     try {
-      await writingRulesApi.remove(rule.id)
+      await send(() => writingRulesApi.remove(rule.id))
       leave(removal.done)
     } catch (failed) {
       // Already deleted somewhere else.
@@ -109,6 +178,9 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
       <div ref={box}>
         <Stack gap={8}>
           <Stack gap={4}>
+            {restored && (
+              <Banner actions={<Button size="sm" variant="danger-quiet" onClick={discardAll}>Discard changes</Button>}>These changes are not saved yet.</Banner>
+            )}
             <Field label="Name" error={errorAt('title')}>
               <Input value={form.title} maxLength={RULE_LIMITS.title} onChange={set('title')} />
             </Field>
