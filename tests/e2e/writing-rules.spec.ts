@@ -208,14 +208,15 @@ test('full run: an AI app adds a rule and checks a draft, its owner sees both on
 // With XT_REAL_JEV=1 the local API asks the real Jev (workflow "Rule check with the real Jev"); else the stand-in. The texts are ours.
 const REAL = process.env.XT_REAL_JEV === '1'
 const BADGES = { pass: 'Passed', fail: 'Failed', unsure: 'Not sure', not_applicable: 'Does not apply' }
-type Answer = { judge: string, status: 'current' | 'partial' | 'outdated', result: keyof typeof BADGES, posts: { result: string }[] | null }
+type Answer = { judge: string, status: 'current' | 'partial' | 'outdated', result: keyof typeof BADGES, posts: { post_id: string, result: string }[] | null }
 type Check = { findings: unknown[], unfinished: unknown[], questions: { rule_id: string, title: string, answers: Answer[] }[] }
 
 /** The outcome of a whole check, worked out here from the API's answer and not by the app: problems, open (something has no full answer) or clear. */
 const outcomeOf = ({ findings, unfinished, questions }: Check) => {
   const answers = questions.flatMap((one) => one.answers)
   if (findings.length > 0 || answers.some((one) => one.status !== 'outdated' && (one.result === 'fail' || one.result === 'unsure'))) return 'problems'
-  const settled = questions.every((one) => one.answers.length > 0 && one.answers.every((answer) => answer.status === 'current'))
+  // As the server's own `unanswered`: a question is settled by one current answer that is sure. An old answer beside it changes nothing.
+  const settled = questions.every((one) => one.answers.some((answer) => answer.status === 'current' && (answer.result === 'pass' || answer.result === 'not_applicable')))
   return unfinished.length === 0 && settled ? 'clear' : 'open'
 }
 
@@ -230,9 +231,12 @@ const panelAgrees = async (page: Page, request: APIRequestContext, cookie: strin
     for (const { status, result, posts } of answers.filter((one) => one.status !== 'outdated')) {
       const badge = status === 'partial' && result !== 'fail' ? 'Not complete' : BADGES[result]
       await expect(block.getByText(badge, { exact: true }), `${title}: ${result}`).toBeVisible()
-      // Every post that did not pass has its row, and an answer about the whole thread has one too.
-      const rows = (posts ?? []).filter((one) => one.result === 'fail' || one.result === 'unsure').length
-      if (result === 'fail' || result === 'unsure') expect(await block.locator('.rule-check__rows > li').count(), `${title}: rows that say where`).toBeGreaterThanOrEqual(Math.max(rows, 1))
+      // Whatever did not pass has a row that says where, an answer about the whole thread too, and every such post has its button
+      // (posts with the same result share one row). The posts of these drafts are p1, p2 and so on.
+      if (result === 'fail' || result === 'unsure') expect(await block.locator('.rule-check__rows > li').count(), `${title}: a row that says where`).toBeGreaterThanOrEqual(1)
+      for (const post of (posts ?? []).filter((one) => one.result === 'fail' || one.result === 'unsure')) {
+        await expect(block.getByRole('button', { name: new RegExp(`Post ${post.post_id.slice(1)}\\b`) }).first(), `${title}: post ${post.post_id}`).toBeVisible()
+      }
     }
   }
   return check
@@ -286,6 +290,7 @@ test('the panel says what the check says, before Jev, after one post and after t
     await expect(voice.getByRole('button', { name: /Post 3.*Not sure if it passes\./ })).toBeVisible()
     const thread = panel.locator('.rule-check__question').filter({ has: page.getByText('The thread holds together', { exact: true }) })
     await expect(thread.locator('.rule-check__rows').getByText('The whole thread')).toBeVisible()
+    await expect(panel.locator('.rule-check__question').first().getByText('Failed', { exact: true }), 'what failed comes first').toBeVisible()
 
     // A draft that Jev passes whole is the only one that the panel may call clear.
     const fine = await make(['A plain post about tests.', 'Another plain post.'])
