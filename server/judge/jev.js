@@ -42,7 +42,7 @@ const tooMuch = (message) => new HttpError(413, message, 'too_long_to_judge')
 /** `request` with one more thing to judge: a post, or the whole thread when `index` is null. The caller looks at the size before it keeps it. */
 function withItem(request, thread, name, { id, question, index }) {
   const wanted = index === null ? thread.map((_, i) => i) : [index]
-  const at = index === null ? `Look at the whole thread: ${wanted.map(name).join(', ')}, in this order.` : `Look only at ${name(index)}, one post of a thread.`
+  const at = index === null ? `Look at the whole thread: ${wanted.map(name).join(', ')}, in this order.` : `Judge only ${name(index)}. The other posts named ${name(index).replace(/\d+$/, '')} are of the same thread, in order: use them only where the question needs the thread.`
   const asked = { passes: passes(at, question), ...(question.includes('not_applicable') ? { skip: doesNotApply(at, question) } : {}) }
   const added = wanted.filter((i) => !request.state.has(name(i))).map((i) => [name(i), statePost(thread[i])])
   const stateSize = request.stateSize + added.reduce((sum, post) => sum + tokens(post) + 5, 0)

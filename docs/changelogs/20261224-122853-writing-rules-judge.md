@@ -1,11 +1,12 @@
 # The API can ask for a quick yes or no check of a draft
 
-- With the Writing rules switch on, a person or an AI app can ask an outside service, Jev by TypeSafe, whether a post or a thread follows the writing rules. The answer is yes, no or unsure, with how likely it is. The switch is still off, and the check needs a key that is not set yet.
-- Text is sent only when someone asks, and never from a locked draft. The privacy page says so. There is a daily limit.
+- With the Writing rules switch on, you or an AI app can ask Jev, an outside service, if a post follows your writing rules. It says yes, no or unsure.
+- The switch is still off, and the check needs a key that is not set yet.
+- Text is sent only when someone asks, and never from a locked draft. The privacy page says so.
 
 Area: Drafts
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1060
-Screenshot: not needed, only text on the privacy page changed
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1061
+Screens: /privacy
 
 ## Technical details
 

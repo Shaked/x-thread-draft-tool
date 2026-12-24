@@ -1,5 +1,6 @@
 // @vitest-environment node
 // #1053 Task 4.1: asking Jev, the outside judge. Jev is a stand-in for fetch: no test calls the network. Real route(), real SQL (PGlite).
+import { inspect } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
@@ -82,9 +83,11 @@ describe('asking Jev about a draft', () => {
   })
 
   it('sends the pinned model, the key in the header, and only text: no title, picture address, id or account', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
     await judge()
     expect(requests).toHaveLength(1)
     const [{ url, init, body }] = requests
+    expect(timeout).toHaveBeenCalledWith(10_000)
     expect(url).toBe('https://api.typesafe.ai/v1/systemone')
     expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${KEY}` } })
     expect(body.model).toMatch(/^jev-\d+\.\d+\.\d+$/)
@@ -131,7 +134,7 @@ describe('asking Jev about a draft', () => {
     const { version } = await read()
     const check = await judge({ version, post_id: 'p2' })
     expect(Object.keys(requests[1].body.state)).toEqual(['post_1_2'])
-    expect(requests[1].init.body).not.toMatch(/first-text|third-text|whole thread/)
+    expect(requests[1].init.body).not.toMatch(/first-text|third-text|whole thread|post_1_1|post_1_3/)
     expect(answerOf(check, 'default:voice')).toMatchObject({ status: 'current', result: 'fail', posts: [{ post_id: 'p1', result: 'pass' }, { post_id: 'p2', result: 'fail' }, { post_id: 'p3', result: 'pass' }] })
     expect(answerOf(check, 'default:clarity')).toMatchObject({ status: 'partial', result: 'fail', posts: [{ post_id: 'p2' }] })
     expect(answerOf(check, 'default:thread_structure')).toBeUndefined()
@@ -168,6 +171,10 @@ describe('asking Jev about a draft', () => {
     expect((await counts())[0].calls).toBe(requests.length)
     const sent = requests.length
     expect(await judge({ rule_ids: ['default:thread_structure'] })).toMatchObject({ status: 413, code: 'too_long_to_judge' })
+    expect(await judge({ rule_ids: QUESTIONS.filter((id) => id !== 'default:thread_structure') })).toMatchObject({ status: 413, error: expect.stringContaining('too much for the judge at once') })
+    // Ten of these posts fit in a request, but not next to one question.
+    draft = await db.insertDraft(carol.id, { posts: long.slice(0, 10) })
+    expect(await judge({ rule_ids: ['default:thread_structure'] })).toMatchObject({ status: 413, error: expect.stringContaining('too long for the judge') })
     expect(requests).toHaveLength(sent)
   })
 
@@ -212,6 +219,7 @@ describe('when Jev may not be asked, or does not answer', () => {
     ['text that is not JSON', async () => new Response('second-text')],
     ['no answers', async () => Response.json({})],
     ['null', async () => Response.json(null)],
+    ['a refusal that holds answers', async (...args) => new Response(await (await jev(...args)).text(), { status: 429 })],
     ['a missing answer', answers(undefined)],
     ['a word for a number', answers({ noul: '0.9' })],
     ['a number over 1', answers({ noul: 7 })]
@@ -220,7 +228,7 @@ describe('when Jev may not be asked, or does not answer', () => {
     const logs = ['log', 'warn', 'error', 'info'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
     expect(await judge()).toMatchObject({ status: 502, code: 'judge_failed' })
     expect(await rows()).toEqual([])
-    const logged = JSON.stringify(logs.map((spy) => spy.mock.calls))
+    const logged = inspect(logs.map((spy) => spy.mock.calls), { depth: null }) // unlike JSON, it shows what an Error says
     expect(logged).toContain('[judge] failed')
     expect(logged).not.toMatch(/-text|fake-key|secret-title/)
   })
