@@ -235,7 +235,6 @@ The editor loads a draft from the server. When that fails for a reason other tha
 - `X_CLIENT_ID`, `X_CLIENT_SECRET` - optional, X OAuth 2.0 app (Sign in with X); without them the X button does not show. Steps: [docs/operations/x-sign-in.md](./docs/operations/x-sign-in.md)
 - `SESSION_SECRET` - 32+ random bytes, e.g. `openssl rand -base64 48`
 - `PUBLIC_APP_URL` - Public origin of the deployment, no trailing slash
-- `TYPESAFE_API_KEY` - optional, TypeSafe key for quick yes or no checks against writing rules; without it those checks answer "not set up"
 
 ### Setup
 

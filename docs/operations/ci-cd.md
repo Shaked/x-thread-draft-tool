@@ -14,7 +14,6 @@
 - `.github/workflows/supabase-backup.yml`: manual, encrypted backup of Supabase (pre-migration). Kept until Supabase is deleted.
 - `.github/workflows/data-migrate.yml`: manual copy of Supabase data into Neon and Blob. Dry run unless `apply` is set.
 - `.github/workflows/encrypt-drafts.yml`: manual run of `scripts/encrypt-drafts.mjs` (#391) against the `preview` or `production` environment: dry run, apply in batches, verify, restore. Counts only in the log. Runbook: `docs/operations/encrypt-drafts.md`.
-- `.github/workflows/sync-secrets.yml`: manual copy of named secrets from 1Password to Vercel. Guide: `docs/operations/secrets.md`.
 - Removed: `keep-supabase-alive.yml` (Neon Free does not pause) and `supabase-deploy.yml`.
 
 ## Speed metrics

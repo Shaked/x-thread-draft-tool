@@ -4,7 +4,7 @@
 //
 //   npm run dev:api                      # http://127.0.0.1:8787 (PORT to change)
 //   npm run dev:api -- --fake-github     # device flow auto-approves without github.com
-//   npm run dev:api -- --fake-jev       # the judge of writing rules answers without typesafe.ai: a post with "jev-fail" fails
+//   npm run dev:api -- --fake-jev       # the judge of writing rules answers without the network: a post with "jev-fail" fails
 //   npm run dev:api -- --data-dir .dev-db
 //
 // Dev-only routes (/api/dev/*) are answered here, before route() runs. Nothing under server/
@@ -113,10 +113,10 @@ if (fakeGithub) {
 // --- Jev: optional stand-in for the judge of writing rules (server/judge/jev.js) ---
 // Says yes to every question, except when a post that the question names has the word "jev-fail" in it.
 if (fakeJev) {
-  process.env.TYPESAFE_API_KEY = 'fake-key-for-dev'
+  process.env.VERCEL_OIDC_TOKEN = 'fake-token-for-dev'
   const realFetch = globalThis.fetch
   globalThis.fetch = async (input, init) => {
-    if (new URL(String(input?.url ?? input)).host !== 'api.typesafe.ai') return realFetch(input, init)
+    if (new URL(String(input?.url ?? input)).host !== 'ai-gateway.vercel.sh') return realFetch(input, init)
     const { model, state, questions } = JSON.parse(init.body)
     const chance = ([name, { instructions }]) => {
       if (name.startsWith('skip')) return 0.1

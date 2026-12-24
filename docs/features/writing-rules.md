@@ -29,13 +29,13 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - `POST /writing-rules/check` checks loose text and stores nothing.
   - `POST /writing-rules/test` scores rules on their examples, at most 20 in a call and all within one second for the app's own rules. A judge gets the examples of a question without what each should give. Counts are kept in `test_result` with the rule version tested, not for an unchanged default, and a reset clears them.
 - **Jev** (`server/judge/jev.js`, the only file that knows its API): TypeSafe's yes or no model, asked only when the caller asks. `POST /drafts/:id/rule-check/judge`, and `judge: true` on the check of loose text and on rule tests.
-  - Key `TYPESAFE_API_KEY`, copied from 1Password to Vercel by the workflow "Sync secrets" (`docs/operations/secrets.md`). Without it these answer 503 `judge_off`, `judge_on` is false in `GET /writing-rules` and in a check, and all else works. The model is pinned.
+  - No key: the call goes through Vercel's AI Gateway with the short-lived token that Vercel gives each request (project setting "OIDC"), and the Vercel team pays for it ($0.021 for a million tokens on 2026-12-24). Outside Vercel, where there is no token, these answer 503 `judge_off`, `judge_on` is false in `GET /writing-rules` and in a check, and all else works. The model is pinned.
   - It gives a probability and no words. 0.7 and up is `pass`, 0.3 and down is `fail`, between is `unsure`: never a pass, and the question stays in `unanswered`. A question that names `not_applicable` is asked twice, the second time whether that case applies.
   - A request holds only the text of the posts its questions are about, that an image or a quoted post is attached, and those questions. No title, picture, id or account. A one-post check sends one post, so Jev does not see what the thread explains elsewhere. A long thread takes more requests, at most 10 in a call, and then a question may see only some of the other posts.
   - Each post keeps its own result and digest, so one post can be judged again alone. `partial`: some posts in scope have no current result, or were judged next to posts that changed since (a source in the first post). The question stays in `unanswered` until the whole draft is judged again.
   - Jev is asked outside the transaction. Then the draft version, the lock and the rule versions are checked again, with the user's row and the draft's row locked, so a rule cannot change while its answer is stored; if one changed, nothing is stored. Any failure or incomplete answer is an error (502), never a pass, and only its name and code are logged. All within 10 seconds.
   - Limits (`server/judge/limits.js`, table `judge_calls`): 200 requests a day for a user and 2,000 for the app, counted before they are sent. A request refused because the app's day is full does not count for the user. Rows go after 8 days.
-  - Quality is not measured yet, Hebrew included: TypeSafe's documentation does not name Hebrew. `scripts/judge-examples.mjs` scores the default questions on English and Hebrew examples; the workflow "Judge examples" runs it and reads the key from 1Password. Do this before the flag goes to anyone but the admin.
+  - Quality is not measured yet, Hebrew included: TypeSafe's documentation does not name Hebrew. `server/judge/examples.js` scores the default questions on English and Hebrew examples; the workflow "Judge examples" asks the deployed app for it at `POST /ops/judge-examples` with its GitHub OIDC token. Do this before the flag goes to anyone but the admin.
 - **AI apps** (`server/mcp/rules-tools.js`): `get_writing_rules`, `edit_writing_rules`, `check_writing_rules` and `test_writing_rules`, over the REST routes above.
   - Listed and callable only while the flag is on for the account. The flag is read with the token, in the same statement; the list is then `cacheScope: 'private'`. Calls count for the rate limit either way.
   - Results are shorter than the REST answers: open questions in full, answered ones as a line, at most 50 findings, only the wrong examples of a test. The check never holds the draft's posts, only the words that broke a rule, cut at 100 characters. Rule examples come with `full: true`.
@@ -52,18 +52,17 @@ A user keeps a private list of writing rules, and a draft can be checked against
 - **Check rules in the editor** (`src/components/RuleCheck.jsx`, `RuleCheckPanel.jsx`, loaded when opened; words in `src/utils/writingRules/check.js`): a button beside the Lock button while the flag is on, not on a published draft, in mark mode or on this browser's offline copy.
   - It saves pending edits, then shows the check: the app's findings by post, then each question with its answers and who gave them. An outdated answer shows no details. A tap on a row closes the panel and selects the words in the post.
   - A locked draft is checked in the browser with the engine. Only the rules are read from the server, no text is sent, and the questions are counted as not asked.
-  - "Judge" asks Jev about the whole thread or one post. It shows only when the check answers `judge_on: true`, so not on a server without the key. A `partial` answer is never shown as passed: the panel says to judge the whole thread.
+  - "Judge" asks Jev about the whole thread or one post. It shows only when the check answers `judge_on: true`, so not on a server outside Vercel. A `partial` answer is never shown as passed: the panel says to judge the whole thread.
 
 ## Turning it on
 
 Only the admin does these steps, on `/admin/flags`, section "Writing rules". No agent sets the audience to Everyone on Production.
 
-1. Set the value to on and leave the audience at Admin only. Without the key for Jev, AI apps still answer the questions; "Judge", `judge: true` and "Test rules" for the rules checked by an AI do not work.
-2. Put the key for Jev in 1Password and copy it to Vercel (`docs/operations/secrets.md`). It counts from the next deployment.
-3. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
-4. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
-5. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
-6. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
+1. Set the value to on and leave the audience at Admin only.
+2. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
+3. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
+4. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
+5. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
 
 To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
 

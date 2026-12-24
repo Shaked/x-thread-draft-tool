@@ -268,6 +268,12 @@ export const OPENAPI = {
         responses: json({ type: 'object', properties: { product_day_written: { type: 'integer' }, hourly_moved: { type: 'integer' }, daily_deleted: { type: 'integer' }, ops_events_deleted: { type: 'integer' }, ops_daily_deleted: { type: 'integer' } } })
       }
     },
+    '/ops/judge-examples': {
+      post: {
+        summary: 'Scores the outside judge of writing rules on our own examples (the GitHub OIDC token of its own workflow only)',
+        responses: json({ type: 'object', properties: { report: { type: 'string', description: 'Markdown' } } })
+      }
+    },
     '/version': {
       get: {
         summary: 'The running version: commit, deploy time and database schema (public)',
