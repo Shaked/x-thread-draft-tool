@@ -74,6 +74,8 @@ Only the admin does these steps, on `/admin/flags`, section "Writing rules". No 
 5. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
 6. Set the audience to Everyone. The skill already names the tools, for a connector that has them.
 
+An AI app that was connected before the flag was on can keep its old tool list, without the four tools. Our server cannot make it ask again: it holds no connection open to send `tools/list_changed`, and Grok does not act on that message ([xai-org/plugin-marketplace#1402](https://github.com/xai-org/plugin-marketplace/issues/1402), read 2026-12-24). An xAI contributor says there that signing in again at `grok.com/connectors` drops the saved list; in #1076 it did not. The next step is to remove the connector and add it again with the same URL (not checked in Grok). In `admin_metrics` by operation and caller, an app that asked shows a `tools/list`. The same holds for every new tool.
+
 To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
 
 ## Tests of the whole
