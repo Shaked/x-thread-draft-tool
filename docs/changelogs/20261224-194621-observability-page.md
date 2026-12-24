@@ -4,7 +4,7 @@
 - One page says where errors, logs and usage numbers are, and how far back each goes.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1082
 
 ## Technical details
 
