@@ -20,8 +20,20 @@
    the width left by the Lock icon button. */
 .editor-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+/* Why a button is off ("Resolve the conflict first"): a full line under the row, so it never squeezes the buttons. Both text buttons give
+   the same reason, so it shows once; the hidden copy still describes its button to a screen reader. */
+.editor-tools > .ui-button__reason {
+  order: 1;
+  flex: 0 0 100%;
+}
+
+.editor-tools > .ui-button__reason ~ .ui-button__reason {
+  display: none;
 }
 
 @media (width < 768px) {
