@@ -122,15 +122,15 @@ jobs:
           echo "::add-mask::$token"
           XT_BASE_URL=http://127.0.0.1:8787 XT_TOKEN="$token" npm run smoke
 
-  # The unit and API tests run in five shards (#490: two shards were over their budget again; #634: with three, runner speed varied 1.8x and 5 of 90 shard jobs ran over 52 s; #881: with four, one shard ran 49.9 s) (vitest --shard), each under its own time budget.
+  # The unit and API tests run in six shards (#490: two shards were over their budget again; #634: with three, runner speed varied 1.8x and 5 of 90 shard jobs ran over 52 s; #881: with four, one shard ran 49.9 s; with five, 3 of 8 runs on main had a shard above 49 s and one ran 55.2 s) (vitest --shard), each under its own time budget.
   # Each shard builds too: some tests read dist/ and build-info.
   unit-shard:
-    name: Unit tests shard ${{ matrix.shard }}/5
+    name: Unit tests shard ${{ matrix.shard }}/6
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -149,8 +149,8 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Run unit and API tests (time budget, shard ${{ matrix.shard }}/5)
-        run: npm run test:budget -- --shard=${{ matrix.shard }}/5
+      - name: Run unit and API tests (time budget, shard ${{ matrix.shard }}/6)
+        run: npm run test:budget -- --shard=${{ matrix.shard }}/6
 
   # E2E runs in four shards (#470 split one job into three; #576: shard 3/3 took 69 s of tests and set the pace of the whole run).
   # A fifth shard was tried (#576, PR 875): about 20 jobs start at once on a pull request, and the extra job only made the others wait longer for a runner.

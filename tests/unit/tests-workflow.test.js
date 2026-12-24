@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 
-// Guard for speed tasks S2 (#312) and #576: the static checks, five unit shards and four E2E shards are each a check of
+// Guard for speed tasks S2 (#312) and #576: the static checks, six unit shards and four E2E shards are each a check of
 // their own, and a merge needs all of them green. No job may be skipped or hide a failure.
 const WORKFLOW = readFileSync(new URL('../../.github/workflows/tests.yml', import.meta.url), 'utf8')
 
@@ -25,10 +25,10 @@ describe('tests workflow: every shard is a check of its own', () => {
     expect(jobBlock('e2e-shard')).toMatch(/^ {6}fail-fast: false$/m)
   })
 
-  it('runs the test budget in five shards, each one passing its shard flag', () => {
+  it('runs the test budget in six shards, each one passing its shard flag', () => {
     const block = jobBlock('unit-shard')
-    expect(block).toMatch(/^ {6}matrix:\n\s{8}shard: \[1, 2, 3, 4, 5\]$/m)
-    expect(block).toMatch(/npm run test:budget -- --shard=\$\{\{ matrix\.shard \}\}\/5/)
+    expect(block).toMatch(/^ {6}matrix:\n\s{8}shard: \[1, 2, 3, 4, 5, 6\]$/m)
+    expect(block).toMatch(/npm run test:budget -- --shard=\$\{\{ matrix\.shard \}\}\/6/)
   })
 
   it('keeps the static checks in their own job', () => {
