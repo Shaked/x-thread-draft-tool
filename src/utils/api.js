@@ -410,11 +410,15 @@ export const writingRulesApi = {
     return request('/writing-rules', { method: 'PATCH', body: { save: [rule] } })
   },
 
-  /** Tests rules on their own examples. Returns the result of each by rule id. Only with `judge` are the rules for an AI scored: by Jev. */
+  /**
+   * Tests rules on their own examples: `{ results, error }`, the results by rule id. Only with `judge` are the rules for an AI scored: by Jev.
+   * Never throws: `error` is the first request that failed, and the results of the others are kept, because Jev's calls are counted.
+   */
   async test(ids, { judge = false } = {}) {
     const batches = Array.from({ length: Math.ceil(ids.length / TEST_BATCH) }, (_, i) => ids.slice(i * TEST_BATCH, (i + 1) * TEST_BATCH))
-    const answers = await Promise.all(batches.map((batch) => request('/writing-rules/test', { method: 'POST', body: { ids: batch, judge } })))
-    return Object.fromEntries(answers.flatMap(({ results }) => results).map((result) => [result.rule_id, result]))
+    const answers = await Promise.allSettled(batches.map((batch) => request('/writing-rules/test', { method: 'POST', body: { ids: batch, judge } })))
+    const results = answers.flatMap(({ value }) => value?.results ?? [])
+    return { results: Object.fromEntries(results.map((result) => [result.rule_id, result])), error: answers.find(({ status }) => status === 'rejected')?.reason }
   },
 
   /** Deletes a rule of the user's own, or resets a default. */

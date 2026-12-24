@@ -3,7 +3,7 @@
 // line per test file (scripts/test-budget.mjs). This reads those lines from the job logs of the last N Tests workflow
 // runs through `gh api`, keeps each file's median, and writes the table plus a balanced assignment
 // (tests/shard-assignment.json; files stay in their shard unless moving them lowers the heaviest shard).
-// Usage: npm run shard-timings:ci -- [--runs=20] [--shards=4] [--branch=main] [--event=push] [--dry-run]
+// Usage: npm run shard-timings:ci -- [--runs=20] [--shards=6] [--branch=main] [--event=push] [--dry-run]
 //        npm run shard-timings:ci -- --logs=<dir>   (job logs already downloaded, one .log file per job)
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -52,14 +52,14 @@ const gh = (path) => {
   return run.stdout
 }
 
-function fetchJobLogs({ runs, branch, event }) {
+function fetchJobLogs({ runs, branch, event }, shards) {
   const query = new URLSearchParams({ per_page: '100', status: 'completed' })
   if (branch) query.set('branch', branch)
   if (event) query.set('event', event)
   const list = JSON.parse(gh(`repos/${REPO}/actions/workflows/tests.yml/runs?${query}`)).workflow_runs
   const logs = []
   for (const run of list) {
-    if (logs.length >= runs * 4) break
+    if (logs.length >= runs * shards) break
     for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
       const jobs = JSON.parse(gh(`repos/${REPO}/actions/runs/${run.id}/attempts/${attempt}/jobs?per_page=100`)).jobs
       for (const job of jobs.filter((j) => /^Unit tests shard /.test(j.name))) {
@@ -85,7 +85,7 @@ function main() {
   const shards = Number(args.shards ?? currentShardCount())
   const texts = args.logs
     ? readdirSync(args.logs).filter((name) => name.endsWith('.log')).map((name) => readFileSync(join(args.logs, name), 'utf8'))
-    : fetchJobLogs(source)
+    : fetchJobLogs(source, shards)
   const jobs = texts.map(parseJobLog).filter(Boolean)
   if (jobs.length < shards) throw new Error(`ci-shard-timings: only ${jobs.length} job log(s) with test-budget-file lines; need at least ${shards}`)
   const totals = jobs.map((job) => job.totalMs).filter((ms) => ms !== null)

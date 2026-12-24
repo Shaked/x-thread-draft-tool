@@ -34,7 +34,7 @@ From the `test-budget:` lines of the last 30 Tests runs (90 shard jobs, 2026-11-
 
 ## Why six shards (2026-12-24)
 
-The suite grew. On the last 8 `main` runs (40 shard jobs, five shards), the slowest shard was above 49 s in 3 runs, and one ran
+The suite grew. On the last 8 `main` runs (40 shard jobs, five shards), the slowest shard was above 49 s in 4 runs, and one ran
 55.2 s; the same 71 files had run in 41.5 s on the pull request a few minutes before. Six shards hold about 87 s of worker
 time each. The limits are unchanged.
 
@@ -56,7 +56,7 @@ time each. The limits are unchanged.
 
 - `npm run shard-timings:ci -- --dry-run` prints the predicted shard totals before and after, both on the CI times: before
   is the split the sequencer makes today from the committed table, after is the split the refresh writes. The heaviest
-  shard should be lower after, and the four totals within about 1 % of each other.
+  shard should be lower after, and the six totals within about 1 % of each other.
 - `git diff --stat tests/shard-assignment.json` shows a handful of lines, not dozens: a file that had no pin yet adds one
   line, and a file that moves changes two.
 - The six CI shards stay at least 3 s under 52 s on five runs in a row; the check is the `test-budget:` line of each

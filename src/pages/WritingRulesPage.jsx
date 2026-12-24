@@ -99,18 +99,18 @@ function Categories({ rules, setRules, judgeOn }) {
   const runTests = async () => {
     if (testing) return
     setTesting(true)
-    const ask = (ids, options) => (ids.length > 0 ? writingRulesApi.test(ids, options) : {})
-    let results
-    try {
-      results = await ask(idsOf(false))
-      // Jev comes second: its calls are counted, so it is not asked when the app cannot test. When Jev fails, the app's results stay.
-      if (judgeOn) results = { ...results, ...await ask(idsOf(true), { judge: true }) }
-    } catch (failed) {
-      // 404: a rule in the list was deleted somewhere else. A refusal of the judge has a code and its own words.
-      const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : results && failed.code ? failed.message : 'Could not test the rules. Try again.'
+    const app = await writingRulesApi.test(idsOf(false))
+    // Jev comes second: its calls are counted, so it is not asked when the app cannot test.
+    const jev = judgeOn && !app.error ? await writingRulesApi.test(idsOf(true), { judge: true }) : { results: {} }
+    const failed = app.error ?? jev.error
+    if (failed) {
+      // 404: a rule in the list was deleted somewhere else. A limit of the judge has its own words; "nothing was stored" would be wrong here.
+      const limited = jev.error?.code && jev.error.code !== 'judge_failed'
+      const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : limited ? failed.message : 'Could not test every rule. Try again.'
       toast({ message: words, tone: 'danger' })
     }
-    if (results) setTests(Object.fromEntries(Object.entries(results).map(([id, result]) => [id, testOf(result)])))
+    const results = Object.entries({ ...app.results, ...jev.results })
+    if (results.length > 0) setTests(Object.fromEntries(results.map(([id, result]) => [id, testOf(result)])))
     setTesting(false)
   }
   const summary = tests && testSummary(Object.values(tests), idsOf(true).filter((id) => !tests[id]).length)
@@ -137,7 +137,7 @@ function Categories({ rules, setRules, judgeOn }) {
                   title={rule.title}
                   to={`${RULES}/${encodeURIComponent(rule.id)}`}
                   meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity), ...(tests?.[rule.id]?.lines ?? [])]}
-                  badge={tests?.[rule.id] && <Badge tone={tests[rule.id].tone}>{tests[rule.id].badge}</Badge>}
+                  badge={tests && <Badge tone={tests[rule.id]?.tone}>{tests[rule.id]?.badge ?? 'Not tested'}</Badge>}
                   actionsInline
                   actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} busy={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}
                 />

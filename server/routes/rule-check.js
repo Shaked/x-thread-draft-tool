@@ -33,6 +33,8 @@ const READ_CHECK = `select d.id, d.title, d.posts, d.locked, d.version, ${rulesC
   coalesce((select jsonb_agg(jsonb_build_object('rule_ref', v.rule_ref, 'judge', v.judge, 'rule_version', v.rule_version, 'body', v.body, 'created_at', v.created_at) order by v.created_at, v.judge)
     from draft_rule_verdicts v where v.draft_id = d.id), '[]'::jsonb) as verdicts
   from drafts d where d.id = $1 and d.user_id = $2`
+// Waits for a change of the user's rules (LOCK_USER in writing-rules.js), so an answer is never stored for a rule that changes meanwhile.
+const HOLD_RULES = 'select u.id from users u where u.id = $1 for share'
 const LOCK_DRAFT = 'select d.id from drafts d where d.id = $1 and d.user_id = $2 for update of d'
 const WRITE_VERDICTS = `insert into draft_rule_verdicts (draft_id, user_id, rule_ref, judge, rule_version, body)
   select $1, $2, x.rule_ref, x.judge, x.rule_version, x.body from jsonb_to_recordset($3::jsonb) as x(rule_ref text, judge text, rule_version int, body text)
@@ -224,7 +226,9 @@ async function storeAnswers(session, draftId, version, judge, makeAnswers) {
   // Before the transaction, which holds the pool's one connection (as in server/routes/marks.js).
   const sealer = await ruleSealer(session)
   const { check, verdicts } = await transaction(async (q) => {
-    // The lock comes first and the read is its own statement: under Read Committed it then sees the draft as the lock found it.
+    // The user's row before the draft's, the order in which an account is deleted. The locks come first and
+    // the read is its own statement: under Read Committed it then sees the draft and the rules as the locks found them.
+    await q(HOLD_RULES, [session.uid])
     await q(LOCK_DRAFT, [draftId, session.uid])
     const { rows } = await q(READ_CHECK, [draftId, session.uid])
     const opened = await openCheck(session, rows[0], q)

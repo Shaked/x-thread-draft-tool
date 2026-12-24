@@ -18,7 +18,8 @@ export default defineConfig({
   webServer: process.env.XT_BASE_URL
     ? undefined
     : [
-        { command: 'npm run dev:api', port: 8787, reuseExistingServer: !process.env.CI },
+        // With a stand-in for Jev, so no test calls the real one (tests/e2e/writing-rules.spec.ts).
+        { command: 'npm run dev:api -- --fake-jev', port: 8787, reuseExistingServer: !process.env.CI },
         {
           command: 'npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
           port: 4173,

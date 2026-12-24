@@ -15,6 +15,7 @@ Nothing waits for these. CI cannot do them: they need a real phone, a real sign-
 | Grok: connect steps | Grok | Follow the Grok steps in [mcp.md](../agents/mcp.md) | The steps match what the page shows |
 | What each app reads | Claude, Claude Desktop, ChatGPT, Grok, Codex | Ask for the server's instructions, prompts and resources | Note what each app reads; answers go into `clients.json` |
 | Marks | Grok | Name the connector, then "fix what I marked in my draft" | It reads the note, edits the right words and clears the mark |
+| Writing rules (flag on for your account) | Claude, ChatGPT, Grok | "add a rule: never use the word synergy", then "check my latest draft against my rules", then both in Hebrew | It adds the rule, names the post and the word, answers the open questions itself and says what to fix; note whether it checks a new draft without being asked |
 
 ## Phone, browser and Telegram
 
@@ -24,6 +25,8 @@ Nothing waits for these. CI cannot do them: they need a real phone, a real sign-
 | Drag posts | iPhone or Android; Safari on a Mac | Drag the second post above the first by its grip | It moves, the page does not scroll, the order is saved |
 | Copy a post | iPhone | On a post with a link, tap Copy, **Copy text**, then **Copy link**; tap Copy again | The menu is by the button and stays open, each tap shows a tick and copies, and the last tap closes it |
 | Mark text | Phone | Select text in edit mode, **Mark text**, save a Hebrew note; then a long press and a short brush stroke in Mark words | The selection and keyboard behave; the stroke marks the expected words |
+| Writing rules (flag on for your account) | iPhone | Menu, **Writing rules**, **New rule** with a Hebrew name and word, save; then **Check rules** in a draft and tap a finding | The keyboard hides no field or button, and the tap selects the words in the post |
+| A real answer from Jev (its key set) | Phone or computer | In a draft with one good and one stiff post, **Check rules**, **Judge**; again with a Hebrew draft | An answer within 10 seconds for each question that you agree with; note the ones you do not |
 | Live update | Browser and an AI app | With a draft open, change post 2 from the AI app while you type in post 1 | Post 2 changes within about 5 seconds; your typing stays |
 | Sign in again to save | Admin, sign-in older than 7 days | Change a flag | The pop-up closes by itself and "Flag saved." shows, with no second Save |
 | Telegram notices | The bot's chat | Read the next "Production is live" message | A green check mark, **Thread Draft** in bold, the links "Open production" and `Commit <id>`, no "Nothing needed" |
