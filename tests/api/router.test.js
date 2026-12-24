@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeAll, describe, expect, it } from 'vitest'
-import { route } from '../../server/router.js'
+import * as handler from '../../api/handler.js'
+import { route, ROUTES } from '../../server/router.js'
 import { apiRequest, setupTestDb } from './helpers/db.js'
 
 beforeAll(async () => {
@@ -28,6 +29,11 @@ describe('router', () => {
   it('returns 405 when the path exists but the method does not', async () => {
     const res = await route(apiRequest('/api/drafts', { method: 'PUT' }))
     expect(res.status).toBe(405)
+  })
+
+  it('exports every routed method from the Vercel function, or Vercel answers 405 before the router runs', () => {
+    const missing = [...new Set(ROUTES.map(({ method }) => method))].filter((method) => handler[method] !== route)
+    expect(missing).toEqual([])
   })
 
   it('blocks state-changing requests from a foreign origin with 403', async () => {
