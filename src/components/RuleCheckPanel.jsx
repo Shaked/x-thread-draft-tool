@@ -1,0 +1,162 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Badge from '../ui/Badge'
+import Banner from '../ui/Banner'
+import Button from '../ui/Button'
+import Field from '../ui/Field'
+import Inline from '../ui/Inline'
+import RetryBanner from '../ui/RetryBanner'
+import Section from '../ui/Section'
+import Select from '../ui/Select'
+import Skeleton from '../ui/Skeleton'
+import Stack from '../ui/Stack'
+import { useToast } from '../ui/Toast'
+import { ruleCheckApi, writingRulesApi } from '../utils/api'
+import { answerOf, findingsByPost, outcomeOf, placeIn } from '../utils/writingRules/check'
+import './RuleCheckPanel.css'
+
+const ALL = ''
+// The server's own words for a refusal (it has a code), else what the caller says.
+const wordsOf = (failed, otherwise) => (failed.code ? failed.message : otherwise)
+
+/** A locked draft is checked in this browser: its text is never sent, so the questions for an AI are only counted. */
+async function checkHere(posts) {
+  const [rules, { runRules }] = await Promise.all([writingRulesApi.list(), import('../utils/writingRules/engine')])
+  const { questions, ...result } = runRules(rules, { posts })
+  return { ...result, questions: [], notAsked: questions.length, judge_on: false }
+}
+
+/** The check of the draft, read once when the panel opens. */
+function useCheck({ draftId, posts, locked, flush }) {
+  const [check, setCheck] = useState(null)
+  const [failure, setFailure] = useState(null)
+  const latest = useRef(null)
+  useEffect(() => {
+    latest.current = { posts, flush }
+  })
+  const load = useCallback(async () => {
+    setCheck(null)
+    setFailure(null)
+    try {
+      if (locked) return setCheck(await checkHere(latest.current.posts))
+      if ((await latest.current.flush()) !== true) return setFailure('Your latest edits could not be saved, so nothing was checked.')
+      setCheck(await ruleCheckApi.read(draftId))
+    } catch (failed) {
+      setFailure(wordsOf(failed, 'Could not check the draft.'))
+    }
+    return undefined
+  }, [draftId, locked])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the check runs when the panel opens
+    load()
+  }, [load])
+  return { check, setCheck, failure, load }
+}
+
+/** What the panel of "Check rules" shows. `onGo({ index, range })` closes it and goes to that post. */
+export default function RuleCheckPanel({ draftId, posts, locked, flush, onGo }) {
+  const toast = useToast()
+  const { check, setCheck, failure, load } = useCheck({ draftId, posts, locked, flush })
+  const go = (row) => {
+    const place = placeIn(posts, row)
+    if (place) onGo(place)
+    else toast({ message: 'This post is not in the draft any more.' })
+  }
+  if (failure) return <RetryBanner onRetry={load}>{failure}</RetryBanner>
+  if (check === null) return <Skeleton lines={4} />
+  const outcome = outcomeOf(check)
+  return (
+    <Stack gap={6}>
+      <Banner tone={outcome.tone}>{outcome.text}</Banner>
+      {findingsByPost(check.findings).map(({ index, findings }) => (
+        <Section key={index ?? 'thread'} title={index === null ? 'The whole thread' : `Post ${index}`} headingLevel={3}>
+          <Rows rows={findings.map((one) => ({ ...one, quote: one.match, text: one.message }))} onGo={go} />
+        </Section>
+      ))}
+      {check.notAsked > 0 && <p className="rule-check__note">This draft is locked, so {check.notAsked === 1 ? '1 question for an AI was' : `${check.notAsked} questions for an AI were`} not asked.</p>}
+      {check.questions.length > 0 && (
+        <Section title="Questions for an AI" headingLevel={3}>
+          {check.judge_on && <Judge draftId={draftId} version={check.version} posts={posts} onAnswer={setCheck} />}
+          {check.questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={go} />)}
+        </Section>
+      )}
+    </Stack>
+  )
+}
+
+/** Asks Jev about the whole thread or one post. */
+function Judge({ draftId, version, posts, onAnswer }) {
+  const [post, setPost] = useState(ALL)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState(null)
+  const ask = async () => {
+    if (busy) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      onAnswer(await ruleCheckApi.ask(draftId, { version, ...(post === ALL ? {} : { post_id: post }) }))
+    } catch (failed) {
+      setFailure(failed.code === 'draft_changed' ? 'The draft changed. Close this and check again.' : wordsOf(failed, 'Jev did not answer. Try again.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const options = [{ value: ALL, label: 'The whole thread' }, ...posts.map((one, i) => ({ value: one.id, label: `Post ${i + 1}` }))]
+  return (
+    <Stack gap={3}>
+      <Field label="Ask Jev about" help="Jev is an outside service. It gets the text of the posts and the questions.">
+        <Select value={post} options={options} onChange={setPost} />
+      </Field>
+      <Inline>
+        <Button loading={busy} onClick={ask}>Judge</Button>
+      </Inline>
+      {failure && <Banner tone="danger" role="alert">{failure}</Banner>}
+    </Stack>
+  )
+}
+
+function Question({ question, posts, onGo }) {
+  return (
+    <div className="rule-check__question">
+      <p className="rule-check__title" dir="auto">{question.title}</p>
+      {question.answers.length === 0 && <Inline><Badge>No answer yet</Badge></Inline>}
+      {question.answers.map((answer) => {
+        const { judge, badge, tone, partial, rows } = answerOf(answer, posts)
+        return (
+          <div key={answer.judge}>
+            <Inline>
+              <span>{judge}</span>
+              <Badge tone={tone}>{badge}</Badge>
+              {partial && <span className="rule-check__note">Not every post was judged</span>}
+            </Inline>
+            {rows.length > 0 && <Rows rows={rows.map((row) => ({ ...row, title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}` }))} onGo={onGo} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Rows of { title, text, quote, severity, post_id }. One about a post is a button that goes there. */
+function Rows({ rows, onGo }) {
+  return (
+    <ul className="rule-check__rows">
+      {rows.map((row, i) => {
+        const body = (
+          <>
+            <span className="rule-check__line">
+              <span className="rule-check__title" dir="auto">{row.title}</span>
+              {row.severity && <Badge tone={row.severity === 'error' ? 'danger' : 'warning'}>{row.severity === 'error' ? 'Error' : 'Warning'}</Badge>}
+            </span>
+            <span className="rule-check__note" dir="auto">{row.text}</span>
+            {row.quote && <span className="rule-check__quote" dir="auto">{row.quote}</span>}
+          </>
+        )
+        return (
+          <li key={i}>
+            {row.post_id === null ? <div className="rule-check__row">{body}</div> : <button type="button" className="rule-check__row rule-check__row--link" onClick={() => onGo(row)}>{body}</button>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}

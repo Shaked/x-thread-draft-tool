@@ -35,3 +35,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - A form left without saving is kept in memory (`src/utils/writingRules/unsaved.js`) and is back when the rule is opened again, with a button to discard it. Closing or loading the page again drops it; the browser asks first while a form is kept (Safari on iPhone may not). Turning the rule on or off in the list does not make its kept form out of date.
   - `src/utils/writingRules/form.js` turns a rule into form fields and back, and puts an error of `checkRule` or of the server at its field.
   - Viewing as another user shows no rules and asks for none.
+- **Check rules in the editor** (`src/components/RuleCheck.jsx`, `RuleCheckPanel.jsx`, loaded when opened; words in `src/utils/writingRules/check.js`): a button beside the Lock button while the flag is on, not on a published draft, in mark mode or on this browser's offline copy.
+  - It saves pending edits, then shows the check: the app's findings by post, then each question with its answers and who gave them. An outdated answer shows no details. A tap on a row closes the panel and selects the words in the post.
+  - A locked draft is checked in the browser with the engine. Only the rules are read from the server, no text is sent, and the questions are counted as not asked.
+  - "Judge" asks Jev about the whole thread or one post. It shows only when the check answers `judge_on: true`, so not on a server without the key.

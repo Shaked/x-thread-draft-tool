@@ -6,7 +6,7 @@ import {
   AI, CHECKERS, CHECKS, EXPECTS, LEVELS, MUSTS, NEW_CATEGORY, NUMBERS, PRESENCES, SCOPE_OPTIONS,
   categoryLabel, countsThread, errorOf, formOf, hasMarks, newExample, newPost, ruleOf
 } from '../utils/writingRules/form'
-import { forgetForm, keepForm, keptForm } from '../utils/writingRules/unsaved'
+import { forgetForm, keepForm, keptForm, raiseKeptVersion } from '../utils/writingRules/unsaved'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import Card from '../ui/Card'
@@ -65,9 +65,13 @@ function useKeptForm(rule) {
   const send = async (call) => {
     const sent = forgetForm(id)
     try {
-      await call(version)
+      const { saved: [made] } = await call(version)
+      // What was typed while the save ran was typed over the version it made.
+      if (made) raiseKeptVersion(id, made.version)
     } catch (failed) {
-      if (sent && !keptForm(id)) keepForm(id, sent)
+      const free = !keptForm(id)
+      if (sent && free) keepForm(id, sent)
+      if (!open.current) toast({ message: free ? NOT_SAVED : 'The rule you left before was not saved.', tone: 'danger' })
       throw failed
     }
   }
@@ -133,7 +137,7 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
       await send((version) => writingRulesApi.save(rule ? { id: rule.id, version, ...fields } : fields))
       leave('Rule saved')
     } catch (failed) {
-      if (!isOpen()) return toast({ message: NOT_SAVED, tone: 'danger' })
+      if (!isOpen()) return
       setBusy(false)
       if (failed.status === 412) {
         const newest = await ask({ title: 'This rule changed elsewhere', body: 'Load the newest version? What you typed here is lost.', confirmLabel: 'Load newest', tone: 'danger' })
