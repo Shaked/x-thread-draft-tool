@@ -161,7 +161,7 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
     const { user } = await response.json()
     await route.fulfill({ response, json: { user: { ...user, flags: { ...user.flags, writing_rules: 'on' } } } })
   })
-  const rule = { id: 'r1', default_key: null, title: 'No animals', description: '', enabled: true, category: 'vocabulary', scope: 'post', severity: 'warning', check_type: 'deterministic', config: { matcher: 'banned_words', words: [TYPED], match: 'word', hebrew_prefixes: false } }
+  const rule = { id: 'r1', default_key: null, title: 'No animals', description: '', enabled: true, category: 'vocabulary', scope: 'post', severity: 'warning', check_type: 'deterministic', config: { matcher: 'banned_words', words: [TYPED, 'second'], match: 'word', hebrew_prefixes: false } }
   await page.route('**/api/writing-rules', (route) => route.fulfill({ json: { rules: [rule] } }))
   await page.reload()
   await expect(page.getByRole('heading', { name: 'This draft is locked' })).toBeVisible()
@@ -173,7 +173,17 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
   page.on('request', (req) => asked.push(new URL(req.url()).pathname))
   await page.getByRole('button', { name: 'Check rules' }).click()
   await expect(page.getByRole('dialog').getByRole('region', { name: 'Post 1' }).getByRole('button', { name: 'No animals' })).toBeVisible()
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  // On a phone, a tap leads to the words, in sight between the tall header of a locked draft and the bar below.
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.getByRole('dialog').getByRole('region', { name: 'Post 2' }).getByRole('button', { name: 'No animals' }).click()
+  await expect(page.getByLabel('Post 2 text')).toBeFocused()
+  const sight = await page.evaluate(() => {
+    const words = (document.activeElement as HTMLElement).getBoundingClientRect().top
+    return { words, header: document.querySelector('.ui-page-header--sticky')!.getBoundingClientRect().bottom }
+  })
+  expect(sight.words).toBeGreaterThanOrEqual(sight.header)
+  expect(sight.words).toBeLessThan(500)
+  await page.setViewportSize({ width: 1280, height: 900 })
   expect(asked).toContain('/api/writing-rules')
   expect(asked.filter((path) => path.includes('rule-check'))).toEqual([])
 

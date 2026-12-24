@@ -7,6 +7,8 @@ import { hasWritingRules, useCurrentUser } from '../utils/currentUser'
 
 const RuleCheckPanel = lazy(() => import('./RuleCheckPanel'))
 
+const GAP = 32 // px between the header and the words
+
 /** How far down in a textarea the text at `at` is, in px. A textarea does not say, so a hidden copy of its text up to there does. */
 function depthOf(box, at) {
   const copy = document.createElement('div')
@@ -30,9 +32,10 @@ function showPlace({ index, range }) {
   if (!box) return
   box.focus({ preventScroll: true })
   if (range) box.setSelectionRange(...range)
-  // A third of the way down the screen: under the header that stays on top, and above the keyboard of a phone.
+  // Right under the header, which stays on top and is taller for a locked draft. That leaves the most room for the keyboard of a phone.
+  const header = document.querySelector('.ui-page-header--sticky')?.offsetHeight ?? 0
   const top = box.getBoundingClientRect().top + (range ? depthOf(box, range[0]) : 0)
-  window.scrollBy({ top: top - window.innerHeight / 3, behavior: 'instant' })
+  window.scrollBy({ top: top - header - GAP, behavior: 'instant' })
 }
 
 /**

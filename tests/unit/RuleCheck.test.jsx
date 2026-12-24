@@ -75,6 +75,24 @@ describe('Check rules', () => {
     expect(await screen.findByRole('region', { name: 'Post 2' })).toBeInTheDocument()
   })
 
+  it('says so when another app changes the draft while the panel is open, and checks again', async () => {
+    const at = (posts) => (
+      <CurrentUserContext.Provider value={{ id: 'u1', flags: { writing_rules: 'on' } }}>
+        <ToastProvider><RuleCheck draftId="d1" posts={posts} locked={false} off={false} disabled={false} conflict={false} flush={flush} /></ToastProvider>
+      </CurrentUserContext.Provider>
+    )
+    const { rerender } = render(at(POSTS))
+    const user = userEvent.setup()
+    await check(user)
+    await screen.findByRole('region', { name: 'Post 2' })
+    rerender(at([POSTS[0], { ...POSTS[1], text: 'new' }]))
+    expect(screen.getByRole('alert')).toHaveTextContent('The draft changed after this check.')
+    expect(screen.queryByRole('region', { name: 'Post 2' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('region', { name: 'Post 2' })).toBeInTheDocument()
+    expect(ruleCheckApi.read).toHaveBeenCalledTimes(2)
+  })
+
   it('checks a locked draft in the browser and sends nothing of it', async () => {
     writingRulesApi.list.mockResolvedValue([
       { id: 'r1', title: 'No hype', severity: 'warning', scope: 'post', enabled: true, check_type: 'deterministic', config: { matcher: 'banned_words', words: ['hello'], match: 'word', hebrew_prefixes: false } },
