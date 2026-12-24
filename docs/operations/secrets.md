@@ -29,3 +29,21 @@ Run the workflow "Sync secrets". The app uses a new value from its next deployme
 Add the item to the vault, with exactly one password field, then its line to `SECRETS` in `.github/workflows/sync-secrets.yml`:
 `NAME_IN_VERCEL=title-of-the-item`, no spaces. Never add `DRAFT_MASTER_KEY_*`: a wrong value there makes drafts unreadable.
 Values that Vercel's own integrations set (`DATABASE_*`, `BLOB_*`) stay out too.
+
+## Copy a stored secret to 1Password
+
+GitHub never shows a stored secret again. The workflow "Export secrets (locked)" hands the values over without showing
+them: it writes them to one file that only one key can open, and keeps that file for one day. It is started by hand,
+on `main`, prints names only, and changes nothing in GitHub or in 1Password.
+
+1. On the Mac, make the key: `age-keygen -o <a file only you can read>`. It prints the public key, which starts with
+   `age1`. The private half stays in that file and never leaves the Mac.
+2. Run the workflow with that public key as `recipient`. The job "Repository secrets" copies the secrets of the
+   repository, and one job for each of `preview` and `production` copies that environment's `DATABASE_URL_UNPOOLED`.
+3. On the Mac, download the files of the run, open each with `age --decrypt -i <the key file>`, and save each value as
+   an item in the vault, with exactly one password field. Give a value to a command through a file or its input,
+   never as an argument, and print none.
+4. Delete the downloaded files, the key file and the run's files on GitHub.
+
+The stored secrets stay in GitHub until the workflows that use them are proven to work from 1Password. A workflow that
+starts on a pull request or on a deployment keeps its stored copy: the vault is read on `main` only.
