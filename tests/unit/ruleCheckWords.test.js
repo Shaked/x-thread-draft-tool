@@ -1,15 +1,46 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { answerOf, outcomeOf, placeIn } from '../../src/utils/writingRules/check.js'
+import { answerOf, placeIn, stateOf, summaryOf } from '../../src/utils/writingRules/check.js'
 
 describe('the rule check in words (#1053 Task 7)', () => {
-  const none = { findings: [], counts: { errors: 0, warnings: 0 }, unfinished: [], truncated: false }
+  const none = { findings: [], counts: { errors: 0, warnings: 0 }, unfinished: [], truncated: false, questions: [] }
+  const asked = (...answers) => ({ answers: answers.map(([result, status = 'current']) => ({ judge: 'jev', result, status, failures: [], posts: null })) })
 
   it('never says "no problems" when a rule did not finish', () => {
-    expect(outcomeOf(none)).toEqual({ tone: 'success', text: 'The app found no problems.' })
-    expect(outcomeOf({ ...none, unfinished: ['r1'] })).toEqual({ tone: 'warning', text: '1 rule did not finish, so there may be more.' })
-    expect(outcomeOf({ findings: [{}], counts: { errors: 1, warnings: 199 }, unfinished: ['r1', 'r2'], truncated: true }).text)
-      .toBe('The app found at least 1 error and 199 warnings. 2 rules did not finish, so there may be more.')
+    expect(summaryOf(none)).toEqual({ outcome: 'clear', tone: 'success', text: 'The app found no problems.' })
+    expect(summaryOf({ ...none, unfinished: ['r1'] })).toEqual({ outcome: 'open', tone: 'warning', text: '1 rule did not finish, so there may be more.' })
+    expect(summaryOf({ ...none, findings: [{}], counts: { errors: 1, warnings: 199 }, unfinished: ['r1', 'r2'], truncated: true }).text)
+      .toBe('The check found at least 1 error and 199 warnings. 2 rules did not finish, so there may be more.')
+  })
+
+  it('is green only when every question passed too (the top of the panel agrees with what is under it)', () => {
+    const top = (...questions) => summaryOf({ ...none, questions })
+    // Shaked's screenshot, 2026-12-24: two passed, one failed, one not sure, under "The app found no problems."
+    expect(top(asked(['pass']), asked(['pass']), asked(['fail']), asked(['unsure']))).toEqual({ outcome: 'problems', tone: 'danger', text: 'The check found 1 failed question and 1 unsure question.' })
+    expect(top(asked(['unsure']), asked(['unsure']))).toEqual({ outcome: 'problems', tone: 'warning', text: 'The check found 2 unsure questions.' })
+    expect(top(asked(['pass']), asked(['not_applicable']))).toEqual({ outcome: 'clear', tone: 'success', text: 'No problems found. Every question for an AI passed.' })
+    expect(top(asked(), asked(['pass']))).toEqual({ outcome: 'open', tone: 'info', text: 'The app found no problems. 1 question for an AI still needs an answer.' })
+    expect(top(asked(['pass', 'outdated']), asked(['pass', 'partial']), asked(['fail', 'outdated'])).text).toBe('The app found no problems. 3 questions for an AI still need an answer.')
+    expect(top(asked(['unsure', 'partial']))).toMatchObject({ outcome: 'problems', text: 'The check found 1 unsure question.' })
+    expect(summaryOf({ ...none, findings: [{}], counts: { errors: 0, warnings: 1 }, questions: [asked(['fail', 'partial']), asked()] }))
+      .toEqual({ outcome: 'problems', tone: 'danger', text: 'The check found 1 warning and 1 failed question. 1 question for an AI still needs an answer.' })
+    expect(summaryOf({ ...none, notAsked: 2 })).toEqual({ outcome: 'open', tone: 'info', text: 'The app found no problems. This draft is locked, so 2 questions for an AI were not asked.' })
+    // Two judges: one that failed it wins over one that passed it, and a pass wins over an old answer.
+    expect(stateOf(asked(['pass'], ['fail']))).toBe('fail')
+    expect(stateOf(asked(['pass'], ['unsure']))).toBe('unsure')
+    expect(stateOf(asked(['pass'], ['fail', 'outdated']))).toBe('pass')
+  })
+
+  it('says where for every answer that failed or is not sure, and lists many posts in one row', () => {
+    const posts = ['a', 'b', 'c'].map((id) => ({ id, text: id }))
+    const jev = (result, perPost, probability = null) => answerOf({ judge: 'jev', status: 'current', result, failures: [], probability, posts: perPost }, posts).rows
+    expect(jev('fail', null, 0.1)).toEqual([{ post_id: null, post_index: null, quote: '', text: 'Failed. The chance that it passes is 10%.' }])
+    expect(jev('unsure', null, 0.5)).toMatchObject([{ post_index: null, text: 'Not sure if it passes.' }])
+    const rows = jev('fail', [{ post_id: 'a', result: 'unsure', probability: 0.5 }, { post_id: 'b', result: 'fail', probability: 0.25 }, { post_id: 'c', result: 'unsure', probability: 0.4 }])
+    expect(rows).toMatchObject([{ post_index: 2, text: 'Failed. The chance that it passes is 25%.' }, { post_id: null, title: 'Not sure about 2 posts', text: '', posts: [{ post_id: 'a', post_index: 1 }, { post_id: 'c', post_index: 3 }] }])
+    expect(jev('fail', [{ post_id: 'a', result: 'fail', probability: 0.2 }, { post_id: 'b', result: 'fail', probability: 0.1 }])[0]).toMatchObject({ title: 'Failed in 2 posts', text: 'The chance that each passes is 10% to 20%.' })
+    expect(answerOf({ judge: 'mcp:claude', status: 'current', result: 'fail', failures: [], posts: null }, posts).rows).toMatchObject([{ post_index: null, text: 'No details were given.' }])
+    expect(jev('pass', [{ post_id: 'a', result: 'pass', probability: 0.9 }])).toEqual([])
   })
 
   it('never shows an answer that is open as passed', () => {
