@@ -17,7 +17,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - Check a fact before you state it; otherwise write "not checked". Never copy a public skill or plugin here.
 - UI work: read `ui-debug` first, then the style guide `.claude/skills/ui-design.md`.
 - Smallest change: one task per PR, branched from the latest `main`.
-- `npm ci` once; the pre-commit hook runs build and unit tests. Test files under `tests/api/` start with `// @vitest-environment node`. A test must run without a person. Every GitHub comment ends with the Claude Code footer.
+- `npm ci` once; pre-commit runs build and unit tests. Test files under `tests/api/` start with `// @vitest-environment node`. Done means `docs/operations/closed-loop.md`; tests need no person. Every GitHub comment ends with the Claude Code footer.
 - Never commit with `--no-verify`.
 - Deployed checks only in GitHub Actions or with Vercel's fetch tool on https://x-thread-draft-tool-preview.vercel.app. Never fetch production with it.
 - UI, API and MCP stay aligned: a capability reaches all three in one PR, or its `docs/architecture/capabilities.md` row says `no: <reason>`. MCP and the UI call the REST route.
