@@ -203,3 +203,106 @@ test('full run: an AI app adds a rule and checks a draft, its owner sees both on
     }
   }
 })
+
+// ---- The loop of a check, closed: what the panel says against what the API answers ---------------------------------------------
+// With XT_REAL_JEV=1 the local API asks the real Jev (workflow "Rule check with the real Jev"); else the stand-in. The texts are ours.
+const REAL = process.env.XT_REAL_JEV === '1'
+const BADGES = { pass: 'Passed', fail: 'Failed', unsure: 'Not sure', not_applicable: 'Does not apply' }
+type Answer = { judge: string, status: 'current' | 'partial' | 'outdated', result: keyof typeof BADGES, posts: { post_id: string, result: string }[] | null }
+type Check = { findings: unknown[], unfinished: unknown[], questions: { rule_id: string, title: string, answers: Answer[] }[] }
+
+/** The outcome of a whole check, worked out here from the API's answer and not by the app: problems, open (something has no full answer) or clear. */
+const outcomeOf = ({ findings, unfinished, questions }: Check) => {
+  const answers = questions.flatMap((one) => one.answers)
+  if (findings.length > 0 || answers.some((one) => one.status !== 'outdated' && (one.result === 'fail' || one.result === 'unsure'))) return 'problems'
+  // As the server's own `unanswered`: a question is settled by one current answer that is sure. An old answer beside it changes nothing.
+  const settled = questions.every((one) => one.answers.some((answer) => answer.status === 'current' && (answer.result === 'pass' || answer.result === 'not_applicable')))
+  return unfinished.length === 0 && settled ? 'clear' : 'open'
+}
+
+/** Reads the check from the API and holds the open panel to it: the summary, the badge of every answer, and a row for whatever did not pass. */
+const panelAgrees = async (page: Page, request: APIRequestContext, cookie: string, draftId: string) => {
+  const panel = page.getByRole('dialog')
+  const check: Check = await (await request.get(`${BASE}/api/drafts/${draftId}/rule-check`, { headers: { cookie: `xt_session=${cookie}` } })).json()
+  await expect(panel.locator('[data-outcome]'), 'the summary covers the questions too').toHaveAttribute('data-outcome', outcomeOf(check))
+  for (const { title, answers } of check.questions) {
+    const block = panel.locator('.rule-check__question').filter({ has: page.getByText(title, { exact: true }) })
+    if (answers.length === 0) await expect(block.getByText('No answer yet'), title).toBeVisible()
+    // A question that is settled shows only the answers that settle it: an old or partial one beside them is left out.
+    const settled = answers.some((one) => one.status === 'current' && (one.result === 'pass' || one.result === 'not_applicable')) && !answers.some((one) => one.status !== 'outdated' && (one.result === 'fail' || one.result === 'unsure'))
+    for (const { status, result, posts } of answers.filter((one) => (settled ? one.status === 'current' : one.status !== 'outdated'))) {
+      const badge = status === 'partial' && result !== 'fail' ? 'Not complete' : BADGES[result]
+      await expect(block.getByText(badge, { exact: true }), `${title}: ${result}`).toBeVisible()
+      // Whatever did not pass has a row that says where, an answer about the whole thread too, and every such post has its button
+      // (posts with the same result share one row). The posts of these drafts are p1, p2 and so on.
+      if (result === 'fail' || result === 'unsure') expect(await block.locator('.rule-check__rows > li').count(), `${title}: a row that says where`).toBeGreaterThanOrEqual(1)
+      for (const post of (posts ?? []).filter((one) => one.result === 'fail' || one.result === 'unsure')) {
+        await expect(block.getByRole('button', { name: new RegExp(`Post ${post.post_id.slice(1)}\\b`) }).first(), `${title}: post ${post.post_id}`).toBeVisible()
+      }
+    }
+  }
+  return check
+}
+
+test('the panel says what the check says, before Jev, after one post and after the whole thread', { tag: '@real-jev' }, async ({ browser, request }, testInfo) => {
+  test.setTimeout(120_000)
+  const cookie = await cookieOf(request, 'rules-admin', true)
+  const context = await phoneOf(browser, cookie)
+  const text = REAL
+    ? ['Our app took 9 seconds to open. Now it takes 1. Here is what we changed.', 'We put an LRU in front of the RDS read path to flatten p99 under fan-out.', 'קודם הפסקנו לטעון את כל הטיוטות בהתחלה. רק זה חסך 5 שניות.']
+    : ['A plain post about tests.', 'A stiff post jev-fail', 'A vague post jev-unsure']
+  try {
+    await setFlag(request, cookie, 'on')
+    const make = async (texts: string[]) => {
+      const made = await request.post(`${BASE}/api/drafts`, { data: { title: 'Loop', posts: texts.map((one, i) => ({ id: `p${i + 1}`, text: one })) }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` } })
+      return (await made.json()).draft.id as string
+    }
+    const page = await context.newPage()
+    const panel = page.getByRole('dialog')
+    const judge = async (scope: string) => {
+      await panel.getByLabel('Ask Jev about').selectOption({ label: scope })
+      const answered = page.waitForResponse((response) => response.url().endsWith('/rule-check/judge'))
+      await panel.getByRole('button', { name: 'Judge', exact: true }).click()
+      expect((await answered).status(), `Jev answers about ${scope}`).toBe(200)
+    }
+
+    const draftId = await make(text)
+    await page.goto(`${BASE}/draft/${draftId}`)
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    // Nothing is answered yet, so the panel may not say that all is well.
+    expect(outcomeOf(await panelAgrees(page, request, cookie, draftId))).toBe('open')
+
+    // One post alone: the questions about each post are answered in part, the one about the thread not at all.
+    await judge('Post 1')
+    await expect(panel.getByText('Judge the whole thread to complete this').first()).toBeVisible()
+    expect(outcomeOf(await panelAgrees(page, request, cookie, draftId))).not.toBe('clear')
+
+    await judge('The whole thread')
+    await expect(panel.getByText('No answer yet')).toHaveCount(0)
+    const judged = await panelAgrees(page, request, cookie, draftId)
+    const results = judged.questions.map((one) => `${one.title}: ${one.answers.map((answer) => `${answer.judge} ${answer.status} ${answer.result}`).join(', ')}`)
+    await testInfo.attach('answers', { body: results.join('\n'), contentType: 'text/plain' })
+    for (const one of judged.questions) expect(one.answers.filter((answer) => answer.judge === 'jev' && answer.status === 'current'), `Jev answered: ${one.title}`).toHaveLength(1)
+    if (REAL) return console.log(results.join('\n'))
+
+    // The stand-in fails post 2 and is not sure about post 3, so both show, and the thread that holds them fails as a whole.
+    expect(outcomeOf(judged)).toBe('problems')
+    const voice = panel.locator('.rule-check__question').filter({ has: page.getByText('Sounds like a person', { exact: true }) })
+    await expect(voice.getByRole('button', { name: /Post 2.*Failed\. The chance that it passes is 10%\./ })).toBeVisible()
+    await expect(voice.getByRole('button', { name: /Post 3.*Not sure if it passes\./ })).toBeVisible()
+    const thread = panel.locator('.rule-check__question').filter({ has: page.getByText('The thread holds together', { exact: true }) })
+    await expect(thread.locator('.rule-check__rows').getByText('The whole thread')).toBeVisible()
+    await expect(panel.locator('.rule-check__question').first().getByText('Failed', { exact: true }), 'what failed comes first').toBeVisible()
+
+    // A draft that Jev passes whole is the only one that the panel may call clear.
+    const fine = await make(['A plain post about tests.', 'Another plain post.'])
+    await page.goto(`${BASE}/draft/${fine}`)
+    await page.getByRole('button', { name: 'Check rules' }).click()
+    await judge('The whole thread')
+    await expect(panel.getByText('No answer yet')).toHaveCount(0)
+    expect(outcomeOf(await panelAgrees(page, request, cookie, fine))).toBe('clear')
+  } finally {
+    await context.close()
+    await setFlag(request, cookie, 'off')
+  }
+})

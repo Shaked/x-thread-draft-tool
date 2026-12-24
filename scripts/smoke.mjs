@@ -307,6 +307,34 @@ if (draft) {
       if (data.draft.posts[0].text !== 'Edited smoke post') throw new Error('edit not visible')
     })
 
+    // The loop of a rule check on the deployed app, with nothing stood in (docs/operations/closed-loop.md): its key, the real Jev, its
+    // storage. One request to Jev, about the two smoke posts, and a second only when the first got no answer (nothing is stored then).
+    // XT_EXPECT_JUDGE=1 (production) makes a check that cannot run a failure. With the flag or the key off it is printed as a skip, not as a pass.
+    const ruleCheck = await call('GET', `/api/drafts/${draft.id}/rule-check`, { expect: [200, 403], raw: true })
+      .then((read) => ({ ...read, check: JSON.parse(read.text) })).catch((error) => ({ status: 0, check: {}, error }))
+    const { check } = ruleCheck
+    const ruleOff = ruleCheck.status === 403 ? 'writing rules are off for this account' : ruleCheck.status === 200 && !check.judge_on && 'this server has no key for Jev'
+    const ask = () => call('POST', `/api/drafts/${draft.id}/rule-check/judge`, { body: { version: check.version }, expect: [200, 429, 502], raw: true })
+    const asked = ruleOff || ruleCheck.error ? {} : await ask().then((first) => first.status === 502 ? ask() : first).catch((error) => ({ error }))
+    // The day's limit of calls is no fault of this deployment. A skip is printed as a skip, never as a pass.
+    if (ruleOff && process.env.XT_EXPECT_JUDGE !== '1') console.log(`SKIP rule check: ${ruleOff}`)
+    else if (asked.status === 429) console.log('SKIP rule check: the limit of judge calls for today is reached')
+    else await step('rule check: Jev judges the smoke draft, and its answers are stored', async () => {
+      if (ruleOff || ruleCheck.error) throw ruleCheck.error ?? new Error(ruleOff)
+      const answersOf = ({ questions }) => questions.map(({ rule_id: id, answers }) => {
+        const jev = answers.find((one) => one.judge === 'jev')
+        if (jev?.status !== 'current' || !['pass', 'fail', 'unsure', 'not_applicable'].includes(jev.result)) throw new Error(`${id} has no current answer of Jev`)
+        return `${id}=${jev.result}`
+      }).join(' ')
+      if (asked.error) throw asked.error
+      if (asked.status !== 200) throw new Error('Jev did not answer, twice')
+      const judged = JSON.parse(asked.text)
+      if (judged.questions.length === 0) throw new Error('the check has no question for Jev')
+      const stored = answersOf(await call('GET', `/api/drafts/${draft.id}/rule-check`))
+      if (stored !== answersOf(judged)) throw new Error('a second read gives other answers than Jev gave')
+      return console.log(`JEV ${stored}`)
+    })
+
     await step('signed-out read and export of a draft are refused (401)', async () => {
       for (const path of [`/api/drafts/${draft.id}`, `/api/drafts/${draft.id}/export?format=text`]) {
         const res = await publicRequest(path)

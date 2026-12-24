@@ -98,6 +98,15 @@ describe('reading a check', () => {
     expect(await both({}, 'nope')).toEqual([[404, undefined], [404, undefined]])
     await setFlag('writing_rules', 'all', 'off')
     expect(await both({})).toEqual([[403, 'writing_rules_off'], [403, 'writing_rules_off']])
+    // Admin only: the CI account of the deployed smoke test gets this flag too, another account does not, and "none" is for nobody.
+    const ci = await db.insertUser({ github_id: -1, login: 'ci-smoke' })
+    const mine = async (user) => (await send('/writing-rules', { cookie: await db.cookieFor(user) })).status
+    await setFlag('writing_rules', 'admin', 'on')
+    expect([await mine(ci), await mine(bob)]).toEqual([200, 403])
+    await setFlag('writing_rules', 'admin', 'off')
+    expect(await mine(ci)).toBe(403)
+    await setFlag('writing_rules', 'none', 'on')
+    expect(await mine(ci)).toBe(403)
     for (const path of ['test', 'check']) expect(await send(`/writing-rules/${path}`, { method: 'POST', body: path === 'check' ? { posts: ['a'] } : {} })).toMatchObject({ status: 403, code: 'writing_rules_off' })
     await setFlag('writing_rules', 'all', 'on')
     const upload = await lockUpload(draft.id)

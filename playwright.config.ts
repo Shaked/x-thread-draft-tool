@@ -18,8 +18,9 @@ export default defineConfig({
   webServer: process.env.XT_BASE_URL
     ? undefined
     : [
-        // With a stand-in for Jev, so no test calls the real one (tests/e2e/writing-rules.spec.ts).
-        { command: 'npm run dev:api -- --fake-jev', port: 8787, reuseExistingServer: !process.env.CI },
+        // With a stand-in for Jev, so no test calls the real one (tests/e2e/writing-rules.spec.ts). Only the workflow "Rule check with
+        // the real Jev" sets XT_REAL_JEV, and runs one test: then the API asks typesafe.ai with the key in TYPESAFE_API_KEY.
+        { command: `npm run dev:api${process.env.XT_REAL_JEV === '1' ? '' : ' -- --fake-jev'}`, port: 8787, reuseExistingServer: !process.env.CI },
         {
           command: 'npm run build && npx vite preview --host 127.0.0.1 --port 4173 --strictPort',
           port: 4173,

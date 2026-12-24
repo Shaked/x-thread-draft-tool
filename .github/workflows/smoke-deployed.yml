@@ -91,6 +91,8 @@ jobs:
           # The production environment name or the production domain selects the production audience.
           if [ "$DEPLOY_ENV" = "Production" ] || [ "$BASE_URL" = "https://x-thread-draft-tool.vercel.app" ]; then
             AUD=x-thread-draft-tool-ci-production
+            # On production the smoke test must reach Jev (docs/operations/closed-loop.md); elsewhere it skips that step without a key.
+            export XT_EXPECT_JUDGE=1
           else
             AUD=x-thread-draft-tool-ci-preview
           fi

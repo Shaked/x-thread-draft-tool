@@ -1,0 +1,86 @@
+name: Rule check with the real Jev
+
+# Closes the loop of "Check rules" with nothing stood in: the real API code, the built web app in a browser, and the real Jev
+# (docs/features/writing-rules.md, "Tests of the whole"). It runs the one test tagged @real-jev of tests/e2e/writing-rules.spec.ts:
+# a draft of ours is judged post by post and whole, and the panel must say what the API answered. Jev's answers are printed, never
+# asserted: only that each question got one, and that the panel shows it. Two requests to Jev a run, well under a cent; no user text.
+# The pull request gate runs the same test with the stand-in Jev (tests.yml), so this run is about what only the real one can show.
+# The key comes from 1Password (docs/operations/secrets.md). OP_SERVICE_ACCOUNT_TOKEN is a secret of the environment `vault`, which only main can use.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - server/judge/**
+      - server/routes/rule-check.js
+      - server/routes/writing-rules.js
+      - scripts/dev-api.mjs
+      - playwright.config.ts
+      - src/components/RuleCheck*
+      - src/utils/writingRules/**
+      - tests/e2e/writing-rules.spec.ts
+      - .github/workflows/rule-check-real-jev.yml
+  schedule:
+    # Mondays 05:40 UTC: Jev can change on its side while our code does not.
+    - cron: '40 5 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rule-check-real-jev
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    name: Check rules, Judge, and what the panel shows
+    # main only, so that no other branch's code runs with the key.
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: vault
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Install Playwright browsers
+        run: npx playwright install chromium --only-shell
+
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      - name: Read the key
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          set -euo pipefail
+          key=$(.github/op-secret.sh typesafe-ai-jev-shaked-github-actions)
+          echo "::add-mask::$key"
+          echo "TYPESAFE_API_KEY=$key" >> "$GITHUB_ENV"
+
+      # No retry: a second try would ask Jev again, and a failure here is for a person to read.
+      - name: Run the test
+        env:
+          XT_REAL_JEV: '1'
+        run: |
+          set -o pipefail
+          npx playwright test --project=chromium tests/e2e/writing-rules.spec.ts --grep @real-jev --retries=0 --reporter=list | tee "$RUNNER_TEMP/loop.log"
+
+      - name: Show what Jev answered
+        if: always()
+        run: |
+          { echo '### What Jev answered'; echo '```'; grep -E ': jev (current|partial|outdated) ' "$RUNNER_TEMP/loop.log" || echo 'No answer was read.'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
