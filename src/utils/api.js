@@ -400,8 +400,9 @@ export const ruleCheckApi = {
 const TEST_BATCH = 20 // the most rules one test request takes
 
 export const writingRulesApi = {
+  /** `{ rules, judge_on }`: `judge_on` is true when the server can ask Jev. */
   list({ examples = false } = {}) {
-    return request(`/writing-rules${examples ? '?examples=1' : ''}`).then((data) => data.rules)
+    return request(`/writing-rules${examples ? '?examples=1' : ''}`)
   },
 
   /** Adds a rule, or changes the fields sent of the rule with this `id`. A `version` that is old answers 412. */
@@ -409,10 +410,10 @@ export const writingRulesApi = {
     return request('/writing-rules', { method: 'PATCH', body: { save: [rule] } })
   },
 
-  /** Tests rules that the app checks on their own examples. Returns the result of each by rule id. */
-  async test(ids) {
+  /** Tests rules on their own examples. Returns the result of each by rule id. Only with `judge` are the rules for an AI scored: by Jev. */
+  async test(ids, { judge = false } = {}) {
     const batches = Array.from({ length: Math.ceil(ids.length / TEST_BATCH) }, (_, i) => ids.slice(i * TEST_BATCH, (i + 1) * TEST_BATCH))
-    const answers = await Promise.all(batches.map((batch) => request('/writing-rules/test', { method: 'POST', body: { ids: batch } })))
+    const answers = await Promise.all(batches.map((batch) => request('/writing-rules/test', { method: 'POST', body: { ids: batch, judge } })))
     return Object.fromEntries(answers.flatMap(({ results }) => results).map((result) => [result.rule_id, result]))
   },
 

@@ -9,6 +9,8 @@ describe('writingRulesApi.test', () => {
     vi.stubGlobal('fetch', fetchMock)
     const ids = Array.from({ length: 41 }, (_, i) => `r${i}`)
     expect(Object.keys(await writingRulesApi.test(ids))).toEqual(ids)
+    await writingRulesApi.test(['a'], { judge: true })
+    expect(JSON.parse(fetchMock.mock.calls.pop()[1].body)).toEqual({ ids: ['a'], judge: true })
     expect(fetchMock.mock.calls.map(([url, { body }]) => [url, JSON.parse(body).ids.length])).toEqual([20, 20, 1].map((count) => ['/api/writing-rules/test', count]))
   })
 })
