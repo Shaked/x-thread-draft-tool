@@ -15,7 +15,7 @@ import { isProtectedGithubId } from './admin/identity.js'
 import { openViewAs, viewAsCookieValue } from './admin/view-as.js'
 
 // The CI identity: a dedicated row in users (github_id -1; real GitHub ids are positive).
-const CI_USER = { id: -1, login: 'ci-smoke', name: 'CI', avatar_url: null }
+export const CI_USER = { id: -1, login: 'ci-smoke', name: 'CI', avatar_url: null }
 
 const SESSION_COOKIE = 'xt_session'
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30

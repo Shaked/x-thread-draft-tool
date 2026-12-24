@@ -5,7 +5,7 @@
 // A reset keeps the row, with an empty body, so that the version of the default never goes back to a number that was used before.
 import { query, transaction } from '../db.js'
 import { HttpError, json, readJson } from '../http.js'
-import { requireUser } from '../session.js'
+import { CI_USER, requireUser } from '../session.js'
 import { readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
@@ -20,7 +20,10 @@ const MAX_NAMED = 30 // preset names in an error
 const RULES_OFF = 'Writing rules are not turned on for this account.'
 const NO_RULE = 'is not a writing rule of this account'
 
-const FLAG = (userId) => `(select ${flagValueSql('off')} from users u ${flagJoin('writing_rules')} where u.id = ${userId})`
+// The CI account of the deployed smoke test (server/session.js) gets this one flag as an admin does, and nothing else of an admin: the
+// smoke test asks Jev about its own draft on the live app after every deployment (docs/operations/closed-loop.md). To undo: drop the case.
+const CI_TOO = `u.github_id = ${Number(CI_USER.id)} and coalesce(ff.audience, 'admin') = 'admin'`
+const FLAG = (userId) => `(select case when ${CI_TOO} then coalesce(ff.value, 'off') else ${flagValueSql('off')} end from users u ${flagJoin('writing_rules')} where u.id = ${userId})`
 const COLUMNS = ['id', 'default_key', 'enabled', 'body', 'version', 'test_result', 'position']
 /** Two columns for a statement: the flag, and every stored rule of a user (`userId` is SQL) for openRules. A rule made later has a higher position. */
 export const rulesColumns = (userId) => `${FLAG(userId)} as flag,
