@@ -314,6 +314,20 @@ describe('Jev', () => {
     for (const one of done.failed) expect(done.failed.filter((other) => other.rule_id === one.rule_id && other.question).length).toBe(1)
   })
 
+  it('counts a rule once when two judges answered it, and gives its question once', async () => {
+    jev.mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(init.body)
+      const noul = (name, { instructions }) => (name.startsWith('skip') ? 0.1 : instructions.includes('Judge only post_1_2.') && instructions.includes('real person') ? 0.1 : 0.9)
+      return Response.json({ model: body.model, answers: Object.fromEntries(Object.entries(body.questions).map(([name, asked]) => [name, { type: 'noul', noul: noul(name, asked) }])), usage: { input_tokens: 1, output_tokens: 1 } })
+    })
+    const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
+    await call('check_writing_rules', { id: draft.id, judge: true })
+    const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === 'default:voice' ? { rule_id, rule_version, result: 'fail', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] } : { rule_id, rule_version, result: 'pass' }))
+    const { body } = await call('check_writing_rules', { id: draft.id, version, verdicts })
+    expect(body.passed).toBe(questions.length - 1)
+    expect(body.failed.map((one) => [one.rule_id, one.judge, 'question' in one])).toEqual([['default:voice', 'jev', true], ['default:voice', 'mcp:other', false]])
+  })
+
   it('does not say that every rule passes when a rule did not finish', async () => {
     const { rulesTool } = await import('../../server/mcp/rules-tools.js')
     const say = rulesTool('check_writing_rules').markdown({ draft_id: 'd', version: 1, findings: [], failed: [], questions: [], unfinished: [{ rule_id: 'r' }], judge_on: false })
