@@ -175,11 +175,13 @@ function Judge({ draftId, version, posts, preset, whenCurrent }) {
 }
 
 function Question({ question, posts, onGo }) {
+  // An old or half answer says nothing once another judge's current answer passed the question.
+  const shown = stateOf(question) === 'pass' ? question.answers.filter((one) => one.status === 'current') : question.answers
   return (
     <div className="rule-check__question">
       <p className="rule-check__title"><bdi>{question.title}</bdi></p>
       {question.answers.length === 0 && <Inline><Badge>No answer yet</Badge></Inline>}
-      {question.answers.map((answer) => {
+      {shown.map((answer) => {
         const { judge, badge, tone, partial, rows } = answerOf(answer, posts)
         return (
           <div key={answer.judge}>
@@ -188,7 +190,7 @@ function Question({ question, posts, onGo }) {
               <Badge tone={tone}>{badge}</Badge>
               {partial && <span className="rule-check__note">Judge the whole thread to complete this</span>}
             </Inline>
-            {rows.length > 0 && <Rows rows={rows.map((row) => ({ title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}`, ...row }))} onGo={onGo} />}
+            {rows.length > 0 && <Rows rows={rows.map((row) => ({ title: row.post_id === null ? 'The whole thread' : row.post_index === null ? 'A removed post' : `Post ${row.post_index}`, ...row }))} onGo={onGo} />}
           </div>
         )
       })}
@@ -204,10 +206,10 @@ function Rows({ rows, onGo }) {
         const body = (
           <>
             <span className="rule-check__line">
-              <bdi className="rule-check__title">{row.title}</bdi>
+              <span className="rule-check__title"><bdi>{row.title}</bdi></span>
               {row.severity && <Badge tone={row.severity === 'error' ? 'danger' : 'warning'}>{row.severity === 'error' ? 'Error' : 'Warning'}</Badge>}
             </span>
-            {row.text && <bdi className="rule-check__note">{row.text}</bdi>}
+            {row.text && <span className="rule-check__note"><bdi>{row.text}</bdi></span>}
             {row.posts && <Inline>{row.posts.map((one) => <Button key={one.post_id} size="sm" onClick={() => onGo(one)}>{one.post_index === null ? 'A removed post' : `Post ${one.post_index}`}</Button>)}</Inline>}
             {row.quote && <bdi className="rule-check__quote">{row.quote}</bdi>}
           </>
