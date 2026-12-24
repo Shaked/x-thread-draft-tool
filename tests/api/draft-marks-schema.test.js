@@ -58,3 +58,36 @@ describe('026_draft_marks.sql', () => {
     expect((await db.pg.query('select count(*)::int as n from draft_marks')).rows[0].n).toBe(0)
   })
 })
+
+describe('028_writing_rules.sql (#1053 Task 1)', () => {
+  const RULES_SQL = readFileSync('db/migrations/028_writing_rules.sql', 'utf8')
+  const count = async (table) => (await db.pg.query(`select count(*)::int as n from ${table}`)).rows[0].n
+  const addRule = (userId, key = null) => db.pg.query("insert into writing_rules (user_id, default_key, body) values ($1, $2, '{}') returning *", [userId, key])
+  const addVerdict = (draftId, userId, judge = 'jev') =>
+    db.pg.query("insert into draft_rule_verdicts (draft_id, user_id, rule_ref, judge, rule_version, body) values ($1, $2, 'default:voice', $3, 1, '{}')", [draftId, userId, judge])
+
+  it('runs twice without error, keeps the rows, holds one row per changed default and one answer per judge, and goes with the draft and the user', async () => {
+    const owner = await db.insertUser({ github_id: 5002, login: 'ruler' })
+    const other = await db.insertUser({ github_id: 5003, login: 'other' })
+    const [one, two] = [await db.insertDraft(owner.id), await db.insertDraft(owner.id)]
+    const { rows: [rule] } = await addRule(owner.id, 'voice')
+    expect(rule).toMatchObject({ enabled: true, version: 1, position: 0, test_result: null })
+    await expect(addRule(owner.id, 'voice')).rejects.toThrow()
+    await addRule(other.id, 'voice')
+    await addRule(owner.id)
+    await addRule(owner.id) // a user's own rules have no key, so there can be many
+    await addVerdict(one.id, owner.id)
+    await expect(addVerdict(one.id, owner.id)).rejects.toThrow()
+    await addVerdict(one.id, owner.id, 'mcp:claude')
+    await addVerdict(two.id, owner.id)
+
+    await db.pg.exec(RULES_SQL)
+    await db.pg.exec(RULES_SQL)
+    expect([await count('writing_rules'), await count('draft_rule_verdicts')]).toEqual([4, 3])
+
+    await db.pg.query('delete from drafts where id = $1', [one.id])
+    expect(await count('draft_rule_verdicts')).toBe(1)
+    await db.pg.query('delete from users where id = $1', [owner.id])
+    expect([await count('writing_rules'), await count('draft_rule_verdicts')]).toEqual([1, 0])
+  })
+})

@@ -317,7 +317,7 @@ export const OPENAPI = {
               user: {
                 type: ['object', 'null'],
                 properties: {
-                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush and slim_header. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
                   flags_covered: { type: 'object', description: 'For each flag, whether its audience includes this account (#956).', additionalProperties: { type: 'boolean' } },
                   role: { type: 'string', description: 'Browser session only (#282). Absent for API token callers. While viewing as a user it stays the real session role.' },
                   view_as: {

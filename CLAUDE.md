@@ -6,7 +6,7 @@ its pointer to the stack, which covers replies ([`templated-responses` skill](ht
 This file is the primary, actionable map for what to use.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-23 08:46:50.865 UTC_
+_Last refreshed: 2026-12-24 11:02:56.219 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -16,6 +16,7 @@ _Last refreshed: 2026-12-23 08:46:50.865 UTC_
 - Sharing and Export: [`docs/features/sharing-and-export.md`](./docs/features/sharing-and-export.md)
 - Sync and Offline: [`docs/features/sync-and-offline.md`](./docs/features/sync-and-offline.md)
 - Thread Composition: [`docs/features/thread-composition.md`](./docs/features/thread-composition.md)
+- Writing Rules: [`docs/features/writing-rules.md`](./docs/features/writing-rules.md)
 
 ## Auto Skill Map (use directly)
 - Skill: Agent Branch, PR and CI Workflow: [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md)

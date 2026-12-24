@@ -32,7 +32,7 @@ const MARKS = SHARE_VIEWS
 const MARK_BRUSH = SHARE_VIEWS
 
 // The flags with the short labels Off and On: their choices sit in one row.
-const OFF_ON = ['share_views', 'marks', 'mark_brush', 'slim_header']
+const OFF_ON = ['share_views', 'marks', 'mark_brush', 'slim_header', 'writing_rules']
 // The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
 const WRITE_CARD = [
   { value: 'get_draft_only', label: 'One card, at the end' },
@@ -156,6 +156,11 @@ export default function AdminFlagsPage() {
       {flagOf(state.flags, 'slim_header') && (
         <Section title="Slim editor header" headingLevel={2} description="A shorter top bar in the editor, so more of the thread fits on a phone.">
           <FlagControls flags={state.flags} name="slim_header" legend="Slim editor header" options={SHARE_VIEWS} choose={choose('slim_header')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'writing_rules') && (
+        <Section title="Writing rules" headingLevel={2} description="Each account keeps its own writing rules, and a draft can be checked against them. Still being built: turning it on shows nothing yet.">
+          <FlagControls flags={state.flags} name="writing_rules" legend="Writing rules" options={SHARE_VIEWS} choose={choose('writing_rules')} />
         </Section>
       )}
       {flagOf(state.flags, 'mcp_write_card') && (
