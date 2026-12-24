@@ -35,7 +35,7 @@ Vercel `get_runtime_logs`, team `team_XZuLIpA3Z8i7cuKg0U7zoug8`, project `x-thre
 ## Usage
 
 - `admin_metrics_summary` with `window: 24h` or `7d`: merge speed, CI, deploys, production requests and errors, database
-  size. Its first lines say how old the events are. `docs/operations/metrics-daily.md` says what to do with a finding.
+  size. Its first lines say how old the events are. The skill `metrics-read-act` says what to do with a finding.
 - PostHog counts visits (`$pageview`) in production. A visit shows 2 to 4 minutes late. It knows nothing about AI apps
   that use the MCP server: those are in the `[perf]` lines and in the summary.
 
