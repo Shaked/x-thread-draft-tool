@@ -10,8 +10,10 @@ job, as `metrics-daily.yml` does (`server/oidc-ci.js`), and Vercel's integration
 
 1. In Vercel, the policy that lets this workflow in, with no Vercel token to keep. Open
    [Add a Vercel CLI policy](https://vercel.com/shaked-klein-orbachs-projects/~/settings/build-and-deployment?addOidcPolicy=vercel-cli):
-   - Provider GitHub Actions, repository `Shaked/x-thread-draft-tool`, workflow `sync-secrets.yml`, branch `main`.
-   - Project `x-thread-draft-tool` only, command `env add` only.
+   - Provider GitHub Actions, repository `Shaked/x-thread-draft-tool`, workflow `Sync secrets`, branch `main`, the default
+     audience. The workflow is its `name:`, not its file name: with another value the sign-in fails with 400.
+   - Project `x-thread-draft-tool` only (the form starts with all projects), command `env add` only. Vercel then also allows
+     listing, reading, changing and removing variables, so do not leave out the limits above.
 2. The repository secret `OP_SERVICE_ACCOUNT_TOKEN`: the token of the read-only service account of the vault
    `Agent Runtime Secrets & Github Actions`.
 
