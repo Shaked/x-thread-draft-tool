@@ -42,6 +42,7 @@ let markParams = null
 let markParamsDone = []
 let markId
 let ruleId
+let ruleCheckBody
 
 /** The restore route calls (#379), after the revision routes. Uses the module's drafts and cookies. */
 async function restoreCalls(viewAsCookie) {
@@ -180,6 +181,13 @@ beforeAll(async () => {
   const rules = await rest('alice REST rules change', { method: 'PATCH', path: '/writing-rules', cookie: aliceCookie, body: ruleBody })
   ruleId = (await rules.json()).saved[0].id
   await rest('alice REST rules list', { path: '/writing-rules?examples=1', cookie: aliceCookie })
+  // Task 4: an answer that quotes the draft, a check of loose text, and a rule test.
+  const check = { version: 1, verdicts: [{ rule_id: 'default:clarity', rule_version: 1, result: 'fail', failures: [{ post_id: 'p1', evidence: EN, feedback: `${HE} feedback` }] }] }
+  const { version } = await (await rest('alice REST rules check', { path: `/drafts/${draftEn.id}/rule-check`, cookie: aliceCookie })).json()
+  await rest('alice REST rules answer', { method: 'POST', path: `/drafts/${draftEn.id}/rule-check/verdicts`, cookie: aliceCookie, body: { ...check, version } })
+  await rest('alice REST rules check text', { method: 'POST', path: '/writing-rules/check', cookie: aliceCookie, body: { posts: [`${EN} ${HE}`] } })
+  await rest('alice REST rules test', { method: 'POST', path: '/writing-rules/test', cookie: aliceCookie, body: { ids: [ruleId] } })
+  ruleCheckBody = check
   markParamsDone = markParams
   markParams = null
 
@@ -210,6 +218,9 @@ beforeAll(async () => {
   await mcpCall('bob MCP update_post', bobMcp, 'tools/call', { name: 'update_post', arguments: { id: draftHe.id, post_id: 'h1', text: `${EN} bob` } })
   await mcpCall('bob MCP export_draft', bobMcp, 'tools/call', { name: 'export_draft', arguments: { id: draftEn.id } })
   await rest('bob own rules list', { path: '/writing-rules?examples=1', cookie: bobCookie })
+  await rest('bob REST rule check', { path: `/drafts/${draftEn.id}/rule-check`, cookie: bobCookie })
+  await rest('bob REST rule answer', { method: 'POST', path: `/drafts/${draftEn.id}/rule-check/verdicts`, cookie: bobCookie, body: ruleCheckBody })
+  await rest('bob REST rule test', { method: 'POST', path: '/writing-rules/test', cookie: bobCookie, body: { ids: [ruleId] } })
   await rest('bob REST rule change', { method: 'PATCH', path: '/writing-rules', cookie: bobCookie, body: { save: [{ id: ruleId, enabled: false }] } })
   await rest('bob REST rule delete', { method: 'PATCH', path: '/writing-rules', cookie: bobCookie, body: { delete: [ruleId] } })
   await rest('error: bad rule (alice REST)', { method: 'PATCH', path: '/writing-rules', cookie: aliceCookie, body: { save: [{ id: ruleId, category: `${EN} ${HE} a category that is far too long to be saved` }] } })
@@ -231,6 +242,8 @@ beforeAll(async () => {
     await rest('admin view-as: export', { path: `/drafts/${draft.id}/export?format=text`, cookie: viewAsCookie, headers: ADMIN_WEB })
   }
   await rest('admin view-as: rules list', { path: '/writing-rules?examples=1', cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin view-as: rules check', { path: `/drafts/${draftEn.id}/rule-check`, cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin own cookie: rules check', { path: `/drafts/${draftEn.id}/rule-check`, cookie: adminCookie, headers: ADMIN_WEB })
   await rest('admin own cookie: rules list', { path: '/writing-rules?examples=1', cookie: adminCookie, headers: ADMIN_WEB })
   await rest('admin view-as: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: viewAsCookie, headers: ADMIN_WEB })
   await rest('admin own cookie: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: adminCookie, headers: ADMIN_WEB })
@@ -305,12 +318,14 @@ describe('plaintext leak scan (issue #384)', () => {
 
   it('the writing rules routes answer the owner, and nobody else gets the text; the rows and the statements hold it sealed (#1053 Task 3)', async () => {
     const status = (prefix) => seen.filter(([name]) => name.startsWith(prefix)).map(([, answer]) => Number(statusOf(answer)))
-    expect(status('alice REST rules')).toEqual([200, 200])
-    expect([...status('bob own rules list'), ...status('bob REST rule'), ...status('admin own cookie: rules'), ...status('admin view-as: rules'), ...status('error: bad rule')]).toEqual([200, 404, 404, 200, 403, 400])
+    expect(status('alice REST rules')).toEqual([200, 200, 200, 200, 200, 200])
+    expect([...status('bob own rules list'), ...status('bob REST rule'), ...status('admin own cookie: rules'), ...status('admin view-as: rules'), ...status('error: bad rule')]).toEqual([200, 404, 404, 404, 404, 404, 404, 200, 403, 403, 400])
     expect(leaksIn(seen.filter(([name]) => name === 'alice REST rules list'))).not.toEqual([])
     const { rows } = await db.pg.query('select body from writing_rules')
     expect(rows).toHaveLength(2)
-    expect(rows.every((row) => looksSealed(row.body))).toBe(true)
+    const { rows: answers } = await db.pg.query('select body from draft_rule_verdicts')
+    expect(answers).toHaveLength(1)
+    expect([...rows, ...answers].every((row) => looksSealed(row.body))).toBe(true)
   })
 
   it('the marks routes answer the owner (201, 200, 200) and everyone else with no text: bob 404, the admin\'s own cookie 404, view-as 403 (docs/plans/draft-marks.md I3, I6)', () => {
