@@ -85,6 +85,30 @@ describe('changing', () => {
     expect((await own()).map((rule) => rule.title)).toEqual(['One', 'Three'])
   })
 
+  it('a rule stored before presets is general: it reads with no preset, and a save that changes nothing keeps its version', async () => {
+    const rule = await make()
+    const { body } = (await rows())[0]
+    const { presets, ...old } = JSON.parse(body)
+    expect(presets).toEqual([])
+    await db.pg.query('update writing_rules set body = $1 where id = $2', [JSON.stringify(old), rule.id])
+    expect(await find(rule.id)).toMatchObject({ presets: [], version: 1 })
+    expect((await change({ save: [{ id: rule.id, presets: [] }] })).saved[0].version).toBe(1)
+    expect((await change({ save: [{ id: rule.id, presets: ['X Hebrew'] }] })).saved[0]).toMatchObject({ presets: ['X Hebrew'], version: 2 })
+  })
+
+  it('lists the presets, and with ?preset= only the general rules and the rules of that preset', async () => {
+    const hebrew = await make({ presets: ['X Hebrew'] })
+    const other = await make({ presets: ['LinkedIn'] })
+    const general = await make()
+    const all = await send('GET')
+    expect(all.presets).toEqual([{ name: 'X Hebrew', rules: 1 }, { name: 'LinkedIn', rules: 1 }])
+    expect(all.rules.map((rule) => rule.id)).toEqual(expect.arrayContaining([hebrew.id, other.id, general.id]))
+    const chosen = (await list({ search: '?preset=x%20hebrew' })).map((rule) => rule.id)
+    expect(chosen).toEqual([...defaultRules().map((rule) => rule.id), hebrew.id, general.id])
+    expect(await send('GET', undefined, { search: '?preset=Blog' })).toMatchObject({ status: 400, code: 'unknown_preset', error: expect.stringContaining('X Hebrew; LinkedIn') })
+    expect(await send('GET', undefined, { search: '?preset=' })).toMatchObject({ status: 400 })
+  })
+
   it('writes nothing for a save that changes nothing', async () => {
     const rule = await make()
     const before = await rows()

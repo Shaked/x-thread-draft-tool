@@ -456,7 +456,9 @@ A user's own rules for how to write, private to the account. Works only while th
 ```bash
 # The default rules, then the user's own. Examples come as counts; add ?examples=1 for the texts.
 curl -s $BASE/api/writing-rules -H "Authorization: Bearer $TOKEN"
-# → { "rules": [{ "id", "default_key", "title", ..., "example_counts", "version", "changed", "test_result" }] }
+# → { "rules": [{ "id", "default_key", "title", ..., "presets", "example_counts", "version", "changed", "test_result" }], "presets": [{ "name", "rules" }] }
+# Only the general rules and the rules of one preset (a kind of writing):
+curl -s "$BASE/api/writing-rules?preset=X%20thread%2C%20Hebrew" -H "Authorization: Bearer $TOKEN"
 
 # Up to 20 changes, all or nothing: a new rule, a default turned off, a rule deleted.
 curl -s -X PATCH $BASE/api/writing-rules -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
@@ -494,6 +496,8 @@ curl -s -X POST $BASE/api/drafts/$ID/rule-check/judge -H "Authorization: Bearer 
 ```
 
 Leave out `post_id` to judge every post and the thread; `rule_ids` picks questions. Jev gives a probability and no words: 0.7 and up is `pass`, 0.3 and down is `fail`, and between is `unsure`, which is not a pass and stays in `unanswered`. It cannot see pictures. The text of the posts and of the questions goes to TypeSafe. `partial` means that some posts of the rule have no current result, or were judged next to posts that changed since (such as a source in the first post). The question then stays in `unanswered` until the whole draft is judged again. `413` `too_long_to_judge`: ask about fewer rules or one post. `429` `judge_limit`: 200 requests a day for an account and 2,000 for the app. `502` `judge_failed`: no answer, nothing stored. `503` `judge_off`: this server has no key.
+
+**Presets.** A rule can name up to 5 presets in `presets`, for example `["X thread, Hebrew"]`: the kinds of writing it is for. A rule with none is general. A preset exists while a rule names it; names compare without case. Every check takes `preset` (a query parameter on the `GET`, a body field on the `POST` routes): it then uses the general rules and the rules of that preset, and the answer has `preset`. Without it only the general rules are used, and when the account has presets the answer lists their names in `presets`. A name that no rule has is `400` `unknown_preset` with the names.
 
 `POST /api/writing-rules/check` with `{ "posts": ["text"] }` checks text that is not a draft and stores nothing. `POST /api/writing-rules/test` with `{ "ids": [...] }` tests rules on their own examples: the app scores its own, and a question comes back with its examples for you to judge; send `{ "verdicts": [{ "rule_id", "rule_version", "example_index", "result" }] }` to get the score. Both take `"judge": true` to let Jev answer the questions at once.
 

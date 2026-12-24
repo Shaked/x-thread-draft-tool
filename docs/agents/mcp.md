@@ -204,10 +204,12 @@ While the `writing_rules` flag is on for the account (`docs/features/writing-rul
 
 | Tool | Does |
 |---|---|
-| `get_writing_rules` | Lists the rules. `full: true` adds descriptions, examples and test scores; `ids` picks some. |
+| `get_writing_rules` | Lists the rules. Without `preset`: the general rules and the names of the presets. With `preset`: the rules of that kind of writing too. `preset: "*"`: every rule. `full: true` adds descriptions, examples and test scores; `ids` picks some. |
 | `edit_writing_rules` | `save` adds or changes rules, `delete` removes them, at most 20 in all, all or nothing. A change sends `id`, `version` and only the fields that change; `enabled: false` turns a rule off. Deleting a default resets it. |
-| `check_writing_rules` | `id` checks a draft, `posts` checks text that is not saved. |
+| `check_writing_rules` | `id` checks a draft, `posts` checks text that is not saved. `preset` adds the rules of that preset to the general ones; send it on every call for the draft. |
 | `test_writing_rules` | Tests rules on their own examples. |
+
+A preset is a kind of writing, for example "X thread, Hebrew". A rule names its presets in `presets` (`edit_writing_rules`); a rule with none is general and always applies. An assistant reads only the rules of what it writes, so rules for other kinds of writing cost no tokens. A check without `preset` says so when the account has presets. The skill tells the assistant to read the rules with the preset that fits before it writes, and to check with the same one.
 
 The check has two steps. The first call gives `findings` (what the app found itself) and `questions`. The app reads the draft, answers each question, and calls again with `id`, `version` and `verdicts`: `rule_id`, `rule_version`, `result` (`pass`, `fail` or `not_applicable`), and for a fail `failures` with `post_id`, `evidence` (the exact words) and `feedback`. The answers are kept, and `answers` says who gave each (`judge`).
 

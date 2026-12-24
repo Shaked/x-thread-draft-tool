@@ -25,8 +25,8 @@ description: ${JSON.stringify(DESCRIPTION)}
 
 # X thread drafts
 
-Use this skill when the user wants to write, edit, review, share or mark as published a thread of
-posts for X/Twitter (a tweetstorm), in English or in Hebrew. X and Twitter are the same service.
+For writing, editing, reviewing, sharing or marking as published a thread of posts for X/Twitter
+(one service), in English or Hebrew.
 A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a טיוטה.
 
 ## Rules for posts
@@ -42,11 +42,10 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
    \`create_draft\`) and give the draft url; you may show the posts as a short preview. A draft publishes nothing;
    \`delete_draft\` removes it. \`split_text\` saves nothing. Show the posts only when no card shows them. Then call \`get_draft\` once, view card.
 2. Tighten: call \`get_draft_outline\` to see which posts are over 280 characters, read their text with \`get_draft\`,
-   propose shorter text as before and after, as block quotes. With the \`tighten_draft\` prompt, change a post after the
-   user agrees.
+   propose shorter text as before and after, as block quotes.
 3. Review: \`get_draft\` and \`export_draft\` (numbered). List problems and a fix for each.
    \`list_drafts\` returns summaries; pass detail full only when you need the posts.
-4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all of a draft's links) at once.
+4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all of a draft's).
 5. Publish: \`publish_draft\` only marks the draft as published in this app. It posts nothing to
    X/Twitter, and it deletes the draft's images. Call it, or \`delete_draft\`, only after the user has
    confirmed in a later message.
@@ -78,22 +77,22 @@ Edit first, then show (the same rules in English and Hebrew):
 - R4. Options and post text as quotes: each is a numbered item, its text a block quote (\`> \`). Never a block of code
   (R8 is the one exception), never a table.
 - R5. Hebrew: keep the user's language and keep Hebrew exactly as written: no monospace, no fence, no direction characters.
-- R6. One option per item: as many as the user asked for, 3 when they did not say. End with one question: which option
+- R6. One option per item: as many as asked for, or 3. End with one question: which option
   to use for post n. Show a length only when a tool gave it.
 - R7. Applying a pick ("the second", "2", "השנייה", "השני"): call \`update_post\` with that text and the version, then say
   it is saved.
 - R8. Copy block: after a save, one fenced copy block of the whole saved thread is fine. Options and single posts are
   never in one. When the user asks for something to copy, give one fenced block.
-- R9. Images: read the counts first, one change per call, and report the post's image count after each change.
+- R9. Images: report the image count after each change.
 
 ### Images
 
-1. List first: \`get_draft_outline\` gives each post's image_count;\`get_draft\` gives the images, in order, with their
-   ids. Do not guess which image is "the second one".
-2. One change per call, with the draft version. A 412 means nothing was saved: read again, then repeat.
+1. List first: \`get_draft_outline\` gives each post's image_count; \`get_draft\` gives the images, in order, with ids.
+   Do not guess which is "the second one".
+2. One change per call, with the draft version. On a 412 nothing was saved: read again, repeat.
 3. At most 4 images per post. When a post is full, say so and offer to replace or move one; do not try a fifth.
 4. After each image change, say in one line which post changed and its count, as the state line gives it ("Post 2 has 3 of 4 images"). Do not print image URLs unless asked.
-5. Chat-only images: when the user attached a file in the chat and the client cannot pass it to a tool, say the one way
+5. Chat-only images: when the client cannot pass a file from the chat to a tool, say the one way
    that works for this client (data in the call, an upload link, or the editor).
 
 ### Sample answer
@@ -113,18 +112,23 @@ Fix all marks of a post in one \`update_post\` and list their ids in resolve_mar
 \`get_draft\` מציג גם את סימוני המשתמש: מילים לתיקון, לכל אחת סוג ולפעמים הערה (בקשה של המשתמש עצמו).
 לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם ב-resolve_marks.
 
+## Writing rules
+
+If the connector has \`get_writing_rules\`: call it before writing, with the preset that fits (such as an X thread in Hebrew).
+After saving, call \`check_writing_rules\` with the same preset and fix what fails.
+לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק עם אותו preset ולתקן.
+
 ## Hebrew and RTL
 
-- Answer in the language of the user's text (Hebrew in, Hebrew out), unless the user names another
-  language. Keep Hebrew exactly as typed: no transliteration, no added niqqud, no direction characters.
+- Answer in the language of the user's text, unless the user names another.
+  No transliteration, no added niqqud.
 - Tool names, ids and JSON stay in ASCII.
 - The app counts UTF-16 units. Each Hebrew letter and each vowel mark counts 1, a simple emoji counts 2.
   Links and some emoji can count differently on X.
 
 ## Prompts
 
-The connector also offers seven prompts: \`thread_from_notes\`, \`tighten_draft\`,
-\`review_before_publish\`, \`rewrite_hook\`, \`new_thread\`, \`my_drafts\` and \`share_draft\`.
+\`thread_from_notes\`, \`tighten_draft\`, \`review_before_publish\`, \`rewrite_hook\`, \`new_thread\`, \`my_drafts\`, \`share_draft\`.
 
 ## Safety
 

@@ -122,6 +122,31 @@ describe('reading and changing rules', () => {
     expect(full.body.rules).toEqual([expect.objectContaining({ id: 'default:voice', description: expect.any(String), examples: expect.any(Array), example_counts: { pass: 1, fail: 2 } })])
   })
 
+  it('without a preset gives the general rules and the preset names; with one, its rules too; "*" gives all', async () => {
+    expect((await call('get_writing_rules')).body.presets).toBeUndefined()
+    const { body: made } = await call('edit_writing_rules', { save: [{ ...banned, presets: ['X thread, Hebrew'] }, { ...banned, title: 'Other', presets: ['LinkedIn'] }] })
+    const [hebrew, other] = made.saved.map((rule) => rule.id)
+    const general = await call('get_writing_rules')
+    expect(general.body.presets).toEqual(['X thread, Hebrew', 'LinkedIn'])
+    expect(general.body.rules.map((rule) => rule.id)).not.toEqual(expect.arrayContaining([hebrew]))
+    expect(general.say).toContain('call again with preset')
+    both(general.say)
+    const chosen = await call('get_writing_rules', { preset: 'x thread, hebrew' })
+    expect(chosen.body.rules.map((rule) => rule.id)).toEqual([...general.body.rules.map((rule) => rule.id), hebrew])
+    expect(chosen.texts.join('\n')).not.toMatch(/presets|LinkedIn/)
+    // A rule of two presets shows both, so an edit that sends presets does not drop one unseen.
+    await call('edit_writing_rules', { save: [{ id: hebrew, presets: ['X thread, Hebrew', 'LinkedIn'] }] })
+    expect((await call('get_writing_rules', { preset: 'LinkedIn' })).body.rules.find((rule) => rule.id === hebrew).presets).toEqual(['X thread, Hebrew', 'LinkedIn'])
+    await call('edit_writing_rules', { save: [{ id: hebrew, presets: ['X thread, Hebrew'] }] })
+    expect((await call('get_writing_rules', { preset: 'LinkedIn', full: true })).body.rules.find((rule) => rule.id === other).presets).toEqual(['LinkedIn'])
+    const all = await call('get_writing_rules', { preset: '*' })
+    expect(all.body.rules.filter((rule) => rule.presets)).toEqual([expect.objectContaining({ id: hebrew, presets: ['X thread, Hebrew'] }), expect.objectContaining({ id: other, presets: ['LinkedIn'] })])
+    const unknown = await call('get_writing_rules', { preset: 'Blog' })
+    expect(unknown.isError).toBe(true)
+    expect(unknown.body.error).toContain('X thread, Hebrew; LinkedIn')
+    both(unknown.body.error)
+  })
+
   it('adds, changes, turns off and deletes rules, and names what is wrong with one', async () => {
     const { body, say } = await call('edit_writing_rules', { save: [banned, { id: 'default:voice', version: 1, enabled: false }] })
     expect(body).toEqual({ saved: [{ id: expect.any(String), version: 1, title: 'No synergy', enabled: true }, { id: 'default:voice', version: 2, title: 'Sounds like a person', enabled: false }] })
@@ -194,10 +219,33 @@ describe('the check of a draft, from the text alone', () => {
     both(say)
   })
 
+  it('a check without a preset says so once there are presets, and with one it runs their rules, for answers too', async () => {
+    await call('edit_writing_rules', { save: [{ ...banned, presets: ['X thread, Hebrew'] }, { title: 'Short?', category: 'voice', check_type: 'llm_eval', config: { question: 'Is it short?' }, presets: ['X thread, Hebrew'] }] })
+    const general = await call('check_writing_rules', { id: draft.id })
+    expect(general.body).toMatchObject({ findings: [], presets: ['X thread, Hebrew'] })
+    expect(general.say).toContain('Only the general rules were used')
+    both(general.say)
+    const chosen = await call('check_writing_rules', { id: draft.id, preset: 'X thread, Hebrew' })
+    expect(chosen.body.findings).toEqual([expect.objectContaining({ post_index: 1, match: 'synergy' })])
+    expect(chosen.body.presets).toBeUndefined()
+    expect(chosen.say).not.toContain('general rules')
+    expect(chosen.say).toContain('with id, the same preset, version')
+    // Without the preset the answers are refused, and the refusal says why.
+    const lost = await call('check_writing_rules', { id: draft.id, version: chosen.body.version, verdicts: chosen.body.questions.map(({ rule_id, rule_version }) => ({ rule_id, rule_version, result: 'pass' })) })
+    expect(lost.isError).toBe(true)
+    expect(lost.body.error).toMatch(/preset that was not sent[\s\S]*אותו preset/)
+    const verdicts = chosen.body.questions.map(({ rule_id, rule_version }) => ({ rule_id, rule_version, result: 'pass' }))
+    const done = await call('check_writing_rules', { id: draft.id, version: chosen.body.version, verdicts, preset: 'X thread, Hebrew' })
+    expect(done.body.questions).toEqual([])
+    expect(done.say).toContain('No open questions')
+    expect((await call('check_writing_rules', { posts: ['pure synergy'], preset: 'X thread, Hebrew' })).body.findings).toHaveLength(1)
+  })
+
   it('a new draft ends with one line that asks for the check, in both languages, and not for other tools', async () => {
     for (const [name, args] of [['create_draft', { posts: [{ text: 'hello' }] }], ['create_thread_from_text', { text: 'hello there' }]]) {
       const { say } = await call(name, args)
       expect(say, name).toContain('check_writing_rules')
+      expect(say, name).toContain('preset')
       both(say)
     }
     expect((await call('get_draft', { id: draft.id })).texts.join('\n')).not.toContain('check_writing_rules')
@@ -222,6 +270,18 @@ describe('Jev', () => {
     expect(all.say).toContain('Jev')
     both(all.say)
     expect((await call('check_writing_rules', { posts: ['x'], judge: true })).body.answers[0].judge).toBe('jev')
+  })
+
+  it('with a preset, Jev also answers the questions of that preset, and its answer is stored', async () => {
+    const { id } = (await call('edit_writing_rules', { save: [{ title: 'Short?', category: 'voice', check_type: 'llm_eval', config: { question: 'Is it short?' }, presets: ['LinkedIn'] }] })).body.saved[0]
+    const general = await call('check_writing_rules', { id: draft.id, judge: true })
+    expect(general.body.answers.some((answer) => answer.rule_id === id)).toBe(false)
+    const chosen = await call('check_writing_rules', { id: draft.id, judge: true, preset: 'linkedin' })
+    expect(chosen.body).toMatchObject({ questions: [], preset: 'linkedin' })
+    expect(chosen.body.answers).toContainEqual({ rule_id: id, title: 'Short?', judge: 'jev', result: 'pass' })
+    expect((await db.pg.query("select 1 from draft_rule_verdicts where rule_ref = $1 and judge = 'jev'", [id])).rows).toHaveLength(1)
+    const loose = await call('check_writing_rules', { posts: ['x'], judge: true, preset: 'LinkedIn' })
+    expect(loose.body.answers.map((answer) => answer.rule_id)).toContain(id)
   })
 
   it('tests rules on their examples, and shows only what came out wrong', async () => {

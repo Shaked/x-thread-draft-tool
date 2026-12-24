@@ -10,6 +10,13 @@ A user keeps a private list of writing rules, and a draft can be checked against
 - **Rule format** (`src/utils/writingRules/format.js`, shared by the server and the browser): `checkRule(input, current)` returns the whole checked rule or throws a `RuleFormatError` that names the field. `RULE_LIMITS` holds every limit. A `regex` pattern is checked for its length only; whether it compiles is for `compilePattern`.
   - `min_posts` and `max_posts` count the thread, so their scope is always `thread`.
   - An example holds text only, so `no_image_with_quote` takes no `fail` example.
+- **Presets** (`presets` on a rule; `rulesFor` and `presetsOf` in `format.js`): a rule names up to 5 kinds of writing it is for, such as "X thread, Hebrew". Names compare without case.
+  - A rule with no preset is general: it applies to every kind of writing. Every rule saved before presets is general. There is no table and no migration: the field is in the rule body, and a preset exists while a rule names it.
+  - A read or a check with `preset` uses the general rules and the rules of that preset. A check without it uses only the general rules, and lists the names in `presets` when the account has some. `GET /writing-rules` without it gives every rule, and the names with a count. A name that no rule has is 400 `unknown_preset` with the names.
+  - On the REST `GET` routes the preset name is in the address, so it can reach the host's request log; rule text never does. A rule cannot name `*`, which `get_writing_rules` takes for every rule. An unknown-preset error names at most 30 presets.
+  - Answers, versions, Jev and rule tests do not know presets: an answer belongs to a rule. An answer to a rule of a preset is accepted only in a check with that preset.
+  - AI apps: `get_writing_rules` without `preset` gives the general rules and the preset names, so the rules of other kinds of writing cost no tokens; `"*"` gives all. `check_writing_rules` takes `preset`, and says so when it ran without one. The skill (`server/mcp/skills.js`, "Writing rules") says to read the rules with the preset that fits before writing and to check with the same one. The list of the four tools grew from 5,596 to 6,229 characters for this, and the line after a new draft from 180 to 231.
+  - The web app does not show or choose presets yet (#1053 Task 10): "Check rules" in the editor runs the general rules, except on a locked draft, where the browser still runs every rule; the rule form keeps the presets of a rule as they are.
 - **Default rules** (`src/utils/writingRules/defaults.js`): seven, in code, with the public id `default:<key>`. A row is written only when a user changes one. Raise a default's `version` when its text changes.
 - **Patterns** (`src/utils/writingRules/pattern.js`): `compilePattern(pattern, ignoreCase)` is the only place that compiles a user's regular expression, with `re2js`, never JavaScript's `RegExp`. Lookahead, lookbehind and backreferences are refused. A compiled pattern over 1,000 steps (`programSize`) is refused too: the time of one search grows with that size, and `a{0,1000}` written 55 times and then `b`, ignoring case, took 35 s on a 4,000-character post. `\b` knows only English letters, so a Hebrew word is better found with `banned_words`. The slowest single search found under the limit took about 0.2 s.
 - **Engine** (`src/utils/writingRules/engine.js`, pure, for the server and lazily for the browser): `runRules(rules, draft, { openMarks })` returns `findings`, `questions`, `counts`, `truncated` and `unfinished`.
@@ -40,7 +47,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - Listed and callable only while the flag is on for the account. The flag is read with the token, in the same statement; the list is then `cacheScope: 'private'`. Calls count for the rate limit either way.
   - Results are shorter than the REST answers: open questions in full, answered ones as a line, at most 50 findings, only the wrong examples of a test. The check never holds the draft's posts, only the words that broke a rule, cut at 100 characters. Rule examples come with `full: true`.
   - The last text part of a result says the next step in English and Hebrew, so an app that shows text only can do the two steps: read the questions, then send `verdicts`. `judge: true` asks Jev, and is offered only when `judge_on`. Each answer names its `judge`.
-  - With the flag on, the result of `create_draft` and `create_thread_from_text` ends with a line that asks for the check. The server instructions and the skill do not name the tools: both are at their size limit, and both are one text for every account, so today they would name tools that most accounts do not have. Name `check_writing_rules` there once the flag is on for everyone.
+  - With the flag on, the result of `create_draft` and `create_thread_from_text` ends with a line that asks for the check. The skill names `get_writing_rules` and `check_writing_rules` for a connector that has them (part "Writing rules"). The server instructions do not name the tools: they are at their size limit.
   - Discovery: `docs/architecture/mcp-discovery.md`, "Tools behind a flag".
 - **Web app** (`src/pages/WritingRulesPage.jsx`, `src/components/WritingRuleForm.jsx`, loaded when opened): `/settings/rules`, with a menu entry, while the flag is on for the account; with it off the path goes to the drafts.
   - The list groups the rules by category. A switch turns a rule on or off at once.
@@ -63,7 +70,7 @@ Only the admin does these steps, on `/admin/flags`, section "Writing rules". No 
 3. Run the workflow "Judge examples" on `main` and read the scores for English and for Hebrew. If one language is poor, let AI apps answer the questions for it instead of Jev.
 4. Try what only a person can: the rows about writing rules in `docs/operations/manual-tests.md`.
 5. Look at the cost for AI apps in `docs/architecture/mcp-discovery.md`, "Tools behind a flag": the tool list grows by about a fifth.
-6. Set the audience to Everyone. Then name the tools in the skill and the server instructions.
+6. Set the audience to Everyone. The skill already names the tools, for a connector that has them.
 
 To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
 

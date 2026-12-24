@@ -1,7 +1,7 @@
 // @vitest-environment node
 // #1053 Task 1: the rule format and the default rules (src/utils/writingRules/).
 import { describe, expect, it } from 'vitest'
-import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule } from '../../src/utils/writingRules/format.js'
+import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule, presetsOf, rulesFor } from '../../src/utils/writingRules/format.js'
 import { scoreExamples } from '../../src/utils/writingRules/engine.js'
 import { errorOf, formOf, ruleOf, testOf, testSummary } from '../../src/utils/writingRules/form.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
@@ -15,11 +15,27 @@ const long = (n) => 'x'.repeat(n)
 describe('checkRule', () => {
   it('fills in every field that was not sent', () => {
     expect(checkRule(words())).toEqual({
-      title: 'No hype', description: '', enabled: true, category: 'vocabulary', scope: 'post', check_type: 'deterministic', severity: 'warning',
+      title: 'No hype', description: '', enabled: true, category: 'vocabulary', presets: [], scope: 'post', check_type: 'deterministic', severity: 'warning',
       config: { matcher: 'banned_words', words: ['game changer', 'מהפכני'], match: 'word', hebrew_prefixes: false }, examples: []
     })
     expect(checkRule(withConfig({ matcher: 'regex', pattern: ' a' })).config).toEqual({ matcher: 'regex', pattern: ' a', ignore_case: false, must: 'not_match' })
     expect(checkRule(question()).config).toEqual({ question: 'Is it calm?' })
+  })
+
+  it('takes up to 5 presets, trims them, and keeps one of two names that differ only by case', () => {
+    expect(checkRule(words({ presets: [' X thread, Hebrew ', 'x THREAD, hebrew', 'LinkedIn'] })).presets).toEqual(['X thread, Hebrew', 'LinkedIn'])
+    expect(checkRule({ title: 'New' }, checkRule(words({ presets: ['A'] }))).presets).toEqual(['A'])
+    for (const presets of ['A', [''], [long(41)], [1], ['a', 'b', 'c', 'd', 'e', 'f'], ['a', '*'], null]) expect(() => checkRule(words({ presets })), JSON.stringify(presets)).toThrow(/^presets/)
+  })
+
+  it('chooses the general rules, and with a preset its rules too, whatever the case; a rule stored before presets is general', () => {
+    const rules = [{ id: 'old' }, { id: 'general', presets: [] }, { id: 'he', presets: ['X Hebrew'] }, { id: 'both', presets: ['LinkedIn', 'x hebrew'] }]
+    const ids = (chosen) => chosen.map((rule) => rule.id)
+    expect(ids(rulesFor(rules))).toEqual(['old', 'general'])
+    expect(ids(rulesFor(rules, 'x HEBREW'))).toEqual(['old', 'general', 'he', 'both'])
+    expect(ids(rulesFor(rules, 'linkedin'))).toEqual(['old', 'general', 'both'])
+    expect(rulesFor(rules, 'Blog')).toBeNull()
+    expect(presetsOf(rules)).toEqual([{ name: 'X Hebrew', rules: 2 }, { name: 'LinkedIn', rules: 1 }])
   })
 
   it('accepts every matcher, assert, scope and category, and a category of the user', () => {
