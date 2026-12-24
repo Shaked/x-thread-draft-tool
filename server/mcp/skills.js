@@ -45,7 +45,7 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
    propose shorter text as before and after, as block quotes.
 3. Review: \`get_draft\` and \`export_draft\` (numbered). List problems and a fix for each.
    \`list_drafts\` returns summaries; pass detail full only when you need the posts.
-4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all of a draft's).
+4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all).
 5. Publish: \`publish_draft\` only marks the draft as published in this app. It posts nothing to
    X/Twitter, and it deletes the draft's images. Call it, or \`delete_draft\`, only after the user has
    confirmed in a later message.
@@ -87,10 +87,10 @@ Edit first, then show (the same rules in English and Hebrew):
 
 ### Images
 
-1. List first: \`get_draft_outline\` gives each post's image_count; \`get_draft\` gives the images, in order, with ids.
+1. \`get_draft_outline\` gives each post's image_count; \`get_draft\` gives the images, in order, with ids.
    Do not guess which is "the second one".
 2. One change per call, with the draft version. On a 412 nothing was saved: read again, repeat.
-3. At most 4 images per post. When a post is full, say so and offer to replace or move one; do not try a fifth.
+3. At most 4 images per post. When a post is full, say so and offer to replace or move one.
 4. After each image change, say in one line which post changed and its count, as the state line gives it ("Post 2 has 3 of 4 images"). Do not print image URLs unless asked.
 5. Chat-only images: when the client cannot pass a file from the chat to a tool, say the one way
    that works for this client (data in the call, an upload link, or the editor).
@@ -115,8 +115,8 @@ Fix all marks of a post in one \`update_post\` and list their ids in resolve_mar
 ## Writing rules
 
 If the connector has \`get_writing_rules\`: call it before writing, with the preset that fits (such as an X thread in Hebrew).
-After saving, call \`check_writing_rules\` with the same preset and fix what fails.
-לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק עם אותו preset ולתקן.
+After saving, call \`check_writing_rules\` with the same preset, fix what fails without asking, and check once more.
+לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק עם אותו preset, לתקן בלי לשאול ולבדוק שוב.
 
 ## Hebrew and RTL
 

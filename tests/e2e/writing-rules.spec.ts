@@ -177,7 +177,7 @@ test('full run: an AI app adds a rule and checks a draft, its owner sees both on
     await expect(panel.getByText('No answer yet')).toHaveCount(0)
     const judged = await app.call('check_writing_rules', { id: draftId })
     expect(judged.questions).toEqual([])
-    expect(judged.answers).toContainEqual(expect.objectContaining({ rule_id: 'default:voice', judge: 'jev', result: 'fail' }))
+    expect(judged.failed).toContainEqual(expect.objectContaining({ rule_id: 'default:voice', judge: 'jev', posts: ['p2'] }))
 
     // Another account has no tools, no page, no button, and no way to the draft or the rule.
     const theirs = await appOf(other)
