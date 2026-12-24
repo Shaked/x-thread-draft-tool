@@ -1,4 +1,4 @@
-// Writing rules as questions for Jev (#1053): what to ask, and what many answers come to. No database, so server/judge/examples.js uses it too.
+// Writing rules as questions for Jev (#1053): what to ask, and what many answers come to. No database, so scripts/judge-examples.mjs uses it too.
 import { runRules } from '../../src/utils/writingRules/engine.js'
 import { judge } from './jev.js'
 

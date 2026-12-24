@@ -11,12 +11,12 @@ import { resetSealingGate } from '../../server/data-keys.js'
 import { cleanupExpired } from '../../server/oauth/tokens.js'
 import { defaultRules } from '../../src/utils/writingRules/defaults.js'
 import { scoreExamples } from '../../src/utils/writingRules/engine.js'
-import { examplesByLanguage, report } from '../../server/judge/examples.js'
+import { examplesByLanguage, report } from '../../scripts/judge-examples.mjs'
 import { call, carol, db, lockUpload, useLockDraftSetup } from './helpers/lock-draft.js'
 
 useLockDraftSetup()
 
-const TOKEN = 'fake-token-for-tests'
+const KEY = 'fake-key-for-tests'
 const POSTS = () => [
   { id: 'p1', text: 'first-text שלום', images: [{ url: 'https://img.example/one.png' }], embeddedTweet: null },
   { id: 'p2', text: 'second-text', images: [], embeddedTweet: null },
@@ -44,11 +44,11 @@ beforeEach(async () => {
   draft = await db.insertDraft(carol.id, { title: 'secret-title', posts: POSTS() })
   requests = []
   chance = (name) => (name.startsWith('skip') ? 0.1 : 0.9)
-  process.env.VERCEL_OIDC_TOKEN = TOKEN
+  process.env.TYPESAFE_API_KEY = KEY
   vi.stubGlobal('fetch', jev)
 })
 afterEach(async () => {
-  delete process.env.VERCEL_OIDC_TOKEN
+  delete process.env.TYPESAFE_API_KEY
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   await db.pg.query('delete from judge_calls')
@@ -82,15 +82,15 @@ describe('asking Jev about a draft', () => {
     expect(await read()).toEqual(check)
   })
 
-  it('sends the pinned model, the token in the header, and only text: no title, picture address, id or account', async () => {
+  it('sends the pinned model, the key in the header, and only text: no title, picture address, id or account', async () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout')
     await judge()
     expect(requests).toHaveLength(1)
     const [{ url, init, body }] = requests
     expect(timeout).toHaveBeenCalledWith(10_000)
-    expect(url).toBe('https://ai-gateway.vercel.sh/typesafe/v1/systemone')
-    expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${TOKEN}` } })
-    expect(body.model).toMatch(/^typesafe-ai\/jev-\d+\.\d+\.\d+$/)
+    expect(url).toBe('https://api.typesafe.ai/v1/systemone')
+    expect(init).toMatchObject({ method: 'POST', redirect: 'error', headers: { authorization: `Bearer ${KEY}` } })
+    expect(body.model).toMatch(/^jev-\d+\.\d+\.\d+$/)
     expect(body.state).toEqual({
       post_1_1: { text: 'first-text שלום', attached_but_not_shown: ['image'] },
       post_1_2: { text: 'second-text', attached_but_not_shown: [] },
@@ -98,7 +98,7 @@ describe('asking Jev about a draft', () => {
     })
     // Three posts for five questions and the thread for one; two of the five name not_applicable and are asked again for it.
     expect(Object.keys(body.questions)).toHaveLength(3 * 5 + 1 + 3 * 2)
-    for (const secret of ['secret-title', 'img.example', draft.id, carol.id, carol.login, TOKEN]) expect(init.body).not.toContain(secret)
+    for (const secret of ['secret-title', 'img.example', draft.id, carol.id, carol.login, KEY]) expect(init.body).not.toContain(secret)
   })
 
   it('0.7 and up passes, 0.3 and down fails, and between is unsure, which is no pass and leaves the question open', async () => {
@@ -225,22 +225,8 @@ describe('when Jev may not be asked, or does not answer', () => {
     expect(requests).toEqual([])
   })
 
-  it('signs in with the token of the request being answered, never an older one', async () => {
-    delete process.env.VERCEL_OIDC_TOKEN
-    const context = Symbol.for('@vercel/request-context')
-    try {
-      for (const token of ['token-of-one', 'token-of-two']) {
-        globalThis[context] = { get: () => ({ headers: { 'x-vercel-oidc-token': token } }) }
-        expect((await judge()).status).toBe(200)
-      }
-    } finally {
-      delete globalThis[context]
-    }
-    expect(requests.map(({ init }) => init.headers.authorization)).toEqual(['Bearer token-of-one', 'Bearer token-of-two'])
-  })
-
-  it('with no token the judge is off, says so, and the rest works', async () => {
-    delete process.env.VERCEL_OIDC_TOKEN
+  it('with no key the judge is off, says so, and the rest works', async () => {
+    delete process.env.TYPESAFE_API_KEY
     expect(await judge()).toMatchObject({ status: 503, code: 'judge_off' })
     expect(await send('/writing-rules/check', { method: 'POST', body: { posts: ['a'], judge: true } })).toMatchObject({ status: 503, code: 'judge_off' })
     expect(await send('/writing-rules/test', { method: 'POST', body: { judge: true } })).toMatchObject({ status: 503, code: 'judge_off' })
@@ -260,14 +246,14 @@ describe('when Jev may not be asked, or does not answer', () => {
     ['a missing answer', answers(undefined)],
     ['a word for a number', answers({ noul: '0.9' })],
     ['a number over 1', answers({ noul: 7 })]
-  ])('%s is an error, never a pass; nothing is stored, and no text or token is logged', async (name, fake) => {
+  ])('%s is an error, never a pass; nothing is stored, and no text or key is logged', async (name, fake) => {
     vi.stubGlobal('fetch', fake)
     const logs = ['log', 'warn', 'error', 'info'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}))
     expect(await judge()).toMatchObject({ status: 502, code: 'judge_failed' })
     expect(await rows()).toEqual([])
     const logged = inspect(logs.map((spy) => spy.mock.calls), { depth: null }) // unlike JSON, it shows what an Error says
     expect(logged).toContain('[judge] failed')
-    expect(logged).not.toMatch(/-text|fake-token|secret-title/)
+    expect(logged).not.toMatch(/-text|fake-key|secret-title/)
   })
 
   it('stores nothing when the draft, a rule or the lock changed while Jev was thinking', async () => {
@@ -368,7 +354,7 @@ describe('with sealing on', () => {
   })
 })
 
-describe('server/judge/examples.js', () => {
+describe('scripts/judge-examples.mjs', () => {
   it('has examples that pass and that fail for every default question in both languages, and reports each language apart', async () => {
     const rules = examplesByLanguage()
     expect(rules).toHaveLength(QUESTIONS.length * 2)

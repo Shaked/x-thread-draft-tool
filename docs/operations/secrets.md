@@ -1,12 +1,29 @@
-# Keys and secrets
+# Secrets from 1Password
 
-Before you add a key, look for a way without one, in this order:
+1Password holds the value; Vercel gets a copy, because the running app can only read its own environment. The workflow
+"Sync secrets" makes the copy, for production and preview. It is started by hand, on `main`, and prints names only.
 
-1. **No key.** The app signs in with the short-lived token that Vercel gives each request, as `server/judge/jev.js` does
-   for Jev. A GitHub Actions job signs in with GitHub's own token for that job, as `judge-examples.yml` and
-   `metrics-daily.yml` do (`server/oidc-ci.js`).
-2. **A key that its owner replaces.** Vercel's integrations set and change `DATABASE_*` and `BLOB_*`.
-3. **A stored key**, only when the service offers nothing else. Ask Shaked first.
+Look for a way without a stored key first. A GitHub Actions job can sign in to our app with GitHub's own token for that
+job, as `metrics-daily.yml` does (`server/oidc-ci.js`), and Vercel's integrations look after `DATABASE_*` and `BLOB_*`.
 
-No workflow here reads the 1Password vault now. One that has to should get the vault's token from a GitHub environment that
-only `main` can use: this repository is public, and anyone who can push a branch can use a plain repository secret.
+## Set up once
+
+1. In Vercel, the policy that lets this workflow in, with no Vercel token to keep. Open
+   [Add a Vercel CLI policy](https://vercel.com/shaked-klein-orbachs-projects/~/settings/build-and-deployment?addOidcPolicy=vercel-cli):
+   - Provider GitHub Actions, repository `Shaked/x-thread-draft-tool`, workflow `sync-secrets.yml`, branch `main`.
+   - Project `x-thread-draft-tool` only, command `env add` only.
+2. The repository secret `OP_SERVICE_ACCOUNT_TOKEN`: the token of the read-only service account of the vault
+   `Agent Runtime Secrets & Github Actions`.
+
+Anyone who can push a workflow to this repository can use that repository secret, and so read the whole vault. A GitHub
+environment that only `main` can use closes that.
+
+## Copy
+
+Run the workflow "Sync secrets". The app uses a new value from its next deployment.
+
+## Add a secret
+
+Add the item to the vault, with exactly one password field, then its line to `SECRETS` in `.github/workflows/sync-secrets.yml`:
+`NAME_IN_VERCEL=title-of-the-item`, no spaces. Never add `DRAFT_MASTER_KEY_*`: a wrong value there makes drafts unreadable.
+Values that Vercel's own integrations set (`DATABASE_*`, `BLOB_*`) stay out too.

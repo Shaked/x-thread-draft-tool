@@ -57,8 +57,7 @@ const REST_ROWS = {
   'POST /admin/users/:id/delete': { url: `/admin/users/${NIL}/delete`, body: {}, adminStatus: 404, adminNot: 'Not found' },
   'GET /changelog': { url: '/changelog' },
   'POST /ops/events': { url: '/ops/events', body: {}, adminSame: true },
-  'POST /ops/metrics-daily': { url: '/ops/metrics-daily', body: {}, adminSame: true },
-  'POST /ops/judge-examples': { url: '/ops/judge-examples', body: {}, adminSame: true }
+  'POST /ops/metrics-daily': { url: '/ops/metrics-daily', body: {}, adminSame: true }
 }
 
 // MCP: admin tool -> harmless arguments (reads, or writes that the handler refuses or that touch only the admin's own view).
