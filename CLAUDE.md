@@ -1,9 +1,9 @@
-# Claude + Codex Working Guide
+@AGENTS.md
 
-Read [`AGENTS.md`](./AGENTS.md) first: it holds the rules for every session in this repo, starting with
-its pointer to the stack, which covers replies ([`templated-responses` skill](https://github.com/Shaked/ai/tree/main/plugins/templated-responses)).
+# Map and docs rules
 
-This file is the primary, actionable map for what to use.
+`AGENTS.md`, imported above, holds the rules for every session. This file adds the feature and skill index, and the docs
+each change must update. Codex: read `AGENTS.md` first, then this file.
 
 <!-- AUTO-INDEX:START -->
 _Last refreshed: 2026-12-24 11:02:56.219 UTC_
@@ -32,26 +32,15 @@ _Last refreshed: 2026-12-24 11:02:56.219 UTC_
 - Skill: UI design with the design system: [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md)
 <!-- AUTO-INDEX:END -->
 
-## Using the product as an agent
-- The app has a JSON API (`/api`) with personal API tokens. Read [`docs/agents/api.md`](./docs/agents/api.md) (auth, endpoints, limits, how to test). Discovery: `/llms.txt`, `/api/openapi.json`.
-- Run `npm run test:unit` (includes API tests) and `npm run smoke` against `npm run dev:api` before pushing API changes. Never ask a human to run them.
+## Docs to update in the same PR
+1. Plan status in the queue issue, if priorities or execution changed.
+2. Feature files in `docs/features/` (indexed above), if behavior or capabilities changed.
+3. `README.md`, when user-facing setup, workflow or features changed.
+4. One new changelog file. Never reuse or append to someone else's. Naming: [`docs/changelogs/README.md`](./docs/changelogs/README.md).
+5. Run `npm run docs:refresh`, so the index above shows the latest features and skills. Do not edit the index by hand.
 
-## Changelog conflict-avoidance policy
-- Every task/PR must add a new file under `docs/changelogs/`.
-- Use UTC timestamp+slug filenames: `YYYYMMDD-HHMMSS-<slug>.md`.
-- Do not reuse or append to someone else’s in-flight changelog file.
-- See details in [`docs/changelogs/README.md`](./docs/changelogs/README.md).
-
-## Required docs updates for every task
-For each meaningful code change, update docs in the same PR/commit set:
-1. Plan status (`docs/plans/current.md`) if priorities or execution changed.
-2. Feature files in `docs/features/` (indexed above) if behavior/capabilities changed.
-3. README (`README.md`) when user-facing setup/workflow/features changed.
-4. Add one new changelog file in `docs/changelogs/` using the naming policy.
-5. Run `npm run docs:refresh` so this file reflects the latest feature/skill map and timestamp.
-
-## Workflow rules
-- Every UI task follows the style guide [`.claude/skills/ui-design.md`](./.claude/skills/ui-design.md): read it before you change what a person sees.
-- Run pre-commit checks (`npm run precommit:checks`) before pushing.
-- Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md), use the pr-workflow skill's helper; `scripts/agent-pr.sh smoke` for the deployed smoke run.
+## Workflow
+- Before pushing: `npm run precommit:checks`.
+- Before pushing API changes: `npm run test:unit` (includes the API tests), and `npm run smoke` against `npm run dev:api`. Never ask a human to run them.
+- Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md) and use the pr-workflow skill's helper. `scripts/agent-pr.sh smoke` does the deployed smoke run.
 - Keep E2E as a GitHub Actions gate unless debugging a specific E2E failure.
