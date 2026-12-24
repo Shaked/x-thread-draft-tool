@@ -120,7 +120,7 @@ jobs:
       - name: Upload the speed metrics of the week
         # A dry run never leaves a baseline for the next week.
         if: inputs.dry_run != true && hashFiles('speed-metrics/speed.json') != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: speed-metrics-weekly
           path: speed-metrics/
