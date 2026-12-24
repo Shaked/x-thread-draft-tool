@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { generateKeyPair, exportJWK, SignJWT, createLocalJWKSet } from 'jose'
-import { ciAudience, JUDGE_WORKFLOW_PATH, OIDC_ISSUER, OPS_WORKFLOW_PATH, opsDailyAudience, opsEventsAudience, opsJudgeAudience, setJwksForTests } from '../../server/oidc-ci.js'
+import { ciAudience, OIDC_ISSUER, OPS_WORKFLOW_PATH, opsDailyAudience, opsEventsAudience, setJwksForTests } from '../../server/oidc-ci.js'
 import { opsPathOpen } from '../../server/routes/ops.js'
 import { route } from '../../server/router.js'
 import { runDailyStep } from '../../server/metrics/daily.js'
@@ -230,42 +230,8 @@ describe('POST /api/ops/metrics-daily: who may run the daily step', () => {
   })
 })
 
-describe('POST /api/ops/judge-examples: who may ask for the scores (#1053)', () => {
-  const JUDGE_REF = `Shaked/x-thread-draft-tool/${JUDGE_WORKFLOW_PATH}@refs/heads/main`
-  const own = { workflow_ref: JUDGE_REF, job_workflow_ref: JUDGE_REF, event_name: 'workflow_dispatch' }
-  const aud = opsJudgeAudience('preview')
-
-  it('answers its own workflow with the scores, and signs in to Jev with the token of Vercel', async () => {
-    const jev = vi.fn(async (url, init) => Response.json({ answers: Object.fromEntries(Object.keys(JSON.parse(init.body).questions).map((name) => [name, { noul: 0.9 }])) }))
-    vi.stubGlobal('fetch', jev)
-    vi.stubEnv('VERCEL_OIDC_TOKEN', 'fake-token-for-tests')
-    try {
-      const res = await post('/ops/judge-examples', await mint(own, { aud }))
-      expect(res.status).toBe(200)
-      expect((await res.json()).report).toMatch(/^\| Question \| Language \|/)
-      expect(jev.mock.calls[0][1].headers.authorization).toBe('Bearer fake-token-for-tests')
-    } finally {
-      vi.unstubAllGlobals()
-      vi.unstubAllEnvs()
-    }
-  })
-
-  it('answers 404 to another workflow, branch or audience, and its token opens no other ops route', async () => {
-    const refused = [
-      await post('/ops/judge-examples', null),
-      await post('/ops/judge-examples', await mint({}, { aud })),
-      await post('/ops/judge-examples', await mint(own)),
-      await post('/ops/judge-examples', await mint(own, { aud: opsJudgeAudience('production') })),
-      await post('/ops/judge-examples', await mint({ ...own, ref: 'refs/heads/claude/x' }, { aud })),
-      await post('/ops/metrics-daily', await mint(own)),
-      await post('/ops/events', await mint(own, { aud: opsEventsAudience('preview') }))
-    ]
-    for (const res of refused) expect(res.status).toBe(404)
-  })
-})
-
 describe('opsPathOpen: the /ops gate', () => {
-  it('returns exactly false for a caller that is not the workflow of its path', async () => {
+  it('returns exactly false for a caller that is not the metrics-daily workflow', async () => {
     const plain = new Request(`${BASE}/ops/metrics-daily`, { method: 'POST' })
     expect(await opsPathOpen(plain, '/ops/metrics-daily')).toBe(false)
     const wrongPath = new Request(`${BASE}/ops/other`, { method: 'POST', headers: { authorization: `Bearer ${await mint()}` } })
