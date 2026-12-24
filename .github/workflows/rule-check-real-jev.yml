@@ -14,6 +14,9 @@ on:
     paths:
       - server/judge/**
       - server/routes/rule-check.js
+      - server/routes/writing-rules.js
+      - scripts/dev-api.mjs
+      - playwright.config.ts
       - src/components/RuleCheck*
       - src/utils/writingRules/**
       - tests/e2e/writing-rules.spec.ts

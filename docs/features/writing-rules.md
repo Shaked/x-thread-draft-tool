@@ -76,7 +76,7 @@ Only the admin does these steps, on `/admin/flags`, section "Writing rules". No 
 
 An AI app that was connected before the flag was on can keep its old tool list, without the four tools. Our server cannot make it ask again: it holds no connection open to send `tools/list_changed`, and Grok does not act on that message ([xai-org/plugin-marketplace#1402](https://github.com/xai-org/plugin-marketplace/issues/1402), read 2026-12-24). An xAI contributor says there that signing in again at `grok.com/connectors` drops the saved list; in #1076 it did not. The next step is to remove the connector and add it again with the same URL (not checked in Grok). In `admin_metrics` by operation and caller, an app that asked shows a `tools/list`. The same holds for every new tool.
 
-To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored.
+To turn it off again, set the value to off: the pages, the button and the tools go at once, and the rules stay stored. The smoke test of production expects the flag on and Jev's key set: with the value off, or the audience Nobody, every production deployment then reports a failed smoke test, so take `XT_EXPECT_JUDGE=1` out of `smoke-deployed.yml` in the same step.
 
 ## Tests of the whole
 

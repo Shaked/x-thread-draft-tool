@@ -1,8 +1,8 @@
 # A test that holds the Rule check panel to the real answers
 
-- Every pull request now checks that the Rule check panel says what the check really answered, with failed and unsure answers too.
+- Every pull request now checks that the Rule check panel says what the check really answered, whatever the answer was.
 - After a merge that touches rule checks, and every Monday, the same test runs with the real Jev.
-- After every deployment the live app asks the real Jev about a test draft, and you get the usual failed notice if it cannot.
+- After every deployment the live app asks the real Jev about a test draft, and you get a notice if it cannot.
 
 Use: Nothing to do. To run it by hand, start the workflow Rule check with the real Jev on GitHub.
 Area: Editor

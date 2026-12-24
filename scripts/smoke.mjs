@@ -308,19 +308,26 @@ if (draft) {
     })
 
     // The loop of a rule check on the deployed app, with nothing stood in (docs/operations/closed-loop.md): its key, the real Jev, its
-    // storage. One request to Jev, about the two smoke posts. XT_EXPECT_JUDGE=1 (production) makes a check that cannot run a failure.
-    await step('rule check: Jev judges the smoke draft, and its answers are stored', async () => {
-      const read = await call('GET', `/api/drafts/${draft.id}/rule-check`, { expect: [200, 403], raw: true })
-      const check = JSON.parse(read.text)
-      const off = read.status === 403 ? 'writing rules are off for this account' : !check.judge_on && 'this server has no key for Jev'
-      if (off && process.env.XT_EXPECT_JUDGE === '1') throw new Error(off)
-      if (off) return console.log(`SKIP rule check: ${off}`)
+    // storage. One request to Jev, about the two smoke posts, and a second only when the first got no answer (nothing is stored then).
+    // XT_EXPECT_JUDGE=1 (production) makes a check that cannot run a failure. A skip is printed as a skip, never as a pass.
+    const ruleCheck = await call('GET', `/api/drafts/${draft.id}/rule-check`, { expect: [200, 403], raw: true }).catch((error) => ({ status: 0, text: '{}', error }))
+    const check = JSON.parse(ruleCheck.text)
+    const ruleOff = ruleCheck.status === 403 ? 'writing rules are off for this account' : ruleCheck.status === 200 && !check.judge_on && 'this server has no key for Jev'
+    if (ruleOff && process.env.XT_EXPECT_JUDGE !== '1') console.log(`SKIP rule check: ${ruleOff}`)
+    else await step('rule check: Jev judges the smoke draft, and its answers are stored', async () => {
+      if (ruleOff || ruleCheck.error) throw ruleCheck.error ?? new Error(ruleOff)
       const answersOf = ({ questions }) => questions.map(({ rule_id: id, answers }) => {
         const jev = answers.find((one) => one.judge === 'jev')
         if (jev?.status !== 'current' || !['pass', 'fail', 'unsure', 'not_applicable'].includes(jev.result)) throw new Error(`${id} has no current answer of Jev`)
         return `${id}=${jev.result}`
       }).join(' ')
-      const judged = await call('POST', `/api/drafts/${draft.id}/rule-check/judge`, { body: { version: check.version } })
+      const ask = () => call('POST', `/api/drafts/${draft.id}/rule-check/judge`, { body: { version: check.version }, expect: [200, 429, 502], raw: true })
+      const first = await ask()
+      const answer = first.status === 502 ? await ask() : first
+      // The day's limit of calls is no fault of this deployment.
+      if (answer.status === 429) return console.log('SKIP rule check: the limit of judge calls for today is reached')
+      if (answer.status !== 200) throw new Error('Jev did not answer, twice')
+      const judged = JSON.parse(answer.text)
       if (judged.questions.length === 0) throw new Error('the check has no question for Jev')
       const stored = answersOf(await call('GET', `/api/drafts/${draft.id}/rule-check`))
       if (stored !== answersOf(judged)) throw new Error('a second read gives other answers than Jev gave')
