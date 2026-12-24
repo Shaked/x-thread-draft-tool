@@ -2,7 +2,7 @@ name: Judge examples
 
 # Scores Jev, the outside judge of writing rules, on our own examples in English and Hebrew (#1053 Task 4.1; docs/features/writing-rules.md).
 # Started by hand: when the key is first set, and after the model in server/judge/jev.js changes. It sends no user text and changes nothing.
-# Repository secret: TYPESAFE_API_KEY, set by the owner.
+# The key TYPESAFE_API_KEY comes from 1Password (docs/operations/secrets.md). Repository secret: OP_SERVICE_ACCOUNT_TOKEN.
 
 on:
   workflow_dispatch:
@@ -36,9 +36,19 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
-      - name: Score
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      - name: Read the key
         env:
-          TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+        run: |
+          set -euo pipefail
+          key=$(.github/op-secret.sh TYPESAFE_API_KEY)
+          echo "::add-mask::$key"
+          echo "TYPESAFE_API_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: Score
         run: |
           set -o pipefail
           node scripts/judge-examples.mjs | tee -a "$GITHUB_STEP_SUMMARY"
