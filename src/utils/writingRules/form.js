@@ -130,16 +130,19 @@ const NONE = { state: 'none', badge: 'No examples', tone: 'neutral', lines: [] }
 export function testOf({ judge, score, examples }) {
   if (examples.length === 0) return NONE
   const { caught, missed, passed, false_alarms: alarms, unscored } = score
-  const byJev = judge === 'jev'
+  // Jev gives no answer about an example without the post that the rule is about.
+  const unsure = examples.filter(({ result }) => result === 'unsure').length
+  const open = unscored - unsure
   const wrong = examples.filter(({ expect, result }) => ['pass', 'fail', 'not_applicable'].includes(result) && (expect === 'fail') !== (result === 'fail')).map((one) => one.example_index + 1)
   const lines = [
     caught + missed > 0 && `Caught ${caught} of ${caught + missed}`,
     passed + alarms > 0 && `Passed ${passed} of ${passed + alarms}`,
     wrong.length > 0 && `Wrong on example ${wrong.join(', ')}`,
-    unscored > 0 && (byJev ? `Not sure about ${unscored}` : `${unscored} not tested, out of time`)
+    unsure > 0 && `Not sure about ${unsure}`,
+    open > 0 && `${open} not tested, ${judge === 'jev' ? 'no such post' : 'out of time'}`
   ].filter(Boolean)
   if (wrong.length > 0) return { state: 'wrong', badge: 'Test failed', tone: 'danger', lines }
-  if (byJev && unscored > 0) return { state: 'unsure', badge: 'Not sure', tone: 'warning', lines }
+  if (unsure > 0) return { state: 'unsure', badge: 'Not sure', tone: 'warning', lines }
   return unscored > 0 ? { state: 'unfinished', badge: 'Not finished', tone: 'warning', lines } : { state: 'right', badge: 'Test passed', tone: 'success', lines }
 }
 

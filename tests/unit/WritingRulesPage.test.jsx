@@ -103,7 +103,7 @@ describe('the list of rules', () => {
     writingRulesApi.test.mockImplementation(async (ids, options) => (options?.judge ? result('default:voice', 'jev', 'unsure') : result(OWN.id, 'app', 'pass')))
     const user = open()
     const button = await screen.findByRole('button', { name: 'Test rules' })
-    expect(screen.getByText('Sends the examples of the rules checked by an AI to Jev, an outside service.')).toBeInTheDocument()
+    expect(screen.getByText('Sends every rule checked by an AI, on or off, with its examples, to Jev, an outside service.')).toBeInTheDocument()
     await user.click(button)
     expect(await within(screen.getByRole('region', { name: 'Voice' })).findByText('Not sure')).toBeInTheDocument()
     expect(writingRulesApi.test).toHaveBeenCalledWith(rules().filter((rule) => rule.check_type === 'llm_eval').map((rule) => rule.id), { judge: true })

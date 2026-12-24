@@ -122,7 +122,7 @@ function Categories({ rules, setRules, judgeOn }) {
         <Inline>
           <Button loading={testing} onClick={runTests}>Test rules</Button>
         </Inline>
-        {judgeOn && idsOf(true).length > 0 && <p>Sends the examples of the rules checked by an AI to Jev, an outside service.</p>}
+        {judgeOn && idsOf(true).length > 0 && <p>Sends every rule checked by an AI, on or off, with its examples, to Jev, an outside service.</p>}
         {summary && <Banner tone={summary.tone}>{summary.text}</Banner>}
       </Stack>
       {groups.map(({ category, own }) => (
