@@ -4,7 +4,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
 
 ## What exists
 
-- **Flag `writing_rules`** (`server/admin/flags.js`): values `off` and `on`, chooser `admin`, no row seeded, so it reads as audience `admin` with `off`. Section "Writing rules" of `/admin/flags`. The REST routes read it.
+- **Flag `writing_rules`** (`server/admin/flags.js`): values `off` and `on`, chooser `admin`, no row seeded, so it reads as audience `admin` with `off`. Section "Writing rules" of `/admin/flags`. The REST routes and the web app read it.
 - **Tables** (`db/migrations/028_writing_rules.sql`): `writing_rules`, one row per rule of a user, and `draft_rule_verdicts`, the answers to the question rules for one draft, one row per rule and judge (`judge` is `jev`, called by our server, or the client family of the AI app that answered). `writing_rules.test_result` holds one entry per judge too. Both go with the user, the answers also with the draft. Nothing writes answers or `test_result` yet.
 - **Sealing** (`server/data-crypto.js`): `ruleBody` is sealed for the user and the rule id (it has no draft, so its place has an empty draft id); `ruleVerdict` for the user, the draft and the rule's public id.
 - **Rule format** (`src/utils/writingRules/format.js`, shared by the server and the browser): `checkRule(input, current)` returns the whole checked rule or throws a `RuleFormatError` that names the field. `RULE_LIMITS` holds every limit. A `regex` pattern is checked for its length only; whether it compiles is for `compilePattern`.
@@ -23,3 +23,8 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - Reading takes one statement and merges the defaults in. Examples come as counts unless `?examples=1`.
   - A change is up to 20 saves and deletes in one transaction, all or nothing, under a lock on the user's row, so two changes sent together cannot pass the limit of 100 rules. An unchanged save writes nothing and keeps the version. A real change raises the version and deletes the stored answers about that rule.
   - The row behind a changed default has a uuid that is never shown and never accepted. Deleting a default removes that row, which resets it.
+- **Web app** (`src/pages/WritingRulesPage.jsx`, `src/components/WritingRuleForm.jsx`, loaded when opened): `/settings/rules`, with a menu entry, while the flag is on for the account; with it off the path goes to the drafts.
+  - The list groups the rules by category. A switch turns a rule on or off at once.
+  - `/settings/rules/new` and `/settings/rules/<id>` show the form, with only the fields of the chosen check. It reads the rule again when it opens and sends its `version`, so a change made elsewhere is never overwritten without asking. A user's own rule can be deleted, a changed default can be reset.
+  - `src/utils/writingRules/form.js` turns a rule into form fields and back, and puts an error of `checkRule` or of the server at its field.
+  - Viewing as another user shows no rules and asks for none.

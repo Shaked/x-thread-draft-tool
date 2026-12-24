@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Browser, type BrowserContext
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { openSettled } from './fixtures/open-settled'
+import { defaultRules } from '../../src/utils/writingRules/defaults.js'
 
 const BASE = process.env.XT_BASE_URL ?? 'http://localhost:4173'
 const ORIGIN = new URL(BASE).origin
@@ -25,7 +26,7 @@ const OUT = path.join('test-results', 'ui-audit')
 // Pages under audit. A page joins when its migration PR lands (plan section 5, rules for every migration PR).
 // `drafts` are seeded for that page's user (the draft list with rows, one Hebrew title for the RTL pass).
 // skin and kit: 'rare' (the Rare UI look and components) is the admin's opt-in (#406); nothing else is seeded, so every other case is the purple look.
-export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; wait?: string; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean }[] = [
+export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; wait?: string; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean }[] = [
   { name: 'about', path: '/about' },
   // The "Viewing as" bar (#291): the admin views as another user, read-only.
   { name: 'view-as-bar', path: '/', viewAs: true },
@@ -130,7 +131,10 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
     path: '/',
     menu: true,
     drafts: [{ title: 'Second thread', posts: [{ id: 'e1', text: 'Some text', images: [], embeddedTweet: null }] }]
-  }
+  },
+  // The writing rules (flag writing_rules, #1053): the list, and the form of a rule with examples.
+  { name: 'rules', path: '/settings/rules', rules: true, wait: '.ui-switch' },
+  { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.
@@ -237,7 +241,7 @@ const DELIVERY_EVENTS = {
 // another origin, and no audited page has one.
 const audit = (page: Page) => new AxeBuilder({ page }).setLegacyMode()
 
-async function openPage(browser: Browser, request: APIRequestContext, pagePath: string, c: (typeof CASES)[number], extra: { heading?: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean } = {}) {
+async function openPage(browser: Browser, request: APIRequestContext, pagePath: string, c: (typeof CASES)[number], extra: { heading?: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean } = {}) {
   const phone = c.width < 800
   const context: BrowserContext = await browser.newContext({
     viewport: { width: c.width, height: phone ? 844 : 800 },
@@ -256,6 +260,17 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
     if (extra.signedOut) return route.continue()
     if (hebrew && new URL(route.request().url()).pathname === '/api/changelog') {
       return route.fulfill({ json: HEBREW_CHANGELOG })
+    }
+    // The flag is off on the local API: answer as an account that has it on, with one rule of its own in Hebrew.
+    if (extra.rules && new URL(route.request().url()).pathname === '/api/auth/me') {
+      return route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } }).then(async (res) => {
+        const body = await res.json()
+        return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, writing_rules: 'on' } } } })
+      })
+    }
+    if (extra.rules && new URL(route.request().url()).pathname === '/api/writing-rules') {
+      const rules = defaultRules().map((rule) => ({ ...rule, changed: true }))
+      return route.fulfill({ json: { rules: [...rules, { ...rules[0], id: 'own', default_key: null, title: 'בלי מילים שחוקות', category: 'הכללים שלי', enabled: false }] } })
     }
     // The admin pages and the Rare UI flags (admin only, #483) need the admin's browser session (a bearer token never passes):
     // answer the calls they make. The flags answer from the seeded skin and kit, as the account would.
@@ -431,7 +446,7 @@ export function registerPageAudit(pages: typeof MIGRATED) {
   for (const pageInfo of pages) {
     for (const c of CASES) {
       test(`${pageInfo.name} at ${c.name}`, async ({ browser, request }) => {
-        const { context, page } = await openPage(browser, request, pageInfo.path, c, { drafts: pageInfo.drafts, menu: pageInfo.menu, skin: pageInfo.skin, kit: pageInfo.kit, signedOut: pageInfo.signedOut, noHeading: pageInfo.noHeading, viewAs: pageInfo.viewAs })
+        const { context, page } = await openPage(browser, request, pageInfo.path, c, { drafts: pageInfo.drafts, menu: pageInfo.menu, skin: pageInfo.skin, kit: pageInfo.kit, signedOut: pageInfo.signedOut, noHeading: pageInfo.noHeading, viewAs: pageInfo.viewAs, rules: pageInfo.rules })
         try {
           if (pageInfo.wait) await expect(page.locator(pageInfo.wait).first()).toBeVisible()
           // No horizontal scroll (plan: scrollWidth <= innerWidth).

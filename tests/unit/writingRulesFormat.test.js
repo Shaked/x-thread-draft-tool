@@ -2,6 +2,7 @@
 // #1053 Task 1: the rule format and the default rules (src/utils/writingRules/).
 import { describe, expect, it } from 'vitest'
 import { ASSERTS, CATEGORIES, MATCHERS, RULE_LIMITS, RuleFormatError, SCOPES, checkRule } from '../../src/utils/writingRules/format.js'
+import { errorOf, formOf, ruleOf } from '../../src/utils/writingRules/form.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
 
 const words = (over = {}) => ({ title: 'No hype', category: 'vocabulary', check_type: 'deterministic', config: { matcher: 'banned_words', words: ['game changer', 'מהפכני'] }, ...over })
@@ -131,5 +132,30 @@ describe('the default rules', () => {
     expect(defaultRules()[0].config.question).not.toBe('changed')
     expect(defaultKeyOf('default:voice')).toBe('voice')
     for (const id of ['default:nothing', 'voice', 'default:', null, 7]) expect(defaultKeyOf(id)).toBeNull()
+  })
+})
+
+describe('the rule form (#1053 Task 6)', () => {
+  it('gives back every default and every check as it was', () => {
+    const configs = [
+      { matcher: 'banned_words', words: ['a', 'מהפכני'], match: 'part', hebrew_prefixes: true },
+      { matcher: 'regex', pattern: ' ^#', ignore_case: true, must: 'match' },
+      { matcher: 'max_length', max: 280 },
+      { matcher: 'structure', assert: 'no_bare_domains' },
+      { matcher: 'structure', assert: 'bullet_style', marker: '•' },
+      { matcher: 'structure', assert: 'continuation_marker', markers: ['👇', '🧵'], presence: 'forbidden' },
+      { matcher: 'structure', assert: 'min_posts', value: 3 }
+    ]
+    const rules = configs.map((config) => checkRule(withConfig(config, { category: 'My own', severity: 'error', examples: [{ expect: 'fail', posts: ['a\n---\nb', ''] }] })))
+    for (const rule of [...rules, ...defaultRules()]) {
+      expect(checkRule({ ...ruleOf(formOf(rule)), enabled: true })).toEqual(Object.fromEntries(Object.entries(rule).filter(([key]) => !['id', 'default_key', 'version'].includes(key))))
+    }
+  })
+
+  it('puts an error at its field, and names the line of a list', () => {
+    expect(errorOf('save[0]: config.words[2] must be text of 1 to 100 characters')).toEqual({ field: 'config.words', text: 'Line 3 must be text of 1 to 100 characters.' })
+    expect(errorOf('examples[1].posts[0] must be text of at most 2000 characters')).toEqual({ field: 'examples[1].posts[0]', text: 'Must be text of at most 2000 characters.' })
+    expect(errorOf('save[0]: config.pattern cannot be used: missing )')).toEqual({ field: 'config.pattern', text: 'Cannot be used: missing ).' })
+    for (const whole of ['rule must be at most 32 KB', 'Writing rules are not turned on for this account.']) expect(errorOf(whole)).toEqual({ field: null, text: whole })
   })
 })

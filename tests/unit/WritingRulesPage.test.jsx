@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import WritingRulesPage from '../../src/pages/WritingRulesPage.jsx'
+import { writingRulesApi } from '../../src/utils/api'
+import { defaultRules } from '../../src/utils/writingRules/defaults.js'
+import { ViewAsContext } from '../../src/utils/viewAs'
+import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
+import { ToastProvider } from '../../src/ui/Toast.jsx'
+
+// The writing rules pages (#1053 Task 6), by role and text.
+vi.mock('../../src/utils/api', () => ({
+  writingRulesApi: { list: vi.fn(), save: vi.fn(), remove: vi.fn() },
+  authApi: { logout: vi.fn() }
+}))
+vi.mock('../../src/utils/draftCache', () => ({ clearCachedDrafts: vi.fn().mockResolvedValue(undefined) }))
+
+const OWN = {
+  id: '6bcbb6cc-2887-405f-ba0a-8e4f13b0b9c8', default_key: null, title: 'בלי הייפ', description: '', enabled: true, category: 'הכללים שלי', scope: 'post',
+  check_type: 'deterministic', severity: 'error', config: { matcher: 'banned_words', words: ['מהפכני', 'game changer'], match: 'word', hebrew_prefixes: true },
+  examples: [{ expect: 'fail', posts: ['זה מהפכני'] }], version: 4, changed: false
+}
+const rules = () => [...defaultRules().map((rule) => ({ ...rule, changed: rule.default_key === 'voice' })), OWN]
+const failure = (status, message) => Object.assign(new Error(message), { status })
+
+function open(path = '/settings/rules', viewAs = null) {
+  render(
+    <ViewAsContext.Provider value={viewAs}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/settings/rules" element={<WritingRulesPage />} />
+              <Route path="/settings/rules/:id" element={<WritingRulesPage />} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    </ViewAsContext.Provider>
+  )
+  return userEvent.setup()
+}
+const save = (user) => user.click(screen.getByRole('button', { name: 'Save rule' }))
+const listShows = () => screen.findByRole('heading', { name: 'Writing rules', level: 1 })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  writingRulesApi.list.mockImplementation(async () => rules())
+  writingRulesApi.save.mockResolvedValue({})
+  writingRulesApi.remove.mockResolvedValue({})
+})
+afterEach(cleanup)
+
+describe('the list of rules', () => {
+  it('groups the rules by category, the own category last, and links each to its form', async () => {
+    open()
+    const own = await screen.findByRole('region', { name: 'הכללים שלי' })
+    expect(within(own).getByRole('link', { name: 'בלי הייפ' })).toHaveAttribute('href', `/settings/rules/${OWN.id}`)
+    expect(own).toHaveTextContent('Checked by the appEvery postError')
+    expect(within(screen.getByRole('region', { name: 'Voice' })).getByText('Checked by an AI')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual(['Formatting', 'Structure', 'Voice', 'Sources and media', 'Workflow', 'הכללים שלי'])
+    expect(screen.getByRole('link', { name: 'New rule' })).toHaveAttribute('href', '/settings/rules/new')
+  })
+
+  it('turns a rule off at once, and back on when the save fails', async () => {
+    const user = open()
+    const button = await screen.findByRole('switch', { name: 'Use rule: בלי הייפ' })
+    await user.click(button)
+    expect(writingRulesApi.save).toHaveBeenCalledWith({ id: OWN.id, enabled: false })
+    await waitFor(() => expect(button).toHaveAttribute('aria-checked', 'false'))
+    await waitFor(() => expect(button).toBeEnabled())
+    writingRulesApi.save.mockRejectedValue(failure(500, 'no'))
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn the rule on.')
+    expect(button).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('offers another try when the rules do not load, and asks for none while viewing as a user', async () => {
+    writingRulesApi.list.mockRejectedValueOnce(failure(500, 'no'))
+    const user = open()
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('region', { name: 'Voice' })).toBeInTheDocument()
+    cleanup()
+    writingRulesApi.list.mockClear()
+    open('/settings/rules', { login: 'alice' })
+    expect(screen.getByText('Viewing as alice cannot open writing rules.')).toBeInTheDocument()
+    expect(writingRulesApi.list).not.toHaveBeenCalled()
+  })
+})
+
+describe('the rule form', () => {
+  it('adds a rule: only the fields of the chosen check, an error at its field, then the save', async () => {
+    const user = open('/settings/rules/new')
+    const name = await screen.findByLabelText('Name')
+    await user.type(screen.getByLabelText('Words or phrases'), 'hype')
+    await save(user)
+    expect(name).toHaveAccessibleDescription('Must be text of 1 to 120 characters.')
+    expect(name).toHaveFocus()
+    expect(writingRulesApi.save).not.toHaveBeenCalled()
+
+    await user.type(name, 'Short threads')
+    await user.selectOptions(screen.getByLabelText('Check'), 'Most posts in a thread')
+    expect(screen.queryByLabelText('Words or phrases')).toBeNull()
+    expect(screen.queryByLabelText('Applies to')).toBeNull()
+    await user.type(screen.getByLabelText('Posts'), '10')
+    await user.selectOptions(screen.getByLabelText('Category'), 'New category')
+    await user.type(screen.getByLabelText('Category name'), 'Mine')
+    await user.click(screen.getByRole('button', { name: 'Add example' }))
+    await user.type(screen.getByLabelText('Post 1'), 'One')
+    await user.click(screen.getByRole('button', { name: 'Add post to example 1' }))
+    await user.type(screen.getByLabelText('Post 2'), 'Two')
+    await save(user)
+    expect(writingRulesApi.save).toHaveBeenCalledWith({
+      title: 'Short threads', description: '', category: 'Mine', scope: 'thread', check_type: 'deterministic', severity: 'warning',
+      config: { matcher: 'structure', assert: 'max_posts', value: 10 }, examples: [{ expect: 'pass', posts: ['One', 'Two'] }]
+    })
+    await listShows()
+    expect(screen.getByText('Rule saved')).toBeInTheDocument()
+  })
+
+  it('edits a rule with its version, and shows what the server says about a pattern at the pattern', async () => {
+    const user = open(`/settings/rules/${OWN.id}`)
+    expect(await screen.findByLabelText('Words or phrases')).toHaveValue('מהפכני\ngame changer')
+    expect(writingRulesApi.list).toHaveBeenCalledWith({ examples: true })
+    expect(screen.getByLabelText('Find them after a Hebrew prefix too')).toBeChecked()
+    await user.selectOptions(screen.getByLabelText('Check'), 'Pattern (regular expression)')
+    await user.type(screen.getByLabelText('Pattern'), 'a(')
+    writingRulesApi.save.mockRejectedValueOnce(failure(400, 'save[0]: config.pattern cannot be used: missing closing ): `a(`'))
+    await save(user)
+    await waitFor(() => expect(screen.getByLabelText('Pattern')).toHaveAccessibleDescription(/Cannot be used: missing closing \)/))
+    expect(writingRulesApi.save).toHaveBeenCalledWith(expect.objectContaining({ id: OWN.id, version: 4, examples: OWN.examples, config: { matcher: 'regex', pattern: 'a(', ignore_case: false, must: 'not_match' } }))
+    expect(writingRulesApi.save.mock.calls[0][0]).not.toHaveProperty('enabled')
+  })
+
+  it('after a change made elsewhere, keeps what was typed until the person asks for the newest', async () => {
+    writingRulesApi.save.mockRejectedValue(failure(412, 'old'))
+    const user = open(`/settings/rules/${OWN.id}`)
+    await user.type(await screen.findByLabelText('Name'), '!')
+    await save(user)
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(screen.getByLabelText('Name')).toHaveValue('בלי הייפ!')
+    writingRulesApi.list.mockImplementation(async () => [{ ...OWN, title: 'Newest', version: 5 }])
+    await save(user)
+    await user.click(await screen.findByRole('button', { name: 'Load newest' }))
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Newest'))
+  })
+
+  it('deletes an own rule, resets a changed default, and offers neither for an unchanged one', async () => {
+    let user = open(`/settings/rules/${OWN.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Delete rule' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete rule' }))
+    await listShows()
+    expect(writingRulesApi.remove).toHaveBeenLastCalledWith(OWN.id)
+    cleanup()
+    user = open('/settings/rules/default%3Avoice')
+    await user.click(await screen.findByRole('button', { name: 'Reset rule' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reset rule' }))
+    await listShows()
+    expect(writingRulesApi.remove).toHaveBeenLastCalledWith('default:voice')
+    cleanup()
+    open('/settings/rules/default%3Aclarity')
+    expect(await screen.findByLabelText('Question')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^(Delete|Reset) rule$/ })).toBeNull()
+  })
+
+  it('says so when the rule is gone', async () => {
+    open('/settings/rules/11111111-1111-4111-8111-111111111111')
+    expect(await screen.findByText('This rule does not exist any more.')).toBeInTheDocument()
+  })
+})

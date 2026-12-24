@@ -332,6 +332,23 @@ Some components have a second implementation behind the Components feature flag 
 - States: hover (only where hover exists), focus (accent border; the focus ring is the base one), invalid (inside a Field with `error`), disabled. 44 high, 16 px text.
 - Example: `<Input value={name} maxLength={100} onChange={setName} />`
 
+## Textarea
+- File: `src/ui/Textarea.jsx` (+ `Textarea.css`)
+- Status: built (the writing rule form)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `value` | string | required | The text. |
+| `onChange` | function | required | Gets the new text, not the event. |
+| `maxLength` | number | | |
+| `dir` | `auto` \| `ltr` \| `rtl` | `auto` | Typed Hebrew runs right to left. |
+| `spellCheck` | boolean | | Given to the box as it is. |
+| `autoCapitalize` | string | | Given to the box as it is (`off` for a list of words). |
+
+- States: the same as Input. At least 88 px high; it grows with its text where the browser has `field-sizing`, else it shows three lines and scrolls inside.
+- Example: `<Field label="Question"><Textarea value={question} onChange={setQuestion} /></Field>`
+
 ## Select
 - File: `src/ui/Select.jsx`
 - Status: built
@@ -394,6 +411,7 @@ Some components have a second implementation behind the Components feature flag 
 | `meta` | node[] | `[]` | Soft 14 px text items with 12 px gaps (no separators). |
 | `badge` | node | | A `Badge`, shown beside the title. |
 | `actions` | node | | Buttons at the end of the row; under them on phones. |
+| `actionsInline` | boolean | `false` | Keeps one small action (a `Switch`) beside the text on phones too. |
 | `children` | node | | More content under the meta (for example a `CodeBlock`). |
 
 - States: a row with `to` gets a hover background and a focus ring around the row when its link has keyboard focus. Under 600 px the actions take their own row, end-aligned.
@@ -449,6 +467,21 @@ Some components have a second implementation behind the Components feature flag 
 
 - States: native box (keyboard and screen readers work), accent colour, focus ring, disabled.
 - Example: `<Checkbox checked={saved} onChange={setSaved}>I saved it</Checkbox>`
+
+## Switch
+- File: `src/ui/Switch.jsx` (+ `Switch.css`)
+- Status: built (the list of writing rules)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `checked` | boolean | required | |
+| `onChange` | function | required | Gets the new boolean. The change is saved at once; a form uses `Checkbox`. |
+| `label` | string | required | The accessible name, with the object ("Use rule: No dashes"). |
+| `disabled` | boolean | `false` | |
+
+- States: a `role="switch"` button, 44 x 44. Off: an outline, the thumb at the inline start; on: filled with the accent colour, the thumb at the inline end, so colour is not the only signal. Hover, focus-visible, disabled.
+- Example: `<Switch label="Use rule: No dashes" checked={rule.enabled} onChange={turn} />`
 
 ## SegmentedControl
 - File: `src/ui/SegmentedControl.jsx` (+ `SegmentedControl.css`)

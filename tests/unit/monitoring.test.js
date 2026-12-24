@@ -12,6 +12,7 @@ describe('scrubUrl', () => {
     ['/api/drafts/1f0c/revisions/7/restore', '/api/drafts/:id/revisions/:id/restore'],
     [`${ORIGIN}/assets/index-BNAs_x.js`, `${ORIGIN}/assets/index-BNAs_x.js`],
     ['/api/share/token.js', '/api/share/:id'],
+    ['/settings/rules/default:voice', '/settings/rules/:id'],
     ['https://store.blob.test/images/secret.png', 'https://store.blob.test'],
     ['data:text/plain,secret', 'data::address'],
     ['/', '/']

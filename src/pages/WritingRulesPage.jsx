@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import { writingRulesApi } from '../utils/api'
+import { categoriesOf, categoryLabel, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
+import { useViewAs } from '../utils/viewAs'
+import WritingRuleForm from '../components/WritingRuleForm'
+import Banner from '../ui/Banner'
+import Button from '../ui/Button'
+import Card from '../ui/Card'
+import { List, ListItem } from '../ui/List'
+import Page from '../ui/Page'
+import PageHeader from '../ui/PageHeader'
+import RetryBanner from '../ui/RetryBanner'
+import Section from '../ui/Section'
+import Skeleton from '../ui/Skeleton'
+import Stack from '../ui/Stack'
+import Switch from '../ui/Switch'
+import { useToast } from '../ui/Toast'
+
+const RULES = '/settings/rules'
+const labelOf = (options, value) => options.find((option) => option.value === value)?.label
+
+/** /settings/rules, /settings/rules/new and /settings/rules/<id> (#1053). Behind the flag `writing_rules` (src/App.jsx). */
+export default function WritingRulesPage() {
+  const { id } = useParams()
+  const viewing = useViewAs()
+  if (viewing) {
+    return (
+      <Page width="narrow">
+        <PageHeader title="Writing rules" back={{ to: '/', label: 'Back to drafts' }} />
+        <Banner role="none">Viewing as {viewing.login} cannot open writing rules.</Banner>
+      </Page>
+    )
+  }
+  return id === undefined ? <RuleList /> : <RuleEditor key={id} id={id} />
+}
+
+/** The rules of the account: null while they load. `load` asks again. */
+function useRules(options) {
+  const [rules, setRules] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const examples = options?.examples ?? false
+  const load = useCallback(() => {
+    setFailed(false)
+    setRules(null)
+    return writingRulesApi.list({ examples }).then(setRules, () => setFailed(true))
+  }, [examples])
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load of the page
+    load()
+  }, [load])
+  return { rules, setRules, failed, load }
+}
+
+function Loading({ failed, load }) {
+  return failed ? <RetryBanner onRetry={load}>Could not load your writing rules.</RetryBanner> : <Skeleton variant="row" lines={4} />
+}
+
+function RuleList() {
+  const { rules, setRules, failed, load } = useRules()
+  return (
+    <Page width="narrow">
+      <PageHeader title="Writing rules" back={{ to: '/', label: 'Back to drafts' }} actions={<Button variant="primary" icon="plus" ariaLabel="New rule" to={`${RULES}/new`}>New rule</Button>} />
+      {rules === null ? <Loading failed={failed} load={load} /> : <Categories rules={rules} setRules={setRules} />}
+    </Page>
+  )
+}
+
+function Categories({ rules, setRules }) {
+  const toast = useToast()
+  const [saving, setSaving] = useState([])
+
+  const turn = async (rule, enabled) => {
+    const show = (value) => setRules((all) => all.map((one) => (one.id === rule.id ? { ...one, enabled: value } : one)))
+    show(enabled)
+    setSaving((ids) => [...ids, rule.id])
+    try {
+      await writingRulesApi.save({ id: rule.id, enabled })
+    } catch {
+      show(!enabled)
+      toast({ message: `Could not turn the rule ${enabled ? 'on' : 'off'}. Try again.`, tone: 'danger' })
+    } finally {
+      setSaving((ids) => ids.filter((id) => id !== rule.id))
+    }
+  }
+
+  const groups = categoriesOf(rules)
+    .map((category) => ({ category, own: rules.filter((rule) => rule.category === category) }))
+    .filter(({ own }) => own.length > 0)
+  return (
+    <Stack gap={8}>
+      {groups.map(({ category, own }) => (
+        <Section key={category} title={<bdi>{categoryLabel(category)}</bdi>}>
+          <Card padding="none">
+            <List>
+              {own.map((rule) => (
+                <ListItem
+                  key={rule.id}
+                  title={rule.title}
+                  to={`${RULES}/${encodeURIComponent(rule.id)}`}
+                  meta={[rule.check_type === AI ? 'Checked by an AI' : 'Checked by the app', labelOf(SCOPE_OPTIONS, rule.scope), labelOf(LEVELS, rule.severity)]}
+                  actionsInline
+                  actions={<Switch label={`Use rule: ${rule.title}`} checked={rule.enabled} disabled={saving.includes(rule.id)} onChange={(enabled) => turn(rule, enabled)} />}
+                />
+              ))}
+            </List>
+          </Card>
+        </Section>
+      ))}
+    </Stack>
+  )
+}
+
+function RuleEditor({ id }) {
+  const { rules, failed, load } = useRules({ examples: true })
+  const isNew = id === 'new'
+  const rule = isNew ? undefined : rules?.find((one) => one.id === id)
+  if (rules !== null && (isNew || rule)) return <WritingRuleForm rule={rule} categories={categoriesOf(rules)} listPath={RULES} onReload={load} />
+  return (
+    <Page width="narrow">
+      <PageHeader title={isNew ? 'New rule' : 'Edit rule'} back={{ to: RULES, label: 'Back to rules' }} />
+      {rules === null ? <Loading failed={failed} load={load} /> : <Banner tone="warning">This rule does not exist any more.</Banner>}
+    </Page>
+  )
+}

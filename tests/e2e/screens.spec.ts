@@ -6,7 +6,7 @@
 // Use the built app, not `npm run dev`: in development React StrictMode runs the preview effect
 // twice, and the second request hits the one-use share link and gets 410.
 // Writes test-results/screens/<width>/<name>.png for 390 px and 1280 px wide:
-// login, login-suspended, drafts-empty, drafts-three, editor, editor-mark-mode (flag marks), editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, changelog,
+// login, login-suspended, drafts-empty, drafts-three, editor, editor-mark-mode (flag marks), editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, rules, rule-new (flag writing_rules), changelog,
 // dialog-delete, dialog-revoke, toast-copied (plan U5), consent-signed-out and consent (the OAuth approval pages, plan T3).
 // Under 800 px wide, each shot also writes <name>-viewport.png: what is on the screen, with the fixed bar.
 //
@@ -339,6 +339,15 @@ test.describe('screens', () => {
       await shoot(browser, width, 'dialog-revoke-dark', '/settings/tokens', { cookie, theme: 'dark', ready: tokensReady, viewportOnly: true, before: openRevoke })
       await shoot(browser, width, 'toast-copied', `/draft/${editorId}`, { token: owner, ready: (p) => p.getByLabel('Draft title'), viewportOnly: true, before: copyThread })
       await shoot(browser, width, 'toast-copied-dark', `/draft/${editorId}`, { token: owner, theme: 'dark', ready: (p) => p.getByLabel('Draft title'), viewportOnly: true, before: copyThread })
+
+      // The writing rules (flag writing_rules, #1053), light and dark: the list and the form.
+      const flagOn = await request.post(`${BASE}/api/admin/flags`, { data: { name: 'writing_rules', value: 'on' }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${adminCookie}`, 'x-xt-admin': '1' } })
+      expect(flagOn.ok()).toBeTruthy()
+      for (const theme of [undefined, 'dark'] as const) {
+        const suffix = theme ? '-dark' : ''
+        await shoot(browser, width, `rules${suffix}`, '/settings/rules', { cookie: adminCookie, theme, ready: (p) => p.getByRole('switch') })
+        await shoot(browser, width, `rule-new${suffix}`, '/settings/rules/new', { cookie: adminCookie, theme, ready: (p) => p.getByLabel('Name') })
+      }
 
       // The Connected apps page (plan T4), light and dark.
       const appsReady = (p: Page) => p.getByRole('heading', { name: 'Connected apps', level: 1 })

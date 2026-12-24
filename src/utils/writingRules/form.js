@@ -1,0 +1,123 @@
+// The rule form of /settings/rules (#1053 Task 6): a rule as the fields a person types, and back. The rules themselves are in format.js.
+import { CATEGORIES, SCOPES } from './format.js'
+
+export const AI = 'llm_eval'
+const APP = 'deterministic'
+export const NEW_CATEGORY = 'new category'
+
+export const CHECKERS = [{ value: APP, label: 'The app' }, { value: AI, label: 'An AI' }]
+export const LEVELS = [{ value: 'warning', label: 'Warning' }, { value: 'error', label: 'Error' }]
+export const EXPECTS = [{ value: 'pass', label: 'Should pass' }, { value: 'fail', label: 'Should fail' }]
+export const MUSTS = [{ value: 'not_match', label: 'It matches' }, { value: 'match', label: 'It does not match' }]
+export const PRESENCES = [{ value: 'required', label: 'Every post needs one' }, { value: 'forbidden', label: 'No post may have one' }]
+
+const SCOPE_LABELS = { post: 'Every post', thread: 'The whole thread', first_post: 'The first post', second_post: 'The second post', last_post: 'The last post' }
+export const SCOPE_OPTIONS = SCOPES.map((value) => ({ value, label: SCOPE_LABELS[value] }))
+
+const CATEGORY_LABELS = { vocabulary: 'Vocabulary', formatting: 'Formatting', structure: 'Structure', voice: 'Voice', sources_media: 'Sources and media', workflow: 'Workflow' }
+export const categoryLabel = (category) => (Object.hasOwn(CATEGORY_LABELS, category) ? CATEGORY_LABELS[category] : category)
+
+/** The categories in use, the app's own first, then the user's in the order they appear. */
+export const categoriesOf = (rules) => [...new Set([...CATEGORIES, ...rules.map((rule) => rule.category)])]
+
+// What the app can check: a matcher, or an assert of `structure`.
+export const CHECKS = [
+  { value: 'banned_words', label: 'Words to avoid' },
+  { value: 'max_length', label: 'Longest post' },
+  { value: 'max_lines', label: 'Most lines in a post' },
+  { value: 'min_posts', label: 'Fewest posts in a thread' },
+  { value: 'max_posts', label: 'Most posts in a thread' },
+  { value: 'no_empty_posts', label: 'No empty posts' },
+  { value: 'no_bare_domains', label: 'No links without https' },
+  { value: 'no_image_with_quote', label: 'No image next to a quoted post' },
+  { value: 'no_open_marks', label: 'No open marks' },
+  { value: 'bullet_style', label: 'One bullet style' },
+  { value: 'continuation_marker', label: 'Continuation marker' },
+  { value: 'regex', label: 'Pattern (regular expression)' }
+]
+/** The label of the one number a check takes, and the config field that holds it. */
+export const NUMBERS = {
+  max_length: { label: 'Characters', key: 'max' },
+  max_lines: { label: 'Lines', key: 'value' },
+  min_posts: { label: 'Posts', key: 'value' },
+  max_posts: { label: 'Posts', key: 'value' }
+}
+/** These count the whole thread, so the form asks for no scope. */
+export const countsThread = (form) => form.checker === APP && (form.check === 'min_posts' || form.check === 'max_posts')
+export const hasMarks = (form) => form.checker === APP && form.check === 'no_open_marks'
+
+const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
+// The engine takes any white space for a space, so a phrase stays on its one line.
+const asLines = (items) => items.map((item) => item.replace(/\s+/g, ' ')).join('\n')
+
+let made = 0
+const newKey = () => (made += 1)
+export const newPost = (text = '') => ({ key: newKey(), text })
+export const newExample = ({ expect = 'pass', posts = [''], open_marks = 0 } = {}) => ({ key: newKey(), expect, posts: posts.map((text) => newPost(text)), marks: String(open_marks) })
+
+const EMPTY = {
+  title: '', description: '', checker: APP, scope: 'post', severity: 'warning', category: 'vocabulary', newCategory: '',
+  check: 'banned_words', question: '', words: '', part: false, prefixes: false, number: '', marker: '', markers: '', presence: 'required',
+  pattern: '', ignoreCase: false, must: 'not_match', examples: []
+}
+
+/** The form of a rule, or an empty form. */
+export function formOf(rule) {
+  if (!rule) return EMPTY
+  const { title, description, check_type: checker, scope, severity, category, config, examples } = rule
+  const { matcher, assert, words, match, hebrew_prefixes: prefixes, max, value, markers, ignore_case: ignoreCase, ...same } = config
+  const typed = {
+    title, description, checker, scope, severity, category, ...same,
+    check: assert ?? matcher, words: words && asLines(words), part: match === 'part', prefixes, ignoreCase,
+    number: (max ?? value)?.toString(), markers: markers && asLines(markers), examples: examples.map(newExample)
+  }
+  return { ...EMPTY, ...Object.fromEntries(Object.entries(typed).filter(([, field]) => field !== undefined)) }
+}
+
+const MATCHER_CONFIG = {
+  banned_words: (form) => ({ words: lines(form.words), match: form.part ? 'part' : 'word', hebrew_prefixes: form.prefixes }),
+  regex: (form) => ({ pattern: form.pattern, ignore_case: form.ignoreCase, must: form.must }),
+  max_length: (form) => ({ max: Number(form.number) })
+}
+const ASSERT_CONFIG = {
+  bullet_style: (form) => ({ marker: form.marker }),
+  continuation_marker: (form) => ({ markers: lines(form.markers), presence: form.presence })
+}
+
+function configOf(form) {
+  if (form.checker === AI) return { question: form.question }
+  if (MATCHER_CONFIG[form.check]) return { matcher: form.check, ...MATCHER_CONFIG[form.check](form) }
+  const value = NUMBERS[form.check] ? { value: Number(form.number) } : ASSERT_CONFIG[form.check]?.(form)
+  return { matcher: 'structure', assert: form.check, ...value }
+}
+
+/** The fields to save. `enabled` is not here: the switch in the list owns it. */
+export function ruleOf(form) {
+  return {
+    title: form.title,
+    description: form.description,
+    category: form.category === NEW_CATEGORY ? form.newCategory : form.category,
+    scope: countsThread(form) ? 'thread' : form.scope,
+    check_type: form.checker,
+    severity: form.severity,
+    config: configOf(form),
+    examples: form.examples.map((example) => ({
+      expect: example.expect,
+      posts: example.posts.map((post) => post.text),
+      ...(hasMarks(form) ? { open_marks: Number(example.marks) } : {})
+    }))
+  }
+}
+
+/**
+ * Where an error of checkRule() or of the server belongs: { field, text }. The text drops the name of the field, which the form shows as
+ * its label. A line of a list is named by its number. `field` is null when the message is not about one field.
+ */
+export function errorOf(message) {
+  const found = /^(?:save\[0\]: )?((?:config\.)?[a-z_]+)((?:\[\d+\]|\.[a-z_]+)*) ((?:must|cannot|has) .+)$/s.exec(message)
+  if (!found || found[1] === 'rule') return { field: null, text: message.replace(/^save\[0\]: /, '') }
+  const [, name, rest, problem] = found
+  const line = name.startsWith('config.') ? /^\[(\d+)\]$/.exec(rest) : null
+  if (line) return { field: name, text: `Line ${Number(line[1]) + 1} ${problem}.` }
+  return { field: name + rest, text: `${problem[0].toUpperCase()}${problem.slice(1)}.` }
+}

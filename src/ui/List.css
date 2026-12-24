@@ -98,3 +98,17 @@
     justify-content: flex-end;
   }
 }
+
+/* One small action (a switch) stays beside the text at every width. */
+.ui-list-item--inline {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.ui-list-item--inline .ui-list-item__body {
+  flex-basis: 0;
+}
+
+.ui-list-item--inline .ui-list-item__actions {
+  flex-basis: auto;
+}
