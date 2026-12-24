@@ -471,6 +471,24 @@ curl -s -X PATCH $BASE/api/writing-rules -H "Authorization: Bearer $TOKEN" -H 'C
 
 An error names the item and the field (`save[0]: config.words must be a list of 1 to 200 items`). `404`: not a rule of this account. `412` `rule_changed`: the optional `version` you sent is old. `409` `too_many`: over 100 rules of your own.
 
+```bash
+# Check a draft. "findings" come from the app; "questions" are for you to judge.
+curl -s $BASE/api/drafts/$ID/rule-check -H "Authorization: Bearer $TOKEN"
+# → { "version", "findings": [{ "rule_id", "post_id", "start", "end", "match", "message" }], "counts", "truncated", "unfinished",
+#     "questions": [{ "rule_id", "rule_version", "question", "post_ids", "answers": [...] }], "unanswered": [rule ids] }
+
+# Send your answers, all or nothing. A post that the rule covers and that is not in "failures" passed.
+curl -s -X POST $BASE/api/drafts/$ID/rule-check/verdicts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "version": 3,
+  "verdicts": [{ "rule_id": "default:voice", "rule_version": 1, "result": "fail",
+    "failures": [{ "post_id": "p3", "evidence": "exact words of the post", "feedback": "what to change" }] }]
+}'
+```
+
+`412` `draft_changed`: the draft is no longer at `version`. `409` `rule_changed`: a rule is no longer at `rule_version`, or is gone or off. `409` `locked`: the check works only on drafts that are not locked. Evidence that is not in the post is a `400`; leave it empty when there is nothing to quote. Answers are kept per judge (`web`, `api`, or the AI app), and one becomes `outdated` when the posts it is about change.
+
+`POST /api/writing-rules/check` with `{ "posts": ["text"] }` checks text that is not a draft and stores nothing. `POST /api/writing-rules/test` with `{ "ids": [...] }` tests rules on their own examples: the app scores its own, and a question comes back with its examples for you to judge; send `{ "verdicts": [{ "rule_id", "rule_version", "example_index", "result" }] }` to get the score.
+
 ## Feature flags (#956)
 
 Ten feature flags (`look`, `components`, `share_views`, `encryption`, `header`, `marks`, `mark_brush`, `slim_header`, `writing_rules`, `mcp_write_card`) each have one audience, `none`, the owner's account only, or `all`, and one on-value, stored once on the server. Your account gets the on-value only when the audience covers it; otherwise it gets the flag's default. `GET /api/auth/me` returns `user.flags_covered` (whether the audience includes you) and `user.flags`, for example `{ "look": "default", "components": "default", "share_views": "off", "encryption": "shadow", "header": "right", "marks": "off", "mark_brush": "off", "slim_header": "off", "writing_rules": "off", "mcp_write_card": "get_draft_only" }`: those are the values you get, with the audience already applied. A client never decides the audience. The owner sets the audience and the value; every change is audited. No agent sets an audience to `all` on Production. Test with `tests/api/flag-audience.test.js`.

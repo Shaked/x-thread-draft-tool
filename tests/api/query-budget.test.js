@@ -137,10 +137,14 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(q).toBe(1)
   })
 
-  it('GET /writing-rules: 2 (session, then the flag and every rule in one)', async () => {
+  it('GET /writing-rules, GET /drafts/:id/rule-check and POST /writing-rules/check: 2 each (session, then all that is read in one)', async () => {
     await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
     await db.pg.query("insert into writing_rules (user_id, body) select $1, $2 from generate_series(1, 5)", [alice.id, '{"title":"a","examples":[]}'])
-    expect(await roundTrips(spyPerf(), apiRequest('/api/writing-rules', { cookie }))).toBe(2)
+    const spy = spyPerf()
+    expect(await roundTrips(spy, apiRequest('/api/writing-rules', { cookie }))).toBe(2)
+    await db.pg.query("delete from writing_rules")
+    expect(await roundTrips(spy, apiRequest(`/api/drafts/${draft.id}/rule-check`, { cookie }))).toBe(2)
+    expect(await roundTrips(spy, apiRequest('/api/writing-rules/check', { method: 'POST', cookie, body: { posts: ['a'] } }))).toBe(2)
     await db.pg.query("delete from feature_flags where name = 'writing_rules'")
   })
 

@@ -134,7 +134,11 @@ describe('view as shows counts only (#385)', () => {
     expect([read.status, (await read.json()).error]).toEqual([403, 'Viewing as cannot open writing rules.'])
     const write = await route(apiRequest('/api/writing-rules', { method: 'PATCH', body: { save: [{ id: 'default:voice', enabled: false }] }, cookie: viewing, headers: { 'x-xt-admin': '1' } }))
     expect(write.status).toBe(403)
-    expect((await db.pg.query('select count(*)::int as n from writing_rules')).rows[0].n).toBe(0)
+    const verdicts = [{ rule_id: 'default:voice', rule_version: 1, result: 'pass' }]
+    for (const [method, path, body] of [['GET', `/drafts/${draft.id}/rule-check`], ['POST', `/drafts/${draft.id}/rule-check/verdicts`, { version: 1, verdicts }], ['POST', '/writing-rules/test', {}], ['POST', '/writing-rules/check', { posts: ['a'] }]]) {
+      expect((await route(apiRequest(`/api${path}`, { method, body, cookie: viewing, headers: { 'x-xt-admin': '1' } }))).status, path).toBe(403)
+    }
+    expect((await db.pg.query('select (select count(*) from writing_rules) + (select count(*) from draft_rule_verdicts) as n')).rows[0].n).toBe(0)
   })
 
   it('the target\'s own session still sees everything', async () => {
