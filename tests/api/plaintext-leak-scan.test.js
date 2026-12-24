@@ -41,6 +41,7 @@ const keyLeaksIn = scanFor(KEY_MARK)
 let markParams = null
 let markParamsDone = []
 let markId
+let ruleId
 
 /** The restore route calls (#379), after the revision routes. Uses the module's drafts and cookies. */
 async function restoreCalls(viewAsCookie) {
@@ -170,6 +171,15 @@ beforeAll(async () => {
   markId = (await mark.json()).mark.id
   await rest('alice REST mark change', { method: 'PATCH', path: `/drafts/${draftEn.id}/marks/${markId}`, cookie: aliceCookie, body: { note: `${EN} changed` } })
   await rest('alice REST marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie })
+  // Writing rules (#1053 Task 3): a new rule and a changed default, with the markers in the title, the words and an example.
+  await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+  const ruleBody = { save: [
+    { title: `${EN} rule`, category: 'vocabulary', check_type: 'deterministic', config: { matcher: 'banned_words', words: [HE] }, examples: [{ expect: 'fail', posts: [`${HE} example`] }] },
+    { id: 'default:voice', config: { question: `${HE} question ${EN}` } }
+  ] }
+  const rules = await rest('alice REST rules change', { method: 'PATCH', path: '/writing-rules', cookie: aliceCookie, body: ruleBody })
+  ruleId = (await rules.json()).saved[0].id
+  await rest('alice REST rules list', { path: '/writing-rules?examples=1', cookie: aliceCookie })
   markParamsDone = markParams
   markParams = null
 
@@ -199,6 +209,10 @@ beforeAll(async () => {
   await mcpCall('bob MCP get_draft', bobMcp, 'tools/call', { name: 'get_draft', arguments: { id: draftEn.id } })
   await mcpCall('bob MCP update_post', bobMcp, 'tools/call', { name: 'update_post', arguments: { id: draftHe.id, post_id: 'h1', text: `${EN} bob` } })
   await mcpCall('bob MCP export_draft', bobMcp, 'tools/call', { name: 'export_draft', arguments: { id: draftEn.id } })
+  await rest('bob own rules list', { path: '/writing-rules?examples=1', cookie: bobCookie })
+  await rest('bob REST rule change', { method: 'PATCH', path: '/writing-rules', cookie: bobCookie, body: { save: [{ id: ruleId, enabled: false }] } })
+  await rest('bob REST rule delete', { method: 'PATCH', path: '/writing-rules', cookie: bobCookie, body: { delete: [ruleId] } })
+  await rest('error: bad rule (alice REST)', { method: 'PATCH', path: '/writing-rules', cookie: aliceCookie, body: { save: [{ id: ruleId, category: `${EN} ${HE} a category that is far too long to be saved` }] } })
   await rest('bob REST marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: bobCookie })
   await rest('bob REST mark create', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: bobCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: 'hebrew' } })
   await rest('bob REST mark change', { method: 'PATCH', path: `/drafts/${draftEn.id}/marks/${markId}`, cookie: bobCookie, body: { note: `${HE} bob` } })
@@ -216,6 +230,8 @@ beforeAll(async () => {
     await rest('admin view-as: outline', { path: `/drafts/${draft.id}/outline`, cookie: viewAsCookie, headers: ADMIN_WEB })
     await rest('admin view-as: export', { path: `/drafts/${draft.id}/export?format=text`, cookie: viewAsCookie, headers: ADMIN_WEB })
   }
+  await rest('admin view-as: rules list', { path: '/writing-rules?examples=1', cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin own cookie: rules list', { path: '/writing-rules?examples=1', cookie: adminCookie, headers: ADMIN_WEB })
   await rest('admin view-as: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: viewAsCookie, headers: ADMIN_WEB })
   await rest('admin own cookie: marks list', { path: `/drafts/${draftEn.id}/marks`, cookie: adminCookie, headers: ADMIN_WEB })
   await rest('admin view-as: stale patch', { method: 'PATCH', path: `/drafts/${draftEn.id}`, cookie: viewAsCookie, headers: { ...ADMIN_WEB, 'if-match': '"99999"' }, body: { title: `${EN} viewed` } })
@@ -274,7 +290,7 @@ describe('plaintext leak scan (issue #384)', () => {
 
   it('no error answer holds a piece of a marker, except the owner-only stale-save answer', () => {
     const errors = seen.filter(([where]) => where.startsWith('error:') && !OWNER_ONLY_ANSWERS.includes(where))
-    expect(errors).toHaveLength(10)
+    expect(errors).toHaveLength(11)
     expect(leaksIn(errors)).toEqual([])
   })
 
@@ -285,6 +301,16 @@ describe('plaintext leak scan (issue #384)', () => {
     expect(others).toHaveLength(2)
     for (const [where, text] of others) expect(statusOf(text), where).not.toBe(412)
     expect(leaksIn(others)).toEqual([])
+  })
+
+  it('the writing rules routes answer the owner, and nobody else gets the text; the rows and the statements hold it sealed (#1053 Task 3)', async () => {
+    const status = (prefix) => seen.filter(([name]) => name.startsWith(prefix)).map(([, answer]) => Number(statusOf(answer)))
+    expect(status('alice REST rules')).toEqual([200, 200])
+    expect([...status('bob own rules list'), ...status('bob REST rule'), ...status('admin own cookie: rules'), ...status('admin view-as: rules'), ...status('error: bad rule')]).toEqual([200, 404, 404, 200, 403, 400])
+    expect(leaksIn(seen.filter(([name]) => name === 'alice REST rules list'))).not.toEqual([])
+    const { rows } = await db.pg.query('select body from writing_rules')
+    expect(rows).toHaveLength(2)
+    expect(rows.every((row) => looksSealed(row.body))).toBe(true)
   })
 
   it('the marks routes answer the owner (201, 200, 200) and everyone else with no text: bob 404, the admin\'s own cookie 404, view-as 403 (docs/plans/draft-marks.md I3, I6)', () => {

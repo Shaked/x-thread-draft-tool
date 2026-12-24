@@ -1,6 +1,7 @@
 // OpenAPI 3.1 description of the public API, served at GET /api/openapi.json.
 // tests/api/openapi.test.js fails if this document and server/router.js ROUTES disagree.
 import { MARK_KINDS, MARK_KIND_IDS } from '../src/utils/markKinds.js'
+import { ASSERTS, CATEGORIES, CHECK_TYPES, RULE_LIMITS, SCOPES, SEVERITIES } from '../src/utils/writingRules/format.js'
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
 const TOKEN_PARAM = { name: 'token', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -36,6 +37,29 @@ const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
 const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); or the draft already has 100 marks (code too_many).', content: errorContent() }
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')}`
+
+// Lists come from the format itself, so this document cannot name a value the server refuses.
+const RULE_INPUT = {
+  title: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.title },
+  description: { type: 'string', maxLength: RULE_LIMITS.description },
+  enabled: { type: 'boolean', default: true },
+  category: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.category, description: `${CATEGORIES.join(', ')}, or a name of your own.` },
+  scope: { type: 'string', enum: SCOPES, description: 'Which posts the rule looks at. A scope the draft does not have (a second post in a thread of one) gives nothing.' },
+  check_type: { type: 'string', enum: CHECK_TYPES, description: 'deterministic: the app checks it. llm_eval: a question that an AI answers.' },
+  severity: { type: 'string', enum: SEVERITIES, default: 'warning' },
+  config: {
+    type: 'object',
+    description: `For llm_eval: { question }, up to ${RULE_LIMITS.question} characters, where yes means that the post passes. For deterministic, one matcher: { matcher: 'banned_words', words, match: 'word' or 'part', hebrew_prefixes }, { matcher: 'regex', pattern, ignore_case, must: 'not_match' or 'match' } (RE2 syntax: no lookahead, no backreferences), { matcher: 'max_length', max }, or { matcher: 'structure', assert } with assert one of ${ASSERTS.join(', ')}. bullet_style also takes marker; continuation_marker takes markers and presence ('required' or 'forbidden'); min_posts, max_posts and max_lines take value.`
+  },
+  examples: {
+    type: 'array', maxItems: RULE_LIMITS.examples, description: 'Texts that should pass or fail the rule. open_marks is only for the assert no_open_marks.',
+    items: { type: 'object', required: ['expect', 'posts'], properties: { expect: { type: 'string', enum: ['pass', 'fail'] }, posts: { type: 'array', minItems: 1, maxItems: RULE_LIMITS.examplePosts, items: { type: 'string', maxLength: RULE_LIMITS.examplePost } }, open_marks: { type: 'integer', minimum: 0 } } }
+  }
+}
+const RULE_ID = { type: 'string', description: 'A uuid, or default:<key> for a default rule.' }
+const EXAMPLES_PARAM = { name: 'examples', in: 'query', required: false, description: '1: send the examples of each rule too. Without it there are only their counts.', schema: { type: 'string', enum: ['1'] } }
+const RULES_OFF_RESPONSE = { description: 'Writing rules are not turned on for this account (code writing_rules_off), or the caller is viewing as another user.', content: errorContent() }
+const rulesOf = { type: 'array', items: { $ref: '#/components/schemas/WritingRule' } }
 
 function errorContent() {
   return { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } }
@@ -128,6 +152,17 @@ export const OPENAPI = {
           status: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone'], description: 'ok: the quote is at start..end. moved: the text changed and the quote is now at start..end. stale: the quote is not in the post any more (decide from the note, then clear the mark). gone: the post was removed.' },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' }
+        }
+      },
+      WritingRule: {
+        type: 'object',
+        description: 'A writing rule of the account. A default rule has an id default:<key>; changed says that the user changed it, and it can then be reset.',
+        properties: {
+          id: RULE_ID, default_key: { type: ['string', 'null'] }, ...RULE_INPUT,
+          example_counts: { type: 'object', properties: { pass: { type: 'integer' }, fail: { type: 'integer' } } },
+          version: { type: 'integer', minimum: 1, description: 'Goes up on every change.' },
+          changed: { type: 'boolean' },
+          test_result: { type: ['object', 'null'], description: 'The last test of the rule on its examples, by who judged; null when it was not tested.' }
         }
       },
       UserKeys: {
@@ -629,6 +664,29 @@ export const OPENAPI = {
           403: MARKS_OFF_RESPONSE,
           404: { description: 'Draft not found, the post of a new range is not in the draft, or the mark was already cleared ("This mark was already cleared.").', content: errorContent() },
           409: MARK_CONFLICT
+        }
+      }
+    },
+    '/writing-rules': {
+      get: {
+        summary: 'The writing rules of the account: the default rules first (each as the user changed it), then the rules of the user in the order they were made. Private to the user.',
+        security: BEARER,
+        parameters: [EXAMPLES_PARAM],
+        responses: { ...json({ type: 'object', properties: { rules: rulesOf } }), 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
+      },
+      patch: {
+        summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule.`,
+        security: BEARER,
+        parameters: [EXAMPLES_PARAM],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { id: RULE_ID, version: { type: 'integer', minimum: 1 }, ...RULE_INPUT } } }, delete: { type: 'array', maxItems: 20, items: RULE_ID } } } } } },
+        responses: {
+          ...json({ type: 'object', properties: { saved: rulesOf, deleted: { type: 'array', items: { type: 'string', format: 'uuid' } }, reset: { ...rulesOf, description: 'The default rules that were deleted, as they are now.' } } }),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: RULES_OFF_RESPONSE,
+          404: { description: 'An id is not a rule of this account. Nothing was written.', content: errorContent() },
+          409: { description: 'The account would have too many rules (code too_many). Nothing was written.', content: errorContent() },
+          412: { description: 'A rule is no longer at the version sent (code rule_changed). Nothing was written.', content: errorContent() }
         }
       }
     },

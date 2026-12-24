@@ -137,6 +137,13 @@ describe('query budget per flow (plan section 3.2)', () => {
     expect(q).toBe(1)
   })
 
+  it('GET /writing-rules: 2 (session, then the flag and every rule in one)', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into writing_rules (user_id, body) select $1, $2 from generate_series(1, 5)", [alice.id, '{"title":"a","examples":[]}'])
+    expect(await roundTrips(spyPerf(), apiRequest('/api/writing-rules', { cookie }))).toBe(2)
+    await db.pg.query("delete from feature_flags where name = 'writing_rules'")
+  })
+
   it('MCP tools/list: 1', async () => {
     const spy = spyPerf()
     expect(await roundTrips(spy, legacy({ id: 2, method: 'tools/list' }))).toBe(1)
