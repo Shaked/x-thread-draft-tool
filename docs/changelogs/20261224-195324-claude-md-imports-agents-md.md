@@ -4,7 +4,7 @@
 - The guide next to them is shorter and says each rule once.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1084
 
 ## Technical details
 
