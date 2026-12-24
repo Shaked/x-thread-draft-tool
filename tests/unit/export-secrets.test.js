@@ -56,13 +56,16 @@ describe('export secrets workflow', () => {
   it('starts by hand only, and each job runs on main only', () => {
     expect(WORKFLOW).toMatch(/^on:\n\s+workflow_dispatch:\n\s+inputs:\n\s+recipient:/m)
     expect(WORKFLOW).not.toMatch(/^\s+(push|pull_request|pull_request_target|schedule|issues|workflow_run):/m)
-    expect(WORKFLOW.match(/if: github\.ref == 'refs\/heads\/main'/g)).toHaveLength(WORKFLOW.match(/runs-on:/g).length)
+    expect(WORKFLOW.match(/if: github\.ref == 'refs\/heads\/main' && github\.actor == github\.repository_owner$/gm)).toHaveLength(
+      WORKFLOW.match(/runs-on:/g).length,
+    )
   })
 
   it('can only read the repository, keeps no credentials, and keeps the file one day', () => {
     expect(WORKFLOW).toMatch(/^permissions:\n\s+contents: read\n\n/m)
     expect(WORKFLOW).not.toMatch(/: write\b/)
     expect(WORKFLOW.match(/persist-credentials: false/g)).toHaveLength(WORKFLOW.match(/actions\/checkout@/g).length)
+    expect(WORKFLOW).toMatch(/environment: \{ name: '\$\{\{ matrix\.target \}\}', deployment: false \}/)
     expect(WORKFLOW.match(/retention-days: 1$/gm)).toHaveLength(WORKFLOW.match(/actions\/upload-artifact@/g).length)
   })
 

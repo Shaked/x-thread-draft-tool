@@ -34,7 +34,7 @@ Values that Vercel's own integrations set (`DATABASE_*`, `BLOB_*`) stay out too.
 
 GitHub never shows a stored secret again. The workflow "Export secrets (locked)" hands the values over without showing
 them: it writes them to one file that only one key can open, and keeps that file for one day. It is started by hand,
-on `main`, prints names only, and changes nothing in GitHub or in 1Password.
+on `main`, by the owner's account, prints names only, and changes nothing in GitHub or in 1Password.
 
 1. On the Mac, make the key: `age-keygen -o <a file only you can read>`. It prints the public key, which starts with
    `age1`. The private half stays in that file and never leaves the Mac.
@@ -43,6 +43,8 @@ on `main`, prints names only, and changes nothing in GitHub or in 1Password.
 3. On the Mac, download the files of the run, open each with `age --decrypt -i <the key file>`, and save each value as
    an item in the vault, with exactly one password field. Give a value to a command through a file or its input,
    never as an argument, and print none.
+   An environment with no `DATABASE_URL_UNPOOLED` of its own gets the repository's value, so compare the three
+   addresses first (equal or not, without showing them) and save equal ones as one item.
 4. Delete the downloaded files, the key file and the run's files on GitHub.
 
 The stored secrets stay in GitHub until the workflows that use them are proven to work from 1Password. A workflow that
