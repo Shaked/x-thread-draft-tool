@@ -23,7 +23,7 @@ describe('/privacy and /terms are static pages (#845)', () => {
 
   it('the privacy page has the policy text and is not the SPA shell', () => {
     expect(privacy).toContain('Privacy Policy — X Thread Draft Tool')
-    expect(privacy).toContain('Last updated: 23 December 2026.')
+    expect(privacy).toContain('Last updated: 24 December 2026.')
     for (const service of ['Sentry', 'PostHog']) expect(privacy).toContain(service)
     expect(privacy).toContain('We never store, log, return, or audit your email address.')
     expect(privacy).not.toContain('id="root"')
@@ -39,6 +39,11 @@ describe('/privacy and /terms are static pages (#845)', () => {
       expect(privacy.indexOf(details)).toBeGreaterThan(at)
     }
     expect(privacy).toContain('טיוטות נעולות')
+  })
+
+  it('the privacy page says, in both languages, when text goes to TypeSafe, and that a locked draft never does (#1053)', () => {
+    const section = privacy.slice(privacy.indexOf('id="writing-check"'), privacy.indexOf('id="locked-drafts"'))
+    for (const text of ['Only then do we send', 'We never send a locked draft.', 'רק אז אנחנו שולחים', 'טיוטה נעולה לא נשלחת לעולם.']) expect(section).toContain(text)
   })
 
   it('the terms page has the terms text and is not the SPA shell', () => {

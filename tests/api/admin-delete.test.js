@@ -131,6 +131,7 @@ async function seedContent(user) {
   await db.pg.query("insert into writing_rules (user_id, body) values ($1, '{}')", [user.id])
   await db.pg.query("insert into draft_rule_verdicts (draft_id, user_id, rule_ref, judge, rule_version, body) values ($1, $2, 'default:voice', 'jev', 1, '{}')", [draft.id, user.id])
   await db.pg.query("insert into mcp_rate_limits (user_id, minute, calls) values ($1, date_trunc('minute', now()), 1)", [user.id])
+  await db.pg.query("insert into judge_calls (user_id, day, calls) values ($1, '2026-12-24', 1)", [user.id])
   const { token: xt } = await createApiToken(user.id, { name: 'seed' })
   const pair = await issuePair(await grantFor(user))
   return { cookie: await db.cookieFor(user), xt, pair }
@@ -147,7 +148,7 @@ describe('admin_delete_user', () => {
     await seedContent(ready)
     const before = (await db.pg.query('select count(*)::int as n from drafts')).rows[0].n
     const out = await dry(token, ready)
-    expect(out.data).toMatchObject({ dry_run: true, user: { id: ready.id, login: 'ready' }, expires_in: 600, will_delete: { drafts: 1, share_links: 1, api_tokens: 1, connected_apps: 1, oauth_tokens: 2, mcp_rate_rows: 1, image_files: 2, draft_revisions: 1, revision_posts: 1, marks: 1, writing_rules: 1, rule_verdicts: 1 } })
+    expect(out.data).toMatchObject({ dry_run: true, user: { id: ready.id, login: 'ready' }, expires_in: 600, will_delete: { drafts: 1, share_links: 1, api_tokens: 1, connected_apps: 1, oauth_tokens: 2, mcp_rate_rows: 1, image_files: 2, draft_revisions: 1, revision_posts: 1, marks: 1, writing_rules: 1, rule_verdicts: 1, judge_call_rows: 1 } })
     expect(typeof out.data.confirm_token).toBe('string')
     expect(blob.delCalls).toEqual([])
     expect((await db.pg.query('select count(*)::int as n from drafts')).rows[0].n).toBe(before)
