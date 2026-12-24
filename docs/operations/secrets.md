@@ -63,6 +63,9 @@ This table covers only the secrets copied to 1Password on 2026-12-24. For these,
 
 When one of these values changes, change the item in 1Password first, then every copy.
 
-Not in 1Password, so never delete one because of this page: the `SUPABASE_*` secrets, `BACKUP_PASSPHRASE` and
-`BLOB_READ_WRITE_TOKEN` (GitHub only, read by `supabase-backup.yml` and `data-migrate.yml`), `XT_SMOKE_TOKEN` and
-`XT_SMOKE_TOKEN_PRODUCTION` (GitHub only), and the `DRAFT_MASTER_KEY_*` keys (Vercel only).
+Not in 1Password, so never delete one because of this page:
+
+- The `SUPABASE_*` secrets and `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml` and `data-migrate.yml`.
+- `BLOB_READ_WRITE_TOKEN`: in GitHub for `data-migrate.yml`, and in Vercel for the app.
+- `XT_SMOKE_TOKEN` and `XT_SMOKE_TOKEN_PRODUCTION`: GitHub only. No workflow has read them since 2026-11-08.
+- The `DRAFT_MASTER_KEY_*` keys: Vercel variables. A copy still set in a GitHub environment is unused.
