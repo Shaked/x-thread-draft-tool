@@ -159,7 +159,7 @@ export default function AdminFlagsPage() {
         </Section>
       )}
       {flagOf(state.flags, 'writing_rules') && (
-        <Section title="Writing rules" headingLevel={2} description="Each account keeps its own writing rules, and a draft can be checked against them. Still being built: turning it on opens only the API.">
+        <Section title="Writing rules" headingLevel={2} description="Each account keeps its own list of rules, under Writing rules in the menu. No draft is checked against them yet.">
           <FlagControls flags={state.flags} name="writing_rules" legend="Writing rules" options={SHARE_VIEWS} choose={choose('writing_rules')} />
         </Section>
       )}

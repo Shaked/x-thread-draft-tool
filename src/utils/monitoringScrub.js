@@ -4,9 +4,9 @@
 // Every fixed word in the app's own addresses. Any other part of an address (an id, a token) becomes ":id".
 const WORDS = new Set((
   'about admin api apps assets audit auth authorize callback challenge changelog device draft drafts duplicate encryption ' +
-  'events flags from-url grants images keys lock login logout marks me metrics oauth poll privacy providers publish ' +
-  'resolve restore revisions rows series settings share share-tokens share-views start stats status summary terms tokens ' +
-  'unlock upload users version view-as x x-thread-preview'
+  'events flags from-url grants images keys lock login logout marks me metrics new oauth poll privacy providers publish ' +
+  'resolve restore revisions rows rules series settings share share-tokens share-views start stats status summary terms tokens ' +
+  'unlock upload users version view-as writing-rules x x-thread-preview'
 ).split(' '))
 const APP_FILE = /^[\w.-]+\.(js|css|html|png|ico|svg|webmanifest)$/
 

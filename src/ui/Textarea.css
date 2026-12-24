@@ -1,0 +1,33 @@
+/* Textarea: an Input of several lines. It grows with its text; a browser without field-sizing shows three lines and scrolls inside. */
+.ui-textarea {
+  display: block;
+  field-sizing: content;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: calc(var(--control-h-md) * 2);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-raised);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-normal);
+  resize: vertical;
+  overflow-wrap: anywhere;
+  transition: border-color var(--duration-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .ui-textarea:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.ui-textarea:focus {
+  border-color: var(--color-accent);
+}
+
+.ui-textarea[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}

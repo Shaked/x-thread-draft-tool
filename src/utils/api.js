@@ -384,6 +384,23 @@ export const keysApi = {
   }
 }
 
+// A user's own writing rules (#1053), behind the flag `writing_rules`.
+export const writingRulesApi = {
+  list({ examples = false } = {}) {
+    return request(`/writing-rules${examples ? '?examples=1' : ''}`).then((data) => data.rules)
+  },
+
+  /** Adds a rule, or changes the fields sent of the rule with this `id`. A `version` that is old answers 412. */
+  save(rule) {
+    return request('/writing-rules', { method: 'PATCH', body: { save: [rule] } })
+  },
+
+  /** Deletes a rule of the user's own, or resets a default. */
+  remove(id) {
+    return request('/writing-rules', { method: 'PATCH', body: { delete: [id] } })
+  }
+}
+
 export const tokensApi = {
   list() {
     return request('/tokens')

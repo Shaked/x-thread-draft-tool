@@ -8,10 +8,12 @@ export function List({ children }) {
 
 // One row: a title, a line of meta text, an optional badge, extra content, and actions at the end (under them on
 // phones). The title is user text, so it gets dir="auto". With `to`, the title is a link and the whole row is
-// clickable (a stretched link); the actions stay above it and keep their own buttons.
-export function ListItem({ title, to, meta = [], badge, actions, children }) {
+// clickable (a stretched link); the actions stay above it and keep their own buttons. `actionsInline` keeps one small
+// action beside the text on phones too.
+export function ListItem({ title, to, meta = [], badge, actions, actionsInline = false, children }) {
+  const className = ['ui-list-item', to && 'ui-list-item--link', actionsInline && 'ui-list-item--inline'].filter(Boolean).join(' ')
   return (
-    <li className={to ? 'ui-list-item ui-list-item--link' : 'ui-list-item'}>
+    <li className={className}>
       <div className="ui-list-item__body">
         <div className="ui-list-item__head">
           <p className="ui-list-item__title" dir="auto">
