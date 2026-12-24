@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import WritingRulesPage from '../../src/pages/WritingRulesPage.jsx'
 import { writingRulesApi } from '../../src/utils/api'
 import { defaultRules } from '../../src/utils/writingRules/defaults.js'
+import { unsavedForms } from '../../src/utils/writingRules/unsaved.js'
 import { ViewAsContext } from '../../src/utils/viewAs'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
@@ -46,6 +47,7 @@ const listShows = () => screen.findByRole('heading', { name: 'Writing rules', le
 
 beforeEach(() => {
   vi.clearAllMocks()
+  unsavedForms.clear()
   writingRulesApi.list.mockImplementation(async () => rules())
   writingRulesApi.save.mockResolvedValue({})
   writingRulesApi.remove.mockResolvedValue({})
@@ -145,6 +147,37 @@ describe('the rule form', () => {
     await save(user)
     await user.click(await screen.findByRole('button', { name: 'Load newest' }))
     await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Newest'))
+  })
+
+  it('keeps what was typed when the form is left, saves it over the version it was typed on, and can discard it', async () => {
+    const user = open(`/settings/rules/${OWN.id}`)
+    await user.type(await screen.findByLabelText('Name'), '!')
+    await user.click(screen.getByRole('link', { name: 'Back to rules' }))
+    await listShows()
+    expect(screen.getByText('Rule not saved. Open it again to go on.')).toBeInTheDocument()
+    writingRulesApi.list.mockImplementation(async () => [{ ...OWN, version: 5 }])
+    const again = async () => user.click(await screen.findByRole('link', { name: 'בלי הייפ' }))
+    await again()
+    expect(await screen.findByLabelText('Name')).toHaveValue('בלי הייפ!')
+    writingRulesApi.save.mockRejectedValueOnce(failure(500, 'no'))
+    await save(user)
+    expect(writingRulesApi.save).toHaveBeenLastCalledWith(expect.objectContaining({ version: 4 }))
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.getByLabelText('Name')).toHaveValue('בלי הייפ')
+    expect(screen.queryByText('These changes are not saved yet.')).toBeNull()
+    await user.click(screen.getByRole('link', { name: 'Back to rules' }))
+    await listShows()
+    expect(unsavedForms.size).toBe(0)
+  })
+
+  it('opens an empty form after a new rule was saved', async () => {
+    const user = open('/settings/rules/new')
+    await user.type(await screen.findByLabelText('Name'), 'Calm')
+    await user.type(screen.getByLabelText('Words or phrases'), 'hype')
+    await save(user)
+    await listShows()
+    await user.click(screen.getByRole('link', { name: 'New rule' }))
+    expect(await screen.findByLabelText('Name')).toHaveValue('')
   })
 
   it('deletes an own rule, resets a changed default, and offers neither for an unchanged one', async () => {
