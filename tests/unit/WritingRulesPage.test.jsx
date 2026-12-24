@@ -48,7 +48,7 @@ const listShows = () => screen.findByRole('heading', { name: 'Writing rules', le
 beforeEach(() => {
   vi.clearAllMocks()
   forgetForm()
-  writingRulesApi.list.mockImplementation(async () => rules())
+  writingRulesApi.list.mockImplementation(async () => ({ rules: rules(), judge_on: false }))
   writingRulesApi.save.mockImplementation(async ({ id = 'made', version }) => ({ saved: [{ id, version: (version ?? 4) + 1 }] }))
   writingRulesApi.remove.mockResolvedValue({ saved: [], deleted: [OWN.id], reset: [] })
 })
@@ -93,8 +93,29 @@ describe('the list of rules', () => {
     expect(await within(own).findByText('Test failed')).toBeInTheDocument()
     expect(own).toHaveTextContent('Caught 1 of 2Passed 1 of 1Wrong on example 2')
     const byApp = rules().filter((rule) => rule.check_type === 'deterministic')
-    expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id))
+    expect(writingRulesApi.test).toHaveBeenLastCalledWith(byApp.map((rule) => rule.id), undefined)
     expect(screen.getByText(`1 rule failed. ${rules().length - byApp.length} rules checked by an AI: not tested here.`)).toBeInTheDocument()
+  })
+
+  it('asks Jev about the rules for an AI when the server can, and keeps the results of the app when Jev does not answer', async () => {
+    writingRulesApi.list.mockResolvedValue({ rules: rules(), judge_on: true })
+    const result = (id, judge, said) => ({ [id]: { rule_id: id, judge, score: { caught: 0, missed: 0, passed: said === 'pass' ? 1 : 0, false_alarms: 0, unscored: said === 'unsure' ? 1 : 0 }, examples: [{ example_index: 0, expect: 'pass', result: said }] } })
+    writingRulesApi.test.mockImplementation(async (ids, options) => (options?.judge ? result('default:voice', 'jev', 'unsure') : result(OWN.id, 'app', 'pass')))
+    const user = open()
+    const button = await screen.findByRole('button', { name: 'Test rules' })
+    expect(screen.getByText('Sends the examples of the rules checked by an AI to Jev, an outside service.')).toBeInTheDocument()
+    await user.click(button)
+    expect(await within(screen.getByRole('region', { name: 'Voice' })).findByText('Not sure')).toBeInTheDocument()
+    expect(writingRulesApi.test).toHaveBeenCalledWith(rules().filter((rule) => rule.check_type === 'llm_eval').map((rule) => rule.id), { judge: true })
+
+    writingRulesApi.test.mockImplementation(async (ids, options) => {
+      if (options?.judge) throw Object.assign(failure(429, 'Your limit of 200 judge calls a day is reached.'), { code: 'judge_limit' })
+      return result(OWN.id, 'app', 'pass')
+    })
+    await user.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your limit of 200 judge calls a day is reached.')
+    expect(within(screen.getByRole('region', { name: 'הכללים שלי' })).getByText('Test passed')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Voice' })).queryByText('Not sure')).toBeNull()
   })
 
   it('offers another try when the rules do not load, and asks for none while viewing as a user', async () => {
@@ -161,7 +182,7 @@ describe('the rule form', () => {
     await save(user)
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(screen.getByLabelText('Name')).toHaveValue('בלי הייפ!')
-    writingRulesApi.list.mockImplementation(async () => [{ ...OWN, title: 'Newest', version: 5 }])
+    writingRulesApi.list.mockImplementation(async () => ({ rules: [{ ...OWN, title: 'Newest', version: 5 }], judge_on: false }))
     await save(user)
     await user.click(await screen.findByRole('button', { name: 'Load newest' }))
     await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Newest'))
@@ -173,7 +194,7 @@ describe('the rule form', () => {
     await user.click(screen.getByRole('link', { name: 'Back to rules' }))
     await listShows()
     expect(screen.getByText('Rule not saved. Open it again to go on.')).toBeInTheDocument()
-    writingRulesApi.list.mockImplementation(async () => [{ ...OWN, version: 5 }])
+    writingRulesApi.list.mockImplementation(async () => ({ rules: [{ ...OWN, version: 5 }], judge_on: false }))
     const again = async () => user.click(await screen.findByRole('link', { name: 'בלי הייפ' }))
     await again()
     expect(await screen.findByLabelText('Name')).toHaveValue('בלי הייפ!')

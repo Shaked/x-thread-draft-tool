@@ -181,6 +181,9 @@ describe('a rule test in words', () => {
     })
     expect(test(['pass', null])).toMatchObject({ state: 'unfinished', lines: ['1 not tested, out of time'] })
     expect(test()).toMatchObject({ state: 'none', lines: [] })
+    const jev = (expect, result) => testOf({ judge: 'jev', score: scoreExamples({ examples: [{ expect }] }, [result]), examples: [{ example_index: 0, expect, result }] })
+    expect(jev('fail', 'unsure')).toEqual({ state: 'unsure', badge: 'Not sure', tone: 'warning', lines: ['Not sure about 1'] })
+    expect(testSummary([jev('pass', 'unsure')], 0)).toEqual({ tone: 'warning', text: '1 rule without a clear answer.' })
   })
 
   it('sums up all the rules, and never calls a rule without a result passed', () => {

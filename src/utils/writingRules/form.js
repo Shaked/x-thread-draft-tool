@@ -126,33 +126,36 @@ export function errorOf(message) {
 
 const NONE = { state: 'none', badge: 'No examples', tone: 'neutral', lines: [] }
 
-/** A test result of a rule in words: its state (right, wrong, unfinished or none), the badge, and the counts. */
-export function testOf({ score, examples }) {
+/** A test result of a rule in words: its state (right, wrong, unsure, unfinished or none), the badge, and the counts. */
+export function testOf({ judge, score, examples }) {
   if (examples.length === 0) return NONE
   const { caught, missed, passed, false_alarms: alarms, unscored } = score
-  const wrong = examples.filter(({ expect, result }) => result !== null && (expect === 'fail') !== (result === 'fail')).map((one) => one.example_index + 1)
+  const byJev = judge === 'jev'
+  const wrong = examples.filter(({ expect, result }) => ['pass', 'fail', 'not_applicable'].includes(result) && (expect === 'fail') !== (result === 'fail')).map((one) => one.example_index + 1)
   const lines = [
     caught + missed > 0 && `Caught ${caught} of ${caught + missed}`,
     passed + alarms > 0 && `Passed ${passed} of ${passed + alarms}`,
     wrong.length > 0 && `Wrong on example ${wrong.join(', ')}`,
-    unscored > 0 && `${unscored} not tested, out of time`
+    unscored > 0 && (byJev ? `Not sure about ${unscored}` : `${unscored} not tested, out of time`)
   ].filter(Boolean)
   if (wrong.length > 0) return { state: 'wrong', badge: 'Test failed', tone: 'danger', lines }
+  if (byJev && unscored > 0) return { state: 'unsure', badge: 'Not sure', tone: 'warning', lines }
   return unscored > 0 ? { state: 'unfinished', badge: 'Not finished', tone: 'warning', lines } : { state: 'right', badge: 'Test passed', tone: 'success', lines }
 }
 
 const rulesIn = (count) => (count === 1 ? '1 rule' : `${count} rules`)
 
-/** The outcome of a test of all the rules, for the message above the list. `byAi` counts the rules that the app cannot test. */
+/** The outcome of a test of all the rules, for the message above the list. `byAi` counts the rules for an AI that were not tested. */
 export function testSummary(tests, byAi) {
   const count = (state) => tests.filter((test) => test.state === state).length
   const wrong = count('wrong')
   const parts = [
     wrong > 0 && `${rulesIn(wrong)} failed.`,
     count('right') > 0 && `${rulesIn(count('right'))} passed.`,
+    count('unsure') > 0 && `${rulesIn(count('unsure'))} without a clear answer.`,
     count('unfinished') > 0 && `${rulesIn(count('unfinished'))} did not finish.`,
     count('none') > 0 && `${rulesIn(count('none'))} without examples.`,
     byAi > 0 && `${rulesIn(byAi)} checked by an AI: not tested here.`
   ].filter(Boolean)
-  return { tone: wrong > 0 || count('unfinished') > 0 ? 'warning' : count('right') > 0 ? 'success' : 'info', text: parts.join(' ') }
+  return { tone: wrong + count('unsure') + count('unfinished') > 0 ? 'warning' : count('right') > 0 ? 'success' : 'info', text: parts.join(' ') }
 }
