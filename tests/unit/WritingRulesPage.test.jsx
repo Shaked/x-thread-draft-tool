@@ -268,6 +268,18 @@ describe('the rule form', () => {
     expect(keptForm('new').form.title).toBe('Third')
   })
 
+  it('saves text that was typed while an earlier save of the rule ran', async () => {
+    let end
+    writingRulesApi.save.mockImplementationOnce(() => new Promise((resolve) => { end = resolve }))
+    const user = open(`/settings/rules/${OWN.id}`)
+    await user.type(await screen.findByLabelText('Name'), '!')
+    await save(user)
+    await user.type(screen.getByLabelText('Name'), '?')
+    await user.click(screen.getByRole('link', { name: 'Back to rules' }))
+    end({ saved: [{ version: 5 }] })
+    await waitFor(() => expect(keptForm(OWN.id)).toMatchObject({ version: 5, form: { title: 'בלי הייפ!?' } }))
+  })
+
   it('opens an empty form after a new rule was saved', async () => {
     const user = open('/settings/rules/new')
     await user.type(await screen.findByLabelText('Name'), 'Calm')

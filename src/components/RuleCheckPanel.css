@@ -1,4 +1,9 @@
 /* The rows of the rule check (RuleCheckPanel.jsx): the rule, what is wrong, and the words, cut after one line. Tokens only. */
+/* It takes the focus only from "Try again", to keep it in the panel. */
+.rule-check:focus {
+  outline: none;
+}
+
 .rule-check__rows {
   display: flex;
   flex-direction: column;

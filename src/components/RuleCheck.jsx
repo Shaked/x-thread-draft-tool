@@ -7,13 +7,32 @@ import { hasWritingRules, useCurrentUser } from '../utils/currentUser'
 
 const RuleCheckPanel = lazy(() => import('./RuleCheckPanel'))
 
+/** How far down in a textarea the text at `at` is, in px. A textarea does not say, so a hidden copy of its text up to there does. */
+function depthOf(box, at) {
+  const copy = document.createElement('div')
+  const { font, lineHeight, letterSpacing, padding, direction } = getComputedStyle(box)
+  Object.assign(copy.style, {
+    font, lineHeight, letterSpacing, padding, direction, boxSizing: 'border-box', inlineSize: `${box.clientWidth}px`,
+    position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word'
+  })
+  const end = document.createElement('span')
+  end.textContent = '|'
+  copy.append(box.value.slice(0, at), end)
+  document.body.append(copy)
+  const depth = end.offsetTop
+  copy.remove()
+  return depth
+}
+
 /** Goes to a post of the editor: its text gets the focus, with the words selected when the row names some. */
 function showPlace({ index, range }) {
   const box = document.querySelectorAll('.thread-post')[index]?.querySelector('textarea')
   if (!box) return
   box.focus({ preventScroll: true })
   if (range) box.setSelectionRange(...range)
-  box.scrollIntoView({ block: 'center' })
+  // A third of the way down the screen: under the header that stays on top, and above the keyboard of a phone.
+  const top = box.getBoundingClientRect().top + (range ? depthOf(box, range[0]) : 0)
+  window.scrollBy({ top: top - window.innerHeight / 3, behavior: 'instant' })
 }
 
 /**

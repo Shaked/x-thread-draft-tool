@@ -18,7 +18,7 @@ export function answerOf(answer, posts) {
   // Jev has no words, only how likely "yes" is.
   const fromPosts = (answer.judge === 'jev' ? answer.posts ?? [] : [])
     .filter(({ result }) => result === 'fail' || result === 'unsure')
-    .map(({ post_id, result, probability }) => ({ post_id, post_index: placeOf(post_id), quote: '', text: `${result === 'fail' ? 'Failed' : 'Not sure'}. The chance that it passes is ${Math.round(probability * 100)}%.` }))
+    .map(({ post_id, result, probability }) => ({ post_id, post_index: placeOf(post_id), quote: '', text: result === 'fail' ? `Failed. The chance that it passes is ${Math.round(probability * 100)}%.` : 'Not sure if it passes.' }))
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
     badge: outdated ? 'Out of date' : RESULTS[answer.result],
@@ -28,7 +28,10 @@ export function answerOf(answer, posts) {
   }
 }
 
-/** Where a row leads: the index of its post now, and its words there when they are still in it. Null when the post is gone. */
+// A text area shows a Windows line end as one character, so the places after it move by one.
+const inTextArea = (text, at) => at - text.slice(0, at).split('\r\n').length + 1
+
+/** Where a row leads: the index of its post now, and its words in the text area when they are still there. Null when the post is gone. */
 export function placeIn(posts, { post_id, post_index, start, end, quote }) {
   const same = post_index !== null && posts[post_index - 1]?.id === post_id
   const index = same ? post_index - 1 : posts.findIndex((post) => post.id === post_id)
@@ -36,7 +39,7 @@ export function placeIn(posts, { post_id, post_index, start, end, quote }) {
   const text = posts[index].text ?? ''
   if (!quote) return { index, range: null }
   const at = Number.isInteger(start) && text.slice(start, end) === quote ? start : text.indexOf(quote)
-  return { index, range: at === -1 ? null : [at, at + quote.length] }
+  return { index, range: at === -1 ? null : [inTextArea(text, at), inTextArea(text, at + quote.length)] }
 }
 
 /** The outcome of the app's own rules in one sentence. A rule that did not finish is never called passed. */

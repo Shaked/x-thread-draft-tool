@@ -20,6 +20,8 @@ describe('the rule check in words (#1053 Task 7)', () => {
     expect(placeIn([{ id: 'a', text: 'changed' }], row)).toEqual({ index: 0, range: null })
     expect(placeIn(posts, { post_id: 'b', post_index: 2, quote: '' })).toEqual({ index: 1, range: null })
     expect(placeIn(posts, { post_id: 'x', post_index: 1, quote: 'one' })).toBeNull()
+    // A text area holds a Windows line end as one character.
+    expect(placeIn([{ id: 'a', text: 'x\r\ny\r\none' }], { ...row, start: 6, end: 9 })).toEqual({ index: 0, range: [4, 7] })
     // Two posts with one id: the place decides.
     expect(placeIn([posts[0], { id: 'a', text: 'one' }], { ...row, post_index: 2, start: 0, end: 3 }).index).toBe(1)
   })

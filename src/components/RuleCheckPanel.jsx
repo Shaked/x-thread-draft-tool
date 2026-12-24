@@ -15,8 +15,9 @@ import { answerOf, findingsByPost, outcomeOf, placeIn } from '../utils/writingRu
 import './RuleCheckPanel.css'
 
 const ALL = ''
+const CHANGED = { draft_changed: 'The draft changed. Close this and check again.', rule_changed: 'Your rules changed. Close this and check again.' }
 // The server's own words for a refusal (it has a code), else what the caller says.
-const wordsOf = (failed, otherwise) => (failed.code ? failed.message : otherwise)
+const wordsOf = (failed, otherwise) => CHANGED[failed.code] ?? (failed.code ? failed.message : otherwise)
 
 /** A locked draft is checked in this browser: its text is never sent, so the questions for an AI are only counted. */
 async function checkHere(posts) {
@@ -38,7 +39,7 @@ function useCheck({ draftId, posts, locked, flush }) {
     setFailure(null)
     try {
       if (locked) return setCheck(await checkHere(latest.current.posts))
-      if ((await latest.current.flush()) !== true) return setFailure('Your latest edits could not be saved, so nothing was checked.')
+      if ((await latest.current.flush()) !== true) return setFailure('Your edits are not saved yet, so nothing was checked. Try again, or close this to see why.')
       setCheck(await ruleCheckApi.read(draftId))
     } catch (failed) {
       setFailure(wordsOf(failed, 'Could not check the draft.'))
@@ -61,22 +62,34 @@ export default function RuleCheckPanel({ draftId, posts, locked, flush, onGo }) 
     if (place) onGo(place)
     else toast({ message: 'This post is not in the draft any more.' })
   }
-  if (failure) return <RetryBanner onRetry={load}>{failure}</RetryBanner>
-  if (check === null) return <Skeleton lines={4} />
+  // "Try again" goes away when it is pressed, so the focus moves to the panel first.
+  const box = useRef(null)
+  const again = () => {
+    box.current?.focus()
+    load()
+  }
+  return (
+    <div ref={box} tabIndex={-1} className="rule-check">
+      {failure ? <RetryBanner onRetry={again}>{failure}</RetryBanner> : check === null ? <Skeleton lines={4} /> : <Result {...{ draftId, posts, check, setCheck }} onGo={go} />}
+    </div>
+  )
+}
+
+function Result({ draftId, posts, check, setCheck, onGo }) {
   const outcome = outcomeOf(check)
   return (
     <Stack gap={6}>
       <Banner tone={outcome.tone}>{outcome.text}</Banner>
       {findingsByPost(check.findings).map(({ index, findings }) => (
         <Section key={index ?? 'thread'} title={index === null ? 'The whole thread' : `Post ${index}`} headingLevel={3}>
-          <Rows rows={findings.map((one) => ({ ...one, quote: one.match, text: one.message }))} onGo={go} />
+          <Rows rows={findings.map((one) => ({ ...one, quote: one.match, text: one.message }))} onGo={onGo} />
         </Section>
       ))}
       {check.notAsked > 0 && <p className="rule-check__note">This draft is locked, so {check.notAsked === 1 ? '1 question for an AI was' : `${check.notAsked} questions for an AI were`} not asked.</p>}
       {check.questions.length > 0 && (
         <Section title="Questions for an AI" headingLevel={3}>
           {check.judge_on && <Judge draftId={draftId} version={check.version} posts={posts} onAnswer={setCheck} />}
-          {check.questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={go} />)}
+          {check.questions.map((question) => <Question key={question.rule_id} question={question} posts={posts} onGo={onGo} />)}
         </Section>
       )}
     </Stack>
@@ -95,7 +108,7 @@ function Judge({ draftId, version, posts, onAnswer }) {
     try {
       onAnswer(await ruleCheckApi.ask(draftId, { version, ...(post === ALL ? {} : { post_id: post }) }))
     } catch (failed) {
-      setFailure(failed.code === 'draft_changed' ? 'The draft changed. Close this and check again.' : wordsOf(failed, 'Jev did not answer. Try again.'))
+      setFailure(wordsOf(failed, 'Jev did not answer. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -126,7 +139,7 @@ function Question({ question, posts, onGo }) {
             <Inline>
               <span>{judge}</span>
               <Badge tone={tone}>{badge}</Badge>
-              {partial && <span className="rule-check__note">Not every post was judged</span>}
+              {partial && <span className="rule-check__note">Some answers are missing or older than the draft</span>}
             </Inline>
             {rows.length > 0 && <Rows rows={rows.map((row) => ({ ...row, title: row.post_index === null ? 'The whole thread' : `Post ${row.post_index}` }))} onGo={onGo} />}
           </div>

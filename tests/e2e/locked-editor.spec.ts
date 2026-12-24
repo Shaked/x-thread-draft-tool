@@ -155,10 +155,27 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
   expect(await readFile((await download.path()) as string, 'utf8')).toContain(TYPED)
 
   // 8. Reload: the key is gone, unlock again, the saved text opens.
+  // The flag `writing_rules` is on for this page alone: the real one is for the whole API, and another spec sets it.
+  await page.route('**/api/auth/me', async (route) => {
+    const response = await route.fetch()
+    const { user } = await response.json()
+    await route.fulfill({ response, json: { user: { ...user, flags: { ...user.flags, writing_rules: 'on' } } } })
+  })
+  const rule = { id: 'r1', default_key: null, title: 'No animals', description: '', enabled: true, category: 'vocabulary', scope: 'post', severity: 'warning', check_type: 'deterministic', config: { matcher: 'banned_words', words: [TYPED], match: 'word', hebrew_prefixes: false } }
+  await page.route('**/api/writing-rules', (route) => route.fulfill({ json: { rules: [rule] } }))
   await page.reload()
   await expect(page.getByRole('heading', { name: 'This draft is locked' })).toBeVisible()
   await unlockWith(page, PASSPHRASE)
   await expect(page.getByLabel('Post 1 text')).toHaveValue(`first ${CREATED} ${TYPED}`, { timeout: 20_000 })
+
+  // The rule check of a locked draft runs in the browser: it finds the word and never asks the server to check the draft.
+  const asked: string[] = []
+  page.on('request', (req) => asked.push(new URL(req.url()).pathname))
+  await page.getByRole('button', { name: 'Check rules' }).click()
+  await expect(page.getByRole('dialog').getByRole('region', { name: 'Post 1' }).getByRole('button', { name: 'No animals' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  expect(asked).toContain('/api/writing-rules')
+  expect(asked.filter((path) => path.includes('rule-check'))).toEqual([])
 
   // 9. The home list shows a locked draft by its name only.
   await page.goto(`${BASE}/`)
