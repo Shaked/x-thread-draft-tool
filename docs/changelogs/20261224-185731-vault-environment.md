@@ -8,4 +8,4 @@ Screenshot: not needed, no page changed
 
 ## Technical details
 
-Part of https://github.com/Shaked/shared-board/issues/1. `sync-secrets.yml` and `judge-examples.yml` run in the environment `vault` with `deployment: false`. The repository secret `OP_SERVICE_ACCOUNT_TOKEN` can go once both have run from `main`. Guide: `docs/operations/secrets.md`.
+Part of https://github.com/Shaked/shared-board/issues/1. `sync-secrets.yml` and `judge-examples.yml` run in the environment `vault` with `deployment: false`. The repository secret `OP_SERVICE_ACCOUNT_TOKEN` is deleted after the merge; the next run then proves that the environment has its own. Guide: `docs/operations/secrets.md`.

@@ -4,7 +4,7 @@
 set -euo pipefail
 item=$1
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
-  echo "::error::The repository secret OP_SERVICE_ACCOUNT_TOKEN is not set" >&2
+  echo "::error::The secret OP_SERVICE_ACCOUNT_TOKEN of the environment vault is not set (docs/operations/secrets.md)" >&2
   exit 1
 fi
 json=$(op item get "$item" --vault 'Agent Runtime Secrets & Github Actions' --format json --reveal) || {
