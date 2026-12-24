@@ -87,7 +87,9 @@ Secrets: the master keys `DRAFT_MASTER_KEY_1` (and higher numbers when rotated) 
 nowhere else. The app checks them against the fingerprints the database stores before any write.
 
 The GitHub Actions workflow `Encrypt drafts` now runs the dry run only (counts, no master key). It needs only
-`DATABASE_URL_UNPOOLED` on the GitHub environment. Any `DRAFT_MASTER_KEY_*` secret still set there is unused; the owner can delete it.
+the production database address, which it reads from 1Password on `main` (item `x-thread-draft-tool-DATABASE_URL_UNPOOLED`,
+[secrets guide](secrets.md)). It has one target: the GitHub environments `preview` and `production` held the same address.
+Any `DRAFT_MASTER_KEY_*` secret still set in those environments is unused; the owner can delete it.
 
 Run it locally: `DATABASE_URL_UNPOOLED=... node scripts/encrypt-drafts.mjs --dry-run`.
 

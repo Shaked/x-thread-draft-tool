@@ -49,3 +49,16 @@ on `main`, by the owner's account, prints names only, and changes nothing in Git
 
 The stored secrets stay in GitHub until the workflows that use them are proven to work from 1Password. A workflow that
 starts on a pull request or on a deployment keeps its stored copy: the vault is read on `main` only.
+
+## Where each secret is
+
+1Password holds the original of every secret. GitHub keeps a copy only where a run cannot read the vault.
+
+| Secret | Read from | Why |
+|---|---|---|
+| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml` | The workflow is started by hand on `main`. |
+| `NEON_API_KEY` | The copy in GitHub | `neon-preview-cleanup.yml` also runs on pull requests. |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | The copy in GitHub | The smoke and image tests start on a deployment. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | The copy in GitHub | Notices start on pull requests, issues and deployments. The values equal the vault's `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`. |
+
+When a value changes, change the item in 1Password first, then the copy.
