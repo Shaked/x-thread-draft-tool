@@ -104,6 +104,8 @@ describe('checkRule', () => {
     const current = { id: 'r1', version: 3, ...checkRule(words({ severity: 'error', examples: [{ expect: 'pass', posts: ['calm'] }] })) }
     const next = checkRule({ title: 'Calm words' }, current)
     expect(next).toEqual({ ...checkRule(words({ severity: 'error', examples: current.examples })), title: 'Calm words' })
+    for (const field of ['enabled', 'severity', 'scope', 'description', 'examples']) expect(() => checkRule({ [field]: null }, current), field).toThrow(RuleFormatError)
+    for (const field of ['match', 'hebrew_prefixes']) expect(() => checkRule({ config: { ...current.config, [field]: null } }, current), field).toThrow(RuleFormatError)
     expect(() => checkRule({ check_type: 'llm_eval' }, current)).toThrow('config has an unknown field')
     expect(checkRule({ check_type: 'llm_eval', config: { question: 'Calm?' } }, current).config).toEqual({ question: 'Calm?' })
   })

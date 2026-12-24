@@ -74,7 +74,7 @@ describe('/api/auth/me tells each account what it gets', () => {
     expect([normalFlags.look, normalFlags.components]).toEqual([forNormal, forNormal])
   })
 
-  it('answers the nine flags and nothing about the audience', async () => {
+  it('answers the ten flags and nothing about the audience', async () => {
     expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', slim_header: 'off', writing_rules: 'off', mcp_write_card: 'get_draft_only' })
   })
 })

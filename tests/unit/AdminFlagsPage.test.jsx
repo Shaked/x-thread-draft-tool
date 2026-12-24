@@ -211,20 +211,23 @@ describe('admin feature flags page', () => {
     expect(posts()[1]).toEqual({ name: 'mark_brush', audience: 'all' })
   })
 
-  it('sets the slim_header flag from the Slim editor header section (#1022)', async () => {
+  it.each([
+    ['slim_header', 'Slim editor header'],
+    ['writing_rules', 'Writing rules']
+  ])('sets the %s flag from the %s section (#1022, #1053)', async (name, title) => {
     let value = 'off'
     const fetchMock = vi.fn(async (url, init = {}) => {
       if (init.method === 'POST') value = JSON.parse(init.body).value
-      return { ok: true, json: async () => ({ flags: [flag('look', 'default'), flag('components', 'default'), { name: 'slim_header', value, audience: 'admin', audiences: ['none', 'admin', 'all'], effective: value, values: ['off', 'on'], default: 'off', meaning: 'A shorter top bar.' }] }) }
+      return { ok: true, json: async () => ({ flags: [flag('look', 'default'), flag('components', 'default'), { name, value, audience: 'admin', audiences: ['none', 'admin', 'all'], effective: value, values: ['off', 'on'], default: 'off', meaning: 'A shorter top bar.' }] }) }
     })
     vi.stubGlobal('fetch', fetchMock)
     const user = userEvent.setup()
     renderPage()
-    const group = await screen.findByRole('group', { name: 'Slim editor header' })
+    const group = await screen.findByRole('group', { name: title })
     expect(within(group).getByRole('radio', { name: 'Off' }).checked).toBe(true)
     await user.click(within(group).getByRole('radio', { name: 'On' }))
-    await waitFor(() => expect(within(screen.getByRole('group', { name: 'Slim editor header' })).getByRole('radio', { name: 'On' }).checked).toBe(true))
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))).toEqual([{ name: 'slim_header', value: 'on' }])
+    await waitFor(() => expect(within(screen.getByRole('group', { name: title })).getByRole('radio', { name: 'On' }).checked).toBe(true))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))).toEqual([{ name, value: 'on' }])
   })
 
   it('sets the mcp_write_card value from the MCP write card section (#984)', async () => {

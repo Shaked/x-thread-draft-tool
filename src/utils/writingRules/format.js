@@ -39,6 +39,8 @@ export class RuleFormatError extends Error {
 const fail = (field, problem) => {
   throw new RuleFormatError(field, problem)
 }
+/** The value, or `other` when it was not sent. null is a wrong value and stays, so it can never reset a stored field. */
+const orElse = (value, other) => (value === undefined ? other : value)
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
 function objectOf(value, field, keys) {
@@ -102,8 +104,8 @@ const MATCHER_CONFIG = {
     return {
       matcher: 'banned_words',
       words: phrases(config.words, 'config.words', RULE_LIMITS.words, RULE_LIMITS.word),
-      match: oneOf(config.match ?? 'word', 'config.match', ['word', 'part']),
-      hebrew_prefixes: flag(config.hebrew_prefixes ?? false, 'config.hebrew_prefixes')
+      match: oneOf(orElse(config.match, 'word'), 'config.match', ['word', 'part']),
+      hebrew_prefixes: flag(orElse(config.hebrew_prefixes, false), 'config.hebrew_prefixes')
     }
   },
   regex: (config) => {
@@ -113,8 +115,8 @@ const MATCHER_CONFIG = {
     return {
       matcher: 'regex',
       pattern: text(config.pattern, 'config.pattern', RULE_LIMITS.pattern),
-      ignore_case: flag(config.ignore_case ?? false, 'config.ignore_case'),
-      must: oneOf(config.must ?? 'not_match', 'config.must', ['not_match', 'match'])
+      ignore_case: flag(orElse(config.ignore_case, false), 'config.ignore_case'),
+      must: oneOf(orElse(config.must, 'not_match'), 'config.must', ['not_match', 'match'])
     }
   },
   max_length: (config) => {
@@ -146,7 +148,7 @@ function checkExample(value, field, assert) {
   return {
     expect,
     posts: listOf(value.posts, `${field}.posts`, RULE_LIMITS.examplePosts, (post, at) => text(post, at, RULE_LIMITS.examplePost), 1),
-    ...(assert === 'no_open_marks' ? { open_marks: whole(value.open_marks ?? 0, `${field}.open_marks`, 0, RULE_LIMITS.openMarks) } : {})
+    ...(assert === 'no_open_marks' ? { open_marks: whole(orElse(value.open_marks, 0), `${field}.open_marks`, 0, RULE_LIMITS.openMarks) } : {})
   }
 }
 
@@ -166,14 +168,14 @@ export function checkRule(input, current) {
   const threadOnly = THREAD_ASSERTS.includes(config.assert)
   const rule = {
     title: filled(all.title, 'title', RULE_LIMITS.title),
-    description: text(all.description ?? '', 'description', RULE_LIMITS.description),
-    enabled: flag(all.enabled ?? true, 'enabled'),
+    description: text(orElse(all.description, ''), 'description', RULE_LIMITS.description),
+    enabled: flag(orElse(all.enabled, true), 'enabled'),
     category: filled(all.category, 'category', RULE_LIMITS.category),
-    scope: oneOf(all.scope ?? (threadOnly ? 'thread' : 'post'), 'scope', SCOPES),
+    scope: oneOf(orElse(all.scope, threadOnly ? 'thread' : 'post'), 'scope', SCOPES),
     check_type: checkType,
-    severity: oneOf(all.severity ?? 'warning', 'severity', SEVERITIES),
+    severity: oneOf(orElse(all.severity, 'warning'), 'severity', SEVERITIES),
     config,
-    examples: listOf(all.examples ?? [], 'examples', RULE_LIMITS.examples, (one, at) => checkExample(one, at, config.assert))
+    examples: listOf(orElse(all.examples, []), 'examples', RULE_LIMITS.examples, (one, at) => checkExample(one, at, config.assert))
   }
   if (threadOnly && rule.scope !== 'thread') fail('scope', `must be thread for ${config.assert}`)
   if (new TextEncoder().encode(JSON.stringify(rule)).length > RULE_LIMITS.bytes) fail('rule', `must be at most ${RULE_LIMITS.bytes / 1024} KB`)
