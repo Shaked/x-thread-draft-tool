@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
 import { categoriesOf, categoryLabel, testOf, testSummary, AI, LEVELS, SCOPE_OPTIONS } from '../utils/writingRules/form'
-import { raiseKeptVersion } from '../utils/writingRules/unsaved'
+import { raiseKeptVersion, switchesDone, waitForSwitch } from '../utils/writingRules/unsaved'
 import { useViewAs } from '../utils/viewAs'
 import WritingRuleForm from '../components/WritingRuleForm'
 import Badge from '../ui/Badge'
@@ -46,7 +46,7 @@ function useRules(options) {
   const load = useCallback(() => {
     setFailed(false)
     setRules(null)
-    return writingRulesApi.list({ examples }).then(setRules, () => setFailed(true))
+    return switchesDone().then(() => writingRulesApi.list({ examples })).then(setRules, () => setFailed(true))
   }, [examples])
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load of the page
@@ -77,9 +77,10 @@ function Categories({ rules, setRules }) {
     const show = (value) => setRules((all) => all.map((one) => (one.id === rule.id ? { ...one, enabled: value } : one)))
     show(enabled)
     setSaving((ids) => [...ids, rule.id])
+    const sent = writingRulesApi.save({ id: rule.id, enabled }).then(({ saved }) => raiseKeptVersion(rule.id, saved[0].version))
+    waitForSwitch(sent)
     try {
-      const { saved } = await writingRulesApi.save({ id: rule.id, enabled })
-      raiseKeptVersion(rule.id, saved[0].version)
+      await sent
     } catch {
       show(!enabled)
       toast({ message: `Could not turn the rule ${enabled ? 'on' : 'off'}. Try again.`, tone: 'danger' })

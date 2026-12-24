@@ -24,3 +24,10 @@ export function raiseKeptVersion(id, version) {
   const kept = forms.get(id)
   if (kept?.version === version - 1) keepForm(id, { ...kept, version })
 }
+
+// Switches on their way to the server. The rules are read after them, so a form never opens on the version before one.
+let switches = Promise.resolve()
+export const switchesDone = () => switches
+export function waitForSwitch(sent) {
+  switches = Promise.allSettled([switches, sent])
+}

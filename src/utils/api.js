@@ -384,6 +384,18 @@ export const keysApi = {
   }
 }
 
+/** The check of a draft against the writing rules (#1053). Both answer the whole check; `ask` first sends the text of the posts to Jev. */
+export const ruleCheckApi = {
+  read(id) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check`)
+  },
+
+  /** `{ version, post_id? }`: every post, or one. */
+  ask(id, body) {
+    return request(`/drafts/${encodeURIComponent(id)}/rule-check/judge`, { method: 'POST', body })
+  }
+}
+
 // A user's own writing rules (#1053), behind the flag `writing_rules`.
 const TEST_BATCH = 20 // the most rules one test request takes
 
