@@ -4,7 +4,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
 
 ## What exists
 
-- **Flag `writing_rules`** (`server/admin/flags.js`): values `off` and `on`, chooser `admin`, no row seeded, so it reads as audience `admin` with `off`. Section "Writing rules" of `/admin/flags`. The REST routes and the web app read it.
+- **Flag `writing_rules`** (`server/admin/flags.js`): values `off` and `on`, chooser `admin`, no row seeded, so it reads as audience `admin` with `off`. Section "Writing rules" of `/admin/flags`. The REST routes, the MCP server and the web app read it.
 - **Tables** (`db/migrations/028_writing_rules.sql`): `writing_rules`, one row per rule of a user, and `draft_rule_verdicts`, the answers to the question rules for one draft, one row per rule and judge (`judge` is `jev`, called by our server, or the client family of the AI app that answered). `writing_rules.test_result` holds one entry per judge too. Both go with the user, the answers also with the draft.
 - **Sealing** (`server/data-crypto.js`): `ruleBody` is sealed for the user and the rule id (it has no draft, so its place has an empty draft id); `ruleVerdict` for the user, the draft and the rule's public id.
 - **Rule format** (`src/utils/writingRules/format.js`, shared by the server and the browser): `checkRule(input, current)` returns the whole checked rule or throws a `RuleFormatError` that names the field. `RULE_LIMITS` holds every limit. A `regex` pattern is checked for its length only; whether it compiles is for `compilePattern`.
@@ -38,7 +38,7 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - Quality is not measured yet, Hebrew included: TypeSafe's documentation does not name Hebrew. `scripts/judge-examples.mjs` scores the default questions on English and Hebrew examples; the workflow "Judge examples" runs it and needs the key as a repository secret. Do this before the flag goes to anyone but the admin.
 - **AI apps** (`server/mcp/rules-tools.js`): `get_writing_rules`, `edit_writing_rules`, `check_writing_rules` and `test_writing_rules`, over the REST routes above.
   - Listed and callable only while the flag is on for the account. The flag is read with the token, in the same statement; the list is then `cacheScope: 'private'`. Calls count for the rate limit either way.
-  - Results are shorter than the REST answers: open questions in full, answered ones as a line, at most 50 findings, only the wrong examples of a test. The check never holds the draft's posts, only the words that broke a rule. Rule examples come with `full: true`.
+  - Results are shorter than the REST answers: open questions in full, answered ones as a line, at most 50 findings, only the wrong examples of a test. The check never holds the draft's posts, only the words that broke a rule, cut at 100 characters. Rule examples come with `full: true`.
   - The last text part of a result says the next step in English and Hebrew, so an app that shows text only can do the two steps: read the questions, then send `verdicts`. `judge: true` asks Jev, and is offered only when `judge_on`. Each answer names its `judge`.
   - With the flag on, the result of `create_draft` and `create_thread_from_text` ends with a line that asks for the check. The server instructions and the skill do not name the tools: both are at their size limit, and everyone gets them.
   - Discovery: `docs/architecture/mcp-discovery.md`, "Tools behind a flag".

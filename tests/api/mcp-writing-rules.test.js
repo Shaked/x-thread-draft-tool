@@ -174,6 +174,12 @@ describe('the check of a draft, from the text alone', () => {
     expect((await call('check_writing_rules', { id: other, judge: true })).body.error).toMatch(/not found/i)
   })
 
+  it('a wide pattern does not give back the whole post', async () => {
+    await call('edit_writing_rules', { save: [{ ...banned, config: { matcher: 'regex', pattern: 'long.*' }, examples: [] }] })
+    const { body } = await call('check_writing_rules', { posts: [`long ${'x'.repeat(270)}`] })
+    expect(body.findings[0].match).toBe(`long ${'x'.repeat(95)}...`)
+  })
+
   it('checks loose posts and stores nothing', async () => {
     await call('edit_writing_rules', { save: [banned] })
     const { body, say } = await call('check_writing_rules', { posts: ['fine', 'more synergy'] })
@@ -222,6 +228,17 @@ describe('Jev', () => {
       expect.objectContaining({ rule_id: 'default:voice', judge: 'jev', score: expect.objectContaining({ passed: 1, missed: 2 }) })
     ])
     both(say)
+  })
+
+  it('an example that Jev is unsure about has no answer, so it is shown', async () => {
+    jev.mockImplementationOnce(async (_url, init) => {
+      const body = JSON.parse(init.body)
+      return Response.json({ model: body.model, answers: Object.fromEntries(Object.keys(body.questions).map((name) => [name, { type: 'noul', noul: 0.5 }])), usage: { input_tokens: 1, output_tokens: 1 } })
+    })
+    const { body, say } = await call('test_writing_rules', { ids: ['default:voice'], judge: true })
+    expect(body.results[0].score.unscored).toBe(3)
+    expect(body.results[0].wrong.map((one) => one.result)).toEqual(['unsure', 'unsure', 'unsure'])
+    expect(say).toContain('have no answer')
   })
 })
 

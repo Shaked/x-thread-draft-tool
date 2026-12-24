@@ -7,7 +7,7 @@
 
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1063
-Screenshot: not needed
+Screenshot: not needed, only AI app tools and texts change
 
 ## Technical details
 

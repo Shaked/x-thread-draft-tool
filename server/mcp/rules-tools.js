@@ -6,6 +6,7 @@ import { judgeOn } from '../judge/jev.js'
 import { CHECK_TYPES, SCOPES, SEVERITIES } from '../../src/utils/writingRules/format.js'
 
 const MAX_FINDINGS_SHOWN = 50
+const MAX_MATCH = 100 // characters: a wide pattern can match a whole post, and the check does not repeat the draft
 const RESULT = { type: 'string', enum: ['pass', 'fail', 'not_applicable'] }
 const RULE_ID = { type: 'string', description: 'A rule id from get_writing_rules.' }
 const RULE_VERSION = { type: 'integer' }
@@ -82,7 +83,7 @@ const shortAnswer = ({ rule_id, title }) => ({ judge, status, result, failures, 
 })
 
 const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, message }) => ({
-  rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match })
+  rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
 })
 
 function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions }) {
@@ -97,7 +98,7 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
 
 /** A rule test: the score, and only the examples that came out wrong or have no answer. */
 function shortTest({ results, questions, not_tested }) {
-  const right = ({ expect, result }) => (expect === 'fail') === (result === 'fail') && result !== null
+  const right = ({ expect, result }) => (expect === 'fail' ? result === 'fail' : result === 'pass' || result === 'not_applicable')
   return {
     results: results.map(({ rule_id, title, judge, score, examples }) => ({ rule_id, title, judge, score, ...unlessEmpty('wrong', examples.filter((one) => !right(one))) })),
     ...unlessEmpty('questions', questions), ...unlessEmpty('not_tested', not_tested), judge_on: judgeOn()
@@ -131,7 +132,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   const byJev = answers.some((one) => one.judge === 'jev')
   if (questions.length > 0 && canAskJev && !byJev) pairs.push(ASK_JEV)
   if (byJev) pairs.push(JEV_ANSWERED)
-  if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא לספור אותם כעומדים בכלל.'])
+  if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו.'])
   if (findings.length > 0 || answers.some((one) => one.result === 'fail')) pairs.push(['Fix what failed, then check again.', 'לתקן מה שנכשל ולבדוק שוב.'])
   return lines([...pairs, DATA])
 }
