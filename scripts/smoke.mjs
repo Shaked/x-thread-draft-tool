@@ -314,7 +314,11 @@ if (draft) {
       .then((read) => ({ ...read, check: JSON.parse(read.text) })).catch((error) => ({ status: 0, check: {}, error }))
     const { check } = ruleCheck
     const ruleOff = ruleCheck.status === 403 ? 'writing rules are off for this account' : ruleCheck.status === 200 && !check.judge_on && 'this server has no key for Jev'
+    const ask = () => call('POST', `/api/drafts/${draft.id}/rule-check/judge`, { body: { version: check.version }, expect: [200, 429, 502], raw: true })
+    const asked = ruleOff || ruleCheck.error ? {} : await ask().then((first) => first.status === 502 ? ask() : first).catch((error) => ({ error }))
+    // The day's limit of calls is no fault of this deployment. A skip is printed as a skip, never as a pass.
     if (ruleOff && process.env.XT_EXPECT_JUDGE !== '1') console.log(`SKIP rule check: ${ruleOff}`)
+    else if (asked.status === 429) console.log('SKIP rule check: the limit of judge calls for today is reached')
     else await step('rule check: Jev judges the smoke draft, and its answers are stored', async () => {
       if (ruleOff || ruleCheck.error) throw ruleCheck.error ?? new Error(ruleOff)
       const answersOf = ({ questions }) => questions.map(({ rule_id: id, answers }) => {
@@ -322,13 +326,9 @@ if (draft) {
         if (jev?.status !== 'current' || !['pass', 'fail', 'unsure', 'not_applicable'].includes(jev.result)) throw new Error(`${id} has no current answer of Jev`)
         return `${id}=${jev.result}`
       }).join(' ')
-      const ask = () => call('POST', `/api/drafts/${draft.id}/rule-check/judge`, { body: { version: check.version }, expect: [200, 429, 502], raw: true })
-      const first = await ask()
-      const answer = first.status === 502 ? await ask() : first
-      // The day's limit of calls is no fault of this deployment.
-      if (answer.status === 429) return console.log('SKIP rule check: the limit of judge calls for today is reached')
-      if (answer.status !== 200) throw new Error('Jev did not answer, twice')
-      const judged = JSON.parse(answer.text)
+      if (asked.error) throw asked.error
+      if (asked.status !== 200) throw new Error('Jev did not answer, twice')
+      const judged = JSON.parse(asked.text)
       if (judged.questions.length === 0) throw new Error('the check has no question for Jev')
       const stored = answersOf(await call('GET', `/api/drafts/${draft.id}/rule-check`))
       if (stored !== answersOf(judged)) throw new Error('a second read gives other answers than Jev gave')
