@@ -85,9 +85,11 @@ const byJev = (answer) => answer.judge === 'jev'
 const jevFailed = (one) => live(one).some((answer) => byJev(answer) && answer.result === 'fail')
 /** Jev failed it and nobody answered with reasons: a doubt with nothing to fix from, so the assistant has to answer the question itself. */
 const isDoubt = (one) => jevFailed(one) && deciding(one).every(byJev)
-const isOpen = (one) => isDoubt(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
+/** Only Jev answered, and it skipped a post with an image or a quoted post, which it never sees: the assistant may see it, so it is asked. */
+const jevBlind = (one) => stateOf(one) === 'unseen' && deciding(one).every(byJev)
+const isOpen = (one) => isDoubt(one) || jevBlind(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
 /** A rule that the assistant or a person passed, with reasons, over a fail of Jev. */
-const passedOverJev = (one) => !isOpen(one) && jevFailed(one) && !deciding(one).some((answer) => answer.result === 'fail')
+const passedOverJev = (one) => !isOpen(one) && !notSeen(one) && jevFailed(one) && !deciding(one).some((answer) => answer.result === 'fail')
 /** The ids of the posts Jev answered `result` for. */
 const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (byJev(one) ? one.posts ?? [] : []).filter((post) => post.result === result).map((post) => post.post_id)))]
 
@@ -99,7 +101,8 @@ const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (byJ
 const openQuestion = (one) => ({
   rule_id: one.rule_id, rule_version: one.rule_version, scope: one.scope, question: one.question,
   // With a fail of Jev the whole scope is open: `unsure_posts` would tell the assistant to skip the posts that failed.
-  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')))
+  // The same when Jev skipped a post (not_applicable): it may have an image that Jev could not see.
+  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : postsWith(live(one), 'not_applicable').length > 0 ? {} : unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')))
 })
 
 /** The failed answers that have reasons. The first one carries the question, so the fix needs no second read of the rules. */
@@ -229,9 +232,9 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   // A draft keeps its preset; text that is not saved has to name it again.
   const same = preset === undefined || draftId ? ['', ''] : [', the same preset', ', אותו preset']
   const broken = findings.length > 0 || failed.length > 0
-  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...(draftId ? [CANNOT_SEE] : []))
   const doubts = questions.filter((one) => one.jev === 'fail').length
-  if (doubts > 0) pairs.push(JEV_DOUBT(doubts))
+  // CANNOT_SEE comes last: it is the exception to "otherwise fail" in JEV_DOUBT.
+  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...[doubts > 0 && JEV_DOUBT(doubts), draftId && CANNOT_SEE].filter(Boolean))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
   if (overJev) pairs.push(OVER_JEV(overJev))
   if (unseen) pairs.push(NOT_SEEN(unseen.length))

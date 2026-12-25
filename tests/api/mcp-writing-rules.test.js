@@ -332,7 +332,7 @@ describe('Jev', () => {
     expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [unseen] })).body.error).toContain('unseen is only for a rule whose posts have an image or a quoted post')
     expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [{ ...unseen, result: 'pass' }] })).body.error).toContain('true only with not_applicable')
 
-    await db.pg.query("update drafts set posts = '[{\"id\":\"p1\",\"text\":\"clean\",\"images\":[{\"url\":\"https://img.example/a.png\"}],\"embeddedTweet\":null}]'::jsonb where id = $1", [draft.id])
+    await db.pg.query("update drafts set posts = '[{\"id\":\"p0\",\"text\":\"plain words\",\"images\":[],\"embeddedTweet\":null},{\"id\":\"p1\",\"text\":\"clean\",\"images\":[{\"url\":\"https://img.example/a.png\"}],\"embeddedTweet\":null}]'::jsonb where id = $1", [draft.id])
     const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
     const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === media.rule_id ? { ...unseen, rule_version } : { rule_id, rule_version, result: 'pass' }))
     const { body, say } = await call('check_writing_rules', { id: draft.id, version, verdicts })
@@ -340,15 +340,22 @@ describe('Jev', () => {
     expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen)')
     expect(say).not.toContain('Every rule passes')
     both(say)
-    // Jev never sees an image: when it says that the rule does not apply to a post with one, that is not a pass either.
+    // Jev never sees an image: when it says that the rule does not apply to a post with one, that is not a pass either, even when it
+    // passed the post that has none.
     process.env.TYPESAFE_API_KEY = 'fake-key-for-tests'
     jev.mockImplementationOnce(async (_url, init) => {
       const asked = JSON.parse(init.body)
-      return Response.json({ model: asked.model, answers: Object.fromEntries(Object.entries(asked.questions).map(([name, one]) => [name, { type: 'noul', noul: name.startsWith('skip') && one.instructions.includes('attached') ? 0.9 : name.startsWith('skip') ? 0.1 : 0.9 }])), usage: { input_tokens: 1, output_tokens: 1 } })
+      return Response.json({ model: asked.model, answers: Object.fromEntries(Object.entries(asked.questions).map(([name, one]) => [name, { type: 'noul', noul: name.startsWith('skip') ? (one.instructions.includes('Judge only post_1_2.') && one.instructions.includes(media.question) ? 0.9 : 0.1) : 0.9 }])), usage: { input_tokens: 1, output_tokens: 1 } })
     })
     await db.pg.query('delete from draft_rule_verdicts where draft_id = $1', [draft.id])
     const judged = (await call('check_writing_rules', { id: draft.id, judge: true })).body
-    expect(judged.not_seen).toEqual([{ rule_id: media.rule_id, title: 'Text and media match' }])
+    // Jev alone settles nothing here: the assistant may be able to see the image, so it is asked, about every post.
+    expect(judged).toMatchObject({ next: 'answer' })
+    expect(judged).not.toHaveProperty('not_seen')
+    expect(judged.questions.find((one) => one.rule_id === media.rule_id)).toEqual({ rule_id: media.rule_id, rule_version: media.rule_version, scope: 'post', question: media.question })
+    // An assistant that cannot see it either says so.
+    const blind = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ ...unseen, rule_version: media.rule_version }] })).body
+    expect(blind.not_seen).toEqual([{ rule_id: media.rule_id, title: 'Text and media match' }])
     // A judge that can see it settles the rule.
     const seen = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id: media.rule_id, rule_version: media.rule_version, result: 'pass' }] })).body
     expect(seen).toMatchObject({ passed: questions.length, next: 'done' })

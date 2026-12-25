@@ -190,8 +190,10 @@ function shownJev(answer, question, draft) {
   const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
   const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
   const result = overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result))
-  // Jev sees no image and no quoted post. When it says that a rule does not apply to posts that have one, the rule was not checked.
-  const unseen = result === 'not_applicable' && postsOf(draft, question.post_ids).some(hasAttached)
+  // Jev sees no image and no quoted post. When it says that a rule does not apply to a post that has one, the rule was not checked there.
+  // For a rule about single posts that is each post it skipped, even when it passed the others.
+  const skipped = question.post_ids === null ? postsOf(draft, null) : draft.posts.filter((post) => live.some((one) => one.post_id === post?.id && one.result === 'not_applicable'))
+  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(hasAttached)
   return {
     judge: answer.judge, rule_version: answer.rule_version, status, result, failures: [], ...(unseen ? { unseen } : {}),
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,
