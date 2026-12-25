@@ -98,6 +98,10 @@ describe('asking Jev about a draft', () => {
     })
     // Three posts for five questions and the thread for one; two of the five name not_applicable and are asked again for it.
     expect(Object.keys(body.questions)).toHaveLength(3 * 5 + 1 + 3 * 2)
+    // Each question that asks whether it passes carries the description of its rule, which can say what the question leaves out.
+    const asked = Object.entries(body.questions).filter(([name]) => name.startsWith('passes_')).map(([, one]) => one.instructions)
+    for (const instructions of asked) expect(instructions).toContain(' What the rule wants: ')
+    expect(asked.some((instructions) => instructions.endsWith('What the rule wants: The post reads like its author talking, not like a template or an advert.'))).toBe(true)
     for (const secret of ['secret-title', 'img.example', draft.id, carol.id, carol.login, KEY]) expect(init.body).not.toContain(secret)
   })
 
