@@ -9,4 +9,4 @@ Screenshot: not needed, only the setup guide and the README change
 ## Technical details
 
 Weekly cleanup (#1094). New images go to a private Blob store since #387 (`server/blob.js`), but `SETUP.md` still named only the public one.
-`README.md` no longer asks contributors to update `docs/plans/current.md`, which only says that it moved.
+`README.md` no longer asks contributors to update `docs/plans/current.md`, which is now only a pointer.

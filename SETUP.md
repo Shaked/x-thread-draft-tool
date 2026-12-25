@@ -28,8 +28,8 @@ This guide deploys your own copy of the X Thread Draft Tool on Vercel, with Neon
 1. In your Vercel project, open **Storage**.
 2. Create a **Neon** database (Free plan) and connect it to Production, Preview and Development.
    This sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
-3. Create two **Blob** stores and connect both to all environments. For each, select
-   **Add a read-write token env var to this connection**.
+3. Create two **Blob** stores. For each, select **Add a read-write token env var to this connection**. Vercel connects a
+   store to Production and Preview; add Development from the store's **Projects** tab.
    - A **private** store for new images, with the custom environment variable prefix `BLOB_PRIVATE`.
      This sets `BLOB_PRIVATE_READ_WRITE_TOKEN`.
    - A **public** store with no custom prefix. This sets `BLOB_READ_WRITE_TOKEN`. The app keeps no new images there, but
