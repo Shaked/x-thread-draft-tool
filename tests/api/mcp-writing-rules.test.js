@@ -351,29 +351,65 @@ describe('Jev', () => {
     const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === media.rule_id ? { ...unseen, rule_version } : { rule_id, rule_version, result: 'pass' }))
     const { body, say } = await call('check_writing_rules', { id: draft.id, version, verdicts })
     expect(body).toMatchObject({ questions: [], failed: [], passed: questions.length - 1, not_seen: [{ rule_id: media.rule_id, title: 'Text and media match' }], next: 'report' })
-    expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen)')
+    expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen')
+    // The links come again with a rule that nobody saw, and so does its question, so that an assistant that can open them now answers it.
+    expect(body.attached).toHaveLength(1)
+    expect(say).toContain(`Open the links in attached. If they open, answer these rules: call check_writing_rules with id, version ${version} and verdicts.`)
+    const again = await call('check_writing_rules', { id: draft.id, attempt: 2 })
+    expect(again.body.not_seen).toEqual([{ rule_id: media.rule_id, rule_version: media.rule_version, title: 'Text and media match', scope: 'post', question: media.question }])
+    expect(again.body).toMatchObject({ attached: [{ post_id: 'p1' }], next: 'report' })
+    expect(again.say).toContain(`version ${version}, attempt 2 and verdicts. If they still do not open, do not send unseen again`)
     expect(say).not.toContain('Every rule passes')
     both(say)
     // Jev never sees an image: when it says that the rule does not apply to a post with one, that is not a pass either, even when it
     // passed the post that has none.
     process.env.TYPESAFE_API_KEY = 'fake-key-for-tests'
-    jev.mockImplementationOnce(async (_url, init) => {
+    // X gives the words of the quoted post, and Jev gets them with the post; the image is still only named.
+    const states = []
+    const outside = async (url, init) => {
+      if (String(url).startsWith('https://publish.x.com/oembed?')) return Response.json({ html: '<blockquote><p>the quoted words</p></blockquote>' })
       const asked = JSON.parse(init.body)
+      states.push(asked.state)
       return Response.json({ model: asked.model, answers: Object.fromEntries(Object.entries(asked.questions).map(([name, one]) => [name, { type: 'noul', noul: name.startsWith('skip') ? (one.instructions.includes('Judge only post_1_2.') && one.instructions.includes(media.question) ? 0.9 : 0.1) : 0.9 }])), usage: { input_tokens: 1, output_tokens: 1 } })
-    })
+    }
+    jev.mockImplementationOnce(outside).mockImplementationOnce(outside)
     await db.pg.query('delete from draft_rule_verdicts where draft_id = $1', [draft.id])
     const judged = (await call('check_writing_rules', { id: draft.id, judge: true })).body
+    expect(states[0].post_1_2).toEqual({ text: 'clean', quoted_post: 'the quoted words', attached_but_not_shown: ['image', 'image', 'image', 'image'] })
     // Jev alone settles nothing here: the assistant may be able to see the image, so it is asked, about every post.
     expect(judged).toMatchObject({ next: 'answer' })
     expect(judged).not.toHaveProperty('not_seen')
     expect(judged.questions.find((one) => one.rule_id === media.rule_id)).toEqual({ rule_id: media.rule_id, rule_version: media.rule_version, scope: 'post', question: media.question })
     // An assistant that cannot see it either says so.
     const blind = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ ...unseen, rule_version: media.rule_version }] })).body
-    expect(blind.not_seen).toEqual([{ rule_id: media.rule_id, title: 'Text and media match' }])
+    expect(blind.not_seen).toEqual([{ rule_id: media.rule_id, rule_version: media.rule_version, title: 'Text and media match', scope: 'post', question: media.question }])
     // A judge that can see it settles the rule.
     const seen = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id: media.rule_id, rule_version: media.rule_version, result: 'pass' }] })).body
     expect(seen).toMatchObject({ passed: questions.length, next: 'done' })
     expect(seen).not.toHaveProperty('not_seen')
+  })
+
+  it('counts a skip of Jev on a post with a quoted post as a check only when Jev read the quoted words', async () => {
+    await db.pg.query("update drafts set posts = '[{\"id\":\"p1\",\"text\":\"clean\",\"images\":[],\"embeddedTweet\":\"https://x.com/someone/status/1\"}]'::jsonb where id = $1", [draft.id])
+    const media = (await call('check_writing_rules', { id: draft.id })).body.questions.find((one) => one.rule_id === 'default:media_consistency')
+    const outside = (words) => async (url, init) => {
+      if (String(url).startsWith('https://publish.x.com/oembed?')) return words ? Response.json({ html: `<p>${words}</p>` }) : new Response('no', { status: 404 })
+      const asked = JSON.parse(init.body)
+      return Response.json({ model: asked.model, answers: Object.fromEntries(Object.entries(asked.questions).map(([name, one]) => [name, { type: 'noul', noul: name.startsWith('skip') ? (one.instructions.includes(media.question) ? 0.9 : 0.1) : 0.9 }])), usage: { input_tokens: 1, output_tokens: 1 } })
+    }
+    // X gives nothing: Jev did not see the quoted post, so the assistant is asked.
+    jev.mockImplementationOnce(outside(null)).mockImplementationOnce(outside(null))
+    const blind = (await call('check_writing_rules', { id: draft.id, judge: true })).body
+    expect(blind.questions.map((one) => one.rule_id)).toEqual([media.rule_id])
+    // X gives words and a picture link: the picture was not read, so the assistant is still asked.
+    const picture = 'look <a href="https://t.co/x">pic.twitter.com/abc</a>'
+    jev.mockImplementationOnce(outside(picture)).mockImplementationOnce(outside(picture))
+    expect((await call('check_writing_rules', { id: draft.id, judge: true })).body.questions.map((one) => one.rule_id)).toEqual([media.rule_id])
+    // X gives the words: Jev read them, and its "does not apply" settles the rule.
+    jev.mockImplementationOnce(outside('the quoted words')).mockImplementationOnce(outside('the quoted words'))
+    const read = (await call('check_writing_rules', { id: draft.id, judge: true })).body
+    expect(read).toMatchObject({ questions: [], next: 'done' })
+    expect(read).not.toHaveProperty('not_seen')
   })
 
   it('lets an answer with reasons decide over a fail of Jev, either way, and says when it passed one', async () => {

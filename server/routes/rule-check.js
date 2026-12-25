@@ -13,6 +13,7 @@ import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRul
 import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
+import { withQuotedText } from '../judge/quoted.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { linkOrigin, signPosts } from '../image-links.js'
 import { isQuotedPost } from '../tweet-url.js'
@@ -82,7 +83,7 @@ function checkedAnswer(value, item, keys) {
 
 // ---- The check of a draft ----------------------------------------------------------------------------------------
 
-/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never can. */
+/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never sees an image, and a quoted post only when X gave its words. */
 const hasAttached = (post) => (post?.images ?? []).length > 0 || Boolean(post?.embeddedTweet)
 
 /** The posts a question is about: null (the whole thread) or the ids of the posts in its scope. */
@@ -164,13 +165,20 @@ const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
 async function jevEntries(session, draft, questions, rules) {
   // The rule's description goes with its question: it can say what the question leaves out.
   const described = (one) => rules.find((rule) => rule.id === one.rule_id)?.description ?? ''
-  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
+  // Jev reads only text, so it gets the words of the posts that the draft quotes from X, where X gives them.
+  // Only for the posts that are asked about, and not at all when Jev is off or nothing is asked.
+  const ids = questions.some((one) => one.post_ids === null) ? null : new Set(questions.flatMap((one) => one.post_ids))
+  const shown = judgeOn() && questions.length > 0 ? await withQuotedText(draft.posts, ids) : draft.posts
+  const answers = await askJev({ threads: [shown], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
   const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
   const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
   for (const { id, index, result, probability } of answers) {
     const post = index === null ? null : draft.posts[index]
-    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread }])
+    // `quoted`: the ids of the posts whose quoted post Jev read, so that a skip of such a post is not taken for a blind one. A quoted
+    // post with a picture was not read in full, so it is not listed.
+    const quoted = (post ? [shown[index]] : shown).filter((one) => one?.quotedText && !one.quotedMedia).map((one) => one.id)
+    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread, ...(quoted.length > 0 ? { quoted } : {}) }])
   }
   return byRule
 }
@@ -192,10 +200,13 @@ function shownJev(answer, question, draft) {
   const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
   const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
   const result = overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result))
-  // Jev sees no image and no quoted post. When it says that a rule does not apply to a post that has one, the rule was not checked there.
+  // Jev sees no image, and a quoted post only when its words could be read. When it says that a rule does not apply to a post with
+  // something it did not see, the rule was not checked there.
   // For a rule about single posts that is each post it skipped, even when it passed the others.
   const skipped = question.post_ids === null ? postsOf(draft, null) : draft.posts.filter((post) => live.some((one) => one.post_id === post?.id && one.result === 'not_applicable'))
-  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(hasAttached)
+  const read = new Set(live.flatMap((one) => one.quoted ?? []))
+  const blind = (post) => (post?.images ?? []).length > 0 || (Boolean(post?.embeddedTweet) && !read.has(post.id))
+  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(blind)
   return {
     judge: answer.judge, rule_version: answer.rule_version, status, result, failures: [], ...(unseen ? { unseen } : {}),
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,
@@ -284,19 +295,30 @@ function checkedFailure(failure, item) {
   return { item, post_id: postId, evidence, feedback }
 }
 
+/**
+ * The part of the evidence that is really in the posts, so that an invented quote is never stored. An AI app often shortens a quote with
+ * "..." or wraps it in quotation marks: refusing the whole answer for that lost the check, so the longest piece that is there is kept, or none.
+ */
+function quotedIn(posts, evidence) {
+  const texts = posts.map((post) => post?.text ?? '')
+  const there = (words) => texts.some((text) => text.includes(words))
+  if (there(evidence)) return evidence
+  // At most 10 pieces are tried, and a piece of under 8 characters is too short to be a quote.
+  const pieces = evidence.split(/\.{3,}|…/, 10).map((piece) => piece.replace(/^[\s"'“”‘’«»„״[\]()]+|[\s"'“”‘’«»„״[\]().]+$/g, ''))
+  return pieces.filter((piece) => piece.length >= 8 && there(piece)).sort((a, b) => b.length - a.length)[0] ?? ''
+}
+
 /** The answer against the draft: the rule as it was judged, posts that are in its scope, and evidence that is really there. */
 function answerFor({ item, ruleId, ruleVersion, result, unseen, failures }, { draft, questions }) {
   const question = questions.find((one) => one.rule_id === ruleId)
   if (!question || question.rule_version !== ruleVersion) throw new HttpError(409, `${item} ${RULE_CHANGED}`, 'rule_changed')
   const covered = postsOf(draft, question.post_ids)
-  for (const { item: at, post_id: postId, evidence } of failures) {
+  for (const { item: at, post_id: postId } of failures) {
     const about = covered.filter((post) => post?.id === postId)
     if (about.length === 0 && (postId !== null || question.post_ids !== null)) throw bad(`${at}.post_id must be the id of a post that the rule covers`)
-    // This stops an invented quote. A failure with nothing to quote (a picture, something missing) sends none.
-    if (!(postId === null ? covered : about).some((post) => (post?.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
   }
   if (unseen && !covered.some(hasAttached)) throw bad(`${item}.unseen is only for a rule whose posts have an image or a quoted post`)
-  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
+  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence: quotedIn(covered.filter((post) => post_id === null || post?.id === post_id), evidence), feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
 }
 
