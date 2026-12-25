@@ -72,11 +72,16 @@ const refused = (error) => json({ error }, 400)
 /** `{ [key]: list }`, or nothing for an empty list. */
 const unlessEmpty = (key, list) => (list?.length > 0 ? { [key]: list } : {})
 
-/** `named`: the preset the caller asked for. A rule that names only that one does not repeat it, unless `full`. */
-const shortRule = (full, named) => ({ id, version, title, enabled, scope, severity, check_type, config, presets, description, category, changed, example_counts, examples, test_result }) => ({
-  id, version, title, enabled, scope, severity, check_type, config, ...(!full && presets?.length === 1 && presets[0].toLowerCase() === named?.toLowerCase() ? {} : unlessEmpty('presets', presets)),
-  ...(full ? { description, category, changed, example_counts, examples, test_result } : {})
-})
+/**
+ * `named`: the preset the caller asked for. A rule that names only that one does not repeat it, unless `full`. `picked`: the caller
+ * asked for rules by id. A rule that is turned off is otherwise only named: nothing is written or checked by it, and its words cost.
+ */
+const shortRule = (full, named, picked = false) => ({ id, version, title, enabled, scope, severity, check_type, config, presets, description, category, changed, example_counts, examples, test_result }) => {
+  // The presets stay also for a rule that is off: an edit that sends presets replaces the list, so none may be dropped unseen.
+  const inPresets = !full && presets?.length === 1 && presets[0].toLowerCase() === named?.toLowerCase() ? {} : unlessEmpty('presets', presets)
+  if (!enabled && !full && !picked) return { id, version, title, enabled, ...inPresets }
+  return { id, version, title, enabled, scope, severity, check_type, config, ...inPresets, ...(full ? { description, category, changed, example_counts, examples, test_result } : {}) }
+}
 
 const savedRule = ({ id, version, title, enabled }) => ({ id, version, title, enabled })
 
@@ -320,7 +325,7 @@ async function getRules({ preset, ids, full = false }, { rest }) {
     // The names only when there is more than the default preset to choose from.
     // The language of the preset these rules are of: the default one, or the one named.
     const { language } = (one ? presets.find(({ name }) => name.toLowerCase() === preset.trim().toLowerCase()) : preset === undefined && !ids && presets[0]) || {}
-    return { rules: chosen.map(shortRule(full, one ? preset.trim() : undefined)), ...(preset === undefined && !ids && presets.length > 1 ? { presets: presets.map(({ name }) => name) } : {}), ...(language ? { language } : {}), judge_on }
+    return { rules: chosen.map(shortRule(full, one ? preset.trim() : undefined, Boolean(ids))), ...(preset === undefined && !ids && presets.length > 1 ? { presets: presets.map(({ name }) => name) } : {}), ...(language ? { language } : {}), judge_on }
   })
 }
 
@@ -337,7 +342,7 @@ const RULES_TOOLS = [
       properties: {
         preset: { ...PRESET, description: `${PRESET.description} Without it: the rules of the default preset, and the preset names. "*": every rule.` },
         ids: { type: 'array', items: RULE_ID, description: 'Only these rules.' },
-        full: { type: 'boolean', description: 'true adds descriptions, examples and test scores. Default false.' }
+        full: { type: 'boolean', description: 'true adds descriptions, examples and test scores, and the whole of a rule that is off. Default false.' }
       }
     },
     run: getRules,
