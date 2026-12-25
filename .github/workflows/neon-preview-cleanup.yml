@@ -1,12 +1,16 @@
 name: Neon preview cleanup
 
 # Hardening Task 24 (docs/plans/hardening-finish.md, D-5).
-#   pull_request (opened, reopened, synchronize): preflight, so a new preview gets a Neon branch
-#     only when there is room (reuse, ok, or cleanup to make room).
-#   pull_request (closed): delete this PR's preview branch right away (grace 0).
+#   pull_request (opened, reopened, synchronize, closed): the job `relay` holds no secret and touches nothing in Neon. It
+#     starts this workflow again on main with the pull request number (`pr`), nothing else.
+#   workflow_dispatch with `pr`: main reads the pull request from GitHub itself. Open: preflight, so a new preview gets a
+#     Neon branch only when there is room (reuse, ok, or cleanup to make room). Closed: delete this pull request's preview
+#     branch right away (grace 0), and only that one.
 #   schedule (daily): delete merged and closed-unmerged previews past grace (24 h), and stale orphans.
-#   workflow_dispatch: plan only. Deletes need the manual apply job and the neon-cleanup approval.
-# The job checks out the default branch, so PR code never runs with the Neon key. Fork PRs have no key.
+#   workflow_dispatch without `pr`: plan only. Deletes need the manual apply job and the neon-cleanup approval.
+# The Neon key comes from 1Password (docs/operations/secrets.md), in the step that uses it. OP_SERVICE_ACCOUNT_TOKEN is a
+# secret of the environment `vault-public`, which only main can use. The jobs that read it run on main only and check out the
+# default branch, so pull request code never runs with the key. A fork pull request gets a read-only token and starts nothing.
 
 on:
   pull_request:
@@ -15,6 +19,10 @@ on:
     - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
+      pr:
+        description: 'Pull request number: preflight when it is open, delete its preview branch when it is closed. Set by the relay; empty by hand'
+        type: string
+        default: ''
       dry_run:
         description: 'Plan only (no deletes)'
         type: boolean
@@ -32,14 +40,36 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: neon-cleanup
-  cancel-in-progress: false
-
 jobs:
+  relay:
+    name: Ask main to look at this pull request
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to start this workflow on main, nothing else
+    steps:
+      - name: Start this workflow on main with the pull request number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/neon-preview-cleanup.yml/dispatches" \
+            -f "ref=$MAIN" -f "inputs[pr]=$NUMBER"
+
   neon:
     name: Neon branches
+    # main only, so that no other branch's code runs with the vault.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: neon-cleanup
+      cancel-in-progress: false
+    environment:
+      name: vault-public
+      deployment: false
     steps:
       - name: Check out the default branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -73,34 +103,57 @@ jobs:
             '{openPrHeads: $o[0], mergedPrs: $m[0], closedPrs: $c[0], gitBranches: $g[0]}' > github.json
           echo "open PR heads: $(jq length open-heads.json), merged PRs: $(jq length merged-prs.json), closed PRs: $(jq length closed-prs.json), git branches: $(jq length git-branches.json)"
 
+      # `pr` is not trusted: a plain number only. The state and the branch name come from GitHub, not from the caller.
+      - name: Read the pull request
+        if: inputs.pr != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          NUMBER: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          case "$NUMBER" in *[!0-9]*) echo "::error::pr must be a plain number"; exit 1;; esac
+          gh api --method GET "repos/$REPO/pulls/$NUMBER" > "$RUNNER_TEMP/pull.json"
+          if [ "$(jq -r '.head.repo.full_name // ""' "$RUNNER_TEMP/pull.json")" != "$REPO" ]; then
+            echo "::error::the pull request's branch is not in this repository"; exit 1
+          fi
+          if [ "$(jq -r .head.ref "$RUNNER_TEMP/pull.json")" = "$MAIN" ]; then
+            echo "::error::the pull request's branch is $MAIN: nothing is done for it"; exit 1
+          fi
+
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
       - name: Run
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           NEON_BRANCH_LIMIT: '10'
           GRACE_HOURS: ${{ inputs.grace_hours || '24' }}
-          HEAD_REF: ${{ github.head_ref }}
-          ACTION: ${{ github.event.action }}
+          NUMBER: ${{ inputs.pr }}
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ -z "$NEON_API_KEY" ]; then
-            echo "::notice::no Neon key available (fork PR or secret not set); nothing done"
-            exit 0
-          fi
+          NEON_API_KEY=$(.github/op-secret.sh x-thread-draft-tool-NEON_API_KEY)
+          echo "::add-mask::$NEON_API_KEY"
+          export NEON_API_KEY
+          unset OP_SERVICE_ACCOUNT_TOKEN
           case "$EVENT" in
-            pull_request)
-              if [ "$ACTION" = "closed" ]; then
-                node scripts/neon-preview-cleanup.mjs apply --auto --only="preview/$HEAD_REF" --grace-hours=0 --github=github.json
+            workflow_dispatch)
+              if [ -n "$NUMBER" ]; then
+                HEAD_REF=$(jq -r .head.ref "$RUNNER_TEMP/pull.json")
+                if [ "$(jq -r .state "$RUNNER_TEMP/pull.json")" = closed ]; then
+                  node scripts/neon-preview-cleanup.mjs apply --auto --only="preview/$HEAD_REF" --grace-hours=0 --github=github.json
+                else
+                  node scripts/neon-preview-cleanup.mjs preflight --branch="$HEAD_REF" --cleanup-on-full --github=github.json
+                fi
               else
-                node scripts/neon-preview-cleanup.mjs preflight --branch="$HEAD_REF" --cleanup-on-full --github=github.json
+                node scripts/neon-preview-cleanup.mjs plan --grace-hours="$GRACE_HOURS" --github=github.json
               fi
               ;;
             schedule)
               node scripts/neon-preview-cleanup.mjs apply --auto --grace-hours=24 --github=github.json
-              ;;
-            workflow_dispatch)
-              node scripts/neon-preview-cleanup.mjs plan --grace-hours="$GRACE_HOURS" --github=github.json
               ;;
             *)
               echo "::error::unexpected event $EVENT"
@@ -108,11 +161,27 @@ jobs:
               ;;
           esac
 
+  # A job has one environment. The approval is this job's, and the vault is the next one's.
+  approve:
+    name: Approve the deletes
+    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false && inputs.pr == '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: neon-cleanup
+    steps:
+      - name: Approved
+        run: echo "approved in the environment neon-cleanup"
+
   apply:
     name: Apply (deletes)
-    if: github.event_name == 'workflow_dispatch' && inputs.dry_run == false
+    needs: approve
     runs-on: ubuntu-latest
-    environment: neon-cleanup
+    concurrency:
+      group: neon-cleanup
+      cancel-in-progress: false
+    environment:
+      name: vault-public
+      deployment: false
     steps:
       - name: Check out the default branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -145,11 +214,20 @@ jobs:
             --slurpfile g git-branches.json \
             '{openPrHeads: $o[0], mergedPrs: $m[0], closedPrs: $c[0], gitBranches: $g[0]}' > github.json
 
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
       - name: Delete confirmed candidates
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           NEON_BRANCH_LIMIT: '10'
           CONFIRM_COUNT: ${{ inputs.confirm_count }}
           GRACE_HOURS: ${{ inputs.grace_hours || '24' }}
-        run: node scripts/neon-preview-cleanup.mjs apply --confirm-count="$CONFIRM_COUNT" --grace-hours="$GRACE_HOURS" --github=github.json
+        run: |
+          set -euo pipefail
+          NEON_API_KEY=$(.github/op-secret.sh x-thread-draft-tool-NEON_API_KEY)
+          echo "::add-mask::$NEON_API_KEY"
+          export NEON_API_KEY
+          unset OP_SERVICE_ACCOUNT_TOKEN
+          node scripts/neon-preview-cleanup.mjs apply --confirm-count="$CONFIRM_COUNT" --grace-hours="$GRACE_HOURS" --github=github.json

@@ -543,10 +543,39 @@ describe('T9: the workflow', () => {
     expect(text).not.toContain('pull_request_target');
   });
 
-  it('uses github.head_ref only under an env: key', () => {
-    const uses = lines.filter((l) => l.includes('github.head_ref'));
-    expect(uses.length).toBeGreaterThan(0);
-    for (const l of uses) expect(l).toMatch(/^\s*HEAD_REF: \$\{\{ github\.head_ref \}\}\s*$/);
+  it('takes nothing but the number from a pull request event, and the relay job holds no secret', () => {
+    expect(text).not.toMatch(/github\.head_ref|pull_request\.(title|body|head\.ref)/);
+    const relay = text.slice(text.indexOf('\n  relay:\n'), text.indexOf('\n  neon:\n'));
+    expect(relay).toMatch(/^ {4}if: github\.event_name == 'pull_request' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository$/m);
+    expect(relay).toMatch(/^ {4}permissions:\n {6}actions: write {2}#[^\n]*$/m);
+    expect(relay).toMatch(/-f "ref=\$MAIN" -f "inputs\[pr\]=\$NUMBER"/);
+    expect(relay).not.toMatch(/secrets\.|environment:|uses:/);
+    expect(text.match(/: write\b/g)).toHaveLength(1);
+  });
+
+  it('reads the Neon key from 1Password on main only, never on a pull request event', () => {
+    expect([...new Set([...text.matchAll(/\$\{\{ secrets\.(\w+) \}\}/g)].map((m) => m[1]))]).toEqual(['OP_SERVICE_ACCOUNT_TOKEN']);
+    const neon = text.slice(text.indexOf('\n  neon:\n'), text.indexOf('\n  approve:\n'));
+    expect(neon).toMatch(/^ {4}if: github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'$/m);
+    expect(neon).toMatch(/^ {4}environment:\n {6}name: vault-public\n {6}deployment: false$/m);
+    expect(text.match(/\.github\/op-secret\.sh x-thread-draft-tool-NEON_API_KEY/g)).toHaveLength(2);
+  });
+
+  it('trusts a plain number only: main reads the state and the branch from GitHub, and deletes only that branch', () => {
+    expect(text).toMatch(/case "\$NUMBER" in \*\[!0-9\]\*\)/);
+    expect(text).toMatch(/gh api --method GET "repos\/\$REPO\/pulls\/\$NUMBER" > "\$RUNNER_TEMP\/pull\.json"/);
+    expect(text).toMatch(/\[ "\$\(jq -r \.state "\$RUNNER_TEMP\/pull\.json"\)" = closed \]/);
+    expect(text).toMatch(/apply --auto --only="preview\/\$HEAD_REF" --grace-hours=0/);
+    expect(text).toMatch(/the pull request's branch is \$MAIN: nothing is done for it/);
+    // No input reaches shell text.
+    for (const block of text.split(/\n {8}run: \|\n/).slice(1)) expect(block.split(/\n {6}- name:/)[0]).not.toMatch(/\$\{\{/);
+  });
+
+  it('keeps the approval for hand-started deletes: the apply job needs the job with the environment neon-cleanup', () => {
+    const approve = text.slice(text.indexOf('\n  approve:\n'), text.indexOf('\n  apply:\n'));
+    expect(approve).toMatch(/^ {4}environment: neon-cleanup$/m);
+    expect(approve).toMatch(/inputs\.dry_run == false && inputs\.pr == ''/);
+    expect(text.slice(text.indexOf('\n  apply:\n'))).toMatch(/^ {4}needs: approve$/m);
   });
 
   it('pins every action to a 40-hex commit', () => {
