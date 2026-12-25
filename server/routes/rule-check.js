@@ -15,6 +15,7 @@ import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { linkOrigin, signPosts } from '../image-links.js'
+import { isTweetUrl } from '../tweet-url.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
 import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
@@ -214,19 +215,22 @@ function shownAnswer(answer, question, draft) {
   return { judge, rule_version, status: current ? 'current' : 'outdated', result, failures, posts, ...(unseen ? { unseen } : {}), answered_at: new Date(at).toISOString() }
 }
 
-/** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
 /**
  * What a judge has to open to answer about a post: its images and its quoted post. A private image is a signed link of the app that
  * lives 10 minutes (#387), for a judge that is not signed in, such as an AI app; the bare private address opens for nobody.
+ * A draft can hold any address a user types, and an AI app is told to open these: so only https addresses, links of this app, and
+ * posts of X are listed. The post stays in the list when one is left out, so that the judge can say that it could not see it.
  */
 function attachedOf(session, draft, questions, origin) {
   if (questions.length === 0) return {}
+  const opens = (url) => typeof url === 'string' && (url.startsWith('https://') || url.startsWith(`${origin}/api/images/`))
   const attached = signPosts(draft.posts, origin, session.uid).flatMap((post, i) => (hasAttached(post) ? [{
-    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(Boolean), quoted_post: post.embeddedTweet || null
+    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(opens), quoted_post: isTweetUrl(post.embeddedTweet) ? post.embeddedTweet : null
   }] : []))
   return attached.length > 0 ? { attached } : {}
 }
 
+/** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
 async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts, origin) {
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
