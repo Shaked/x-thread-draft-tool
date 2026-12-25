@@ -40,8 +40,9 @@ export function answerOf(answer, posts) {
   const bare = rows.length === 0 && !open && ['fail', 'unsure'].includes(answer.result)
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
-    badge: outdated ? 'Out of date' : open ? 'Not complete' : RESULTS[answer.result],
-    tone: outdated || open ? 'neutral' : TONES[answer.result],
+    // `overruled`: a current answer with reasons decides this question, so Jev's does not count (see deciding).
+    badge: outdated ? 'Out of date' : open ? 'Not complete' : answer.overruled ? `${RESULTS[answer.result]}, not counted` : RESULTS[answer.result],
+    tone: outdated || open || answer.overruled ? 'neutral' : TONES[answer.result],
     partial,
     rows: outdated ? [] : bare ? [{ post_id: null, post_index: null, quote: '', text: 'No details were given.' }] : rows
   }
@@ -56,6 +57,9 @@ export function deciding({ answers = [] }) {
   const worded = live.filter((one) => one.judge !== 'jev' && one.status === 'current')
   return worded.length > 0 ? worded : live
 }
+
+/** The answers of a question for the panel: a current one that does not decide (Jev's, next to an answer with reasons) is marked `overruled`. */
+export const marked = (question) => question.answers.map((one) => ({ ...one, overruled: one.status === 'current' && !deciding(question).includes(one) }))
 
 /** Where a question stands over the answers that decide it: fail, unsure, pass, or open (no answer that is current and complete). */
 export function stateOf(question) {

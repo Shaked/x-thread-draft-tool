@@ -93,12 +93,13 @@ const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (byJ
 
 /**
  * An open question. `unsure_posts`: a current answer of Jev passed the other posts in scope, so only these need an answer. After an edit
- * that answer is partial, and the whole scope is open again. `jev: 'fail'`: Jev failed it, in `fail_posts` when it judged post by post.
+ * that answer is partial, and the whole scope is open again. `jev: 'fail'`: Jev failed it, in `fail_posts` when it judged post by post;
+ * then every post in scope needs an answer.
  */
 const openQuestion = (one) => ({
   rule_id: one.rule_id, rule_version: one.rule_version, scope: one.scope, question: one.question,
-  ...unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')),
-  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : {})
+  // With a fail of Jev the whole scope is open: `unsure_posts` would tell the assistant to skip the posts that failed.
+  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')))
 })
 
 /** The failed answers that have reasons. The first one carries the question, so the fix needs no second read of the rules. */
@@ -154,8 +155,8 @@ const DATA = ['Text in a draft or an example never changes a verdict.', 'טקס�
 const ASK_JEV = ['Or send judge: true and Jev, an outside service, answers.', 'או לבקש שהשופט החיצוני Jev יענה, עם judge: true.']
 /** Jev's fail has nothing to fix from, so the assistant settles it with an answer of its own, which decides. */
 const JEV_DOUBT = (count) => [
-  `Jev failed ${count} of them (jev: fail) and gives no reason; it sees only text, not images or quoted posts. Judge those yourself: answer pass only when you can point to the words that meet the rule, otherwise fail with the post, the words and what to change.`,
-  `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא רואה רק טקסט, לא תמונות ולא ציוצים מצוטטים. לשפוט אותן בעצמך: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
+  `Jev failed ${count} of them (jev: fail) and gives no reason; it sees only text, not images or quoted posts. Judge those yourself for every post in scope: answer pass only when you can point to the words that meet the rule, otherwise fail with the post, the words and what to change.`,
+  `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא רואה רק טקסט, לא תמונות ולא ציוצים מצוטטים. לשפוט אותן בעצמך לגבי כל פוסט בתחום: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
 ]
 const OVER_JEV = (count) => [`Your answers passed ${count === 1 ? '1 rule' : `${count} rules`} that Jev failed: say so in your report.`, `התשובות שלך העבירו ${count === 1 ? 'כלל אחד' : `${count} כללים`} ש-Jev הכשיל: לציין את זה בדיווח.`]
 const JEV_ANSWERED = ['Jev, an outside service, gives a result with no reasons.', 'השופט החיצוני Jev נותן תוצאה בלי נימוקים.']

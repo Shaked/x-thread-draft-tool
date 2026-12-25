@@ -11,7 +11,7 @@ import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import { useToast } from '../ui/Toast'
 import { ruleCheckApi, writingRulesApi } from '../utils/api'
-import { answerOf, findingsByPost, placeIn, stateOf, summaryOf } from '../utils/writingRules/check'
+import { answerOf, findingsByPost, marked, placeIn, stateOf, summaryOf } from '../utils/writingRules/check'
 import './RuleCheckPanel.css'
 
 const ALL = ''
@@ -168,7 +168,7 @@ function Judge({ draftId, version, posts, whenCurrent }) {
 
 function Question({ question, posts, onGo }) {
   // An old or half answer says nothing once another judge's current answer passed the question.
-  const shown = stateOf(question) === 'pass' ? question.answers.filter((one) => one.status === 'current') : question.answers
+  const shown = marked(question).filter((one) => stateOf(question) !== 'pass' || one.status === 'current')
   return (
     <div className="rule-check__question">
       <p className="rule-check__title"><bdi>{question.title}</bdi></p>

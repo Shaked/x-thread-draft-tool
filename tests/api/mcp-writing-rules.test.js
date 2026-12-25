@@ -327,12 +327,15 @@ describe('Jev', () => {
   it('lets an answer with reasons decide over a fail of Jev, either way, and says when it passed one', async () => {
     jev.mockImplementationOnce(async (_url, init) => {
       const body = JSON.parse(init.body)
-      const noul = (name, { instructions }) => (name.startsWith('skip') ? 0.1 : instructions.includes('Judge only post_1_2.') && instructions.includes('real person') ? 0.1 : 0.9)
+      const noul = (name, { instructions }) => (name.startsWith('skip') ? 0.1 : instructions.includes('real person') ? (instructions.includes('Judge only post_1_2.') ? 0.1 : instructions.includes('Judge only post_1_1.') ? 0.5 : 0.9) : 0.9)
       return Response.json({ model: body.model, answers: Object.fromEntries(Object.entries(body.questions).map(([name, asked]) => [name, { type: 'noul', noul: noul(name, asked) }])), usage: { input_tokens: 1, output_tokens: 1 } })
     })
     const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
     const judged = (await call('check_writing_rules', { id: draft.id, judge: true })).body
     expect(judged.questions.map((one) => [one.rule_id, one.jev])).toEqual([['default:voice', 'fail']])
+    // Jev was also unsure of the first post. Only the failed posts are named: unsure_posts would narrow the answer to the others.
+    expect(judged.questions[0]).toMatchObject({ fail_posts: ['p2'] })
+    expect(judged.questions[0]).not.toHaveProperty('unsure_posts')
     const { rule_id, rule_version } = judged.questions[0]
     // The assistant agrees with Jev and says where and why: now there is something to fix.
     const failed = await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id, rule_version, result: 'fail', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }] })
