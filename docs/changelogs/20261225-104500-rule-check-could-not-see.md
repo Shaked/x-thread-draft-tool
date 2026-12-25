@@ -5,7 +5,7 @@
 - An answer from an AI app that can see the picture settles the rule as before.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1101
 Use: Ask an AI app that cannot open your pictures to check a draft with a picture. It should name the picture rules and ask you to look.
 Screenshot: not needed, no page file changes; the Check rules dialog only gets a new badge text, "Could not see it"
 
