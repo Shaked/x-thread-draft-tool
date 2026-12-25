@@ -117,7 +117,7 @@ describe('weekly janitor workflow', () => {
     const tag = `templated-responses-v${STACK.stackVersion['templated-responses']}`
     for (const text of WORKFLOWS) {
       const step = text.slice(text.indexOf('Check out the templated-responses skill'), text.indexOf('persist-credentials', text.indexOf('Check out the templated-responses skill')) + 40)
-      expect(step).toMatch(/uses: actions\/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4\.4\.0/)
+      expect(step).toMatch(/uses: actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\.0\.1/)
       expect(step).toMatch(/^\s*repository: Shaked\/ai$/m)
       expect(step).toMatch(new RegExp(`^\\s*ref: ${tag}$`, 'm'))
       expect(step).toMatch(/^\s*path: \.templated-responses$/m)
