@@ -168,6 +168,24 @@ describe('GET /api/auth/me with a CI token (full path, in-memory database)', () 
       process.env = saved
     }
   })
+
+  it('serves a private image to the CI user that owns it, and a 404 for a file of someone else', async () => {
+    const { setBlobImpl } = await import('../../server/blob.js')
+    setBlobImpl({ get: async () => ({ stream: new Blob(['png']).stream(), contentType: 'image/png', size: 3 }) })
+    const headers = { authorization: `Bearer ${await mint()}` }
+    const saved = { ...process.env }
+    Object.assign(process.env, ENV)
+    try {
+      const me = await (await route(new Request('https://app.test/api/auth/me', { headers }))).json()
+      const image = (uid) => route(new Request(`https://app.test/api/images/${uid}/${crypto.randomUUID()}/a.png`, { headers }))
+      const own = await image(me.user.id)
+      expect(own.status).toBe(200)
+      expect(await own.text()).toBe('png')
+      expect((await image(crypto.randomUUID())).status).toBe(404)
+    } finally {
+      process.env = saved
+    }
+  })
 })
 
 describe('verifyCiToken: Task 26 (smoke workflow and production builds)', () => {

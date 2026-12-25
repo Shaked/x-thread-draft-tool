@@ -174,7 +174,7 @@ async function isOwner(request, uid) {
 }
 
 export const imageRoutes = [
-  { method: 'GET', path: '/images/:uid/:draft/:file', handler: getImage },
+  { method: 'GET', path: '/images/:uid/:draft/:file', handler: getImage, ci: true },
   { method: 'POST', path: '/images', handler: uploadImage, ci: true },
   { method: 'POST', path: '/images/from-url', handler: uploadImageFromUrl, ci: true },
   { method: 'DELETE', path: '/images', handler: deleteImage, ci: true }

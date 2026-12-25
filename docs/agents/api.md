@@ -418,7 +418,7 @@ token for the deployment's audience (`x-thread-draft-tool-ci-preview` or `…-ci
 - The event is `workflow_dispatch` or `deployment_status`, on the runner `github-hosted`.
 - The ref is `refs/heads/main`, or a branch on a preview only when `CI_OIDC_ALLOW_BRANCHES=1`.
 
-The caller is the `ci-smoke` user, and it sees only its own drafts. CI tokens work only on the routes marked
+The caller is the `ci-smoke` user, and it sees only its own drafts and images. CI tokens work only on the routes marked
 `ci: true` in `server/routes/*.js`; other routes refuse them with 401. Cookies and `xt_` tokens are unchanged.
 
 ## Concurrent edits: ETag and If-Match
