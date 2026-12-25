@@ -4,7 +4,7 @@
 - They run at the same time again.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1106
 Screenshot: not needed, only tests changed
 
 ## Technical details
