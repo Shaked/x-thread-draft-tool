@@ -3,7 +3,7 @@
 - The rules for what the daily check may merge in this app now stand in the docs, next to what it checks.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1132
 
 ## Technical details
 
