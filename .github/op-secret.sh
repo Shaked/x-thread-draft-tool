@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Prints the secret of the 1Password item with this title. Needs op and OP_SERVICE_ACCOUNT_TOKEN.
-# Never run it where the output reaches a log: capture it, then mask it. The vault is named, not an op:// reference, as those refuse "&".
+# Never run it where the output reaches a log: capture it, then mask it. The vault public-repos holds only what this public repository reads.
 set -euo pipefail
 item=$1
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
   echo "::error::The secret OP_SERVICE_ACCOUNT_TOKEN of the environment vault is not set (docs/operations/secrets.md)" >&2
   exit 1
 fi
-json=$(op item get "$item" --vault 'Agent Runtime Secrets & Github Actions' --format json --reveal) || {
+json=$(op item get "$item" --vault public-repos --format json --reveal) || {
   echo "::error::1Password did not give the item $item: is it in the vault, with exactly this title?" >&2
   exit 1
 }

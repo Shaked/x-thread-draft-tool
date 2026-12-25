@@ -15,7 +15,8 @@ job, as `metrics-daily.yml` does (`server/oidc-ci.js`), and Vercel's integration
    - Project `x-thread-draft-tool` only (the form starts with all projects), command `env add` only. Vercel then also allows
      listing, reading, changing and removing variables, so do not leave out the limits above.
 2. In GitHub, the environment `vault`, which allows only the branch `main`. Its secret `OP_SERVICE_ACCOUNT_TOKEN` is the
-   token of the read-only service account of the vault `Agent Runtime Secrets & Github Actions`.
+   token of the read-only service account `public-repos-read`, which can read the vault `public-repos` and nothing else.
+   That vault holds copies of the items this repository reads. When a value changes, change it in both vaults.
 
 Never keep that token as a repository secret: any workflow on any branch could then read the whole vault. A job that needs it
 says `environment: { name: vault, deployment: false }`; without `deployment: false` each run is listed as a deployment.
