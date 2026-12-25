@@ -16,11 +16,12 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` \| `duplicate` | required | Line icon from one set. |
+| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` \| `duplicate` \| `marker` \| `rules` | required | Line icon from one set. |
 | `size` | `md` \| `lg` | `md` | 20 px or 24 px (`--icon-size`, `--icon-size-lg`). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (arrows, chevrons). |
 
 - States: none. Drawn in the current text colour; decorative (`aria-hidden`).
+- `marker` (a highlighter) means mark words; `rules` (a checklist) means check the writing rules.
 - `duplicate` (two pages with a plus) means make a copy of a draft; `copy` means copy text. Never use one for the other.
 - Example: `<Icon name="menu" />`
 

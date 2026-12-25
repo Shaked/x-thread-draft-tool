@@ -30,6 +30,9 @@ const PATHS = {
   copy: 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM16 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3',
   eye: 'M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z',
   check: 'M5 12l5 5L20 7',
+  // The editor's tools row: a highlighter (Mark words) and a checklist (Check rules).
+  marker: 'M15 4l5 5-8 8-5-5zM7 12l-3 6 2 2 6-3M4 21h7',
+  rules: 'M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   back: 'M19 12H5M11 6l-6 6 6 6',

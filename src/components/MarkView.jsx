@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import Card from '../ui/Card'
-import Inline from '../ui/Inline'
 import Stack from '../ui/Stack'
 import { applyOutcome, strokeOutcome } from '../utils/markStroke'
 import { tapOutcome } from '../utils/markTap'
@@ -91,18 +90,18 @@ export default function MarkView({ posts, kind, brush = false }) {
 }
 
 /**
- * What the editor shows under the banners (3.1, 3.2). Mark mode: `MarkView` in place of the Lock row and the composer. Edit mode: the Lock row,
- * with "Mark words" beside the Lock button while mark features are available, then the composer (`children`, each post with its marks list),
+ * What the editor shows under the banners (3.1, 3.2). Mark mode: `MarkView` in place of the Lock row and the composer. Edit mode: the tools row
+ * ("Mark words" while mark features are available, then `lockButton`: "Check rules" and the Lock button, which is last), then the composer (`children`, each post with its marks list),
  * then the marks of removed posts (3.5). `mode` is what `useMarkMode` answers.
  */
 export function ModeBody({ mode, posts, swapping, conflict, lockButton, children }) {
   if (mode.markMode) return <MarkView posts={posts} kind={mode.kind} brush={mode.brush} />
   return (
     <>
-      <Inline gap={2}>
-        {lockButton}
+      <div className="editor-tools">
         {mode.available && <MarkWordsButton onClick={mode.enter} loading={mode.entering} disabled={swapping} conflict={conflict} />}
-      </Inline>
+        {lockButton}
+      </div>
       {children}
       <RemovedPostMarks />
     </>

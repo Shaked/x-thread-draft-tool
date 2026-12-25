@@ -1,6 +1,17 @@
-/* On a phone the composer below has no side gutter of its own beyond its padding: the button lines up with it. */
+/* The Lock button is the last tool of the editor's tools row (MarkView.css). On a phone it shows its icon only, so the row stays on one
+   line; its name stays on the button for screen readers. */
+.lock-draft {
+  margin-inline-start: auto;
+}
+
 @media (width < 768px) {
-  .lock-draft {
-    padding-inline: var(--space-2);
+  .lock-draft .ui-button {
+    min-inline-size: var(--hit-min);
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .lock-draft .ui-button__stack {
+    display: none;
   }
 }

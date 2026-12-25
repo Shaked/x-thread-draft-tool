@@ -15,3 +15,46 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
 }
+
+/* The editor's tools row: one line at every width. On a phone it keeps the page gutter, like the header above it, and the text buttons share
+   the width left by the Lock icon button. */
+.editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Why a button is off ("Resolve the conflict first"): a full line under the row, so it never squeezes the buttons. Both text buttons give
+   the same reason, so it shows once; the hidden copy still describes its button to a screen reader. */
+.editor-tools > .ui-button__reason {
+  order: 1;
+  flex: 0 0 100%;
+}
+
+.editor-tools > .ui-button__reason ~ .ui-button__reason {
+  display: none;
+}
+
+@media (width < 768px) {
+  .editor-tools {
+    padding-inline: var(--page-gutter);
+  }
+
+  .editor-tools > .ui-button {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  /* One even step from the header's line to the tools row to the posts (the header's own margin made the first gap twice the second). */
+  .draft-editor .ui-page-header--sticky {
+    margin-block-end: var(--space-1);
+  }
+}
+
+/* Under 360 px the two labels fill the row: no room for their icons. */
+@media (width < 360px) {
+  .editor-tools > .ui-button .ui-icon {
+    display: none;
+  }
+}
