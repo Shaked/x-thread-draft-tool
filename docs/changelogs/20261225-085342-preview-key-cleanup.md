@@ -5,6 +5,7 @@
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1092
+Screenshot: not needed, no screen changes
 
 ## Technical details
 
