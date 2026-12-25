@@ -11,6 +11,7 @@ Its `notify.py` builds and sends each message; this repo only decides when a wor
 |---|---|
 | `notify-labels.yml` | `needs-you`: label `owner` (the reusable workflow of the tag) |
 | `notify-label-kinds.yml` | `preview`: label `try-preview`; `needs-you`: label `cleanup-pr`. Owner labels only |
+| `notify-dispatch.yml` | Started by hand: `handoff`, `incident` or `status` for one issue or pull request (the reusable workflow of the tag). It reads `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`, and prints `notify skipped: no Telegram secrets` while they are not stored |
 | `smoke-deployed.yml` | `deploy` (production live and tested); `incident` (production smoke test failed) |
 | `metrics-daily.yml` | `incident`: one per new metrics alert |
 | `speed-metrics.yml` | `alert`: a stage over its limit |
