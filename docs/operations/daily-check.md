@@ -1,0 +1,35 @@
+# Daily check
+
+Read with [The daily check](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md). It has the rules, the
+steps and the report. This page says only what a run reads here. How to read each source is in
+[`observability.md`](observability.md).
+
+## Check
+
+| Service | What to read | Where |
+|---|---|---|
+| Browser errors | Issues that are new, came back or are the most frequent | Sentry, organization `shakeds`, project `x-thread-draft-tool` |
+| Server errors | Runtime errors, and whether each came from production or a preview | Vercel, team `team_XZuLIpA3Z8i7cuKg0U7zoug8`, project `x-thread-draft-tool` |
+| Deployments | Failed ones, and the count of the day | Vercel, the same project |
+| Database | Compute, storage, incidents. Numbers of the project only, never a row | Neon, project `winter-recipe-73479043` |
+| Speed, CI and requests | The summary of 24 hours | `admin_metrics_summary` of the app's own connector |
+| Visits | A change that stands out | PostHog, project 839376 |
+
+To fix a Sentry issue, follow the skill `sentry-triage`.
+
+## Limits
+
+- Vercel Hobby: 100 deployments a day, and log lines for 1 hour.
+- Neon free plan: 100 CU-hours of compute a month, and 1 GB of storage.
+
+## Normal here
+
+- Vercel's list of runtime errors mixes production and previews. Check one line before you call it production.
+- Route latency and billing numbers are not on this Vercel plan. Do not report that again.
+- Server errors do not reach Sentry. Read them in Vercel.
+- Dead code is the job of the weekly cleanup task, not of a daily run.
+
+## Change this page
+
+Change it in the pull request that adds or removes a host, a database, an error tracker, an analytics source or a
+plan. Never add a date of a run, a finding or a count.

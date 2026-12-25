@@ -14,7 +14,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 - **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy.
 
 ### Rules
-- Check a fact before you state it (live app: `docs/operations/observability.md`); otherwise write "not checked".
+- Check a fact before you state it (live app: `docs/operations/observability.md`; daily run: `docs/operations/daily-check.md`); otherwise write "not checked".
 - UI work: read `ui-debug` first, then the style guide `.claude/skills/ui-design.md`.
 - Smallest change: one task per PR, branched from the latest `main`.
 - `npm ci` once; pre-commit runs build and unit tests. Test files under `tests/api/` start with `// @vitest-environment node`. Done means `docs/operations/closed-loop.md`; tests need no person. Every GitHub comment ends with the Claude Code footer.
