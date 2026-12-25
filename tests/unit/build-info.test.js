@@ -23,9 +23,10 @@ describe('buildInfo', () => {
 })
 
 describe('posthogAddress', () => {
-  it('finds the address that the server reports to in .env.production, and gives null when a part is missing', () => {
+  it('finds the address that the server reports to in .env.production, and gives null outside a production build or when a part is missing', () => {
     const text = readFileSync('.env.production', 'utf8')
-    expect(posthogAddress(text)).toEqual({ host: 'https://us.i.posthog.com', key: expect.stringMatching(/^phc_/) })
-    expect(posthogAddress('VITE_POSTHOG_HOST=https://us.i.posthog.com')).toBeNull()
+    expect(posthogAddress(text, { VERCEL_ENV: 'production' })).toEqual({ host: 'https://us.i.posthog.com', key: expect.stringMatching(/^phc_/) })
+    for (const env of [undefined, { VERCEL_ENV: 'preview' }]) expect(posthogAddress(text, env)).toBeNull()
+    expect(posthogAddress('VITE_POSTHOG_HOST=https://us.i.posthog.com', { VERCEL_ENV: 'production' })).toBeNull()
   })
 })

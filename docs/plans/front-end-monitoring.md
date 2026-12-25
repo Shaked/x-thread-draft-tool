@@ -30,7 +30,7 @@ capture stay off.
   before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file. The
   service worker saves it only if it can (`public/sw-keep-assets.js`): a blocker that stops it must not stop the service worker.
 - The addresses in `.env.production` are public: they accept reports and read nothing. The build copies the PostHog one to
-  `server/generated/posthog.js` for the server.
+  `server/generated/posthog.js` for the server, in a production build only, so that tests send nothing.
 - Source maps are public, like this repository. Sentry reads them from the site, so no upload and no secret is needed.
 - To try it locally: `VITE_MONITORING_ENV=test npm run build && npx vite preview`. The reports go to the environment `test`.
 

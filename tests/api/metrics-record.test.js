@@ -401,6 +401,30 @@ describe('PostHog report of a tool call', () => {
     for (const store of [{ tool: null }, { rpc: 'ping', tool: null }, { caller: 'web' }, { caller: 'ci' }]) {
       expect(toolEventOf({ ...call, ...store }, 200, 5)).toBeNull()
     }
+    expect(toolEventOf(call, 202, 5)).toBeNull() // no id: nothing ran
+  })
+
+  it('sends one report for a real call through the server, and none with METRICS_DISABLED=1', async () => {
+    const send = vi.fn(async () => new Response('{}'))
+    vi.doMock('../../server/generated/posthog.js', () => ({ default: { host: 'https://posthog.test', key: 'public-key' } }))
+    vi.stubGlobal('fetch', send)
+    vi.stubEnv('VERCEL_ENV', 'production')
+    try {
+      await route(mcpCall('list_drafts'))
+      await flushMetrics()
+      expect(send).toHaveBeenCalledTimes(1)
+      const [event] = JSON.parse(send.mock.calls[0][1].body).batch
+      expect([event.properties.$mcp_tool_name, event.properties.$mcp_client_name, event.properties.estimated_input_tokens]).toEqual(['list_drafts', 'other', 6])
+
+      vi.stubEnv('METRICS_DISABLED', '1')
+      await route(mcpCall('list_drafts'))
+      await flushMetrics()
+      expect(send).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+      vi.doUnmock('../../server/generated/posthog.js')
+    }
   })
 
   it('sends in production only, and a failed send never rejects', async () => {

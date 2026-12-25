@@ -5,10 +5,10 @@ import { MCP_FAMILIES } from './client-family.js'
 
 const TIMEOUT_MS = 3000
 
-// Written by scripts/build-info.mjs from .env.production. Without a build (tests, dev:api) nothing is sent.
+// Written by scripts/build-info.mjs: the address in a production build, null in every other one, so tests that run after a build send nothing.
 const loadAddress = () => import('../generated/posthog.js').then((mod) => mod.default).catch(() => null)
 
-// PostHog's own names for a failure; 'Error' is its name for a tool that answered with an error.
+// The names that PostHog's guide for servers without its library gives; 'Error' is for a tool that answered with an error.
 function errorType(store, status) {
   if (store.rateLimited || status === 429) return 'rate_limited'
   if (status >= 500) return 'internal'
@@ -16,17 +16,23 @@ function errorType(store, status) {
   return store.toolError ? 'Error' : null
 }
 
+// PostHog's guide asks for a UUIDv7, which starts with the time.
+function uuidV7(now) {
+  const time = Math.floor(now).toString(16).padStart(12, '0')
+  return `${time.slice(0, 8)}-${time.slice(8)}-7${randomUUID().slice(15)}`
+}
+
 /** The PostHog event of one request, or null when it is not a call of a known tool or a tool list by an AI app. */
 export function toolEventOf(store, status, ms, now = Date.now()) {
-  if (!MCP_FAMILIES.includes(store.caller) || !store.tool) return null
+  if (!MCP_FAMILIES.includes(store.caller) || !store.tool || status === 202) return null // 202: a message without an id, which runs nothing
   const listed = store.rpc === 'tools/list'
   if (!listed && store.rpc !== 'tools/call') return null
   const failure = errorType(store, status)
   // One id per request, so PostHog cannot join two calls into a person or a visit.
-  const session = `ses_${randomUUID()}`
+  const session = `ses_${uuidV7(now)}`
   return {
     event: listed ? '$mcp_tools_list' : '$mcp_tool_call',
-    uuid: randomUUID(),
+    uuid: uuidV7(now),
     distinct_id: session,
     timestamp: new Date(now - ms).toISOString(),
     options: { process_person_profile: false },

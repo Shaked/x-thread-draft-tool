@@ -85,8 +85,9 @@ export function changelogEntries(files) {
   return entries.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 }
 
-/** The public PostHog address of `.env.production` as { host, key }, or null when a part is missing. */
-export function posthogAddress(text) {
+/** The public PostHog address of `.env.production` as { host, key }. Null outside a production build, or when a part is missing. */
+export function posthogAddress(text, env = {}) {
+  if (env.VERCEL_ENV !== 'production') return null
   const value = (name) => text.match(new RegExp(`^${name}=(\\S+)$`, 'm'))?.[1]
   const address = { host: value('VITE_POSTHOG_HOST'), key: value('VITE_POSTHOG_PROJECT_TOKEN') }
   return address.host && address.key ? address : null
@@ -105,7 +106,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   mkdirSync(join(root, 'server', 'generated'), { recursive: true })
   writeFileSync(join(root, 'server', 'generated', 'build-info.js'), `export default ${JSON.stringify(info, null, 2)}\n`)
   // The server reports MCP tool calls to the same PostHog project as the page (server/metrics/posthog.js).
-  const posthog = posthogAddress(readFileSync(join(root, '.env.production'), 'utf8'))
+  const posthog = posthogAddress(readFileSync(join(root, '.env.production'), 'utf8'), process.env)
   writeFileSync(join(root, 'server', 'generated', 'posthog.js'), `export default ${JSON.stringify(posthog, null, 2)}\n`)
   const dir = join(root, 'docs', 'changelogs')
   const files = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name }) => ({ name, text: readFileSync(join(dir, name), 'utf8') }))

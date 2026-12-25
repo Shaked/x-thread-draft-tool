@@ -19,7 +19,7 @@ import { ADMIN_TOOLS } from '../../server/mcp/admin-tools.js'
 import { openDraft } from '../../server/data-keys.js'
 import { looksSealed } from '../../server/data-crypto.js'
 import { APP_URL, apiRequest } from './helpers/db.js'
-import { ADMIN_WEB, adminKeys, adminSweep, answerOf, asText, captured, hits, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
+import { ADMIN_WEB, adminKeys, adminSweep, answerOf, asText, captured, hits, isPosthogReport, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
 
 // Error answers that may hold draft text, each with its reason. The stale-save answer (412, #359) returns
 // the current draft to the owner whose request was stale, so the client can merge. It is checked for that one
@@ -283,6 +283,7 @@ afterAll(stopLeakScan)
 describe('plaintext leak scan (issue #384)', () => {
   it('no captured console.log, warn or error line holds a piece of a marker', () => {
     expect(captured.length).toBeGreaterThan(0)
+    expect(captured.filter(isPosthogReport).length, 'the reports to PostHog are scanned too').toBeGreaterThan(0)
     expect(leaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
   })
 
