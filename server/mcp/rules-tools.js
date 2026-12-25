@@ -117,8 +117,8 @@ const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, me
   rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
 })
 
-/** The images and quoted posts of the draft, only while a question is open. */
-const toOpen = (open, attached) => unlessEmpty('attached', open.length > 0 ? attached : [])
+/** The images and quoted posts of the draft, only while a question is open or a rule was seen by no judge: the assistant may open them now. */
+const toOpen = (open, questions, attached) => unlessEmpty('attached', open.length > 0 || questions.some(notSeen) ? attached : [])
 
 /** What needs work, and only a count of what passed: the assistant pays for every answer it reads. */
 function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, attached, preset, presets, language, fix_attempts: limit }, named = false, attempt = 0) {
@@ -135,11 +135,11 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: open.map(openQuestion),
     // What the assistant has to open to answer: every link costs tokens.
-    ...toOpen(open, attached),
+    ...toOpen(open, questions, attached),
     failed,
     // Rules, not answers. An answer with reasons decides over Jev's, which has none: a fail of Jev alone is an open question.
     passed: questions.filter((one) => !isOpen(one) && !notSeen(one) && !deciding(one).some((answer) => answer.result === 'fail')).length,
-    ...unlessEmpty('not_seen', questions.filter(notSeen).map(({ rule_id, title }) => ({ rule_id, title }))),
+    ...unlessEmpty('not_seen', questions.filter(notSeen).map(({ rule_id, rule_version, title, scope, question }) => ({ rule_id, rule_version, title, scope, question }))),
     ...(questions.some(passedOverJev) ? { passed_over_jev: questions.filter(passedOverJev).length } : {}),
     ...(questions.some((one) => live(one).some(byJev)) ? { judged_by: 'jev' } : {}),
     // With one preset in the account, nothing. The names only while the default preset is used and none was named: then the
@@ -173,6 +173,16 @@ const JEV_DOUBT = (count) => [
 const OVER_JEV = (count) => [`Your answers passed ${count === 1 ? '1 rule' : `${count} rules`} that Jev failed: say so in your report.`, `התשובות שלך העבירו ${count === 1 ? 'כלל אחד' : `${count} כללים`} ש-Jev הכשיל: לציין את זה בדיווח.`]
 const CANNOT_SEE = ['attached has the images and quoted posts of the posts: open each link before you answer about it. An image link works for 10 minutes; check again for a new one. If you cannot open one that a question is about, answer not_applicable with unseen: true.', 'ב-attached יש את התמונות והציוצים המצוטטים של הפוסטים: לפתוח כל קישור לפני שעונים עליו. קישור לתמונה פועל 10 דקות; בדיקה חוזרת נותנת קישור חדש. אם אי אפשר לפתוח משהו ששאלה עוסקת בו, לענות not_applicable עם unseen: true.']
 const NOT_SEEN = (count) => [`No judge could see the image or quoted post that ${count === 1 ? '1 rule is' : `${count} rules are`} about (not_seen): these are not checked. Tell the user to look at them.`, `אף שופט לא ראה את התמונה או את הציוץ המצוטט ש${count === 1 ? 'כלל אחד עוסק' : `${count} כללים עוסקים`} בהם (not_seen): הם לא נבדקו. לומר למשתמש להסתכל עליהם.`]
+/** With links to open: one line, the try first and the report only when it does not work, so that an assistant that still cannot see stops. */
+const SEE_NOW = (count, version, attempt) => {
+  const counted = attempt > 0 ? `, attempt ${attempt}` : ''
+  const rules = [count === 1 ? '1 rule is' : `${count} rules are`, count === 1 ? 'כלל אחד עוסק' : `${count} כללים עוסקים`]
+  return [
+    `No judge could see the image or quoted post that ${rules[0]} about (not_seen, with the question of each): these are not checked. Open the links in attached. If they open, answer these rules: call check_writing_rules with id, version ${version}${counted} and verdicts. If they still do not open, do not send unseen again: tell the user to look at them.`,
+    `אף שופט לא ראה את התמונה או את הציוץ המצוטט ש${rules[1]} בהם (not_seen, עם השאלה של כל כלל): הם לא נבדקו. לפתוח את הקישורים ב-attached. אם הם נפתחים, לענות על הכללים האלה: לשלוח לאותו כלי את המזהה, גרסה ${version}${counted} ו-verdicts. אם הם עדיין לא נפתחים, לא לשלוח שוב unseen: לומר למשתמש להסתכל עליהם.`
+  ]
+}
+const unseenStep = (unseen, attached, version, attempt) => (unseen ? [attached ? SEE_NOW(unseen.length, version, attempt) : NOT_SEEN(unseen.length)] : [])
 const JEV_ANSWERED = ['Jev, an outside service, gives a result with no reasons.', 'השופט החיצוני Jev נותן תוצאה בלי נימוקים.']
 
 /** The line after a new draft, for an account that has writing rules. */
@@ -242,7 +252,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...[doubts > 0 && JEV_DOUBT(doubts), attached && CANNOT_SEE].filter(Boolean))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
   if (overJev) pairs.push(OVER_JEV(overJev))
-  if (unseen) pairs.push(NOT_SEEN(unseen.length))
+  pairs.push(...unseenStep(unseen, attached, version, attempt))
   if (judgedBy) pairs.push(JEV_ANSWERED)
   if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed, and tell the user.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו, ולומר זאת למשתמש.'])
   pairs.push(...closingStep({ broken, asked: questions.length > 0, draftId, unfinished, unseen, attempt, left, same }))

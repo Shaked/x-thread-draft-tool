@@ -343,7 +343,14 @@ describe('Jev', () => {
     const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === media.rule_id ? { ...unseen, rule_version } : { rule_id, rule_version, result: 'pass' }))
     const { body, say } = await call('check_writing_rules', { id: draft.id, version, verdicts })
     expect(body).toMatchObject({ questions: [], failed: [], passed: questions.length - 1, not_seen: [{ rule_id: media.rule_id, title: 'Text and media match' }], next: 'report' })
-    expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen)')
+    expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen')
+    // The links come again with a rule that nobody saw, and so does its question, so that an assistant that can open them now answers it.
+    expect(body.attached).toHaveLength(1)
+    expect(say).toContain(`Open the links in attached. If they open, answer these rules: call check_writing_rules with id, version ${version} and verdicts.`)
+    const again = await call('check_writing_rules', { id: draft.id, attempt: 2 })
+    expect(again.body.not_seen).toEqual([{ rule_id: media.rule_id, rule_version: media.rule_version, title: 'Text and media match', scope: 'post', question: media.question }])
+    expect(again.body).toMatchObject({ attached: [{ post_id: 'p1' }], next: 'report' })
+    expect(again.say).toContain(`version ${version}, attempt 2 and verdicts. If they still do not open, do not send unseen again`)
     expect(say).not.toContain('Every rule passes')
     both(say)
     // Jev never sees an image: when it says that the rule does not apply to a post with one, that is not a pass either, even when it
@@ -367,7 +374,7 @@ describe('Jev', () => {
     expect(judged.questions.find((one) => one.rule_id === media.rule_id)).toEqual({ rule_id: media.rule_id, rule_version: media.rule_version, scope: 'post', question: media.question })
     // An assistant that cannot see it either says so.
     const blind = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ ...unseen, rule_version: media.rule_version }] })).body
-    expect(blind.not_seen).toEqual([{ rule_id: media.rule_id, title: 'Text and media match' }])
+    expect(blind.not_seen).toEqual([{ rule_id: media.rule_id, rule_version: media.rule_version, title: 'Text and media match', scope: 'post', question: media.question }])
     // A judge that can see it settles the rule.
     const seen = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id: media.rule_id, rule_version: media.rule_version, result: 'pass' }] })).body
     expect(seen).toMatchObject({ passed: questions.length, next: 'done' })
