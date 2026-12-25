@@ -10,4 +10,4 @@ Screenshot: not needed, no page changes; only what a rule check gives an AI app
 
 ## Technical details
 
-Implements docs/plans/rule-check-judges.md Task 7. Seen in production on 2026-12-25 after PR 1108: a draft whose picture rule was stored as `not_seen` got `questions: []`, no `attached` and `next: report`. `shortCheck` in `server/mcp/rules-tools.js` now passes `attached` on also when a rule is in `not_seen`, each `not_seen` item has `rule_version`, and the text adds a line to open the links and answer. `next` stays `report`. Not tried in a real AI app.
+Implements docs/plans/rule-check-judges.md Task 7. Seen in production on 2026-12-25 after PR 1108: a draft whose picture rule was stored as `not_seen` got `questions: []`, no `attached` and `next: report`. `shortCheck` in `server/mcp/rules-tools.js` now passes `attached` on also when a rule is in `not_seen`, each `not_seen` item has `rule_version`, `scope` and `question`, and the text says to open the links and answer, or to tell the user when they still do not open. `next` stays `report`. Not tried in a real AI app.
