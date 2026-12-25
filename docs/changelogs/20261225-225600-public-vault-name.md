@@ -3,7 +3,7 @@
 - The jobs looked for the small 1Password vault under a name it does not have, so they stopped. They now use its real name.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1115
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1130
 
 ## Technical details
 
