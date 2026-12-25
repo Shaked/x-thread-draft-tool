@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
 import { categoriesOf, categoryLabel } from '../utils/writingRules/form'
 import { inPreset, onlyInDefault, presetChanges, presetNameProblem, presetNamed, RULE_LIMITS } from '../utils/writingRules/format'
-import { raiseKeptVersion } from '../utils/writingRules/unsaved'
 import Button from '../ui/Button'
 import Checkbox from '../ui/Checkbox'
 import { useConfirm } from '../ui/Dialog'
@@ -21,7 +20,8 @@ const OF_OTHER = 'A draft with this preset is checked with the ticked rules; a r
 
 /**
  * Makes a preset, or changes the one called `preset`: its name, and which rules are in it, all at once. `presets` is every preset of
- * the account, the default one first. `onReload` reads the rules again after a change made elsewhere.
+ * the account, the default one first. `onReload` reads the rules again after a change made elsewhere. A rule form with unsaved
+ * text is not told of the new version of its rule: it holds the presets of the rule too, so it has to ask before it saves over them.
  */
 export default function WritingRulePreset({ rules, presets, preset, listPath, onReload }) {
   const toast = useToast()
@@ -46,16 +46,15 @@ export default function WritingRulePreset({ rules, presets, preset, listPath, on
   const send = async (work, done, otherwise) => {
     setBusy(true)
     try {
-      for (const one of await work()) raiseKeptVersion(one.id, one.version)
+      await work()
       toast({ message: done, tone: 'success' })
       navigate(listPath)
     } catch (failed) {
       setBusy(false)
       // A long save goes in several requests: the first ones can be saved when a later one is not.
-      for (const one of failed.saved ?? []) raiseKeptVersion(one.id, one.version)
       if (failed.saved?.length > 0) {
-        toast({ message: 'Only part of the preset was saved. Look at it again.', tone: 'danger' })
-        onReload()
+        toast({ message: 'Only part of the preset was saved. Open it from the rules page and look at it again.', tone: 'danger' })
+        navigate(listPath)
       } else if (failed.status === 412 || failed.status === 404) {
         toast({ message: 'Your rules changed elsewhere. Look at the preset again.', tone: 'danger' })
         onReload()

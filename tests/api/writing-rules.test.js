@@ -235,11 +235,14 @@ describe('presets', () => {
     const [{ id }] = (await kept()).filter((entry) => entry.name === 'X Hebrew')
     const draft = await draftOf(alice, id)
     const done = await change({ save: [{ id: two.id, version: 1, presets: ['x hebrew'] }], presets: { save: [{ name: 'X עברית', from: 'X HEBREW' }] } })
-    expect(done.saved).toMatchObject([{ id: two.id, presets: ['X עברית'], version: 2 }])
+    expect(done.saved[0]).toMatchObject({ id: two.id, presets: ['X עברית'], version: 2 })
     expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length], ['X עברית', 2], ['LinkedIn', 1]])
-    // A rule that only follows the new name keeps its version and its answers: nothing a check reads has changed.
-    expect(await find(one.id)).toMatchObject({ presets: ['X עברית', 'LinkedIn'], version: 1 })
-    expect(await answers()).toMatchObject([{ rule_ref: one.id }])
+    // A rule that only follows the new name keeps its answers, at its new version: nothing a check reads has changed.
+    expect(done.saved.map((rule) => rule.id)).toEqual([two.id, one.id])
+    expect(await find(one.id)).toMatchObject({ presets: ['X עברית', 'LinkedIn'], version: 2 })
+    expect((await db.pg.query('select rule_ref, rule_version from draft_rule_verdicts')).rows).toEqual([{ rule_ref: one.id, rule_version: 2 }])
+    // A save from before the rename would bring the old name back: it is refused.
+    expect(await change({ save: [{ id: one.id, version: 1, presets: ['X Hebrew'] }] })).toMatchObject({ status: 412 })
     expect((await db.pg.query('select rules_preset from drafts where id = $1', [draft])).rows[0].rules_preset).toBe(id)
     expect(await change({ presets: { save: [{ name: 'linkedin', from: 'X עברית' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
     expect(await change({ presets: { save: [{ name: 'Blog', from: 'Nothing' }] } })).toMatchObject({ status: 404 })
@@ -279,7 +282,7 @@ describe('presets', () => {
     const two = await make({ presets: ['A'] })
     const swapped = await change({ presets: { save: [{ name: 'B', from: 'A' }, { name: 'A' }], delete: ['A'] } })
     expect(swapped.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length + 1], ['B', 1]])
-    expect(await find(two.id)).toMatchObject({ presets: ['B'], version: 1 })
+    expect(await find(two.id)).toMatchObject({ presets: ['B'], version: 2 })
   })
 
   it('takes a rule saved under the new name together with the rename, and refuses a name that another preset had before', async () => {
@@ -288,8 +291,22 @@ describe('presets', () => {
     await change({ presets: { save: [{ name: 'Taken' }] } })
     const done = await change({ save: [{ id: two.id, presets: ['New'] }], presets: { save: [{ name: 'New', from: 'Old' }] } })
     expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length], ['New', 2], ['Taken', 0]])
-    expect(await find(one.id)).toMatchObject({ presets: ['New'], version: 1 })
+    expect(await find(one.id)).toMatchObject({ presets: ['New'], version: 2 })
     expect(await change({ save: [{ id: two.id, presets: ['Taken'] }], presets: { save: [{ name: 'Taken', from: 'New' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
+  })
+
+  it('keeps a preset from before the list when its last rule leaves it, and does not take it for a new name', async () => {
+    const old = (name, position) => db.pg.query('insert into writing_rules (user_id, body, position) values ($1, $2, $3) returning id', [alice.id, JSON.stringify(words({ description: '', scope: 'post', severity: 'warning', examples: [], presets: [name] })), position])
+    const { rows: [{ id }] } = await old('L', 1)
+    await old('X', 2)
+    // Another rule changes while X is renamed to L, which a rule had before: a clash, not a merge.
+    expect(await change({ save: [{ id, title: 'New title' }], presets: { save: [{ name: 'L', from: 'X' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
+    // The last rule leaves L and L gets a new name, in one request.
+    const done = await change({ save: [{ id, presets: [] }], presets: { save: [{ name: 'M', from: 'L' }] } })
+    expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length + 1], ['M', 0], ['X', 1]])
+    const { rows: [{ id: other }] } = await old('K', 3)
+    await change({ save: [{ id: other, presets: [] }] })
+    expect((await presets()).map((entry) => entry.name)).toEqual(['Default', 'M', 'X', 'K'])
   })
 
   it('counts a change of presets in the 20 of a request, and stops at 30 presets only when one is added', async () => {
