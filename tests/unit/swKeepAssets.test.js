@@ -21,15 +21,15 @@ function memoryCaches() {
       delete: async (request) => store.delete(urlOf(request))
     }
   }
-  return { open, keys: async () => [...stores.keys()], stores }
+  return { open, keys: async () => [...stores.keys()], delete: async (name) => stores.delete(name), stores }
 }
 
-let caches, listeners, network
+let caches, listeners, network, self
 beforeEach(() => {
   caches = memoryCaches()
   listeners = {}
   network = vi.fn(async () => file('from the host'))
-  const self = { location: { origin: ORIGIN }, addEventListener: (type, fn) => { listeners[type] = fn } }
+  self = { location: { origin: ORIGIN }, addEventListener: (type, fn) => { listeners[type] = fn } }
   new Function('self', 'caches', 'fetch', readFileSync('public/sw-keep-assets.js', 'utf8'))(self, caches, network)
 })
 
@@ -65,6 +65,51 @@ describe('sw-keep-assets', () => {
     await install()
     expect(caches.stores.get('kept-assets').size).toBe(0)
     expect(await (await ask('/assets/index-b.js')).response.text()).toBe('from the host')
+  })
+
+  // Sentry X-THREAD-DRAFT-TOOL-7: the admin file was in no saved copy, and the next deploy removed it from the host.
+  describe('files that load later', () => {
+    const LATER_FILES = { all: ['/assets/monitoringClients-a.js'], admin: ['/assets/AdminLayout-a.js', '/assets/AdminLayout-a.css'] }
+    const saved = () => [...(caches.stores.get('later-assets')?.keys() ?? [])]
+    const host = (user, assets = {}) => async (path) => {
+      if (path === '/api/auth/me') return Response.json({ user })
+      return assets[path]?.() ?? file(path)
+    }
+
+    it.each([
+      ['the admin', { role: 'admin' }, [...LATER_FILES.all, ...LATER_FILES.admin]],
+      ['another person', { role: 'user' }, LATER_FILES.all],
+      ['nobody signed in', null, LATER_FILES.all]
+    ])('saves them for %s', async (_who, user, files) => {
+      self.LATER_FILES = LATER_FILES
+      network.mockImplementation(host(user))
+      await install()
+      expect(saved()).toEqual(files.map((path) => ORIGIN + path))
+      expect(network.mock.calls.flat().filter((path) => /AdminLayout/.test(path)).length > 0).toBe(user?.role === 'admin')
+    })
+
+    it('answers the admin file of the old build after the next build is installed and the host dropped it', async () => {
+      self.LATER_FILES = LATER_FILES
+      network.mockImplementation(host({ role: 'admin' }))
+      await install()
+      self.LATER_FILES = { admin: ['/assets/AdminLayout-b.js'] }
+      await install()
+      network.mockClear()
+      for (const name of ['a', 'b']) expect(await (await ask(`/assets/AdminLayout-${name}.js`)).response.text()).toBe(`/assets/AdminLayout-${name}.js`)
+      expect(network).not.toHaveBeenCalled()
+      expect(saved()).toEqual([`${ORIGIN}/assets/AdminLayout-b.js`])
+    })
+
+    it('installs without the files that are blocked, gone, or answered with the page', async () => {
+      self.LATER_FILES = LATER_FILES
+      network.mockImplementation(host({ role: 'admin' }, {
+        '/assets/monitoringClients-a.js': () => Promise.reject(new TypeError('Failed to fetch')),
+        '/assets/AdminLayout-a.css': () => file('<!doctype html>', 'text/html'),
+        '/assets/AdminLayout-a.js': () => new Response('gone', { status: 404 })
+      }))
+      await expect(install()).resolves.toBeUndefined()
+      expect(saved()).toEqual([])
+    })
   })
 
   it('drops kept files after a week', async () => {

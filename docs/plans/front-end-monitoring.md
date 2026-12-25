@@ -22,8 +22,8 @@ capture stay off.
 
 ## How it works
 - `src/utils/monitoring.js` starts after the page has loaded and only on the two deployed hosts. It keeps errors from
-  before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file, which the
-  service worker does not store: a blocker that stops it must not stop the service worker.
+  before that and hands them over. `src/utils/monitoringClients.js` holds both SDKs in their own file. The
+  service worker saves it only if it can (`public/sw-keep-assets.js`): a blocker that stops it must not stop the service worker.
 - The addresses in `.env.production` are public: they accept reports and read nothing.
 - Source maps are public, like this repository. Sentry reads them from the site, so no upload and no secret is needed.
 - To try it locally: `VITE_MONITORING_ENV=test npm run build && npx vite preview`. The reports go to the environment `test`.

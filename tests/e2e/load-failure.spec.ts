@@ -34,8 +34,8 @@ test.afterAll(async () => {
 })
 
 // The admin's browser. `missing` names the built file (a regular expression on its path) that answers index.html.
-async function openAsAdmin(browser: Browser, size: { width: number; height: number }, missing: RegExp) {
-  const context = await browser.newContext({ viewport: size, serviceWorkers: 'block' })
+async function openAsAdmin(browser: Browser, size: { width: number; height: number }, missing: RegExp, serviceWorkers: 'allow' | 'block' = 'block') {
+  const context = await browser.newContext({ viewport: size, serviceWorkers })
   await context.addCookies([{ name: 'xt_session', value: adminCookie, url: BASE }])
   // Writes are checked against the app origin; reads go to the real API untouched.
   await context.route(`${ORIGIN}/api/**`, async (route) => {
@@ -57,6 +57,28 @@ async function openMenu(page: Page) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click()
   await expect(page.locator('#app-menu')).toBeVisible()
 }
+
+// Sentry X-THREAD-DRAFT-TOOL-7: the phone opened its saved copy of the app three minutes after a deploy. The saved copy did not hold
+// the admin file and the host no longer had it, so the page had to load again. Nothing opened the admin pages before the deploy here.
+test('the admin area opens from the saved copy of the app after a deploy, without loading the page again', async ({ browser }) => {
+  const { context, page } = await openAsAdmin(browser, SIZES[0], /\/never\//, 'allow')
+  try {
+    await page.goto(`${BASE}/`)
+    await page.evaluate(async () => { await navigator.serviceWorker.ready })
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+    // The deploy: the host has no file of this build any more.
+    await context.route(/\/assets\//, (route) => route.fulfill({ status: 404, contentType: 'text/plain', body: 'gone' }))
+    await page.reload()
+    await openMenu(page)
+    await page.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true })
+    await page.locator('#app-menu').getByRole('link', { name: /^Admin/ }).first().click()
+    await expect(page.getByRole('heading', { name: 'Statistics', level: 2 })).toBeVisible()
+    expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed), 'the page did not load again').toBe(true)
+    expect(await page.evaluate(() => sessionStorage.getItem('xt-start-failed'))).toBeNull()
+  } finally {
+    await context.close()
+  }
+})
 
 for (const size of SIZES) {
   test(`admin area at ${size.name} px: a missing admin file opens the admin by itself once the new one is there`, async ({ browser }) => {
