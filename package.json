@@ -58,7 +58,7 @@
     "@axe-core/playwright": "4.14.1",
     "@electric-sql/pglite": "^0.5.15",
     "@eslint/js": "^9.39.5",
-    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "4.3.5",
