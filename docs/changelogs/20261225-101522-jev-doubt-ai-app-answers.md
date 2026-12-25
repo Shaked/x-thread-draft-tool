@@ -5,7 +5,7 @@
 - The decision trees of a rule check are on a whiteboard, linked from the README.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1098
 Use: Ask your AI app to check a draft with Jev. For a rule Jev does not pass it should answer the rule itself, then fix or tell you why it passes.
 Screenshot: not needed, only what AI apps get changed
 
