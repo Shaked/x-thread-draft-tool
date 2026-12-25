@@ -5,7 +5,7 @@
 - When X does not give the words of a post, Jev is told only that a post is quoted, as before.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1109
 Use: Open a draft that quotes a post, tap Check rules, and tap Judge.
 Screenshot: ![Check rules says that Jev gets the quoted posts, at 390 px](img/20261225-184500-jev-reads-quoted-posts.png)
 
