@@ -4,7 +4,7 @@
 - The app is told to open them first and to answer the rule itself, instead of asking you to look.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1111
 Use: Ask your AI app to check a draft whose picture rule was reported as not seen.
 Screenshot: not needed, no page changes; only what a rule check gives an AI app
 
