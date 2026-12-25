@@ -43,6 +43,17 @@ describe('OpenAPI parity', () => {
     expect(stale).toEqual([])
   })
 
+  it('documents the settings of a preset where they are sent and answered, so a client made from the document can use them', () => {
+    const json = (operation, part) => (part === 'request' ? operation.requestBody : operation.responses[200]).content['application/json'].schema.properties
+    const rules = OPENAPI.paths['/writing-rules']
+    const item = json(rules.patch, 'request').presets.properties.save.items
+    expect(item.additionalProperties).toBe(false)
+    expect(Object.keys(item.properties).sort()).toEqual(['fix_attempts', 'from', 'language', 'name'])
+    for (const shown of [json(rules.get).presets, json(rules.patch).presets, { items: { properties: json(OPENAPI.paths['/writing-rules/check'].post) } }, { items: { properties: json(OPENAPI.paths['/drafts/{id}/rule-check'].get) } }]) expect(shown.items.properties).toMatchObject({ language: expect.anything(), fix_attempts: expect.anything() })
+    // The answer of attaching a preset has no settings.
+    expect(json(OPENAPI.paths['/drafts/{id}/rule-check/preset'].put).fix_attempts).toBeUndefined()
+  })
+
   it('serves a parseable OpenAPI 3.1 document publicly and cacheably', async () => {
     const res = await openapiDocument()
     expect(res.status).toBe(200)

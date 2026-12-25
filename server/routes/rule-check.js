@@ -9,7 +9,7 @@ import { canonicalId, openDraft, readValues } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { marksOf } from '../../src/utils/markAnchor.js'
 import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRules/engine.js'
-import { RULE_LIMITS } from '../../src/utils/writingRules/format.js'
+import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
@@ -103,9 +103,15 @@ async function openCheck(session, stored, preset, run = query) {
   return { stored, draft, rules, ...presetNote(chosen), questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) }
 }
 
-/** What a check says about presets: the one it used, and with more than one in the account every name, the default one first. */
+/**
+ * What a check says about presets: the one it used, and with more than one in the account every name, the default one first. With it
+ * the settings of that preset for an AI app: the language of the writing when it has one, and how many times to fix and check again.
+ */
 function presetNote({ preset, list }) {
-  return { preset: preset.name, ...(list.length > 1 ? { presets: list.map((one) => one.name) } : {}) }
+  return {
+    preset: preset.name, ...(list.length > 1 ? { presets: list.map((one) => one.name) } : {}),
+    ...(preset.language ? { language: preset.language } : {}), fix_attempts: preset.fix_attempts ?? DEFAULT_FIX_ATTEMPTS
+  }
 }
 
 /** GET /api/drafts/:id/rule-check/preset: the preset the draft is attached to. Works for a locked draft too, which the browser checks. */
@@ -116,7 +122,8 @@ async function readPreset({ request, params }) {
   refuseUnlessOn(rows[0])
   const kept = await openPresets(session, rows[0].rules)
   const chosen = presetRules(await openRules(session, rows[0].rules), kept, kept.find((one) => one.id !== undefined && one.id === rows[0].rules_preset)?.name)
-  return json({ draft_id: params.id, ...presetNote(chosen) })
+  const { preset, presets } = presetNote(chosen)
+  return json({ draft_id: params.id, preset, ...(presets ? { presets } : {}) })
 }
 
 /** PUT /api/drafts/:id/rule-check/preset with { preset }: attaches the draft to a preset, so every later check uses its rules. */
@@ -196,13 +203,13 @@ function shownAnswer(answer, question, draft) {
 }
 
 /** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
-async function checkAnswer(session, { stored, draft, rules, questions, preset, presets }, verdicts) {
+async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts) {
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
   const answered = questions.map((question) => ({ ...question, answers: verdicts.filter((one) => one.rule_ref === question.rule_id).map((one) => shownAnswer(one, question, draft)) }))
   const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
   const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
-  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}) })
+  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
 }
 
 async function openVerdicts(session, draftId, verdicts, run = query) {
