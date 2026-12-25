@@ -1,6 +1,7 @@
 # One key stays in GitHub, on purpose
 
-- The automatic jobs now take their keys from 1Password, except the one that lets the tests open a protected preview. That one stays in GitHub, and the reason is written down.
+- The automatic jobs now take their keys from 1Password, except the one that lets the tests open a protected preview.
+- That one stays in GitHub, and the reason is written down.
 
 Area: Security
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1137
