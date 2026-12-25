@@ -80,7 +80,7 @@ const ANSWER = { rule_id: RULE_ID, rule_version: { type: 'integer', description:
 const SHOWN_RESULT = { type: 'string', enum: [...ANSWER.result.enum, 'unsure'], description: 'unsure comes only from jev. It is not a pass, and the question stays in unanswered.' }
 const PROBABILITY = { type: ['number', 'null'], description: 'Only from jev: how likely the answer is yes, from 0 to 1. 0.7 and up is pass, 0.3 and down is fail, between is unsure.' }
 const JUDGE_ON = { type: 'boolean', description: 'true when this server can ask jev.' }
-const ASK_JEV = { type: 'boolean', description: 'true: ask jev, an outside service, to answer the questions now. The text of the posts, of the questions and of the descriptions of their rules is sent to TypeSafe.' }
+const ASK_JEV = { type: 'boolean', description: 'true: ask jev, an outside service, to answer the questions now. The text of the posts, of the posts they quote from X, of the questions and of the descriptions of their rules is sent to TypeSafe.' }
 const JUDGE_FAILS = {
   413: { description: 'The body is over 1 MB, or it is too much for jev at once (code too_long_to_judge).', content: errorContent() },
   429: { description: 'The daily limit of jev is reached, for this account or for the whole app (code judge_limit).', content: errorContent() },
@@ -91,7 +91,7 @@ const RULE_FAILURE = {
   type: 'object',
   properties: {
     post_id: { type: ['string', 'null'], description: 'A post that the rule covers. null only for a rule about the whole thread.' },
-    evidence: { type: 'string', maxLength: 1000, description: 'The exact words of the post, or empty when there is nothing to quote.' },
+    evidence: { type: 'string', maxLength: 1000, description: 'Words copied from the post, or empty when there is nothing to quote. Words that are not in the post are not stored: the answer still counts.' },
     feedback: { type: 'string', minLength: 1, maxLength: 1000, description: 'What to change.' }
   }
 }
@@ -107,7 +107,7 @@ const RULE_ANSWER = {
   type: 'object',
   properties: {
     judge: JUDGE, rule_version: { type: 'integer' }, result: SHOWN_RESULT, probability: PROBABILITY, failures: { type: 'array', items: RULE_FAILURE, description: 'Always empty from jev, which has no words: look at posts.' }, answered_at: { type: 'string', format: 'date-time' },
-    unseen: { type: 'boolean', description: 'Only true: this judge could not see the image or quoted post that the rule is about, so the rule is not checked there. jev never sees them: its answer has this when it skipped (not_applicable) a post that has one, also when it passed the other posts. When no current answer comes from a judge that could see, nobody checked the rule: tell the user to look.' },
+    unseen: { type: 'boolean', description: 'Only true: this judge could not see the image or quoted post that the rule is about, so the rule is not checked there. jev sees no image, and a quoted post only when X gave its words: its answer has this when it skipped (not_applicable) a post with an image or with a quoted post it did not read, also when it passed the other posts. When no current answer comes from a judge that could see, nobody checked the rule: tell the user to look.' },
     overruled: { type: 'boolean', description: 'Only on a current answer of jev, and only true: a current answer with reasons, from an AI app or a person, decides this question, so this one is not counted.' },
     status: { type: 'string', enum: ['current', 'partial', 'outdated'], description: 'outdated: the posts or the rule changed since. partial, only from jev: some posts of the rule have no current result, or were judged next to posts that changed since. posts has the results whose own post is the same. Judge the whole draft again to get current.' },
     posts: { type: ['array', 'null'], description: 'The result of each post of a current answer.', items: { type: 'object', properties: { post_id: { type: 'string' }, result: SHOWN_RESULT, probability: PROBABILITY } } }
@@ -846,7 +846,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/rule-check/judge': {
       post: {
-        summary: 'Ask jev, an outside yes or no judge, to answer the questions of a check now, and get the whole check back. It answers with a probability and no words. The text of the posts that the questions are about, of the questions and of the descriptions of their rules, is sent to TypeSafe; pictures, the title and who you are, never. With post_id only that post is sent and judged, and the results of the other posts stay. At most 200 requests to jev a day for an account; a long thread or many rules can take a few.',
+        summary: 'Ask jev, an outside yes or no judge, to answer the questions of a check now, and get the whole check back. It answers with a probability and no words. The text of the posts that the questions are about, of the posts they quote from X (read from X by their address), of the questions and of the descriptions of their rules, is sent to TypeSafe; pictures, the title and who you are, never. With post_id only that post is sent and judged, and the results of the other posts stay. At most 200 requests to jev a day for an account; a long thread or many rules can take a few.',
         security: BEARER,
         parameters: [ID],
         requestBody: {

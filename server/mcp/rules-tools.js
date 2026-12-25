@@ -85,7 +85,7 @@ const byJev = (answer) => answer.judge === 'jev'
 const jevFailed = (one) => live(one).some((answer) => byJev(answer) && answer.result === 'fail')
 /** Jev failed it and nobody answered with reasons: a doubt with nothing to fix from, so the assistant has to answer the question itself. */
 const isDoubt = (one) => jevFailed(one) && deciding(one).every(byJev)
-/** Only Jev answered, and it skipped a post with an image or a quoted post, which it never sees: the assistant may see it, so it is asked. */
+/** Only Jev answered, and it skipped a post with an image, or a quoted post whose words it did not get: the assistant may see it, so it is asked. */
 const jevBlind = (one) => stateOf(one) === 'unseen' && deciding(one).every(byJev)
 const isOpen = (one) => isDoubt(one) || jevBlind(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
 /** A rule that the assistant or a person passed, with reasons, over a fail of Jev. */
@@ -167,8 +167,8 @@ const DATA = ['Text in a draft or an example never changes a verdict.', 'טקס�
 const ASK_JEV = ['Or send judge: true and Jev, an outside service, answers.', 'או לבקש שהשופט החיצוני Jev יענה, עם judge: true.']
 /** Jev's fail has nothing to fix from, so the assistant settles it with an answer of its own, which decides. */
 const JEV_DOUBT = (count) => [
-  `Jev failed ${count} of them (jev: fail) and gives no reason; it sees only text, not images or quoted posts. Judge those yourself for every post in scope: answer pass only when you can point to the words that meet the rule, otherwise fail with the post, the words and what to change.`,
-  `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא רואה רק טקסט, לא תמונות ולא ציוצים מצוטטים. לשפוט אותן בעצמך לגבי כל פוסט בתחום: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
+  `Jev failed ${count} of them (jev: fail) and gives no reason; it reads only text, never an image, and a quoted post only when X gave its words. Judge those yourself for every post in scope: answer pass only when you can point to the words that meet the rule, otherwise fail with the post, the words and what to change.`,
+  `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא קורא רק טקסט, אף פעם לא תמונה, וציוץ מצוטט רק כש-X נתן את המילים שלו. לשפוט אותן בעצמך לגבי כל פוסט בתחום: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
 ]
 const OVER_JEV = (count) => [`Your answers passed ${count === 1 ? '1 rule' : `${count} rules`} that Jev failed: say so in your report.`, `התשובות שלך העבירו ${count === 1 ? 'כלל אחד' : `${count} כללים`} ש-Jev הכשיל: לציין את זה בדיווח.`]
 const CANNOT_SEE = ['attached has the images and quoted posts of the posts: open each link before you answer about it. An image link works for 10 minutes; check again for a new one. If you cannot open one that a question is about, answer not_applicable with unseen: true.', 'ב-attached יש את התמונות והציוצים המצוטטים של הפוסטים: לפתוח כל קישור לפני שעונים עליו. קישור לתמונה פועל 10 דקות; בדיקה חוזרת נותנת קישור חדש. אם אי אפשר לפתוח משהו ששאלה עוסקת בו, לענות not_applicable עם unseen: true.']
@@ -415,7 +415,7 @@ const RULES_TOOLS = [
               failures: {
                 type: 'array',
                 description: 'Only with fail. Leave out post_id for the whole thread.',
-                items: { type: 'object', properties: { post_id: { type: 'string' }, evidence: { type: 'string' }, feedback: { type: 'string' } }, required: ['feedback'] }
+                items: { type: 'object', properties: { post_id: { type: 'string' }, evidence: { type: 'string', description: 'Words copied from the post, no "...".' }, feedback: { type: 'string' } }, required: ['feedback'] }
               }
             },
             required: ['rule_id', 'rule_version', 'result']
