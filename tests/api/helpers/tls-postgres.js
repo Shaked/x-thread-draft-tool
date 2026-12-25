@@ -56,7 +56,10 @@ function serve(socket, pg, seen) {
 export async function startTlsPostgres({ cert, key, pg }) {
   const seen = { tlsRequests: 0, passwords: [] }
   const secureContext = tls.createSecureContext({ cert, key })
+  const open = new Set()
   const server = net.createServer((raw) => {
+    open.add(raw)
+    raw.on('close', () => open.delete(raw))
     raw.on('error', () => {})
     raw.once('data', (first) => {
       // Like Neon, it refuses a client that does not ask for TLS.
@@ -67,5 +70,9 @@ export async function startTlsPostgres({ cert, key, pg }) {
     })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { port: server.address().port, seen, close: () => new Promise((resolve) => server.close(resolve)) }
+  const close = () => new Promise((resolve) => {
+    server.close(resolve)
+    for (const socket of open) socket.destroy()
+  })
+  return { port: server.address().port, seen, close }
 }

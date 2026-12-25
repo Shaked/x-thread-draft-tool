@@ -36,6 +36,7 @@ async function runApp({ certificate, trusted }) {
   const server = await startTlsPostgres({ ...certificate, pg })
   servers.push(server)
   const { stdout, stderr } = await promisify(execFile)(process.execPath, [APP], {
+    timeout: 4000, // below the test's own 5 s, so an app that hangs is stopped and the clean-up runs
     env: {
       PATH: process.env.PATH,
       DATABASE_URL: `postgresql://app:db-password@localhost:${server.port}/app?sslmode=require`,
