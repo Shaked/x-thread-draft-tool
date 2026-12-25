@@ -5,7 +5,7 @@
 - The check also lists each quoted post, so the app knows what to open.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1108
 Use: Ask your AI app to check a draft that has pictures. It should open them and answer the picture rules itself.
 Screenshot: not needed, no page changes; only what a rule check gives an AI app
 
