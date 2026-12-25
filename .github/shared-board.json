@@ -1,0 +1,5 @@
+{
+  "except": {
+    "vault": "Shaked, 2026-12-25: VERCEL_AUTOMATION_BYPASS_SECRET stays a GitHub secret, the only stored copy of a vault value here. The smoke and image tests start on a deployment and run the deployed commit's own files, which cannot read 1Password. The key only opens this project's protected previews. Every other secret is read from the vault public-repos on main."
+  }
+}
