@@ -25,8 +25,7 @@ description: ${JSON.stringify(DESCRIPTION)}
 
 # X thread drafts
 
-For writing, editing, reviewing, sharing or marking as published a thread of posts for X/Twitter
-(one service), in English or Hebrew.
+For writing, editing, reviewing, sharing or marking as published a thread of posts for X/Twitter, in English or Hebrew.
 A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a טיוטה.
 
 ## Rules for posts
@@ -45,7 +44,7 @@ A post is a tweet (ציוץ, פוסט), a thread is a שרשור, a draft is a �
    propose shorter text as before and after, as block quotes.
 3. Review: \`get_draft\` and \`export_draft\` (numbered). List problems and a fix for each.
    \`list_drafts\` returns summaries; pass detail full only when you need the posts.
-4. Share: \`create_share_link\` makes read links. A link works once and expires after 1 hour; with one_time false it works until it expires. \`revoke_share_link\` stops a link (or all).
+4. Share: \`create_share_link\` makes read links. A link works once, for 1 hour (one_time false: until it expires). \`revoke_share_link\` stops a link (or all).
 5. Publish: \`publish_draft\` only marks the draft as published in this app. It posts nothing to
    X/Twitter, and it deletes the draft's images. Call it, or \`delete_draft\`, only after the user has
    confirmed in a later message.
@@ -114,9 +113,9 @@ Fix all marks of a post in one \`update_post\` and list their ids in resolve_mar
 
 ## Writing rules
 
-If the connector has \`get_writing_rules\`: call it before writing, with the preset that fits (such as an X thread in Hebrew).
-After saving, call \`check_writing_rules\` with it (kept on the draft), fix what fails without asking, and check once more.
-לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק איתו, לתקן בלי לשאול ולבדוק שוב.
+If the connector has \`get_writing_rules\`: call it before writing, with the preset that fits, and write in its language.
+After saving, call \`check_writing_rules\` with that preset and fix what fails without asking; check again with attempt until all pass or the result says stop.
+לקרוא את הכללים עם ה-preset המתאים ולכתוב בשפה שלו; אחרי שמירה לבדוק, לתקן בלי לשאול ולבדוק שוב עם attempt עד שהכול עובר או שהתשובה עוצרת.
 
 ## Hebrew and RTL
 
@@ -124,7 +123,6 @@ After saving, call \`check_writing_rules\` with it (kept on the draft), fix what
   No transliteration, no added niqqud.
 - Tool names, ids and JSON stay in ASCII.
 - The app counts UTF-16 units. Each Hebrew letter and each vowel mark counts 1, a simple emoji counts 2.
-  Links and some emoji can count differently on X.
 
 ## Prompts
 

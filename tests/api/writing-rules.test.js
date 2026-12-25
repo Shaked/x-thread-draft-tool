@@ -185,7 +185,9 @@ describe('changing', () => {
     [{ saves: [] }, 'Body takes only save, delete and presets'],
     [{ presets: [] }, 'presets takes only save and delete'],
     [{ presets: { save: [{ name: ' ' }] } }, 'presets.save[0].name: Give the preset a name.'],
-    [{ presets: { save: [{ name: 'A', to: 'B' }] } }, 'presets.save[0] takes only name and from'],
+    [{ presets: { save: [{ name: 'A', to: 'B' }] } }, 'presets.save[0] takes only name, from, language, fix_attempts'],
+    [{ presets: { save: [{ name: 'A', language: 'Hebrew!' }] } }, 'presets.save[0].language must be a language tag such as he or en, or null'],
+    [{ presets: { save: [{ name: 'A', fix_attempts: 11 }] } }, 'presets.save[0].fix_attempts must be a whole number from 0 to 10, or null'],
     [{ presets: { delete: ['*'] } }, 'presets.delete[0]: This name is not allowed.'],
     [{ save: ['a'] }, 'save[0] must be an object'],
     [{ save: [{ id: 'default:nothing', enabled: false }] }, 'save[0].id must be the id of a writing rule'],
@@ -323,6 +325,18 @@ describe('presets', () => {
     expect(await presets()).toHaveLength(32)
     expect((await change({ presets: { delete: ['Old 0'] } })).status).toBe(200)
     expect(await presets()).toHaveLength(31)
+  })
+})
+
+describe('the settings of a preset', () => {
+  it('keeps a language and a number of fixes on a preset, the default one too, through a rename, and null takes one off', async () => {
+    const made = await change({ presets: { save: [{ name: 'X Hebrew', language: ' HE ', fix_attempts: 5 }, { name: 'default', fix_attempts: 0 }] } })
+    expect(made.presets).toEqual([{ name: 'Default', rules: expect.any(Number), default: true, fix_attempts: 0 }, { name: 'X Hebrew', rules: 0, language: 'he', fix_attempts: 5 }])
+    // A save with only a name changes nothing of an existing preset.
+    expect((await change({ presets: { save: [{ name: 'x hebrew' }] } })).presets[1]).toEqual({ name: 'X Hebrew', rules: 0, language: 'he', fix_attempts: 5 })
+    const renamed = await change({ presets: { save: [{ name: 'X עברית', from: 'X Hebrew', fix_attempts: null }, { name: 'Main', from: 'Default', language: 'en-GB' }] } })
+    expect(renamed.presets).toEqual([{ name: 'Main', rules: expect.any(Number), default: true, language: 'en-gb', fix_attempts: 0 }, { name: 'X עברית', rules: 0, language: 'he' }])
+    expect((await send('GET')).presets).toEqual(renamed.presets)
   })
 })
 

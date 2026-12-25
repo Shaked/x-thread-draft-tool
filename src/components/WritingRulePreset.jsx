@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { writingRulesApi } from '../utils/api'
 import { categoriesOf, categoryLabel } from '../utils/writingRules/form'
-import { inPreset, onlyInDefault, presetChanges, presetNameProblem, presetNamed, RULE_LIMITS } from '../utils/writingRules/format'
+import { DEFAULT_FIX_ATTEMPTS, MAX_FIX_ATTEMPTS, inPreset, onlyInDefault, presetChanges, presetNameProblem, presetNamed, RULE_LIMITS } from '../utils/writingRules/format'
 import Button from '../ui/Button'
 import Checkbox from '../ui/Checkbox'
 import { useConfirm } from '../ui/Dialog'
@@ -12,10 +12,13 @@ import Input from '../ui/Input'
 import Page from '../ui/Page'
 import PageHeader from '../ui/PageHeader'
 import Section from '../ui/Section'
+import Select from '../ui/Select'
 import Stack from '../ui/Stack'
 import { useToast } from '../ui/Toast'
 
 const OF_DEFAULT = 'A draft with no other preset is checked with the ticked rules; a rule in no other preset stays ticked.'
+const LANGUAGES = [{ value: '', label: 'Not set' }, { value: 'he', label: 'Hebrew' }, { value: 'en', label: 'English' }]
+const FIXES = Array.from({ length: MAX_FIX_ATTEMPTS + 1 }, (_, n) => ({ value: String(n), label: n === 0 ? 'None: only report' : String(n) }))
 const OF_OTHER = 'A draft with this preset is checked with the ticked rules; a rule only in the default preset moves here.'
 
 /**
@@ -29,8 +32,11 @@ export default function WritingRulePreset({ rules, presets, preset, listPath, on
   const navigate = useNavigate()
   const box = useRef(null)
   const main = presets[0].name
-  const isDefault = preset !== undefined && presetNamed(presets, preset)?.default === true
+  const stored = preset === undefined ? undefined : presetNamed(presets, preset)
+  const isDefault = stored?.default === true
   const [name, setName] = useState(preset ?? '')
+  const [language, setLanguage] = useState(stored?.language ?? '')
+  const [fixes, setFixes] = useState(String(stored?.fix_attempts ?? DEFAULT_FIX_ATTEMPTS))
   const [ticked, setTicked] = useState(() => (preset === undefined ? [] : rules.filter((rule) => inPreset(rule, preset, main)).map((rule) => rule.id)))
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -71,7 +77,13 @@ export default function WritingRulePreset({ rules, presets, preset, listPath, on
     if (problem) return
     // The rules are saved under the name the preset has now; the server gives it the new name after them, in the same save.
     const changes = presetChanges(rules, { name: preset ?? wanted, ids: ticked, main })
-    const named = preset === undefined ? { save: [{ name: wanted }] } : wanted !== preset ? { save: [{ name: wanted, from: preset }] } : undefined
+    // Only the settings that changed are sent: null takes the language off.
+    const settings = {
+      ...(language !== (stored?.language ?? '') ? { language: language || null } : {}),
+      ...(Number(fixes) !== (stored?.fix_attempts ?? DEFAULT_FIX_ATTEMPTS) ? { fix_attempts: Number(fixes) } : {})
+    }
+    const renamed = preset !== undefined && wanted !== preset
+    const named = preset === undefined || renamed || Object.keys(settings).length > 0 ? { save: [{ name: wanted, ...(renamed ? { from: preset } : {}), ...settings }] } : undefined
     if (changes.length === 0 && !named) return navigate(listPath)
     await send(() => writingRulesApi.saveAll(changes, named), 'Preset saved', 'Could not save the preset. Try again.')
   }
@@ -95,6 +107,12 @@ export default function WritingRulePreset({ rules, presets, preset, listPath, on
         <Stack gap={8}>
           <Field label="Name" help={isDefault ? 'The default preset: a draft uses it until you choose another.' : 'The kind of writing, such as X thread, Hebrew.'} error={error ?? undefined}>
             <Input value={name} maxLength={RULE_LIMITS.preset} onChange={setName} />
+          </Field>
+          <Field label="Language" help="The language of this kind of writing. An AI app writes and fixes in it.">
+            <Select value={language} options={LANGUAGES.some((one) => one.value === language) ? LANGUAGES : [...LANGUAGES, { value: language, label: language }]} onChange={setLanguage} />
+          </Field>
+          <Field label="Fixes by an AI app" help="How many times an AI app fixes a draft and checks it again before it stops and reports.">
+            <Select value={fixes} options={FIXES} onChange={setFixes} />
           </Field>
           <Section title="Rules" description={isDefault ? OF_DEFAULT : OF_OTHER}>
             <Stack gap={6}>

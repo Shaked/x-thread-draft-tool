@@ -9,7 +9,7 @@ import { CI_USER, requireUser } from '../session.js'
 import { readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
-import { DEFAULT_PRESET, RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule, presetNameProblem, presetNamed, presetsOf, rulesFor } from '../../src/utils/writingRules/format.js'
+import { DEFAULT_PRESET, RULE_FIELDS, RULE_LIMITS, RuleFormatError, checkRule, presetNameProblem, presetNamed, presetSettings, presetsOf, rulesFor } from '../../src/utils/writingRules/format.js'
 import { defaultKeyOf, defaultRules } from '../../src/utils/writingRules/defaults.js'
 import { PatternError, compilePattern } from '../../src/utils/writingRules/pattern.js'
 import { judgeOn } from '../judge/jev.js'
@@ -23,6 +23,7 @@ const NO_PRESET = 'is not a preset of this account'
 // The presets of an account are one row of writing_rules with this key, which is not the key of a default rule: its body is the sealed
 // list [{ id, name }], and { default: true, name } once the default preset has a name of its own. Code from before presets skips the row.
 const PRESETS_KEY = '@presets'
+const PRESET_KEYS = ['name', 'from', 'language', 'fix_attempts']
 
 // The CI account of the deployed smoke test (server/session.js) gets this one flag as an admin does, and nothing else of an admin: the
 // smoke test asks Jev about its own draft on the live app after every deployment (docs/operations/closed-loop.md). To undo: drop the case.
@@ -110,7 +111,9 @@ export function presetRules(rules, kept, preset) {
 }
 
 /** A preset as the API shows it. */
-const shownPreset = ({ name, rules, default: main }) => ({ name, rules, ...(main ? { default: true } : {}) })
+const shownPreset = ({ name, rules, default: main, language, fix_attempts: attempts }) => ({
+  name, rules, ...(main ? { default: true } : {}), ...(language ? { language } : {}), ...(attempts === undefined ? {} : { fix_attempts: attempts })
+})
 
 /** A rule as the API shows it. `changed` is true for a default the user changed, which can then be reset. */
 function shown(rule, withExamples) {
@@ -151,7 +154,17 @@ function checkedName(name, item) {
   return name.trim()
 }
 
-/** { save: [{ item, name, from? }], remove: [{ item, name }] } of `presets` in a body: presets to make, to rename (`from`) and to delete. */
+/** The settings of a preset in a request (presetSettings), or a 400 that names the item. */
+function checkedSettings(one, item) {
+  try {
+    return presetSettings(one)
+  } catch (error) {
+    if (error instanceof RuleFormatError) throw bad(`${item}.${error.message}`)
+    throw error
+  }
+}
+
+/** { save: [{ item, name, from?, settings }], remove: [{ item, name }] } of `presets` in a body: presets to make, to rename (`from`), to set and to delete. */
 function checkedPresets(value = {}) {
   if (!isObject(value) || Object.keys(value).some((key) => key !== 'save' && key !== 'delete')) throw bad('presets takes only save and delete')
   const { save = [], delete: remove = [] } = value
@@ -159,8 +172,8 @@ function checkedPresets(value = {}) {
   return {
     save: save.map((one, i) => {
       const item = `presets.save[${i}]`
-      if (!isObject(one) || Object.keys(one).some((key) => key !== 'name' && key !== 'from')) throw bad(`${item} takes only name and from`)
-      return { item, name: checkedName(one.name, `${item}.name`), ...(one.from === undefined ? {} : { from: checkedName(one.from, `${item}.from`) }) }
+      if (!isObject(one) || Object.keys(one).some((key) => !PRESET_KEYS.includes(key))) throw bad(`${item} takes only ${PRESET_KEYS.join(', ')}`)
+      return { item, name: checkedName(one.name, `${item}.name`), ...(one.from === undefined ? {} : { from: checkedName(one.from, `${item}.from`) }), settings: checkedSettings(one, item) }
     }),
     remove: remove.map((name, i) => ({ item: `presets.delete[${i}]`, name: checkedName(name, `presets.delete[${i}]`) }))
   }
@@ -259,9 +272,20 @@ function nextPresets(list, { save, remove }, fresh) {
   const renamed = []
   const gone = []
   const goneIds = []
-  for (const { item, name, from } of save) {
+  // A setting is kept on the entry of the preset; null takes it off. The default preset gets an entry when it first has one.
+  const set = (entry, settings) => {
+    if (Object.keys(settings).length === 0) return
+    const kept = entry.unsaved ? { default: true, name: entry.name } : entry
+    if (entry.unsaved) list.unshift(kept)
+    for (const [key, value] of Object.entries(settings)) {
+      if (value === null) delete kept[key]
+      else kept[key] = value
+    }
+  }
+  for (const { item, name, from, settings } of save) {
     if (from === undefined) {
       if (!find(name)) list.push({ id: crypto.randomUUID(), name })
+      set(find(name), settings)
       continue
     }
     const entry = find(from)
@@ -272,6 +296,7 @@ function nextPresets(list, { save, remove }, fresh) {
     if (entry.unsaved) list.unshift({ default: true, name })
     else entry.name = name
     renamed.push([from, name])
+    set(find(name), settings)
   }
   for (const { item, name } of remove) {
     const entry = find(name)

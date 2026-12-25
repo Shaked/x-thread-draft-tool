@@ -66,6 +66,17 @@ A user keeps a private list of writing rules, and a draft can be checked against
   - A locked draft is checked in the browser with the engine. Only the rules are read from the server, no text is sent, and the questions are counted as not asked, which the box at the top says.
   - "Judge" asks Jev about the whole thread or one post. It shows only when the check answers `judge_on: true`, so not on a server without the key. A `partial` answer is never shown as passed: the panel says to judge the whole thread.
 
+## The fix loop of an AI app, and the settings of a preset
+
+Plan and measurements: `docs/plans/rule-fix-loop.md`.
+
+- A preset keeps two settings, stored with its name in the `@presets` row: `language`, a language tag such as `he` or `en-gb`, and `fix_attempts`, 0 to 10 (`DEFAULT_FIX_ATTEMPTS` is 3 when it is not set; 0 means an AI app only reports). `PATCH /writing-rules` takes them in `presets.save` (`{ name, language, fix_attempts }`, null takes one off), `edit_writing_rules` the same, and the preset page has a field for each. A rename keeps them.
+- Every check answers `fix_attempts` and, when the preset has one, `language`.
+- `check_writing_rules` takes `attempt`: how many times the AI app fixed since the first check. Its result has `next`: `fix` (with `fixes_left`), `report` (nothing is left to try, or the preset only reports) or `done`. The text says the same and names the next `attempt`, and the description of `attempt` tells the AI app to follow `next` without asking. The server keeps no count: the AI app carries it.
+- With a preset in Hebrew or English the next-step text comes in that language only (443 or 604 characters on a first check with findings, 1,047 with both).
+- `get_writing_rules` answers the `language` of the preset it read, and says to write in it.
+- `npm run eval:rules` (`tests/eval/rule-loop/`) runs a real model through the loop: see "Tests of the whole".
+
 ## Turning it on
 
 Only the admin does these steps, on `/admin/flags`, section "Writing rules". No agent sets the audience to Everyone on Production.
@@ -88,3 +99,4 @@ To turn it off again, set the value to off: the pages, the button and the tools 
 - The workflow "Rule check with the real Jev" (`rule-check-real-jev.yml`) runs that one test with `XT_REAL_JEV=1`: the local API then asks the real Jev, with the key from 1Password. On `main` only: after a merge that touches the judge, the check routes, the panel or the test, on Mondays, and by hand. It prints what Jev answered and asserts only that every question got an answer and that the panel shows it. Two requests to Jev a run, with our own text. The API runs in the job, so the deployed app's own key and settings are the next line's.
 - The deployed app: the smoke test of every deployment (`scripts/smoke.mjs`, step "rule check") asks the real Jev about its own draft and reads the stored answers again; on production it fails when it cannot. One request to Jev a deployment. For this the CI account `ci-smoke` gets the flag `writing_rules` while the audience is Admin only (`CI_TOO` in `server/routes/writing-rules.js`): this one flag, on the REST routes only, and no admin right. `GET /auth/me` still shows the flag as off for it. Plan and how to undo: `docs/plans/closed-loop-rule-checks.md`.
 - `tests/api/mcp-writing-rules.test.js`: two accounts that both have the flag on.
+- `npm run eval:rules` (`tests/eval/rule-loop/`, never in CI): does an AI app follow the fix loop? Twelve cases, six kinds in English and Hebrew: a draft to fix, rules that cannot pass (the limit), a user who asks only for a report, a preset that only reports, a question rule, and a new thread in the language of the preset. Each gives a real model (through `claude -p`, Haiku unless `EVAL_MODEL` says otherwise) one user message and the real MCP endpoint on an in-process database, and is graded by the tool calls it made and by a last check of the draft. `EVAL_SKILL=1` adds the skill text; without it the model has only the tool list and the results, like an app that does not load skills. `EVAL_RUNS=3` repeats each case. It measures Claude models only.

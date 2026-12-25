@@ -30,7 +30,8 @@
     "dev:api": "node scripts/dev-api.mjs",
     "smoke": "node scripts/smoke.mjs",
     "agent:login": "node scripts/agent-login.mjs",
-    "eval:style": "node tests/eval/style/run.mjs"
+    "eval:style": "node tests/eval/style/run.mjs",
+    "eval:rules": "node tests/eval/rule-loop/run.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

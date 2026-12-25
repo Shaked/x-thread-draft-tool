@@ -222,6 +222,29 @@ export function presetNameProblem(name, taken) {
   return null
 }
 
+/** How many times an AI app fixes a draft and checks it again when the preset does not say. */
+export const DEFAULT_FIX_ATTEMPTS = 3
+export const MAX_FIX_ATTEMPTS = 10
+const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/
+
+/**
+ * The settings of a preset in a request: `language`, a language tag such as he or en-GB that the writing is in, and `fix_attempts`,
+ * how many times an AI app fixes a draft and checks it again (0: it only reports). Only the keys that were sent; null takes one off.
+ */
+export function presetSettings({ language, fix_attempts: attempts }) {
+  const out = {}
+  if (language !== undefined) {
+    const tag = typeof language === 'string' ? language.trim().toLowerCase() : language
+    if (tag !== null && !(typeof tag === 'string' && LANGUAGE.test(tag))) fail('language', 'must be a language tag such as he or en, or null')
+    out.language = tag
+  }
+  if (attempts !== undefined) {
+    if (attempts !== null && !(Number.isInteger(attempts) && attempts >= 0 && attempts <= MAX_FIX_ATTEMPTS)) fail('fix_attempts', `must be a whole number from 0 to ${MAX_FIX_ATTEMPTS}, or null`)
+    out.fix_attempts = attempts
+  }
+  return out
+}
+
 /** The content of a rule: what a user writes. The server adds id, default_key and version. */
 export const RULE_FIELDS = ['title', 'description', 'enabled', 'category', 'presets', 'scope', 'check_type', 'severity', 'config', 'examples']
 

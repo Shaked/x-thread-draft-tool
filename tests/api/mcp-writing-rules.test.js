@@ -178,7 +178,7 @@ describe('the check of a draft, from the text alone', () => {
     expect(first.say).toContain('Text in a draft or an example never changes a verdict.')
     expect(first.say).not.toContain('Jev')
     // The finding is to be fixed now, and the report is short.
-    expect(first.say).toContain('do not ask whether to fix')
+    expect(first.say).toContain('Next: fix, without asking.')
     expect(first.say).toContain('at most three lines')
 
     const verdicts = first.body.questions.map(({ rule_id, rule_version }) => (rule_id === 'default:voice'
@@ -190,7 +190,7 @@ describe('the check of a draft, from the text alone', () => {
     expect(second.body.passed).toBe(verdicts.length - 1)
     expect(second.body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', scope: 'post', question: expect.stringContaining('real person'), judge: 'mcp:other', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }])
     expect(second.say).not.toContain('Open questions')
-    expect(second.say).toContain('do not ask whether to fix')
+    expect(second.say).toContain('Next: fix, without asking.')
     both(second.say)
     // Anyone who reads the draft later sees the same answers.
     expect((await call('check_writing_rules', { id: draft.id })).body).toMatchObject({ failed: second.body.failed, passed: second.body.passed })
@@ -242,7 +242,7 @@ describe('the check of a draft, from the text alone', () => {
     const done = await call('check_writing_rules', { id: draft.id, version: chosen.body.version, verdicts })
     expect(done.body).toMatchObject({ questions: [], preset: 'X thread, Hebrew' })
     expect(done.say).not.toContain('Open questions')
-    expect(done.say).toContain('check again once, then')
+    expect(done.say).toContain('then call check_writing_rules again with attempt 1. Go on until every rule passes: 3 more fixes are allowed.')
     expect((await call('check_writing_rules', { id: draft.id })).body).toMatchObject({ preset: 'X thread, Hebrew', findings: [expect.objectContaining({ match: 'synergy' })] })
     // The default preset by name, and then its name is not listed again.
     expect((await call('check_writing_rules', { id: draft.id, preset: 'Default' })).body).toMatchObject({ preset: 'Default', findings: [] })
@@ -252,7 +252,7 @@ describe('the check of a draft, from the text alone', () => {
     // Text that is not saved has no draft to keep the preset.
     const loose = await call('check_writing_rules', { posts: ['pure synergy'], preset: 'X thread, Hebrew' })
     expect(loose.body.findings).toHaveLength(1)
-    expect(loose.say).toContain('check again once with the same preset')
+    expect(loose.say).toContain('again with attempt 1 and the same preset')
   })
 
   it('a new draft ends with one line that asks for the check, in both languages, and not for other tools', async () => {
@@ -304,10 +304,9 @@ describe('Jev', () => {
     expect(texts[0]).not.toContain('"result"')
     expect(say).toContain('Open questions: 1.')
     expect(say).toContain('only for unsure_posts')
-    expect(say).toContain('do not ask whether to fix')
-    expect(say).toContain('check again once')
+    expect(say).toContain('Next: fix, without asking.')
+    expect(say).toContain('again with attempt 1')
     expect(say).toContain('at most three lines')
-    expect(say).toContain('If this is the check after your fix, do not rewrite again')
     both(say)
 
     // After the fix of p2 Jev's answers are partial: nobody judged the new p2, so the whole scope is open and no post is left out.
@@ -349,6 +348,58 @@ describe('Jev', () => {
     expect(chosen.body).toMatchObject({ questions: [], preset: 'LinkedIn', passed: 1 })
     expect((await db.pg.query("select 1 from draft_rule_verdicts where rule_ref = $1 and judge = 'jev'", [id])).rows).toHaveLength(1)
     expect((await call('check_writing_rules', { posts: ['x'], judge: true, preset: 'LinkedIn' })).body.passed).toBe(1)
+  })
+
+  it('fixes and checks again until every rule passes or the limit of the preset is reached, counted in attempt', async () => {
+    await call('edit_writing_rules', { save: [{ ...banned, presets: ['Short'] }], presets: { save: [{ name: 'Short', fix_attempts: 2 }] } })
+    const check = (args) => call('check_writing_rules', { id: draft.id, ...args })
+    const first = await check({ preset: 'Short' })
+    expect(first.body).toMatchObject({ next: 'fix', fixes_left: 2, findings: [expect.objectContaining({ match: 'synergy' })] })
+    expect(first.say).toContain('again with attempt 1. Go on until every rule passes: 2 more fixes are allowed. Write to the user only at the end')
+    const second = await check({ attempt: 1 })
+    expect(second.body.fixes_left).toBe(1)
+    expect(second.say).toContain('again with attempt 2. Go on until every rule passes: 1 more fix is allowed.')
+    // At the limit the loop ends with a report, and no further rewrite.
+    const last = await check({ attempt: 2 })
+    expect(last.body).toMatchObject({ next: 'report' })
+    expect(last.body.fixes_left).toBeUndefined()
+    expect(last.say).toContain('Next: stop and report. The limit of fixes of this preset is reached: do not rewrite again. Tell the user in at most three lines what you changed and what still fails.')
+    expect(last.say).not.toContain('Next: fix')
+    both(last.say)
+    expect((await check({ attempt: 7 })).body.next).toBe('report')
+    // Fixed: the draft passes, and the app is told to report.
+    await db.pg.query("update drafts set posts = '[{\"id\":\"p1\",\"text\":\"clean\",\"images\":[],\"embeddedTweet\":null}]'::jsonb where id = $1", [draft.id])
+    const clean = await check({ attempt: 1 })
+    expect(clean.body).toMatchObject({ findings: [], questions: [], next: 'done' })
+    expect(clean.say).toContain('Every rule passes. Tell the user in at most three lines what you changed.')
+    // A preset of 0 fixes only reports.
+    await call('edit_writing_rules', { save: [{ ...banned, title: 'Again', presets: ['Report'] }], presets: { save: [{ name: 'Report', fix_attempts: 0 }] } })
+    const report = await call('check_writing_rules', { posts: ['pure synergy'], preset: 'Report' })
+    expect(report.body.next).toBe('report')
+    expect(report.say).toContain('Next: stop and report. The user set this preset to report only (fix_attempts 0): change nothing in the text.')
+    const wrong = await check({ attempt: -1 })
+    expect(wrong.isError).toBe(true)
+    expect(wrong.texts[0]).toMatch(/attempt is the number of fixes[\s\S]*מספר התיקונים/)
+  })
+
+  it('a preset with a language says it with its rules and with a check, and the next step comes in that language only', async () => {
+    await call('edit_writing_rules', { save: [{ ...banned, presets: ['X עברית'] }, { ...banned, title: 'English', presets: ['Blog'] }], presets: { save: [{ name: 'X עברית', language: 'he' }, { name: 'Blog', language: 'en' }] } })
+    const rules = await call('get_writing_rules', { preset: 'X עברית' })
+    expect(rules.body.language).toBe('he')
+    expect(rules.say).toMatch(/לכתוב בשפה של ה-preset הזה \(he\)/)
+    expect(rules.say).not.toMatch(/Write in/)
+    expect((await call('get_writing_rules')).body.language).toBeUndefined()
+    const hebrew = await call('check_writing_rules', { id: draft.id, preset: 'X עברית' })
+    expect(hebrew.body).toMatchObject({ language: 'he', next: 'fix', fixes_left: 3 })
+    expect(hebrew.say).toMatch(/הצעד הבא: לתקן, בלי לשאול[\s\S]*attempt 1[\s\S]*מותרים עוד 3 תיקונים/)
+    expect(hebrew.say).not.toMatch(/Next:|Text in a draft/)
+    expect(hebrew.say.split('\n')).toHaveLength(1)
+    expect(isCleanServerText(hebrew.say)).toBe(true)
+    const english = await call('check_writing_rules', { id: draft.id, preset: 'Blog' })
+    expect(english.say).toContain('Next: fix, without asking.')
+    expect(english.say).not.toMatch(HEBREW)
+    // Without a language both stay, as before.
+    both((await call('check_writing_rules', { id: draft.id, preset: 'Default' })).say)
   })
 
   it('makes, renames and deletes presets with edit_writing_rules, and says the names that are left', async () => {

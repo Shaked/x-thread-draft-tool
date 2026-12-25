@@ -150,9 +150,19 @@ test('a preset is made on the rules page, takes rules in one save, a draft is at
     await presets.getByRole('link', { name }).click()
     await page.getByRole('checkbox', { name: 'Sounds like a person' }).check()
     await page.getByRole('checkbox', { name: 'No open marks' }).check()
+    // The settings for an AI app: the language of the writing, and how many times it fixes and checks again.
+    await expect(page.getByLabel('Fixes by an AI app')).toHaveValue('3')
+    await page.getByLabel('Language', { exact: true }).selectOption('he')
+    await page.getByLabel('Fixes by an AI app').selectOption('5')
     await page.getByRole('button', { name: 'Save preset' }).click()
     await expect(presets.getByRole('listitem').filter({ hasText: name })).toContainText('2 rules')
     expect(await named('Sounds like a person')).toEqual([name])
+    const kept = (await (await request.get(`${BASE}/api/writing-rules`, { headers })).json()).presets.find((one: { name: string }) => one.name === name)
+    expect(kept).toMatchObject({ language: 'he', fix_attempts: 5 })
+    await presets.getByRole('link', { name }).click()
+    await expect(page.getByLabel('Language', { exact: true })).toHaveValue('he')
+    await expect(page.getByLabel('Fixes by an AI app')).toHaveValue('5')
+    await page.goBack()
     expect(await fits(page)).toBe(true)
 
     // A draft starts on the default preset; the chooser attaches it, and the next time the panel opens the server says so.
