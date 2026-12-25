@@ -88,18 +88,6 @@ The build runs `scripts/migrate.mjs` before `vite build`. It applies the SQL in 
 | Workflow | What it does |
 | --- | --- |
 | `tests.yml` | Lints `db/migrations` for destructive SQL, then runs unit and API tests, then E2E. |
-| `supabase-backup.yml` | Manual, encrypted backup of the old Supabase project. Only needed during the one-time migration. |
-| `data-migrate.yml` | Manual copy of Supabase data into Neon and Blob. Dry run by default. |
-
-Secrets used by the migration workflows (repo → **Settings** → **Secrets and variables** → **Actions**):
-
-| Secret | Used by |
-| --- | --- |
-| `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD` | Backup and data migration (to find the Supabase database) |
-| `SUPABASE_URL` | Backup (to download images) |
-| `DATABASE_URL_UNPOOLED` | Data migration (production Neon direct connection) |
-| `BLOB_READ_WRITE_TOKEN` | Data migration (uploads images to Blob) |
-| `BACKUP_PASSPHRASE` | Backup encryption |
 
 ## Troubleshooting
 
