@@ -39,7 +39,7 @@ This table covers only the secrets copied to 1Password on 2026-12-24. For these,
 
 | Secret | Read from | Why |
 |---|---|---|
-| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml`. The copy in GitHub, in `data-migrate.yml` | `encrypt-drafts.yml` is started by hand on `main`. `data-migrate.yml`, the old Supabase move, was not changed. |
+| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml` | `encrypt-drafts.yml` is started by hand on `main`. No workflow reads the copy in GitHub. |
 | `NEON_API_KEY` (`x-thread-draft-tool-NEON_API_KEY`) | The copy in GitHub | `neon-preview-cleanup.yml` also runs on pull requests. |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` (`x-thread-draft-tool-VERCEL_AUTOMATION_BYPASS_SECRET`) | The copy in GitHub | The smoke and image tests start on a deployment. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | The copy in GitHub | Most notices start on pull requests, issues and deployments. The values equal the vault's `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`. |
@@ -48,8 +48,7 @@ When one of these values changes, change the item in 1Password first, then every
 
 Not in 1Password, so never delete one because of this page:
 
-- `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml`.
-- The five `SUPABASE_*` secrets that `supabase-backup.yml` and `data-migrate.yml` name are no longer stored in GitHub
-  (checked on 2026-12-24), so those two workflows cannot run as they are.
-- `BLOB_READ_WRITE_TOKEN`: in GitHub for `data-migrate.yml`, and in Vercel for the app.
+- `BACKUP_PASSPHRASE`: GitHub only. No workflow reads it since the two Supabase workflows were removed on 2026-12-25. An
+  old Supabase backup file can only be opened with it.
+- `BLOB_READ_WRITE_TOKEN`: in Vercel for the app. No workflow reads the copy in GitHub.
 - Production's `DRAFT_MASTER_KEY_*` keys: Vercel variables. Preview's is in 1Password (above). A copy still set in a GitHub environment is unused.

@@ -11,11 +11,9 @@
 
 ## GitHub Actions
 - `.github/workflows/tests.yml`: the `checks` job lints migrations, runs the static checks and then the smoke test against the local API; the unit and API tests run in six `Unit tests shard n/6` jobs (`npm run test:budget -- --shard=n/6`, split by `tests/shard-assignment.json`, see `docs/operations/shard-timings.md`); each shard is a check of its own, and a merge needs all of them green (#576 removed the jobs that summed them up). E2E is the default gate and runs in four shards (`e2e-shard`, `--shard=n/4`, #576; `PWTEST_SHARD_WEIGHTS` sets how many tests each shard gets, so that they take equal time). The `chromium` Playwright project starts the local API (`npm run dev:api`, port 8787) and the built app (`vite preview`, port 4173) itself, unless `XT_BASE_URL` points at a deployment. On a laptop an already running preview on port 4173 is reused, so stop it first to test a fresh build.
-- `.github/workflows/supabase-backup.yml`: manual, encrypted backup of Supabase (pre-migration). Kept until Supabase is deleted.
-- `.github/workflows/data-migrate.yml`: manual copy of Supabase data into Neon and Blob. Dry run unless `apply` is set.
 - `.github/workflows/encrypt-drafts.yml`: manual dry run of `scripts/encrypt-drafts.mjs` (#391, #771) against the production database, whose address it reads from 1Password on `main`. Counts only in the log. Runbook: `docs/operations/encrypt-drafts.md`.
 - `.github/workflows/sync-secrets.yml`: manual copy of named secrets from 1Password to Vercel. Guide: `docs/operations/secrets.md`.
-- Removed: `keep-supabase-alive.yml` (Neon Free does not pause) and `supabase-deploy.yml`.
+- Removed: `keep-supabase-alive.yml` (Neon Free does not pause), `supabase-deploy.yml`, and on 2026-12-25 `supabase-backup.yml` and `data-migrate.yml` (the Supabase move ended on 2026-11-07, and their Supabase secrets are no longer stored).
 
 ## Speed metrics
 - `scripts/speed-metrics.mjs` measures the four stages of `docs/plans/speed.md` section 1 (CI, merge wait, Vercel, smoke) from the GitHub API only. It writes `speed.json` and `speed.md`; the job summary shows `speed.md`. A wait for a runner is not running time: it is in the column "Waiting".
