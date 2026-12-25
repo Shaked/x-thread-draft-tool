@@ -13,6 +13,7 @@ import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRul
 import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
+import { withQuotedText } from '../judge/quoted.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { linkOrigin, signPosts } from '../image-links.js'
 import { isQuotedPost } from '../tweet-url.js'
@@ -164,13 +165,17 @@ const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
 async function jevEntries(session, draft, questions, rules) {
   // The rule's description goes with its question: it can say what the question leaves out.
   const described = (one) => rules.find((rule) => rule.id === one.rule_id)?.description ?? ''
-  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
+  // Jev reads only text, so it gets the words of the posts that the draft quotes from X, where X gives them.
+  const shown = await withQuotedText(draft.posts)
+  const answers = await askJev({ threads: [shown], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
   const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
   const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
   for (const { id, index, result, probability } of answers) {
     const post = index === null ? null : draft.posts[index]
-    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread }])
+    // `quoted`: the ids of the posts whose quoted post Jev read, so that a skip of such a post is not taken for a blind one.
+    const quoted = (post ? [shown[index]] : shown).filter((one) => one?.quotedText).map((one) => one.id)
+    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread, ...(quoted.length > 0 ? { quoted } : {}) }])
   }
   return byRule
 }
@@ -192,10 +197,13 @@ function shownJev(answer, question, draft) {
   const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
   const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
   const result = overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result))
-  // Jev sees no image and no quoted post. When it says that a rule does not apply to a post that has one, the rule was not checked there.
+  // Jev sees no image, and a quoted post only when its words could be read. When it says that a rule does not apply to a post with
+  // something it did not see, the rule was not checked there.
   // For a rule about single posts that is each post it skipped, even when it passed the others.
   const skipped = question.post_ids === null ? postsOf(draft, null) : draft.posts.filter((post) => live.some((one) => one.post_id === post?.id && one.result === 'not_applicable'))
-  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(hasAttached)
+  const read = new Set(live.flatMap((one) => one.quoted ?? []))
+  const blind = (post) => (post?.images ?? []).length > 0 || (Boolean(post?.embeddedTweet) && !read.has(post.id))
+  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(blind)
   return {
     judge: answer.judge, rule_version: answer.rule_version, status, result, failures: [], ...(unseen ? { unseen } : {}),
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,

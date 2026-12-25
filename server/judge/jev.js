@@ -19,10 +19,14 @@ const tokens = (value) => Math.ceil(Buffer.byteLength(JSON.stringify(value)) / 2
 
 export const judgeOn = () => Boolean(process.env.TYPESAFE_API_KEY)
 
-/** What Jev sees of a post. Pictures and quoted posts are only named, so that a question about them can tell that something is there. */
+/**
+ * What Jev sees of a post. Pictures are only named, so that a question about them can tell that something is there. A quoted post comes
+ * with its words when the caller could read them (`quotedText`, server/judge/quoted.js), and is only named otherwise.
+ */
 const statePost = (post) => ({
   text: post?.text ?? '',
-  attached_but_not_shown: [...(post?.images ?? []).map(() => 'image'), ...(post?.embeddedTweet ? ['quoted post'] : [])]
+  ...(post?.quotedText ? { quoted_post: post.quotedText } : {}),
+  attached_but_not_shown: [...(post?.images ?? []).map(() => 'image'), ...(post?.embeddedTweet && !post.quotedText ? ['quoted post'] : [])]
 })
 
 // The description is the user's own words on what the rule wants. It can say what the question leaves out, such as that a quoted post counts.
