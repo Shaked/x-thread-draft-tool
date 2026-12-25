@@ -6,7 +6,7 @@
 // Use the built app, not `npm run dev`: in development React StrictMode runs the preview effect
 // twice, and the second request hits the one-use share link and gets 410.
 // Writes test-results/screens/<width>/<name>.png for 390 px and 1280 px wide:
-// login, login-suspended, drafts-empty, drafts-three, editor, editor-mark-mode (flag marks), editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, rules, rule-new (flag writing_rules), changelog,
+// login, login-suspended, drafts-empty, drafts-three, editor, editor-mark-mode (flag marks), editor-export-menu, editor-bar-hidden (phones only), preview, share, tokens, apps, rules, rule-new, rule-preset (flag writing_rules), changelog,
 // dialog-delete, dialog-revoke, toast-copied (plan U5), consent-signed-out and consent (the OAuth approval pages, plan T3).
 // Under 800 px wide, each shot also writes <name>-viewport.png: what is on the screen, with the fixed bar.
 //
@@ -347,6 +347,7 @@ test.describe('screens', () => {
         const suffix = theme ? '-dark' : ''
         await shoot(browser, width, `rules${suffix}`, '/settings/rules', { cookie: adminCookie, theme, ready: (p) => p.getByRole('switch') })
         await shoot(browser, width, `rule-new${suffix}`, '/settings/rules/new', { cookie: adminCookie, theme, ready: (p) => p.getByLabel('Name') })
+        await shoot(browser, width, `rule-preset${suffix}`, '/settings/rules/preset', { cookie: adminCookie, theme, ready: (p) => p.getByRole('checkbox').first() })
       }
 
       // The Connected apps page (plan T4), light and dark.

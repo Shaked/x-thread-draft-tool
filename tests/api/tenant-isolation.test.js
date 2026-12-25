@@ -45,6 +45,8 @@ const CASES = {
   'POST /drafts/:id/marks/resolve': { body: { ids: ['00000000-0000-4000-8000-0000000000aa'] } },
   'PATCH /drafts/:id/marks/:markId': { body: { kind: 'voice' } },
   'GET /drafts/:id/rule-check': {},
+  'GET /drafts/:id/rule-check/preset': {},
+  'PUT /drafts/:id/rule-check/preset': { body: { preset: 'Default' } },
   'POST /drafts/:id/rule-check/verdicts': { body: { version: 1, verdicts: [{ rule_id: 'default:voice', rule_version: 1, result: 'pass' }] } },
   'POST /drafts/:id/rule-check/judge': { body: { version: 1 } }
 }

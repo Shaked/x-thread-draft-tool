@@ -115,8 +115,8 @@ Fix all marks of a post in one \`update_post\` and list their ids in resolve_mar
 ## Writing rules
 
 If the connector has \`get_writing_rules\`: call it before writing, with the preset that fits (such as an X thread in Hebrew).
-After saving, call \`check_writing_rules\` with the same preset, fix what fails without asking, and check once more.
-לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק עם אותו preset, לתקן בלי לשאול ולבדוק שוב.
+After saving, call \`check_writing_rules\` with it (kept on the draft), fix what fails without asking, and check once more.
+לפני הכתיבה לקרוא את כללי הכתיבה עם ה-preset שמתאים; אחרי השמירה לבדוק איתו, לתקן בלי לשאול ולבדוק שוב.
 
 ## Hebrew and RTL
 

@@ -29,7 +29,7 @@ const COUNTS_SQL = `select
     (select count(*)::int from user_data_keys where user_id = $1) as user_data_keys,
     (select count(*)::int from user_keys where user_id = $1) as user_keys,
     (select count(*)::int from draft_marks where user_id = $1) as marks,
-    (select count(*)::int from writing_rules where user_id = $1) as writing_rules,
+    (select count(*)::int from writing_rules where user_id = $1 and default_key is distinct from '@presets') as writing_rules,
     (select count(*)::int from draft_rule_verdicts where user_id = $1) as rule_verdicts,
     (select count(*)::int from judge_calls where user_id = $1) as judge_call_rows`
 

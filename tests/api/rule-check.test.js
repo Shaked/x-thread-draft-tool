@@ -61,25 +61,53 @@ describe('reading a check', () => {
     expect(check.questions[2]).toMatchObject({ rule_id: 'default:thread_structure', post_ids: null })
   })
 
-  it('with no preset uses the general rules and names the presets; with one, its rules too, for the answers as well', async () => {
+  it('uses only the rules of the preset the draft is attached to, the default one until it is set, and names the presets', async () => {
+    expect(await read()).toMatchObject({ preset: 'Default' })
     expect((await read()).presets).toBeUndefined()
     const words = await make({ check_type: 'deterministic', presets: ['X Hebrew'], config: { matcher: 'banned_words', words: ['game changer'] } })
     const asked = await make({ presets: ['X Hebrew', 'LinkedIn'] })
-    const general = await read()
-    expect(general).toMatchObject({ status: 200, findings: [], presets: ['X Hebrew', 'LinkedIn'], unanswered: QUESTIONS })
-    expect(general.preset).toBeUndefined()
+    expect(await read()).toMatchObject({ status: 200, findings: [], preset: 'Default', presets: ['Default', 'X Hebrew', 'LinkedIn'], unanswered: QUESTIONS })
+    // Named for one check, the draft stays where it is.
     const hebrew = await send(`/drafts/${draft.id}/rule-check?preset=x%20hebrew`)
-    expect(hebrew).toMatchObject({ status: 200, preset: 'x hebrew', findings: [{ rule_id: words.id }], unanswered: [...QUESTIONS, asked.id] })
-    expect(hebrew.presets).toEqual(['X Hebrew', 'LinkedIn'])
-    // An answer to a rule of the preset is a question of the check only with that preset.
+    expect(hebrew).toMatchObject({ status: 200, preset: 'X Hebrew', findings: [{ rule_id: words.id }], unanswered: [asked.id], presets: ['Default', 'X Hebrew', 'LinkedIn'] })
+    expect(await read()).toMatchObject({ preset: 'Default' })
+    // An answer to a rule of a preset is a question of the check only with that preset.
     const body = { version: 1, verdicts: [pass(asked.id)] }
     expect((await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body })).status).toBe(409)
-    const stored = await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body: { ...body, preset: 'LinkedIn' } })
-    expect(stored).toMatchObject({ status: 200, preset: 'LinkedIn', findings: [], unanswered: QUESTIONS })
+    expect(await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body: { ...body, preset: 'LinkedIn' } })).toMatchObject({ status: 200, preset: 'LinkedIn', findings: [], unanswered: [] })
     expect(await send(`/drafts/${draft.id}/rule-check?preset=Blog`)).toMatchObject({ status: 400, code: 'unknown_preset' })
     expect(await send(`/drafts/${draft.id}/rule-check/judge`, { method: 'POST', body: { version: 1, preset: 'Blog' } })).toMatchObject({ status: 400, code: 'unknown_preset' })
-    expect(await send('/writing-rules/check', { method: 'POST', body: { posts: [TEXT] } })).toMatchObject({ findings: [], presets: ['X Hebrew', 'LinkedIn'] })
+    expect(await send('/writing-rules/check', { method: 'POST', body: { posts: [TEXT] } })).toMatchObject({ findings: [], preset: 'Default', presets: ['Default', 'X Hebrew', 'LinkedIn'] })
     expect(await send('/writing-rules/check', { method: 'POST', body: { posts: [TEXT], preset: 'X Hebrew' } })).toMatchObject({ findings: [{ rule_id: words.id }], preset: 'X Hebrew' })
+  })
+
+  it('attaches a draft to a preset: every check after it uses its rules, until the preset is deleted', async () => {
+    const words = await make({ check_type: 'deterministic', presets: ['X Hebrew'], config: { matcher: 'banned_words', words: ['game changer'] } })
+    const attach = (preset, id = draft.id) => send(`/drafts/${id}/rule-check/preset`, { method: 'PUT', body: { preset } })
+    expect(await send(`/drafts/${draft.id}/rule-check/preset`)).toEqual({ status: 200, draft_id: draft.id, preset: 'Default', presets: ['Default', 'X Hebrew'] })
+    expect(await attach('x hebrew')).toEqual({ status: 200, draft_id: draft.id, preset: 'X Hebrew' })
+    expect(await read()).toMatchObject({ version: 1, preset: 'X Hebrew', findings: [{ rule_id: words.id }], unanswered: [] })
+    expect(await send(`/drafts/${draft.id}/rule-check/preset`)).toMatchObject({ preset: 'X Hebrew' })
+    // The answers go to the rules of the draft's preset, with no name sent.
+    expect((await send(`/drafts/${draft.id}/rule-check/verdicts`, { method: 'POST', body: { version: 1, verdicts: [pass('default:voice')] } })).status).toBe(409)
+    // A new name keeps the draft; the default preset takes it back by name, and when its preset is deleted.
+    await send('/writing-rules', { method: 'PATCH', body: { presets: { save: [{ name: 'X עברית', from: 'X Hebrew' }] } } })
+    expect(await read()).toMatchObject({ preset: 'X עברית', findings: [{ rule_id: words.id }] })
+    expect(await attach('Default')).toMatchObject({ status: 200, preset: 'Default' })
+    expect(await read()).toMatchObject({ preset: 'Default', findings: [] })
+    await attach('X עברית')
+    await send('/writing-rules', { method: 'PATCH', body: { presets: { delete: ['X עברית'] } } })
+    expect(await read()).toMatchObject({ preset: 'Default', findings: [{ rule_id: words.id }] })
+    // A name that only a rule from before the list of presets has: attaching keeps it, and the copy of a draft keeps its preset.
+    await db.pg.query("delete from writing_rules where default_key = '@presets'")
+    await db.pg.query("update writing_rules set body = replace(body, '\"presets\":[]', '\"presets\":[\"Old one\"]') where id = $1", [words.id])
+    expect(await attach('old ONE')).toMatchObject({ status: 200, preset: 'Old one' })
+    expect(await read()).toMatchObject({ preset: 'Old one', presets: ['Default', 'Old one'], findings: [{ rule_id: words.id }] })
+    const copy = await send(`/drafts/${draft.id}/duplicate`, { method: 'POST' })
+    expect(await send(`/drafts/${copy.draft?.id ?? copy.id}/rule-check/preset`)).toMatchObject({ preset: 'Old one' })
+    expect(await attach('Blog')).toMatchObject({ status: 400, code: 'unknown_preset' })
+    expect(await attach(undefined)).toMatchObject({ status: 400 })
+    expect((await attach('Default', '00000000-0000-4000-8000-000000000000')).status).toBe(404)
   })
 
   it('reports open marks only while marks are on', async () => {

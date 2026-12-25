@@ -10,6 +10,7 @@ import { ADMIN_TOOL_REST_ROUTES, WEB_ONLY_ADMIN_ROUTES } from '../../server/mcp/
 // Excluded routes. A key ending in "/*" matches that path and everything below it. A key with a
 // method ("POST /images") matches only that method. Each has the reason it is not a tool.
 const EXCLUDED = {
+  'GET /drafts/:id/rule-check/preset': 'No tool: check_writing_rules says the preset of the draft in every check',
   '/auth/*': 'Sign-in and session (the connection signs in with GitHub on its own)',
   '/oauth/*': 'OAuth protocol endpoints',
   '/.well-known/*': 'OAuth metadata documents',

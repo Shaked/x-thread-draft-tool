@@ -9,13 +9,13 @@ import { canonicalId, openDraft, readValues } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { marksOf } from '../../src/utils/markAnchor.js'
 import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRules/engine.js'
-import { RULE_LIMITS, presetsOf } from '../../src/utils/writingRules/format.js'
+import { RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
-import { READ_RULES, openRules, presetRules, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
+import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
 
 const RESULTS = ['pass', 'fail', 'not_applicable']
 const MAX_VERDICTS = 120 // every rule an account can have, the defaults too
@@ -26,10 +26,10 @@ const MAX_TEXTS = 25
 const MAX_TEXT = 4000 // the longest post a draft can hold
 const TEST_MS = 1000 // for all the rules of one test
 const LOCKED = 'This draft is locked. The check works only on drafts that are not locked.'
-const RULE_CHANGED = 'is not a question of this draft at this version: the rule changed, it is gone or turned off, or it is of a preset that was not sent. Read the check again.'
+const RULE_CHANGED = 'is not a question of this draft at this version: the rule changed, it is gone or turned off, or it is not of the preset of this check. Read the check again.'
 
 // The draft, the rules, the marks and the stored answers, in one statement.
-const READ_CHECK = `select d.id, d.title, d.posts, d.locked, d.version, ${rulesColumns('d.user_id')}, ${MARKS_COLUMNS},
+const READ_CHECK = `select d.id, d.title, d.posts, d.locked, d.version, d.rules_preset, ${rulesColumns('d.user_id')}, ${MARKS_COLUMNS},
   coalesce((select jsonb_agg(jsonb_build_object('rule_ref', v.rule_ref, 'judge', v.judge, 'rule_version', v.rule_version, 'body', v.body, 'created_at', v.created_at) order by v.created_at, v.judge)
     from draft_rule_verdicts v where v.draft_id = d.id), '[]'::jsonb) as verdicts
   from drafts d where d.id = $1 and d.user_id = $2`
@@ -86,22 +86,58 @@ const postsOf = (draft, postIds) => (postIds === null ? draft.posts : draft.post
 const digestOf = (posts) =>
   createHash('sha256').update(JSON.stringify(posts.map((post) => [post?.id, post?.text ?? '', (post?.images ?? []).map((image) => image?.url ?? image), post?.embeddedTweet ?? null]))).digest('base64url')
 
-/** The row of READ_CHECK, opened, or the refusal: 404 (another user's draft too), 403 when the flag is off, 409 locked. */
+/**
+ * The row of READ_CHECK, opened, or the refusal: 404 (another user's draft too), 403 when the flag is off, 409 locked. The rules are
+ * those of one preset: the one named in `preset`, or else the one the draft is attached to, which is the default one until it is set.
+ */
 async function openCheck(session, stored, preset, run = query) {
   if (!stored) throw notFound()
   refuseUnlessOn(stored)
   if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
   const draft = await openDraft(session, stored, run)
   const all = await openRules(session, stored.rules, run)
-  const rules = presetRules(all, preset)
+  const kept = await openPresets(session, stored.rules, run)
+  const chosen = presetRules(all, kept, preset ?? kept.find((one) => one.id !== undefined && one.id === stored.rules_preset)?.name)
+  const { rules } = chosen
   const { questions } = runRules(rules.filter(isQuestion), draft)
-  return { stored, draft, rules, ...presetNote(all, preset), questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) }
+  return { stored, draft, rules, ...presetNote(chosen), questions: questions.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version })) }
 }
 
-/** What a check says about presets: the names there are, and the one it used. Nothing for an account with no preset. */
-function presetNote(rules, preset) {
-  const names = presetsOf(rules).map((one) => one.name)
-  return { ...(preset === undefined ? {} : { preset: preset.trim() }), ...(names.length > 0 ? { presets: names } : {}) }
+/** What a check says about presets: the one it used, and with more than one in the account every name, the default one first. */
+function presetNote({ preset, list }) {
+  return { preset: preset.name, ...(list.length > 1 ? { presets: list.map((one) => one.name) } : {}) }
+}
+
+/** GET /api/drafts/:id/rule-check/preset: the preset the draft is attached to. Works for a locked draft too, which the browser checks. */
+async function readPreset({ request, params }) {
+  const session = await ownerSession(request, params)
+  const { rows } = await query(`select d.rules_preset, ${rulesColumns('d.user_id')} from drafts d where d.id = $1 and d.user_id = $2`, [params.id, session.uid])
+  if (!rows[0]) throw notFound()
+  refuseUnlessOn(rows[0])
+  const kept = await openPresets(session, rows[0].rules)
+  const chosen = presetRules(await openRules(session, rows[0].rules), kept, kept.find((one) => one.id !== undefined && one.id === rows[0].rules_preset)?.name)
+  return json({ draft_id: params.id, ...presetNote(chosen) })
+}
+
+/** PUT /api/drafts/:id/rule-check/preset with { preset }: attaches the draft to a preset, so every later check uses its rules. */
+async function attachPreset({ request, params }) {
+  const session = await ownerSession(request, params)
+  const body = checkedObject(await readJson(request), 'Body', ['preset'])
+  const sealer = await ruleSealer(session)
+  const name = await transaction(async (q) => {
+    // Held like a change of the rules, so the list of presets does not change under the draft.
+    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
+    const { rows } = await q(READ_RULES, [session.uid])
+    const kept = await openPresets(session, rows[0].rules, q)
+    const { preset } = presetRules(await openRules(session, rows[0].rules, q), kept, body.preset ?? null)
+    // A name that only rules from before the list of presets have: it joins the list now, so the draft has an id to keep.
+    const id = preset.default ? null : (preset.id ?? crypto.randomUUID())
+    if (id !== null && !preset.id) await q(WRITE_RULES, [session.uid, JSON.stringify([await presetsRow(session, sealer, rows[0].rules.find((row) => row.default_key === '@presets'), [...kept, { id, name: preset.name }])])])
+    const done = await q('update drafts set rules_preset = $3 where id = $1 and user_id = $2 returning id', [params.id, session.uid, id])
+    if (done.rows.length === 0) throw notFound()
+    return preset.name
+  })
+  return json({ draft_id: params.id, preset: name })
 }
 
 // ---- Jev ---------------------------------------------------------------------------------------------------------
@@ -166,7 +202,7 @@ async function checkAnswer(session, { stored, draft, rules, questions, preset, p
   const answered = questions.map((question) => ({ ...question, answers: verdicts.filter((one) => one.rule_ref === question.rule_id).map((one) => shownAnswer(one, question, draft)) }))
   const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
   const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
-  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), ...(preset === undefined ? {} : { preset }), ...(presets ? { presets } : {}) })
+  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}) })
 }
 
 async function openVerdicts(session, draftId, verdicts, run = query) {
@@ -316,11 +352,11 @@ async function checkTexts({ request }) {
   })
   const { rows } = await query(READ_RULES, [session.uid])
   refuseUnlessOn(rows[0])
-  const all = await openRules(session, rows[0].rules)
-  const rules = presetRules(all, body.preset)
+  const chosen = presetRules(await openRules(session, rows[0].rules), await openPresets(session, rows[0].rules), body.preset)
+  const { rules } = chosen
   const draft = { posts: posts.map((text, i) => ({ id: String(i + 1), text })) }
   const { questions: found, ...ran } = runRules(rules, draft)
-  const result = { ...ran, ...presetNote(all, body.preset) }
+  const result = { ...ran, ...presetNote(chosen) }
   const questions = found.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version }))
   if (!withJev) return json({ ...result, questions })
   const entries = await jevEntries(session, draft, questions)
@@ -415,6 +451,8 @@ export const ruleCheckRoutes = [
   { method: 'POST', path: '/writing-rules/check', handler: checkTexts, ci: true },
   { method: 'POST', path: '/writing-rules/test', handler: testRules, ci: true },
   { method: 'GET', path: '/drafts/:id/rule-check', handler: readCheck, ci: true },
+  { method: 'GET', path: '/drafts/:id/rule-check/preset', handler: readPreset, ci: true },
+  { method: 'PUT', path: '/drafts/:id/rule-check/preset', handler: attachPreset, ci: true },
   { method: 'POST', path: '/drafts/:id/rule-check/verdicts', handler: writeVerdicts, ci: true },
   { method: 'POST', path: '/drafts/:id/rule-check/judge', handler: judgeDraft, ci: true }
 ]

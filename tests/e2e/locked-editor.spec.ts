@@ -162,7 +162,9 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
     await route.fulfill({ response, json: { user: { ...user, flags: { ...user.flags, writing_rules: 'on' } } } })
   })
   const rule = { id: 'r1', default_key: null, title: 'No animals', description: '', enabled: true, category: 'vocabulary', scope: 'post', severity: 'warning', check_type: 'deterministic', config: { matcher: 'banned_words', words: [TYPED, 'second'], match: 'word', hebrew_prefixes: false } }
-  await page.route('**/api/writing-rules', (route) => route.fulfill({ json: { rules: [rule] } }))
+  await page.route('**/api/writing-rules', (route) => route.fulfill({ json: { rules: [rule], presets: [{ name: 'Default', rules: 1, default: true }] } }))
+  // The browser asks only which preset the draft has: that request carries no text of the draft.
+  await page.route('**/api/drafts/*/rule-check/preset', (route) => route.fulfill({ json: { preset: 'Default' } }))
   await page.reload()
   await expect(page.getByRole('heading', { name: 'This draft is locked' })).toBeVisible()
   await unlockWith(page, PASSPHRASE)
@@ -185,7 +187,7 @@ test('a locked draft: unlock screen, wrong passphrase, unlock, edit and save, no
   expect(sight.words).toBeLessThan(500)
   await page.setViewportSize({ width: 1280, height: 900 })
   expect(asked).toContain('/api/writing-rules')
-  expect(asked.filter((path) => path.includes('rule-check'))).toEqual([])
+  expect(asked.filter((path) => path.includes('rule-check') && !path.endsWith('/rule-check/preset'))).toEqual([])
 
   // 9. The home list shows a locked draft by its name only.
   await page.goto(`${BASE}/`)
