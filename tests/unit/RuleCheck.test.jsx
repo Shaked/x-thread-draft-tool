@@ -7,7 +7,7 @@ import { CurrentUserContext } from '../../src/utils/currentUser'
 import { ToastProvider } from '../../src/ui/Toast.jsx'
 
 // "Check rules" in the editor (#1053 Task 7), by role and text.
-vi.mock('../../src/utils/api', () => ({ ruleCheckApi: { read: vi.fn(), ask: vi.fn() }, writingRulesApi: { list: vi.fn() } }))
+vi.mock('../../src/utils/api', () => ({ ruleCheckApi: { read: vi.fn(), ask: vi.fn(), preset: vi.fn(), attach: vi.fn() }, writingRulesApi: { list: vi.fn() } }))
 
 const POSTS = [{ id: 'p1', text: 'Hello there' }, { id: 'p2', text: 'זה כלי מהפכני ממש' }]
 const FINDING = { rule_id: 'r1', title: 'בלי הייפ', severity: 'error', post_id: 'p2', post_index: 2, start: 7, end: 13, match: 'מהפכני', message: 'This is on the list of words to avoid.' }
@@ -95,13 +95,17 @@ describe('Check rules', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The draft changed after this check.')
   })
 
-  it('checks a locked draft in the browser and sends nothing of it', async () => {
+  it('checks a locked draft in the browser with the rules of its preset, and sends nothing of it', async () => {
     writingRulesApi.list.mockResolvedValue({ rules: [
       { id: 'r1', title: 'No hype', severity: 'warning', scope: 'post', enabled: true, check_type: 'deterministic', config: { matcher: 'banned_words', words: ['hello'], match: 'word', hebrew_prefixes: false } },
       { ...QUESTION, id: 'default:voice', scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it human?' } },
-      // A rule of a preset is not a general rule: it is left out until its preset is chosen, as on the server.
-      { ...QUESTION, id: 'r2', presets: ['LinkedIn'], scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it formal?' } }
-    ], presets: [{ name: 'LinkedIn', rules: 1 }] })
+      // A rule of another preset is left out until the draft is attached to that preset, as on the server.
+      { ...QUESTION, id: 'r2', presets: ['LinkedIn'], scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it formal?' } },
+      { ...QUESTION, id: 'r3', presets: ['LinkedIn'], scope: 'post', enabled: true, check_type: 'llm_eval', config: { question: 'Is it short?' } }
+    ], presets: [{ name: 'Everything', rules: 2, default: true }, { name: 'LinkedIn', rules: 2 }] })
+    let attached = 'Everything'
+    ruleCheckApi.preset.mockImplementation(async () => ({ preset: attached, presets: ['Everything', 'LinkedIn'] }))
+    ruleCheckApi.attach.mockImplementation(async (id, name) => { attached = name })
     const user = open({ locked: true, draftId: 'd-locked' })
     await check(user)
     expect(await screen.findByRole('region', { name: 'Post 1' })).toHaveTextContent('No hype')
@@ -109,12 +113,15 @@ describe('Check rules', () => {
     expect(writingRulesApi.list).toHaveBeenCalledWith()
     await user.selectOptions(screen.getByLabelText('Preset'), 'LinkedIn')
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('This draft is locked, so 2 questions for an AI were not asked.'))
+    expect(ruleCheckApi.attach).toHaveBeenCalledWith('d-locked', 'LinkedIn')
+    expect(screen.queryByRole('region', { name: 'Post 1' })).toBeNull()
     for (const call of [flush, ruleCheckApi.read, ruleCheckApi.ask]) expect(call).not.toHaveBeenCalled()
   })
 
   it('drops an answer of Jev that comes back after another preset was chosen', async () => {
-    const withPresets = { ...CHECK, judge_on: true, presets: ['LinkedIn'] }
-    ruleCheckApi.read.mockImplementation(async (id, preset) => (preset ? { ...withPresets, preset, findings: [] } : withPresets))
+    const withPresets = { ...CHECK, judge_on: true, preset: 'Default', presets: ['Default', 'LinkedIn'] }
+    ruleCheckApi.read.mockResolvedValueOnce(withPresets).mockResolvedValue({ ...withPresets, preset: 'LinkedIn', findings: [] })
+    ruleCheckApi.attach.mockResolvedValue({})
     let answer
     ruleCheckApi.ask.mockReturnValue(new Promise((resolve) => { answer = resolve }))
     const user = open({ draftId: 'd-late' })
@@ -129,34 +136,37 @@ describe('Check rules', () => {
     expect(screen.getByLabelText('Preset')).toHaveValue('LinkedIn')
   })
 
-  it('offers the presets of the account, checks again with the one chosen, keeps it for the draft, and asks Jev with it', async () => {
-    const withPresets = { ...CHECK, judge_on: true, presets: ['X thread, Hebrew', 'LinkedIn'] }
-    ruleCheckApi.read.mockResolvedValue(withPresets)
+  it('shows the preset of the draft, attaches the draft to the one chosen and checks again, and has no chooser with one preset', async () => {
+    const withPresets = { ...CHECK, judge_on: true, preset: 'Default', presets: ['Default', 'X thread, Hebrew', 'LinkedIn'] }
+    const order = []
+    ruleCheckApi.read.mockImplementation(async () => { order.push('read'); return order.includes('attach') ? { ...withPresets, preset: 'LinkedIn' } : withPresets })
+    ruleCheckApi.attach.mockImplementation(async () => { order.push('attach') })
     ruleCheckApi.ask.mockResolvedValue({ ...withPresets, preset: 'LinkedIn' })
     const user = open({ draftId: 'd-presets' })
     await check(user)
-    expect(await screen.findByLabelText('Preset')).toHaveValue('')
-    expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets', '')
+    expect(await screen.findByLabelText('Preset')).toHaveValue('Default')
+    expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets')
     await user.selectOptions(screen.getByLabelText('Preset'), 'LinkedIn')
     // The chooser stays while the check loads, so the keyboard keeps its place.
     expect(screen.getByLabelText('Preset')).toHaveFocus()
-    await waitFor(() => expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets', 'LinkedIn'))
+    expect(screen.getByLabelText('Preset')).toHaveValue('LinkedIn')
     await user.click(await screen.findByRole('button', { name: 'Judge' }))
-    expect(ruleCheckApi.ask).toHaveBeenCalledWith('d-presets', { version: 3, preset: 'LinkedIn' })
+    expect(ruleCheckApi.attach).toHaveBeenCalledWith('d-presets', 'LinkedIn')
+    expect(order).toEqual(['read', 'attach', 'read'])
+    // Jev is asked with the preset of the draft: no name is sent.
+    expect(ruleCheckApi.ask).toHaveBeenCalledWith('d-presets', { version: 3 })
+    // The next time the panel opens, the server says the preset.
     await user.click(screen.getByRole('button', { name: 'Close' }))
     await check(user)
     expect(await screen.findByLabelText('Preset')).toHaveValue('LinkedIn')
-    // The account now writes the name in another case: the chooser still shows it.
-    ruleCheckApi.read.mockResolvedValueOnce({ ...withPresets, presets: ['linkedin'] })
-    await user.click(screen.getByRole('button', { name: 'Close' }))
-    await check(user)
-    expect(await screen.findByLabelText('Preset')).toHaveValue('linkedin')
-    // The preset is gone: the check falls back to the general rules by itself.
-    ruleCheckApi.read.mockRejectedValueOnce(failure(400, 'preset must be one of: X', 'unknown_preset'))
-    await user.click(screen.getByRole('button', { name: 'Close' }))
-    await check(user)
-    await waitFor(() => expect(ruleCheckApi.read).toHaveBeenLastCalledWith('d-presets', ''))
-    expect(await screen.findByLabelText('Preset')).toHaveValue('')
+    // A preset that was deleted meanwhile: the refusal is shown, and another try checks with what the draft has.
+    ruleCheckApi.attach.mockRejectedValueOnce(failure(400, 'preset must be one of: Default', 'unknown_preset'))
+    await user.selectOptions(screen.getByLabelText('Preset'), 'X thread, Hebrew')
+    expect(await screen.findByRole('alert')).toHaveTextContent('preset must be one of: Default')
+    ruleCheckApi.read.mockResolvedValueOnce({ ...CHECK, preset: 'Default' })
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await screen.findByRole('region', { name: 'Post 2' })
+    expect(screen.queryByLabelText('Preset')).toBeNull()
   })
 
   it('asks Jev about the thread or one post when the server can, and shows who answered what', async () => {

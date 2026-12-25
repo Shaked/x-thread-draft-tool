@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { writingRulesApi } from '../../src/utils/api'
 import { forgetForm, keepForm, keptForm, raiseKeptVersion } from '../../src/utils/writingRules/unsaved.js'
-import { failure, listShows, open, OWN, reset, save } from './helpers/writingRulesPage.jsx'
+import { failure, listShows, open, OWN, reset, save, listed } from './helpers/writingRulesPage.jsx'
 
 // The writing rules pages (#1053 Task 6), by role and text.
 vi.mock('../../src/utils/api', () => ({
@@ -22,7 +22,7 @@ describe('what was typed in the rule form', () => {
     await save(user)
     await user.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect(screen.getByLabelText('Name')).toHaveValue('בלי הייפ!')
-    writingRulesApi.list.mockImplementation(async () => ({ rules: [{ ...OWN, title: 'Newest', version: 5 }], judge_on: false }))
+    writingRulesApi.list.mockImplementation(async () => (listed([{ ...OWN, title: 'Newest', version: 5 }])))
     await save(user)
     await user.click(await screen.findByRole('button', { name: 'Load newest' }))
     await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Newest'))
@@ -34,7 +34,7 @@ describe('what was typed in the rule form', () => {
     await user.click(screen.getByRole('link', { name: 'Back to rules' }))
     await listShows()
     expect(screen.getByText('Rule not saved. Open it again to go on.')).toBeInTheDocument()
-    writingRulesApi.list.mockImplementation(async () => ({ rules: [{ ...OWN, version: 5 }], judge_on: false }))
+    writingRulesApi.list.mockImplementation(async () => (listed([{ ...OWN, version: 5 }])))
     const again = async () => user.click(await screen.findByRole('link', { name: 'בלי הייפ' }))
     await again()
     expect(await screen.findByLabelText('Name')).toHaveValue('בלי הייפ!')

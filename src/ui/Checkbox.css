@@ -12,6 +12,7 @@
   inline-size: var(--space-5);
   block-size: var(--space-5);
   margin: 0;
+  font-size: var(--font-size-md);
   accent-color: var(--color-accent);
   cursor: inherit;
 }

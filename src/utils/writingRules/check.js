@@ -4,12 +4,6 @@ const RESULTS = { pass: 'Passed', fail: 'Failed', unsure: 'Not sure', not_applic
 const TONES = { pass: 'success', fail: 'danger', unsure: 'warning', not_applicable: 'neutral' }
 const JUDGES = { jev: 'Jev', 'mcp:claude': 'Claude', 'mcp:chatgpt': 'ChatGPT', 'mcp:grok': 'Grok' }
 
-// The preset each draft was last checked with, until the page is loaded again.
-const chosen = new Map()
-/** The preset to check this draft with: '' is none, only the general rules. */
-export const presetFor = (draftId) => chosen.get(draftId) ?? ''
-export const choosePreset = (draftId, preset) => chosen.set(draftId, preset)
-
 /** The findings by post, in post order; those about the whole thread are last, with `index` null. */
 export function findingsByPost(findings) {
   const indexes = [...new Set(findings.map((one) => one.post_index))]

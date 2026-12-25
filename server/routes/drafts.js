@@ -171,8 +171,8 @@ async function duplicateDraft({ request, params }) {
   const copy = await sealDraft(await sealerFor(session), session.uid, id, { title: `${source.title || 'Untitled'} (copy)`, posts: posts.length ? posts : [EMPTY_POST()] })
   const { rows } = await query(
     // #400: the source is locked again, waiting for a lock in progress: a lock after the read leaves no plain copy.
-    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label, id) select $1, $2, $3::jsonb, $4, $5, $6, $8
-      where exists (select 1 from drafts where id = $7 and user_id = $1 and not locked for share) returning ${COLUMNS}`,
+    `insert into drafts (user_id, title, posts, last_actor_kind, last_actor_name, last_label, id, rules_preset) select $1, $2, $3::jsonb, $4, $5, $6, $8, s.rules_preset
+      from (select rules_preset from drafts where id = $7 and user_id = $1 and not locked for share) s returning ${COLUMNS}`,
     [session.uid, copy.title, JSON.stringify(copy.posts), actor.kind, actor.name, LABEL_COPIED, params.id, id]
   )
   if (!rows[0]) throw new HttpError(409, 'This draft is locked. Duplicate it in the browser.')
