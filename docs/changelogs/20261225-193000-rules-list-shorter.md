@@ -4,7 +4,7 @@
 - The app still gets every rule that is on, as before, and can ask for the full list.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1112
 Use: Nothing to do. Your AI app reads fewer words before it writes.
 Screenshot: not needed, no page changes; only what the rules list gives an AI app
 
