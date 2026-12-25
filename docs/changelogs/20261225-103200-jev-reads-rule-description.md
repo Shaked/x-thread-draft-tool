@@ -3,7 +3,7 @@
 - Jev now gets the description of a rule next to its question, so it knows what you wrote there, such as that an embedded explainer post counts.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1099
 Use: Write in a rule's description what counts as passing, then check a draft with Jev.
 Screenshot: not needed, only what is sent to Jev changed
 
