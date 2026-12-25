@@ -9,15 +9,30 @@ Its `notify.py` builds and sends each message; this repo only decides when a wor
 
 | Workflow | Kinds sent |
 |---|---|
-| `notify-labels.yml` | `needs-you`: label `owner` (the reusable workflow of the tag) |
-| `notify-label-kinds.yml` | `preview`: label `try-preview`; `needs-you`: label `cleanup-pr`. Owner labels only |
-| `notify-dispatch.yml` | Started by hand, for one issue or pull request: `incident` or `status` (`handoff` is off in `telegram.kinds`). It uses the reusable workflow of `owner-updates-v0.2.2` and reads `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID`. While they are not stored it prints `notify skipped: no Telegram secrets` |
-| `smoke-deployed.yml` | `deploy` (production live and tested); `incident` (production smoke test failed) |
+| `notify-labels.yml` | Sends nothing itself. For the label `owner` it starts `notify-dispatch.yml` on `main` with the kind `needs-you` (the reusable workflow of `Shaked/ai`, pinned by commit, release `owner-updates-v0.3.1`) |
+| `notify-dispatch.yml` | Started by `notify-labels.yml` or by hand, for one issue or pull request: `needs-you`, `incident` or `status` (`handoff` is off in `telegram.kinds`) |
+| `notify-label-kinds.yml` | Sends nothing itself. For the owner's label `try-preview` or `cleanup-pr` on a pull request it starts `notify-kinds-dispatch.yml` on `main` |
+| `notify-kinds-dispatch.yml` | `preview`: label `try-preview`; `needs-you`: label `cleanup-pr`. It checks again that the pull request is open, carries the label, and that the owner added it |
+| `smoke-deployed.yml` | Sends nothing itself. After a production smoke test its last step starts `deploy-notice.yml` on `main` with its run id |
+| `deploy-notice.yml` | `deploy` (production live and tested); `incident` (production smoke test failed). It reads the smoke run's result from GitHub |
 | `metrics-daily.yml` | `incident`: one per new metrics alert |
-| `speed-metrics.yml` | `alert`: a stage over its limit |
-| `cleanup-review-daily.yml`, `weekly-review.yml` | `status`: a review issue was opened |
+| `speed-metrics.yml` | `alert`: a stage over its limit. The run that the smoke test starts only starts the workflow again on `main`, which measures and sends |
+| `cleanup-review-daily.yml`, `weekly-review.yml` | `status`: a review issue was opened (the job `notify`, on `main` only) |
 
-Secrets: `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, nothing else. The one exception is `notify-dispatch.yml`, which reads the two `TELEGRAM_NOTIFY_*` names. Without them a send prints a skip line and the job stays green.
+## Where the two values come from
+
+1Password only: the items `TELEGRAM_NOTIFY_BOT_TOKEN` and `TELEGRAM_NOTIFY_CHAT_ID` of the vault `public-repos`
+([secrets.md](secrets.md)). No workflow reads a Telegram secret from GitHub. A job that sends has the environment `vault-public`, and its
+send step sources `.github/telegram-vault.sh`, which reads the two values into that step only.
+
+The vault is read only by `main`'s own code: on a push, a schedule or a hand-started run on `main`. A pull request,
+an issue, a deployment and another run's end never read it. A workflow that starts on one of those holds no secret:
+it starts a workflow on `main` and passes a number or a fixed name (the pull request number, the label, its run id, a
+commit sha). `main` trusts none of it: it accepts only that shape, and reads the rest from GitHub itself.
+
+What a run prints: `vault read` and then `notify sent`. `vault not read: ...` means the run was not `main`'s own; the
+send then prints a skip line. A read that fails makes the step red.
+
 Deploy messages come from `scripts/deploy-message.mjs`, read from git: the entry's title and first bullet, and its screenshot when it names one.
 
 Dry run (sends nothing): run notify.py with `NOTIFY_DRY_RUN=1` and `--config <a copy of .claude/stack.json with "transport": "direct">`.

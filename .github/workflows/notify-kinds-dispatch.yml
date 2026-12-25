@@ -1,0 +1,112 @@
+name: Notify label kinds (Telegram)
+
+# Sends the Telegram notice for the label `try-preview` (kind preview) or `cleanup-pr` (kind needs-you) on a pull request.
+# notify-label-kinds.yml starts it on main when the owner adds the label; it can also be started by hand.
+# The two inputs are not trusted. This run accepts a plain number and one of the two labels, then reads everything
+# else from GitHub itself: the pull request must be open, carry the label now, and the repository owner must be the one
+# who added it last. It never runs code or text from the pull request: the title, address and body enter only as files and
+# environment variables. The sender is notify.py of the owner-updates plugin at the pinned tag.
+# The two Telegram values come from 1Password, in the send step only (.github/telegram-vault.sh).
+# Keep the run-name: notify.py's dedupe key equals the run-name, read from this file's runs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: The label that was added
+        required: true
+        type: choice
+        options: [try-preview, cleanup-pr]
+      number:
+        description: Pull request number
+        required: true
+        type: string
+
+run-name: notify ${{ inputs.label == 'try-preview' && 'preview' || 'needs-you' }}:${{ github.repository }}#${{ inputs.number }}:${{ github.run_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Telegram label notice
+    # main only, so that no other branch's code runs with the vault.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A newer label event for the same pull request replaces a waiting one.
+    concurrency:
+      group: notify-${{ inputs.label }}-${{ inputs.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      actions: read
+    environment:
+      name: vault-public
+      deployment: false
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
+      - name: Check the pull request and the label
+        id: pull
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: ${{ inputs.label }}
+          NUMBER: ${{ inputs.number }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          case "$NUMBER" in ''|*[!0-9]*) echo "::error::number must be a plain number"; exit 1;; esac
+          case "$LABEL" in try-preview|cleanup-pr) ;; *) echo "::error::label is not one of the two"; exit 1;; esac
+          gh api --method GET "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" > "$RUNNER_TEMP/pull.json"
+          state=$(jq -r .state "$RUNNER_TEMP/pull.json")
+          has=$(jq -r --arg l "$LABEL" '[.labels[].name] | index($l) != null' "$RUNNER_TEMP/pull.json")
+          who=$(gh api --method GET --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/events?per_page=100" \
+            | jq -r --arg l "$LABEL" '.[] | select(.event == "labeled" and .label.name == $l) | .actor.login' | tail -n 1)
+          if [ "$state" != open ] || [ "$has" != true ] || [ "$who" != "$OWNER" ]; then
+            echo "nothing sent: the pull request is $state, carries the label: $has, the owner added it last: $([ "$who" = "$OWNER" ] && echo true || echo false)"
+            echo "send=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          jq -r '.body // ""' "$RUNNER_TEMP/pull.json" > "$RUNNER_TEMP/body.md"
+          echo "send=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install the 1Password CLI
+        if: steps.pull.outputs.send == 'true'
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      - name: Send the label notice
+        if: steps.pull.outputs.send == 'true'
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: notify-kinds-dispatch.yml
+          LABEL: ${{ inputs.label }}
+          NUMBER: ${{ inputs.number }}
+        run: |
+          set -eu
+          . .github/telegram-vault.sh
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          TITLE=$(jq -r .title "$RUNNER_TEMP/pull.json")
+          URL=$(jq -r .html_url "$RUNNER_TEMP/pull.json")
+          if [ "$LABEL" = try-preview ]; then
+            jq -n --arg t "$TITLE" --arg u "$URL" --arg p "$(jq -r .telegram.previewUrl .claude/stack.json)" '{kind:"preview",headline:{text:"Preview is ready",url:$p},title:$t,needsYou:"try the change on preview.",links:[{label:"Pull request",url:$u}]}' > "$RUNNER_TEMP/m.json"
+            python3 -I "$N" --kind preview --message "$RUNNER_TEMP/m.json" --use-file "$RUNNER_TEMP/body.md" --item "$NUMBER" --comment-id "$GITHUB_RUN_ID"
+          else
+            jq -n --arg u "$URL" '{kind:"needs-you",headline:{text:"A PR needs you",url:$u},needsYou:"review the cleanup PR, then merge or close it. Agents never merge it."}' > "$RUNNER_TEMP/m.json"
+            python3 -I "$N" --kind needs-you --message "$RUNNER_TEMP/m.json" --item "$NUMBER" --comment-id "$GITHUB_RUN_ID"
+          fi

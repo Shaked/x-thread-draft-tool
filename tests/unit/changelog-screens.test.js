@@ -117,7 +117,7 @@ describe('findScreenshot takes a Screens entry too (#805 task 2)', () => {
 
 describe('the picture job and the notice are wired without a secret and off the gates (#805 task 2)', () => {
   const tests = read('.github/workflows/tests.yml')
-  const smoke = read('.github/workflows/smoke-deployed.yml')
+  const notice = read('.github/workflows/deploy-notice.yml')
 
   it('runs the picture job on pull requests only, and no gate needs it', () => {
     const start = tests.indexOf('\n  changelog-screens:')
@@ -147,19 +147,15 @@ describe('the picture job and the notice are wired without a secret and off the 
     expect(block).not.toMatch(/secrets\./)
   })
 
-  it('downloads the pictures before the live notice, and a failing download never fails the job', () => {
-    // #885 round 2: the download runs inside the smoke step, beside the smoke test, instead of as a step of its own.
-    const smokeAt = smoke.indexOf('id: smoke')
-    const fetchAt = smoke.indexOf('node scripts/changelog-pictures.mjs >')
-    const waitAt = smoke.indexOf('wait "$pictures_pid" || true')
-    const liveAt = smoke.indexOf('name: "Telegram: production is live and tested"')
-    expect(smokeAt).toBeGreaterThan(-1)
-    expect(fetchAt).toBeGreaterThan(smokeAt)
-    expect(waitAt).toBeGreaterThan(fetchAt)
-    expect(waitAt).toBeLessThan(liveAt)
-    expect(smoke.slice(smokeAt, liveAt)).toMatch(/DEPLOY_ENV" = "Production"/)
-    expect(smoke).toMatch(/^ {6}actions: read$/m)
-    expect(smoke).toMatch(/^ {6}pull-requests: read$/m)
+  it('downloads the pictures before the live notice, in the run on main that sends it', () => {
+    // The smoke run holds no secret; deploy-notice.yml on main downloads the pictures and sends (the vault move).
+    const fetchAt = notice.indexOf('run: node scripts/changelog-pictures.mjs')
+    const liveAt = notice.indexOf('name: "Telegram: production is live and tested"')
+    expect(fetchAt).toBeGreaterThan(-1)
+    expect(fetchAt).toBeLessThan(liveAt)
+    expect(notice.slice(notice.lastIndexOf('- name:', fetchAt), fetchAt)).toMatch(/if: steps\.run\.outputs\.outcome == 'live'/)
+    expect(notice).toMatch(/^ {6}actions: read$/m)
+    expect(notice).toMatch(/^ {6}pull-requests: read$/m)
   })
 })
 

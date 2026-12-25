@@ -69,9 +69,17 @@ describe('weekly review workflow', () => {
     expect(WORKFLOW).toMatch(/persist-credentials:\s*false/)
   })
 
-  it('uses only the two Telegram secrets', () => {
+  it('uses one secret, the 1Password token, in the Telegram job only, which runs on main with the environment vault-public', () => {
     const used = [...new Set([...WORKFLOW.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]))].sort()
-    expect(used).toEqual(['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'])
+    expect(used).toEqual(['OP_SERVICE_ACCOUNT_TOKEN'])
+    const at = WORKFLOW.indexOf('\n  notify:\n')
+    expect(at).toBeGreaterThan(-1)
+    expect(WORKFLOW.slice(0, at)).not.toMatch(/secrets\./)
+    const job = WORKFLOW.slice(at)
+    expect(job).toMatch(/^ {4}if: needs\.review\.outputs\.issue_url != '' && github\.ref == 'refs\/heads\/main'$/m)
+    expect(job).toMatch(/^ {4}environment:\n {6}name: vault-public\n {6}deployment: false$/m)
+    expect(job).toMatch(/^ {4}continue-on-error: true$/m)
+    expect(job).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read$/m)
   })
 
   it('writes only on the default branch, and the issue carries the task and weekly labels', () => {

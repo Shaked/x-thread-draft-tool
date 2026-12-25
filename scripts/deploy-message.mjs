@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Production messages for the owner-updates sender (notify.py, the owner-updates plugin at its pinned tag).
-// The smoke workflow runs `node scripts/deploy-message.mjs live|failed <dir>` and then notify.py with the files it
+// deploy-notice.yml runs `node scripts/deploy-message.mjs live|failed <dir>` and then notify.py with the files it
 // writes: <dir>/message.json, <dir>/use.md (live only) and <dir>/item. Reads git only: no network, no secrets.
 // live: kind deploy, "Production is live". failed: kind incident, "Production smoke test failed".
 // Env: DEPLOY_SHA, NOTIFY_RUN_URL. Repository and site from .claude/stack.json. Never fails: an error writes
