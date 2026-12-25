@@ -2,7 +2,7 @@ name: Judge examples
 
 # Scores Jev, the outside judge of writing rules, on our own examples in English and Hebrew (#1053 Task 4.1; docs/features/writing-rules.md).
 # Started by hand: when the key is first set, and after the model in server/judge/jev.js changes. It sends no user text and changes nothing.
-# The key comes from 1Password (docs/operations/secrets.md). OP_SERVICE_ACCOUNT_TOKEN is a secret of the environment `vault`, which only main can use.
+# The key comes from 1Password (docs/operations/secrets.md). OP_SERVICE_ACCOUNT_TOKEN is a secret of the environment `vault-public`, which only main can use.
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
     # main only, so that no other branch's code runs with the key.
     if: github.ref == 'refs/heads/main'
     environment:
-      name: vault
+      name: vault-public
       deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 5

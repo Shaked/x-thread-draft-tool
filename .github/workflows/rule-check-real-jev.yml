@@ -5,7 +5,7 @@ name: Rule check with the real Jev
 # a draft of ours is judged post by post and whole, and the panel must say what the API answered. Jev's answers are printed, never
 # asserted: only that each question got one, and that the panel shows it. Two requests to Jev a run, well under a cent; no user text.
 # The pull request gate runs the same test with the stand-in Jev (tests.yml), so this run is about what only the real one can show.
-# The key comes from 1Password (docs/operations/secrets.md). OP_SERVICE_ACCOUNT_TOKEN is a secret of the environment `vault`, which only main can use.
+# The key comes from 1Password (docs/operations/secrets.md). OP_SERVICE_ACCOUNT_TOKEN is a secret of the environment `vault-public`, which only main can use.
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
     # main only, so that no other branch's code runs with the key.
     if: github.ref == 'refs/heads/main'
     environment:
-      name: vault
+      name: vault-public
       deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
