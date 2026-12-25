@@ -3,7 +3,7 @@
 - Four more admin screens and the list of share link viewers now use the shared "Try again" box. It looks and works as before.
 
 Area: Design
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1096
 
 ## Technical details
 
