@@ -3,7 +3,7 @@
 - A package that only the build uses is updated to a version without its known security holes. Nothing changes in the app.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1114
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1129
 
 ## Technical details
 
