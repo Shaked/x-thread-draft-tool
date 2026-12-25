@@ -47,9 +47,19 @@ export function answerOf(answer, posts) {
   }
 }
 
-/** Where a question stands over all its answers: fail, unsure, pass, or open (no answer that is current and complete). */
-export function stateOf({ answers }) {
+/**
+ * The answers that decide a question (docs/plans/rule-check-judges.md): the current ones that come with reasons, from an AI app or a
+ * person, when there are any. Jev gives no reasons and sees only text, so its answer decides only while nobody else has answered.
+ */
+export function deciding({ answers = [] }) {
   const live = answers.filter((one) => one.status !== 'outdated')
+  const worded = live.filter((one) => one.judge !== 'jev' && one.status === 'current')
+  return worded.length > 0 ? worded : live
+}
+
+/** Where a question stands over the answers that decide it: fail, unsure, pass, or open (no answer that is current and complete). */
+export function stateOf(question) {
+  const live = deciding(question)
   const current = (...results) => live.some((one) => one.status === 'current' && results.includes(one.result))
   return live.some((one) => one.result === 'fail') ? 'fail' : live.some((one) => one.result === 'unsure') ? 'unsure' : current('pass', 'not_applicable') ? 'pass' : 'open'
 }

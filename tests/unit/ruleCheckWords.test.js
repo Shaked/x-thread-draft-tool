@@ -29,6 +29,11 @@ describe('the rule check in words (#1053 Task 7)', () => {
     expect(stateOf(asked(['pass'], ['fail']))).toBe('fail')
     expect(stateOf(asked(['pass'], ['unsure']))).toBe('unsure')
     expect(stateOf(asked(['pass'], ['fail', 'outdated']))).toBe('pass')
+    // An answer with reasons decides over Jev's, which has none: a pass over its fail, and a fail over its pass.
+    const worded = (result, status = 'current') => ({ judge: 'mcp:grok', result, status, failures: [], posts: null })
+    expect(stateOf({ answers: [...asked(['fail']).answers, worded('pass')] })).toBe('pass')
+    expect(stateOf({ answers: [...asked(['pass']).answers, worded('fail')] })).toBe('fail')
+    expect(stateOf({ answers: [...asked(['fail']).answers, worded('pass', 'outdated')] })).toBe('fail')
   })
 
   it('says where for every answer that failed or is not sure, and lists many posts in one row', () => {

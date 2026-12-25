@@ -14,6 +14,9 @@
 - Sharing/export pipelines (including one-time preview links).
 - Publish/archive lifecycle.
 
+## Decision trees
+- Rule checks (which rules a check uses, who answers a rule, what an AI app does next): [whiteboard](https://claude.ai/artifact/7dufmjdpoWS75irbSdpQ4B), explained in `docs/plans/rule-check-judges.md`.
+
 ## Testing model
 - Fast local checks: build + unit tests.
 - API checks: `npm run test:api` (routes against in-process Postgres, PGlite).
