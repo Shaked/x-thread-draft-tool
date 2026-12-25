@@ -390,7 +390,7 @@ The rest of the stage's time is in the table as "Waiting": for a runner, between
 
 The alarm opened again on 2026-12-24 and stayed on from 2026-12-25. On the last 8 code merges (#1091 to #1101) the CI stage took 85 to 108 s, and E2E shard 2/4 was the longest job each time ("Run E2E tests" 67 to 82 s, against 28 to 62 s in the other shards).
 
-- Cause: `PWTEST_SHARD_WEIGHTS` sets how many tests each shard gets, in file order, so each new test moves the borders. The border was right before `mark-brush.spec.ts`, and the few tests added between #1088 and #1089 (2026-12-25) moved that file into the shard of `draft-marks.spec.ts`. The two take turns, so the second waited about 27 s while the other workers had nothing left to do.
+- Cause: `PWTEST_SHARD_WEIGHTS` sets how many tests each shard gets, in file order, so each new test moves the borders. The border was right before `mark-brush.spec.ts`, and the 6 tests added in #1087 (2026-12-25) moved that file into the shard of `draft-marks.spec.ts`. The two take turns, so the second waited about 27 s while the other workers had nothing left to do.
 - Not explained by this: the first alarm on 2026-12-24, when the two files were still apart.
 - Change: new weights. Shard 2 ends 8 tests before `mark-brush.spec.ts`. Longest shard on one machine: 67 s before, 42 s after.
 - When the two files meet in one shard again, the run shows a warning that names this setting.
