@@ -30,6 +30,16 @@ To fix a Sentry issue, follow the skill `sentry-triage`.
 - Server errors do not reach Sentry. Read them in Vercel.
 - Dead code is the job of the weekly cleanup task, not of a daily run.
 
+## Merging
+
+Shaked's decision for the daily run:
+
+- A run may merge here, and only a pull request that this run opened, after all its checks are green and the separate
+  review that `AGENTS.md` asks for has passed at the current head commit.
+- A merge here deploys to production, so then check the live app as `observability.md` says.
+- Pull requests of the weekly AI cleanup task, of other threads and of earlier runs wait for Shaked.
+- A run never changes this section.
+
 ## Change this page
 
 Change it in the pull request that adds or removes a host, a database, an error tracker, an analytics source or a
