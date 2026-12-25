@@ -24,7 +24,7 @@ on:
         type: string
         default: ''
       dry_run:
-        description: 'Plan only (no deletes)'
+        description: 'Plan only (no deletes). Ignored when pr is set'
         type: boolean
         default: true
       confirm_count:
@@ -105,6 +105,7 @@ jobs:
 
       # `pr` is not trusted: a plain number only. The state and the branch name come from GitHub, not from the caller.
       - name: Read the pull request
+        id: pull
         if: inputs.pr != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -121,11 +122,25 @@ jobs:
           if [ "$(jq -r .head.ref "$RUNNER_TEMP/pull.json")" = "$MAIN" ]; then
             echo "::error::the pull request's branch is $MAIN: nothing is done for it"; exit 1
           fi
+          # The name goes to the script as one argument. A name with anything but printable ASCII is refused: the
+          # script could read it as another argument. The daily run cleans such a branch.
+          if ! jq -e '.head.ref | test("^[!-~]+$")' "$RUNNER_TEMP/pull.json" > /dev/null; then
+            echo "::error::the pull request's branch name has a character outside printable ASCII: nothing is done for it"; exit 1
+          fi
+          # A branch that Vercel does not deploy (vercel.json on main) has no preview branch: the vault is not read for it.
+          HEAD_REF=$(jq -r .head.ref "$RUNNER_TEMP/pull.json") node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { vercelDisablesBranch } from "./scripts/neon-preview-cleanup.mjs";
+            const off = vercelDisablesBranch(JSON.parse(readFileSync("vercel.json", "utf8")), process.env.HEAD_REF);
+            console.log(`preview=${off ? "no" : "yes"}`);
+          ' | tee -a "$GITHUB_OUTPUT"
 
       - name: Install the 1Password CLI
+        if: steps.pull.outputs.preview != 'no'
         uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
 
       - name: Run
+        if: steps.pull.outputs.preview != 'no'
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}

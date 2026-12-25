@@ -571,6 +571,16 @@ describe('T9: the workflow', () => {
     for (const block of text.split(/\n {8}run: \|\n/).slice(1)) expect(block.split(/\n {6}- name:/)[0]).not.toMatch(/\$\{\{/);
   });
 
+  it('refuses a branch name outside printable ASCII, and reads no key for a branch that Vercel does not deploy', () => {
+    expect(text).toMatch(/jq -e '\.head\.ref \| test\("\^\[!-~\]\+\$"\)' "\$RUNNER_TEMP\/pull\.json"/);
+    expect(text).toMatch(/import \{ vercelDisablesBranch \} from "\.\/scripts\/neon-preview-cleanup\.mjs";/);
+    expect(text).toMatch(/\| tee -a "\$GITHUB_OUTPUT"/);
+    const guarded = text.match(/^ {8}if: steps\.pull\.outputs\.preview != 'no'$/gm) ?? [];
+    expect(guarded).toHaveLength(2);
+    expect(text).toMatch(/- name: Install the 1Password CLI\n {8}if: steps\.pull\.outputs\.preview != 'no'/);
+    expect(text).toMatch(/- name: Run\n {8}if: steps\.pull\.outputs\.preview != 'no'/);
+  });
+
   it('keeps the approval for hand-started deletes: the apply job needs the job with the environment neon-cleanup', () => {
     const approve = text.slice(text.indexOf('\n  approve:\n'), text.indexOf('\n  apply:\n'));
     expect(approve).toMatch(/^ {4}environment: neon-cleanup$/m);
