@@ -324,6 +324,37 @@ describe('Jev', () => {
     for (const one of done.failed) expect(done.failed.filter((other) => other.rule_id === one.rule_id && other.question).length).toBe(1)
   })
 
+  it('does not pass a rule about an image that no judge could see: it is reported for the user to look at', async () => {
+    // Without an image nothing can be unseen.
+    const first = (await call('check_writing_rules', { id: draft.id })).body
+    const media = first.questions.find((one) => one.rule_id === 'default:media_consistency')
+    const unseen = { rule_id: media.rule_id, rule_version: media.rule_version, result: 'not_applicable', unseen: true }
+    expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [unseen] })).body.error).toContain('unseen is only for a rule whose posts have an image or a quoted post')
+    expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [{ ...unseen, result: 'pass' }] })).body.error).toContain('true only with not_applicable')
+
+    await db.pg.query("update drafts set posts = '[{\"id\":\"p1\",\"text\":\"clean\",\"images\":[{\"url\":\"https://img.example/a.png\"}],\"embeddedTweet\":null}]'::jsonb where id = $1", [draft.id])
+    const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
+    const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === media.rule_id ? { ...unseen, rule_version } : { rule_id, rule_version, result: 'pass' }))
+    const { body, say } = await call('check_writing_rules', { id: draft.id, version, verdicts })
+    expect(body).toMatchObject({ questions: [], failed: [], passed: questions.length - 1, not_seen: [{ rule_id: media.rule_id, title: 'Text and media match' }], next: 'report' })
+    expect(say).toContain('No judge could see the image or quoted post that 1 rule is about (not_seen)')
+    expect(say).not.toContain('Every rule passes')
+    both(say)
+    // Jev never sees an image: when it says that the rule does not apply to a post with one, that is not a pass either.
+    process.env.TYPESAFE_API_KEY = 'fake-key-for-tests'
+    jev.mockImplementationOnce(async (_url, init) => {
+      const asked = JSON.parse(init.body)
+      return Response.json({ model: asked.model, answers: Object.fromEntries(Object.entries(asked.questions).map(([name, one]) => [name, { type: 'noul', noul: name.startsWith('skip') && one.instructions.includes('attached') ? 0.9 : name.startsWith('skip') ? 0.1 : 0.9 }])), usage: { input_tokens: 1, output_tokens: 1 } })
+    })
+    await db.pg.query('delete from draft_rule_verdicts where draft_id = $1', [draft.id])
+    const judged = (await call('check_writing_rules', { id: draft.id, judge: true })).body
+    expect(judged.not_seen).toEqual([{ rule_id: media.rule_id, title: 'Text and media match' }])
+    // A judge that can see it settles the rule.
+    const seen = (await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id: media.rule_id, rule_version: media.rule_version, result: 'pass' }] })).body
+    expect(seen).toMatchObject({ passed: questions.length, next: 'done' })
+    expect(seen).not.toHaveProperty('not_seen')
+  })
+
   it('lets an answer with reasons decide over a fail of Jev, either way, and says when it passed one', async () => {
     jev.mockImplementationOnce(async (_url, init) => {
       const body = JSON.parse(init.body)

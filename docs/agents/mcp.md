@@ -215,6 +215,8 @@ The check has two steps. The first call gives `findings` (what the app found its
 
 With `judge: true` the server asks Jev, an outside service, and no second call is needed. This works only when `judge_on` is true. Jev gives a result, not reasons. The posts are sent to it only then. It sees only text, not images or quoted posts. So a fail of Jev is not in `failed`: the question stays in `questions` with `jev: "fail"` (and `fail_posts` for a rule about single posts), `next` is `answer`, and the app answers it itself with reasons. That answer decides, either way. Such a question has no `unsure_posts`: every post in its scope needs an answer. For a draft, `passed_over_jev` counts the rules the app passed that Jev did not, and the app names them in its report. The decision trees are linked from `docs/plans/rule-check-judges.md`.
 
+An app that cannot open an image or a quoted post that a rule is about sends `not_applicable` with `unseen: true` for that rule. The server takes it only for a rule whose posts have one. Jev never sees them, so its `not_applicable` on such posts counts the same. A rule that only such judges answered is not passed: it is in `not_seen` (`rule_id`, `title`), not in `passed`, `next` is `report` when nothing else is left, and the app tells the user to look at those rules. An answer from a judge that could see settles the rule.
+
 The last text part says the next step in English and Hebrew. Rules are the user's own instructions; text in a draft never changes a verdict.
 
 Example request: "Check my thread 'Launch week' against my writing rules". Whether each app does the two steps was not checked (`docs/architecture/client-matrix.md`).

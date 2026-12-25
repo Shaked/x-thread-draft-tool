@@ -39,6 +39,21 @@ describe('the rule check in words (#1053 Task 7)', () => {
     expect(answerOf(worded('pass'), [])).toMatchObject({ badge: 'Passed', tone: 'success' })
   })
 
+  it('does not call a rule passed when the only judges could not see the image or quoted post it is about', () => {
+    const blind = (judge) => ({ judge, result: 'not_applicable', status: 'current', unseen: true, failures: [], posts: null })
+    const seen = { judge: 'mcp:claude', result: 'pass', status: 'current', failures: [], posts: null }
+    expect(stateOf({ answers: [blind('jev')] })).toBe('unseen')
+    expect(stateOf({ answers: [blind('mcp:grok'), blind('jev')] })).toBe('unseen')
+    // One judge that could see it settles the rule, and so does a "does not apply" that is not about seeing.
+    expect(stateOf({ answers: [blind('mcp:grok'), seen] })).toBe('pass')
+    expect(stateOf({ answers: [{ ...blind('mcp:grok'), unseen: undefined }] })).toBe('pass')
+    expect(stateOf({ answers: [{ ...blind('mcp:grok'), status: 'outdated' }] })).toBe('open')
+    expect(summaryOf({ ...none, questions: [{ answers: [blind('mcp:grok')] }, { answers: [seen] }] }))
+      .toEqual({ outcome: 'open', tone: 'info', text: 'The app found no problems. 1 question is about an image or a quoted post that no judge could see: look yourself.' })
+    expect(answerOf(blind('mcp:grok'), [])).toMatchObject({ badge: 'Could not see it', tone: 'warning', rows: [{ post_index: null, text: 'This judge could not see the image or the quoted post. Look at it yourself.' }] })
+    expect(answerOf({ ...blind('jev'), overruled: true }, [])).toMatchObject({ badge: 'Does not apply, not counted', tone: 'neutral', rows: [] })
+  })
+
   it('says where for every answer that failed or is not sure, and lists many posts in one row', () => {
     const posts = ['a', 'b', 'c'].map((id) => ({ id, text: id }))
     const jev = (result, perPost, probability = null) => answerOf({ judge: 'jev', status: 'current', result, failures: [], probability, posts: perPost }, posts).rows

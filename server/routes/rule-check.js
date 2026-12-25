@@ -80,6 +80,9 @@ function checkedAnswer(value, item, keys) {
 
 // ---- The check of a draft ----------------------------------------------------------------------------------------
 
+/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never can. */
+const hasAttached = (post) => (post?.images ?? []).length > 0 || Boolean(post?.embeddedTweet)
+
 /** The posts a question is about: null (the whole thread) or the ids of the posts in its scope. */
 const postsOf = (draft, postIds) => (postIds === null ? draft.posts : draft.posts.filter((post) => postIds.includes(post?.id)))
 
@@ -184,8 +187,11 @@ function shownJev(answer, question, draft) {
   const whole = digestOf(draft.posts)
   const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
   const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
+  const result = overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result))
+  // Jev sees no image and no quoted post. When it says that a rule does not apply to posts that have one, the rule was not checked.
+  const unseen = result === 'not_applicable' && postsOf(draft, question.post_ids).some(hasAttached)
   return {
-    judge: answer.judge, rule_version: answer.rule_version, status, result: overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result)), failures: [],
+    judge: answer.judge, rule_version: answer.rule_version, status, result, failures: [], ...(unseen ? { unseen } : {}),
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,
     posts: question.post_ids && live.length > 0 ? live.map(({ post_id, result, probability }) => ({ post_id, result, probability })) : null,
     answered_at: new Date(answer.created_at).toISOString()
@@ -196,11 +202,11 @@ function shownJev(answer, question, draft) {
 function shownAnswer(answer, question, draft) {
   if (answer.judge === 'jev') return shownJev(answer, question, draft)
   const { rule_version, judge, created_at: at, body } = answer
-  const { result, failures, digest } = body
+  const { result, failures, digest, unseen } = body
   const current = rule_version === question.rule_version && digest === digestOf(postsOf(draft, question.post_ids))
   const failed = new Set(failures.map((one) => one.post_id))
   const posts = current && question.post_ids ? question.post_ids.map((id) => ({ post_id: id, result: result === 'fail' && !failed.has(id) ? 'pass' : result })) : null
-  return { judge, rule_version, status: current ? 'current' : 'outdated', result, failures, posts, answered_at: new Date(at).toISOString() }
+  return { judge, rule_version, status: current ? 'current' : 'outdated', result, failures, posts, ...(unseen ? { unseen } : {}), answered_at: new Date(at).toISOString() }
 }
 
 /** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
@@ -238,12 +244,14 @@ function checkedVerdicts(body) {
   const seen = new Set()
   return checkedList(body.verdicts, 'verdicts', 1, MAX_VERDICTS).map((verdict, i) => {
     const item = `verdicts[${i}]`
-    const { rule_id: ruleId, rule_version: ruleVersion, result, failures = [] } = checkedAnswer(verdict, item, ['failures'])
+    const { rule_id: ruleId, rule_version: ruleVersion, result, failures = [], unseen = false } = checkedAnswer(verdict, item, ['failures', 'unseen'])
     if (seen.has(ruleId)) throw bad(`${item} names a rule that is already in this request`)
     seen.add(ruleId)
     checkedList(failures, `${item}.failures`, 0, MAX_FAILURES)
     if ((result === 'fail') !== failures.length > 0) throw bad(`${item}.failures must have an item when the result is fail, and none otherwise`)
-    return { item, ruleId, ruleVersion, result, failures: failures.map((failure, j) => checkedFailure(failure, `${item}.failures[${j}]`)) }
+    // The judge could not open an image or a quoted post that the rule is about: the rule is then not checked, which is not the same as not applying.
+    if (typeof unseen !== 'boolean' || (unseen && result !== 'not_applicable')) throw bad(`${item}.unseen is true or false, and true only with not_applicable`)
+    return { item, ruleId, ruleVersion, result, unseen, failures: failures.map((failure, j) => checkedFailure(failure, `${item}.failures[${j}]`)) }
   })
 }
 
@@ -256,7 +264,7 @@ function checkedFailure(failure, item) {
 }
 
 /** The answer against the draft: the rule as it was judged, posts that are in its scope, and evidence that is really there. */
-function answerFor({ item, ruleId, ruleVersion, result, failures }, { draft, questions }) {
+function answerFor({ item, ruleId, ruleVersion, result, unseen, failures }, { draft, questions }) {
   const question = questions.find((one) => one.rule_id === ruleId)
   if (!question || question.rule_version !== ruleVersion) throw new HttpError(409, `${item} ${RULE_CHANGED}`, 'rule_changed')
   const covered = postsOf(draft, question.post_ids)
@@ -266,7 +274,8 @@ function answerFor({ item, ruleId, ruleVersion, result, failures }, { draft, que
     // This stops an invented quote. A failure with nothing to quote (a picture, something missing) sends none.
     if (!(postId === null ? covered : about).some((post) => (post?.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
   }
-  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered) }
+  if (unseen && !covered.some(hasAttached)) throw bad(`${item}.unseen is only for a rule whose posts have an image or a quoted post`)
+  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
 }
 
