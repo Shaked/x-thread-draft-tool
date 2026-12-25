@@ -13,7 +13,10 @@ import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRul
 import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
+import { withQuotedText } from '../judge/quoted.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
+import { linkOrigin, signPosts } from '../image-links.js'
+import { isQuotedPost } from '../tweet-url.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
 import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
@@ -80,7 +83,7 @@ function checkedAnswer(value, item, keys) {
 
 // ---- The check of a draft ----------------------------------------------------------------------------------------
 
-/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never can. */
+/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never sees an image, and a quoted post only when X gave its words. */
 const hasAttached = (post) => (post?.images ?? []).length > 0 || Boolean(post?.embeddedTweet)
 
 /** The posts a question is about: null (the whole thread) or the ids of the posts in its scope. */
@@ -162,13 +165,20 @@ const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
 async function jevEntries(session, draft, questions, rules) {
   // The rule's description goes with its question: it can say what the question leaves out.
   const described = (one) => rules.find((rule) => rule.id === one.rule_id)?.description ?? ''
-  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
+  // Jev reads only text, so it gets the words of the posts that the draft quotes from X, where X gives them.
+  // Only for the posts that are asked about, and not at all when Jev is off or nothing is asked.
+  const ids = questions.some((one) => one.post_ids === null) ? null : new Set(questions.flatMap((one) => one.post_ids))
+  const shown = judgeOn() && questions.length > 0 ? await withQuotedText(draft.posts, ids) : draft.posts
+  const answers = await askJev({ threads: [shown], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
   const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
   const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
   for (const { id, index, result, probability } of answers) {
     const post = index === null ? null : draft.posts[index]
-    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread }])
+    // `quoted`: the ids of the posts whose quoted post Jev read, so that a skip of such a post is not taken for a blind one. A quoted
+    // post with a picture was not read in full, so it is not listed.
+    const quoted = (post ? [shown[index]] : shown).filter((one) => one?.quotedText && !one.quotedMedia).map((one) => one.id)
+    byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread, ...(quoted.length > 0 ? { quoted } : {}) }])
   }
   return byRule
 }
@@ -190,10 +200,13 @@ function shownJev(answer, question, draft) {
   const complete = live.length === (question.post_ids?.length ?? 1) && live.every(({ thread }) => thread === null || thread === whole)
   const status = live.length === 0 ? 'outdated' : complete ? 'current' : 'partial'
   const result = overall((live.length > 0 ? live : answer.body.posts).map((one) => one.result))
-  // Jev sees no image and no quoted post. When it says that a rule does not apply to a post that has one, the rule was not checked there.
+  // Jev sees no image, and a quoted post only when its words could be read. When it says that a rule does not apply to a post with
+  // something it did not see, the rule was not checked there.
   // For a rule about single posts that is each post it skipped, even when it passed the others.
   const skipped = question.post_ids === null ? postsOf(draft, null) : draft.posts.filter((post) => live.some((one) => one.post_id === post?.id && one.result === 'not_applicable'))
-  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(hasAttached)
+  const read = new Set(live.flatMap((one) => one.quoted ?? []))
+  const blind = (post) => (post?.images ?? []).length > 0 || (Boolean(post?.embeddedTweet) && !read.has(post.id))
+  const unseen = ['pass', 'not_applicable'].includes(result) && (question.post_ids !== null || result === 'not_applicable') && skipped.some(blind)
   return {
     judge: answer.judge, rule_version: answer.rule_version, status, result, failures: [], ...(unseen ? { unseen } : {}),
     probability: question.post_ids === null ? live[0]?.probability ?? null : null,
@@ -213,8 +226,23 @@ function shownAnswer(answer, question, draft) {
   return { judge, rule_version, status: current ? 'current' : 'outdated', result, failures, posts, ...(unseen ? { unseen } : {}), answered_at: new Date(at).toISOString() }
 }
 
+/**
+ * What a judge has to open to answer about a post: its images and its quoted post. A private image is a signed link of the app that
+ * lives 10 minutes (#387), for a judge that is not signed in, such as an AI app; the bare private address opens for nobody.
+ * A draft can hold any address a user types, and an AI app is told to open these: so only https addresses, links of this app, and
+ * posts of X are listed. The post stays in the list when one is left out, so that the judge can say that it could not see it.
+ */
+function attachedOf(session, draft, questions, origin) {
+  if (questions.length === 0) return {}
+  const opens = (url) => typeof url === 'string' && (url.startsWith('https://') || url.startsWith(`${origin}/api/images/`))
+  const attached = signPosts(draft.posts, origin, session.uid).flatMap((post, i) => (hasAttached(post) ? [{
+    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(opens), quoted_post: isQuotedPost(post.embeddedTweet) ? post.embeddedTweet : null
+  }] : []))
+  return attached.length > 0 ? { attached } : {}
+}
+
 /** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
-async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts) {
+async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts, origin) {
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
   const answered = questions.map((question) => {
@@ -225,7 +253,7 @@ async function checkAnswer(session, { stored, draft, rules, questions, preset, p
   })
   const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
   const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
-  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
+  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, ...attachedOf(session, draft, questions, origin), judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
 }
 
 async function openVerdicts(session, draftId, verdicts, run = query) {
@@ -238,7 +266,7 @@ async function readCheck({ request, params, url }) {
   const session = await ownerSession(request, params)
   const { rows } = await query(READ_CHECK, [params.id, session.uid])
   const check = await openCheck(session, rows[0], url.searchParams.get('preset') ?? undefined)
-  return checkAnswer(session, check, await openVerdicts(session, params.id, rows[0].verdicts))
+  return checkAnswer(session, check, await openVerdicts(session, params.id, rows[0].verdicts), linkOrigin(request))
 }
 
 /** The answers of a body, checked as far as the body alone tells. */
@@ -267,19 +295,30 @@ function checkedFailure(failure, item) {
   return { item, post_id: postId, evidence, feedback }
 }
 
+/**
+ * The part of the evidence that is really in the posts, so that an invented quote is never stored. An AI app often shortens a quote with
+ * "..." or wraps it in quotation marks: refusing the whole answer for that lost the check, so the longest piece that is there is kept, or none.
+ */
+function quotedIn(posts, evidence) {
+  const texts = posts.map((post) => post?.text ?? '')
+  const there = (words) => texts.some((text) => text.includes(words))
+  if (there(evidence)) return evidence
+  // At most 10 pieces are tried, and a piece of under 8 characters is too short to be a quote.
+  const pieces = evidence.split(/\.{3,}|…/, 10).map((piece) => piece.replace(/^[\s"'“”‘’«»„״[\]()]+|[\s"'“”‘’«»„״[\]().]+$/g, ''))
+  return pieces.filter((piece) => piece.length >= 8 && there(piece)).sort((a, b) => b.length - a.length)[0] ?? ''
+}
+
 /** The answer against the draft: the rule as it was judged, posts that are in its scope, and evidence that is really there. */
 function answerFor({ item, ruleId, ruleVersion, result, unseen, failures }, { draft, questions }) {
   const question = questions.find((one) => one.rule_id === ruleId)
   if (!question || question.rule_version !== ruleVersion) throw new HttpError(409, `${item} ${RULE_CHANGED}`, 'rule_changed')
   const covered = postsOf(draft, question.post_ids)
-  for (const { item: at, post_id: postId, evidence } of failures) {
+  for (const { item: at, post_id: postId } of failures) {
     const about = covered.filter((post) => post?.id === postId)
     if (about.length === 0 && (postId !== null || question.post_ids !== null)) throw bad(`${at}.post_id must be the id of a post that the rule covers`)
-    // This stops an invented quote. A failure with nothing to quote (a picture, something missing) sends none.
-    if (!(postId === null ? covered : about).some((post) => (post?.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
   }
   if (unseen && !covered.some(hasAttached)) throw bad(`${item}.unseen is only for a rule whose posts have an image or a quoted post`)
-  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
+  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence: quotedIn(covered.filter((post) => post_id === null || post?.id === post_id), evidence), feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
 }
 
@@ -291,7 +330,7 @@ function refuseOldVersion(stored, version) {
  * Stores the answers of one judge, all or nothing, and gives the whole check. `makeAnswers(check, before)` gives { rule_ref, rule_version,
  * body } for each, or throws; it gets the draft as the lock found it, and the answers stored before.
  */
-async function storeAnswers(session, draftId, { version, preset }, judge, makeAnswers) {
+async function storeAnswers(session, draftId, { version, preset }, judge, origin, makeAnswers) {
   // Before the transaction, which holds the pool's one connection (as in server/routes/marks.js).
   const sealer = await ruleSealer(session)
   const { check, verdicts } = await transaction(async (q) => {
@@ -313,7 +352,7 @@ async function storeAnswers(session, draftId, { version, preset }, judge, makeAn
     const now = answers.map((answer) => ({ ...answer, created_at: written.find((one) => one.rule_ref === answer.rule_ref).created_at }))
     return { check: opened, verdicts: [...before.filter((one) => !replaced(one)), ...now] }
   })
-  return checkAnswer(session, check, verdicts)
+  return checkAnswer(session, check, verdicts, origin)
 }
 
 /** POST /api/drafts/:id/rule-check/verdicts with { version, verdicts }: replaces this judge's answers to the rules sent. */
@@ -321,7 +360,7 @@ async function writeVerdicts({ request, params }) {
   const session = await ownerSession(request, params)
   const body = await readJson(request)
   const sent = checkedVerdicts(body)
-  return storeAnswers(session, params.id, body, judgeOf(session), (check) => sent.map((verdict) => answerFor(verdict, check)))
+  return storeAnswers(session, params.id, body, judgeOf(session), linkOrigin(request), (check) => sent.map((verdict) => answerFor(verdict, check)))
 }
 
 /** The questions that a body of the judge route asks about: all, or those of `rule_ids`, and with `post_id` only about that post. */
@@ -348,8 +387,8 @@ async function judgeDraft({ request, params }) {
   const asked = chosenQuestions(body, read)
   // Outside a transaction: Jev can take seconds. The draft and the rules are looked at again before anything is stored.
   const entries = await jevEntries(session, read.draft, asked, read.rules)
-  if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts))
-  return storeAnswers(session, params.id, body, 'jev', ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
+  if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts), linkOrigin(request))
+  return storeAnswers(session, params.id, body, 'jev', linkOrigin(request), ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
     const question = questions.find((one) => one.rule_id === id && one.rule_version === version)
     if (!question) throw new HttpError(409, `${id} ${RULE_CHANGED}`, 'rule_changed')
     const fresh = entries.get(id)

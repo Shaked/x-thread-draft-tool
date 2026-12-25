@@ -38,6 +38,20 @@ export function scanFor(...markers) {
 /** Every byte field as text, so a marker stored as bytes is found too. */
 export const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('utf8') : value)
 
+// What the server sends to PostHog is scanned with the log lines. A fake address and a fake fetch: no scan reaches the real project.
+const POSTHOG = 'https://posthog.test'
+export const isPosthogReport = (line) => line.startsWith(POSTHOG)
+async function fakePosthog() {
+  vi.doMock('../../../server/generated/posthog.js', () => ({ default: { host: POSTHOG, key: 'fake' } }))
+  await import('../../../server/generated/posthog.js') // The first calls run together: without this they miss the mock.
+  const realFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (url, init) => {
+    if (!String(url).startsWith(POSTHOG)) return realFetch(url, init)
+    captured.push(`${url} ${JSON.stringify(init.headers)} ${init.body}`)
+    return new Response('{}')
+  })
+}
+
 let db
 // Request metrics and error events are off in the API suite; the leak scans turn both on and restore them.
 const savedEnv = { METRICS_DISABLED: process.env.METRICS_DISABLED, VERCEL_ENV: process.env.VERCEL_ENV, DRAFT_MASTER_KEY_1: process.env.DRAFT_MASTER_KEY_1 }
@@ -118,6 +132,7 @@ export async function startLeakScan({ onQuery }) {
   process.env.VERCEL_ENV = 'production'
   process.env.DRAFT_MASTER_KEY_1 = TEST_MASTER
   resetSealingGate()
+  await fakePosthog()
   // Same SQL path as setupTestDb.
   setQueryImpl(async (text, params = []) => {
     onQuery(text, params)
@@ -145,6 +160,8 @@ export async function startLeakScan({ onQuery }) {
 /** Restores the console and the environment. */
 export function stopLeakScan() {
   for (const spy of spies) spy.mockRestore()
+  vi.unstubAllGlobals()
+  vi.doUnmock('../../../server/generated/posthog.js')
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key]
     else process.env[key] = value

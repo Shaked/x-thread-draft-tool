@@ -177,7 +177,8 @@ caller (`web`, `token`, `ci` or `anon`; MCP calls by app family: `mcp:claude`, `
   image bytes) and what it read (the text of the answer, the tool list or the server instructions; not the view data). Only the numbers are
   stored. `server/mcp/token-estimate.js` holds the formula. It compares tools; it is not a bill, because each AI app counts differently.
   Not counted: refused calls that end as a protocol error, and `structuredContent`, which some AI apps may also give their model.
-- `METRICS_DISABLED=1` turns the write off. A failed write logs `[metrics] write failed` and never changes the answer.
+- In production each tool call and tool list of an AI app also goes to PostHog (`server/metrics/posthog.js`), so its size can be followed over time there.
+- `METRICS_DISABLED=1` turns the write and that report off. A failed write logs `[metrics] write failed` and never changes the answer.
 - Read them on `/admin/metrics` or with `admin_metrics`. The tools `admin_metrics` and `admin_metrics_series` give the numbers of the REST
   answer without the empty ones: a 0 or a percentile with too few samples is left out, and a point is
   `[time, value]`, with the request count added for a percentile and the time it was read for a number like active users (#1045). Tokens by tool: `by=op`; by AI app: `by=caller`.

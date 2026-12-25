@@ -36,8 +36,10 @@ Vercel `get_runtime_logs`, team `team_XZuLIpA3Z8i7cuKg0U7zoug8`, project `x-thre
 
 - `admin_metrics_summary` with `window: 24h` or `7d`: merge speed, CI, deploys, production requests and errors, database
   size. Its first lines say how old the events are. The skill `metrics-read-act` says what to do with a finding.
-- PostHog counts visits (`$pageview`) in production. A visit shows 2 to 4 minutes late. It knows nothing about AI apps
-  that use the MCP server: those are in the `[perf]` lines and in the summary.
+- PostHog counts visits (`$pageview`) in production. An event shows 2 to 4 minutes late.
+- PostHog also has each tool call of an AI app in production (`$mcp_tool_call`, and `$mcp_tools_list` for the tool list): tool,
+  app, time, failure, `estimated_input_tokens` and `estimated_output_tokens`. It cannot say who called. The same totals by hour
+  are in `admin_metrics`. A `[posthog] tool call not sent` log line means that one is missing there.
 
 ## After a deploy
 
