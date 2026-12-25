@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Banner from '../../ui/Banner'
 import Button from '../../ui/Button'
 import DescriptionList from '../../ui/DescriptionList'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
@@ -60,21 +61,7 @@ export default function AdminKeysPage() {
   }
 
   if (status.state === 'loading') return <Skeleton variant="card" lines={4} />
-  if (status.state === 'error') {
-    return (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setStatus({ state: 'loading' }); load() }}>
-            Try again
-          </Button>
-        }
-      >
-        Could not load the encryption key status.
-      </Banner>
-    )
-  }
+  if (status.state === 'error') return <RetryBanner onRetry={() => { setStatus({ state: 'loading' }); load() }}>Could not load the encryption key status.</RetryBanner>
 
   const keys = status.keys
   const set = keys.masters_set ?? []

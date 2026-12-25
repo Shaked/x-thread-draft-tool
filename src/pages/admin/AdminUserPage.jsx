@@ -9,6 +9,7 @@ import { List, ListItem } from '../../ui/List'
 import Field from '../../ui/Field'
 import Inline from '../../ui/Inline'
 import Input from '../../ui/Input'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
@@ -68,21 +69,7 @@ function UserDetails({ id }) {
 
   if (state.status === 'loading') return <Skeleton variant="card" lines={3} />
   if (state.status === 'missing') return <Banner tone="danger" role="alert">User not found.</Banner>
-  if (state.status === 'error') {
-    return (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ status: 'loading', user: null }); load() }}>
-            Try again
-          </Button>
-        }
-      >
-        Could not load the user.
-      </Banner>
-    )
-  }
+  if (state.status === 'error') return <RetryBanner onRetry={reload}>Could not load the user.</RetryBanner>
 
   const { user } = state
   const imageSize = user.image_files_truncated ? `${bytes(user.image_bytes)} (list cut short)` : bytes(user.image_bytes)
