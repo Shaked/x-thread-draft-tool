@@ -1,7 +1,7 @@
 // Writes server/generated/build-info.js: the one source of the app's version for the client build
 // (vite.config.js), GET /api/version and the MCP tool app_version (docs/plans/settings-menu.md M1, M2).
 // Public-safe on purpose: a commit, a time and a schema name. No branch name, no env values.
-// Also writes server/generated/changelog.js from docs/changelogs (M13): the API serves it, not the client.
+// Also writes server/generated/posthog.js, and server/generated/changelog.js from docs/changelogs (M13): the API serves it, not the client.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -85,6 +85,13 @@ export function changelogEntries(files) {
   return entries.sort((a, b) => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
 }
 
+/** The public PostHog address of `.env.production` as { host, key }, or null when a part is missing. */
+export function posthogAddress(text) {
+  const value = (name) => text.match(new RegExp(`^${name}=(\\S+)$`, 'm'))?.[1]
+  const address = { host: value('VITE_POSTHOG_HOST'), key: value('VITE_POSTHOG_PROJECT_TOKEN') }
+  return address.host && address.key ? address : null
+}
+
 function gitHead() {
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
@@ -97,6 +104,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const info = buildInfo({ env: process.env, gitHead: gitHead(), migrations: readdirSync(join(root, 'db', 'migrations')) })
   mkdirSync(join(root, 'server', 'generated'), { recursive: true })
   writeFileSync(join(root, 'server', 'generated', 'build-info.js'), `export default ${JSON.stringify(info, null, 2)}\n`)
+  // The server reports MCP tool calls to the same PostHog project as the page (server/metrics/posthog.js).
+  const posthog = posthogAddress(readFileSync(join(root, '.env.production'), 'utf8'))
+  writeFileSync(join(root, 'server', 'generated', 'posthog.js'), `export default ${JSON.stringify(posthog, null, 2)}\n`)
   const dir = join(root, 'docs', 'changelogs')
   const files = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map(({ name }) => ({ name, text: readFileSync(join(dir, name), 'utf8') }))
   const entries = changelogEntries(files)

@@ -23,8 +23,9 @@ describe('/privacy and /terms are static pages (#845)', () => {
 
   it('the privacy page has the policy text and is not the SPA shell', () => {
     expect(privacy).toContain('Privacy Policy — X Thread Draft Tool')
-    expect(privacy).toContain('Last updated: 24 December 2026.')
+    expect(privacy).toContain('Last updated: 25 December 2026.')
     for (const service of ['Sentry', 'PostHog']) expect(privacy).toContain(service)
+    expect(privacy).toContain('our server also tells PostHog the name of the tool')
     expect(privacy).toContain('We never store, log, return, or audit your email address.')
     expect(privacy).not.toContain('id="root"')
     expect(privacy).not.toMatch(/<script/i)

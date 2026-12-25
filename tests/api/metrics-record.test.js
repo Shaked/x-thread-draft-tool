@@ -6,6 +6,7 @@ import { route } from '../../server/router.js'
 import { setQueryImpl } from '../../server/db.js'
 import { callTokens, estimateTokens } from '../../server/mcp/token-estimate.js'
 import { afterRequest, flushMetrics, rowOf } from '../../server/metrics/record.js'
+import { reportToolCall, toolEventOf } from '../../server/metrics/posthog.js'
 
 // Observability plan O2 (#333): one row per request in metrics_hourly, written after the answer.
 // The API suite turns writes off by default (tests/api/helpers/metrics-off.js); this file turns them on.
@@ -364,5 +365,68 @@ describe('callTokens', () => {
   it('does not measure what no model reads', () => {
     expect(callTokens('resources/read', {}, { contents: [{ text: '<html>' }] })).toBeNull()
     expect(callTokens('ping', {}, {})).toBeNull()
+  })
+})
+
+describe('PostHog report of a tool call', () => {
+  const call = {
+    caller: 'mcp:claude', rpc: 'tools/call', tool: 'get_draft', tokens: { in: 12, out: 340 }, rateLimited: false, rpcError: false,
+    toolError: false, route: '/mcp', errorClass: 'SecretError', errorCode: 'E_SECRET', args: 'draft text'
+  }
+  const props = (store, status = 200) => toolEventOf({ ...call, ...store }, status, 41.6).properties
+  const load = async () => ({ host: 'https://posthog.test', key: 'public-key' })
+
+  // The privacy page and Shaked's yes name these fields. A new one needs both.
+  it('has only the allowed fields', () => {
+    const event = toolEventOf(call, 200, 41.6, Date.parse('2026-12-25T10:00:00.042Z'))
+    const { $session_id: session, ...rest } = event.properties
+    expect(rest).toEqual({
+      $geoip_disable: true, $mcp_source: 'posthog_mcp_analytics', $mcp_server_name: 'x-thread-draft-tool', $mcp_client_name: 'claude',
+      $mcp_tool_name: 'get_draft', $mcp_duration_ms: 42, $mcp_is_error: false, estimated_input_tokens: 12, estimated_output_tokens: 340
+    })
+    expect(Object.keys(event).sort()).toEqual(['distinct_id', 'event', 'options', 'properties', 'timestamp', 'uuid'])
+    expect([event.event, event.distinct_id, event.options]).toEqual(['$mcp_tool_call', session, { process_person_profile: false }])
+    expect(toolEventOf(call, 200, 41.6).distinct_id).not.toBe(session)
+  })
+
+  it('names the kind of failure, never the error', () => {
+    const kind = (store, status) => props(store, status).$mcp_error_type
+    expect([kind({ toolError: true }), kind({ rateLimited: true }), kind({ rpcError: true }), kind({}, 500)]).toEqual(['Error', 'rate_limited', 'validation', 'internal'])
+    expect(JSON.stringify(props({}, 500))).not.toContain('SECRET')
+  })
+
+  it('reports a tool list without a tool, and leaves out an unknown tool, other methods and people', () => {
+    const list = toolEventOf({ ...call, rpc: 'tools/list', tool: 'admin-list' }, 200, 5)
+    expect([list.event, '$mcp_tool_name' in list.properties]).toEqual(['$mcp_tools_list', false])
+    for (const store of [{ tool: null }, { rpc: 'ping', tool: null }, { caller: 'web' }, { caller: 'ci' }]) {
+      expect(toolEventOf({ ...call, ...store }, 200, 5)).toBeNull()
+    }
+  })
+
+  it('sends in production only, and a failed send never rejects', async () => {
+    const send = vi.fn(async () => new Response('{}'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      vi.stubEnv('VERCEL_ENV', 'preview')
+      await reportToolCall(call, 200, 5, { load, send })
+      expect(send).not.toHaveBeenCalled()
+
+      vi.stubEnv('VERCEL_ENV', 'production')
+      await reportToolCall(call, 200, 5, { load, send })
+      const [url, init] = send.mock.calls[0]
+      expect([url, init.headers.authorization]).toEqual(['https://posthog.test/i/v1/analytics/events', 'Bearer public-key'])
+      expect(JSON.parse(init.body).batch).toHaveLength(1)
+
+      await reportToolCall(call, 200, 5, { load: async () => null, send })
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(warn).not.toHaveBeenCalled()
+
+      await reportToolCall(call, 200, 5, { load, send: async () => { throw new Error('secret-text') } })
+      await reportToolCall(call, 200, 5, { load, send: async () => new Response('', { status: 503 }) })
+      expect(warn.mock.calls).toEqual([['[posthog] tool call not sent'], ['[posthog] tool call not sent: 503']])
+    } finally {
+      vi.unstubAllEnvs()
+      warn.mockRestore()
+    }
   })
 })

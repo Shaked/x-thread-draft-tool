@@ -11,6 +11,7 @@ import { SOURCES } from '../ops/sources.js'
 import { normalizeEvent } from '../ops/events.js'
 import { merge, oneHot } from './histogram.js'
 import { MCP_FAMILIES } from './client-family.js'
+import { reportToolCall } from './posthog.js'
 
 const CALLERS = new Set(['web', 'token', 'ci', 'anon', ...MCP_FAMILIES])
 const COLUMNS = [
@@ -229,11 +230,12 @@ function recordRequest(store, status, ms, now = Date.now()) {
   return write
 }
 
-/** Called after each answer. waitUntil keeps the write alive after the response on Vercel. */
+/** Called after each answer. waitUntil keeps the write and the PostHog report alive after the response on Vercel. */
 export function afterRequest(store, status, ms) {
   const write = recordRequest(store, status, ms)
+  const report = metricsEnabled() ? reportToolCall(store, status, ms) : null
   try {
-    waitUntil(write)
+    waitUntil(Promise.all([write, report]))
   } catch {
     // Outside Vercel waitUntil is not available. The write still runs; flushMetrics waits for it.
   }
