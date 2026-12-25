@@ -8,13 +8,12 @@ let impl = null
 let implTail = Promise.resolve()
 
 /**
- * Options of the pg pool. One connection per function instance, kept open for 60 s when idle
- * (pg's default is 10 s), so a request that follows soon after reuses it instead of reconnecting.
- * Timeouts so a stalled connection fails in seconds instead of hanging the request.
+ * Options of the pg pool. One connection per instance, kept open for 60 s when idle (pg's default is 10 s) so the next request
+ * reuses it. Timeouts make a stalled connection fail in seconds. `verify-full` is what pg 8 does for these modes; pg 9 checks less.
  */
 export function poolOptions() {
   return {
-    connectionString: process.env.DATABASE_URL,
+    connectionString: process.env.DATABASE_URL?.replace(/^(?!.*uselibpqcompat)(.*[?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/, '$1verify-full'),
     max: 1,
     idleTimeoutMillis: 60000,
     connectionTimeoutMillis: 8000,
