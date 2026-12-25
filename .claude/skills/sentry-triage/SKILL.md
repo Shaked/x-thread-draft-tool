@@ -62,7 +62,17 @@ Put issues with one cause together. Each one is one of these:
   cause ends in `-offline`.
 - **Fixed already**: a change on `main` removes the cause, that change is live in production, and the newest event's
   `release` does not hold it. Resolve it. If the change is not live yet, leave the issue for the next run.
-- **Not clear**: go to section 5. Do not guess a fix, and do not hide the error with a `try` or an extra filter.
+- **Not clear yet**: find the cause now, with the steps below. Do not guess a fix, and do not hide the error with a `try` or
+  an extra filter. "Happened once", "opened again by itself" and "may be fixed by a later change" are no reasons to stop.
+
+Shaked, 2026-12-25: "When you find errors and crash reports you fix them". To find a cause that the report does not name:
+
+1. The address in a report is where the person was when it was sent. "The app opened after" is sent 10 s after the page
+   opened, so the crash was on the page of the first breadcrumb, not on the one in the address.
+2. Compare the time with the production deployments (Vercel `list_deployments`). An error minutes after one is often a
+   saved or open page of the build before, and the `release` names the build that opened afterwards.
+3. `stopped` with no error of its own at that time: a page in its own file did not load (`lazyPage` in `src/App.jsx`). Any other stop is reported by itself.
+4. Rebuild that state in a test in a real browser (`tests/e2e/load-failure.spec.ts` has a deploy), and go to section 3.
 
 Two sessions can run this skill at the same time. So read the issue again just before you change or report it, and leave it if
 another session already did. Give the reason in one sentence each time you change an issue (`reason` in `update_issue`).
@@ -94,8 +104,8 @@ another session already did. Give the reason in one sentence each time you chang
 
 ## 5. What needs Shaked
 
-Use this for an error you cannot explain, a fix that came back, a choice about the product, or an outage. Add a
-note to the issue with what you checked, then assign it to Shaked (`whoami` gives the user id), so that later runs do not
+Use this for an error whose cause you did not find with all the steps of section 2, a fix that came back, a choice about the product, or an outage. Add a
+note to the issue with what you checked and what evidence is missing, then assign it to Shaked (`whoami` gives the user id), so that later runs do not
 report it again. For an outage or lost data, tell Shaked before you start a fix.
 
 ## 6. Report

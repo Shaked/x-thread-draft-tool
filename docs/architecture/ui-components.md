@@ -652,7 +652,7 @@ Some components have a second implementation behind the Components feature flag 
 | `fallback` | node | `ReloadNotice` | Shown when the lazy file fails to load. Rare UI parts pass the current component. |
 
 - Why (#551): after a deploy, an open tab asks for a file of the build before. The service worker keeps the old build's
-  files for a week (`public/sw-keep-assets.js`); a file it does not have is gone from the host too, the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
+  files for a week (`public/sw-keep-assets.js`), the admin area's too for the admin; a file it does not have is gone from the host too, the import fails, and without a boundary React removes the whole page. React keeps a failed import, so only a reload helps.
 - Only a failed load (the import error of Chrome, Firefox or Safari) shows the fallback. Any other error is thrown on to
   `RootBoundary`.
 - `ReloadNotice`: a warning `Banner` (role alert) with a Reload button; Reload waits for the new service worker (`reloadToNewest`).

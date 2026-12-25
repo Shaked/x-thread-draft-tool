@@ -28,12 +28,24 @@ function legalRewrite(req, _res, next) {
   next()
 }
 
+// The files that the service worker saves beside its own list, so that they still open after the next deploy (public/sw-keep-assets.js).
+const laterFiles = {
+  name: 'later-files',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const named = (start) => Object.keys(bundle).filter((file) => file.startsWith(`assets/${start}-`) && /\.(js|css)$/.test(file)).map((file) => `/${file}`)
+    const files = { all: named('monitoringClients'), admin: named('AdminLayout') }
+    this.emitFile({ type: 'asset', fileName: 'sw-later-files.js', source: `self.LATER_FILES = ${JSON.stringify(files)}\n` })
+  }
+}
+
 export default defineConfig({
   define: { __BUILD_INFO__: JSON.stringify(readBuildInfo()) },
   // Public on purpose, like the repository: Sentry reads the maps from the site to show our code in an error, not the minified one.
   build: { sourcemap: true },
   plugins: [
     legalPages,
+    laterFiles,
     react(),
     tailwindcss(),
     VitePWA({
@@ -78,9 +90,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         // The admin chunk is the lazy import of pages/admin/AdminLayout (named AdminLayout-<hash>): never precached.
         // Nor the error and visit reports: a blocker that stops that file would stop the service worker from installing.
-        // sw-keep-assets.js is part of the worker itself (importScripts below).
-        globIgnores: ['**/assets/AdminLayout-*', '**/assets/monitoringClients-*', '**/sw-keep-assets.js'],
-        importScripts: ['/sw-keep-assets.js'],
+        // sw-keep-assets.js is part of the worker itself (importScripts below); it saves both, and the admin chunk only for the admin.
+        globIgnores: ['**/assets/AdminLayout-*', '**/assets/monitoringClients-*', '**/sw-keep-assets.js', '**/sw-later-files.js'],
+        importScripts: ['/sw-later-files.js', '/sw-keep-assets.js'],
         skipWaiting: true,
         clientsClaim: true,
         // Serverless API responses (drafts, auth, one-time share links) are always live.

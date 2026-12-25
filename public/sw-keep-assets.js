@@ -27,6 +27,22 @@ async function keepOldAssets() {
   }
 }
 
+// The files the page loads later and the worker's own list leaves out (vite.config.js writes sw-later-files.js). The next deploy
+// removes them from the host, while the saved copy of this build still opens. So they are saved here too, after the old build's went
+// into KEPT: the admin files only when the admin is signed in, and a file that a blocker stops is left out.
+const LATER = 'later-assets'
+
+async function saveLaterFiles({ all = [], admin = [] } = self.LATER_FILES ?? {}) {
+  const get = (path) => fetch(path, { cache: 'no-cache', signal: AbortSignal.timeout(5000) })
+  const isAdmin = admin.length > 0 && await get('/api/auth/me').then((response) => response.json()).then(({ user }) => user?.role === 'admin').catch(() => false)
+  await caches.delete(LATER)
+  const later = await caches.open(LATER)
+  await Promise.all([...all, ...(isAdmin ? admin : [])].map(async (path) => {
+    const response = await get(path).catch(() => null)
+    if (response?.ok && isFile(response)) await later.put(self.location.origin + path, response)
+  }))
+}
+
 async function answerAsset(request) {
   for (const name of await caches.keys()) {
     const response = await (await caches.open(name)).match(request, { ignoreVary: true })
@@ -36,7 +52,7 @@ async function answerAsset(request) {
 }
 
 // A full disk must not stop the new build from installing.
-self.addEventListener('install', (event) => event.waitUntil(keepOldAssets().catch(() => {})))
+self.addEventListener('install', (event) => event.waitUntil(keepOldAssets().then(() => saveLaterFiles()).catch(() => {})))
 
 // Before Workbox's own listener: it answers from its list of files, and asks the host for one that is gone.
 self.addEventListener('fetch', (event) => {
