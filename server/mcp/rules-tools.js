@@ -229,8 +229,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   // A draft keeps its preset; text that is not saved has to name it again.
   const same = preset === undefined || draftId ? ['', ''] : [', the same preset', ', אותו preset']
   const broken = findings.length > 0 || failed.length > 0
-  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }))
-  if (questions.length > 0 && draftId) pairs.push(CANNOT_SEE)
+  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...(draftId ? [CANNOT_SEE] : []))
   const doubts = questions.filter((one) => one.jev === 'fail').length
   if (doubts > 0) pairs.push(JEV_DOUBT(doubts))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
