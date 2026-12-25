@@ -98,6 +98,13 @@ describe('reading a check', () => {
     await attach('X עברית')
     await send('/writing-rules', { method: 'PATCH', body: { presets: { delete: ['X עברית'] } } })
     expect(await read()).toMatchObject({ preset: 'Default', findings: [{ rule_id: words.id }] })
+    // A name that only a rule from before the list of presets has: attaching keeps it, and the copy of a draft keeps its preset.
+    await db.pg.query("delete from writing_rules where default_key = '@presets'")
+    await db.pg.query("update writing_rules set body = replace(body, '\"presets\":[]', '\"presets\":[\"Old one\"]') where id = $1", [words.id])
+    expect(await attach('old ONE')).toMatchObject({ status: 200, preset: 'Old one' })
+    expect(await read()).toMatchObject({ preset: 'Old one', presets: ['Default', 'Old one'], findings: [{ rule_id: words.id }] })
+    const copy = await send(`/drafts/${draft.id}/duplicate`, { method: 'POST' })
+    expect(await send(`/drafts/${copy.draft?.id ?? copy.id}/rule-check/preset`)).toMatchObject({ preset: 'Old one' })
     expect(await attach('Blog')).toMatchObject({ status: 400, code: 'unknown_preset' })
     expect(await attach(undefined)).toMatchObject({ status: 400 })
     expect((await attach('Default', '00000000-0000-4000-8000-000000000000')).status).toBe(404)

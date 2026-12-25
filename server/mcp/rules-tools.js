@@ -264,7 +264,7 @@ const RULES_TOOLS = [
         delete: { type: 'array', items: RULE_ID },
         presets: {
           type: 'object',
-          description: 'Presets, each a kind of writing with its own rules: make, rename or delete one.',
+          description: 'Presets, each a kind of writing with its own rules: make, rename or delete one. Done after save, so rules of this call use the name from before.',
           properties: {
             save: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, from: { type: 'string', description: 'To rename: its name now.' } }, required: ['name'] } },
             delete: { type: 'array', items: { type: 'string' }, description: 'Names. Its rules go to the default preset when they are in no other.' }

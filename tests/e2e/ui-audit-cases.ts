@@ -344,7 +344,8 @@ export async function smallTargets(page: Page): Promise<string[]> {
     for (const el of document.querySelectorAll(controls)) {
       if (exempt.some((selector) => el.matches(selector))) continue
       if (el.tagName === 'A' && !el.classList.contains('ui-button') && el.closest('p, li')) continue
-      const box = el.getBoundingClientRect()
+      // The target of a checkbox is its whole label row (src/ui/Checkbox.jsx): a tap anywhere on it ticks the box.
+      const box = (el.matches('input[type=checkbox]') ? (el.closest('label') ?? el) : el).getBoundingClientRect()
       if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === 'hidden') continue
       if (box.width < 44 || box.height < 44) {
         const label = (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 40)

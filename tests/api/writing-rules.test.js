@@ -237,9 +237,9 @@ describe('presets', () => {
     const done = await change({ save: [{ id: two.id, version: 1, presets: ['x hebrew'] }], presets: { save: [{ name: 'X עברית', from: 'X HEBREW' }] } })
     expect(done.saved).toMatchObject([{ id: two.id, presets: ['X עברית'], version: 2 }])
     expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length], ['X עברית', 2], ['LinkedIn', 1]])
-    expect(await find(one.id)).toMatchObject({ presets: ['X עברית', 'LinkedIn'], version: 2 })
-    // The answer was given for the rule as it was.
-    expect(await answers()).toEqual([])
+    // A rule that only follows the new name keeps its version and its answers: nothing a check reads has changed.
+    expect(await find(one.id)).toMatchObject({ presets: ['X עברית', 'LinkedIn'], version: 1 })
+    expect(await answers()).toMatchObject([{ rule_ref: one.id }])
     expect((await db.pg.query('select rules_preset from drafts where id = $1', [draft])).rows[0].rules_preset).toBe(id)
     expect(await change({ presets: { save: [{ name: 'linkedin', from: 'X עברית' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
     expect(await change({ presets: { save: [{ name: 'Blog', from: 'Nothing' }] } })).toMatchObject({ status: 404 })
@@ -263,19 +263,49 @@ describe('presets', () => {
     const draft = await draftOf(alice, id)
     const done = await change({ presets: { delete: ['linkedin'] } })
     expect(done.presets).toEqual([{ name: 'Default', rules: defaultRules().length + 1, default: true }, { name: 'X Hebrew', rules: 1 }])
+    // The rules that lost the preset are in the answer, with their new version.
+    expect(done.saved.map((rule) => [rule.id, rule.presets, rule.version])).toEqual([[only.id, [], 2], [both.id, ['X Hebrew'], 2]])
     expect(await find(only.id)).toMatchObject({ presets: [], version: 2 })
     expect(await find(both.id)).toMatchObject({ presets: ['X Hebrew'], version: 2 })
     expect((await db.pg.query('select rules_preset from drafts where id = $1', [draft])).rows[0].rules_preset).toBeNull()
     expect(await change({ presets: { delete: ['LinkedIn'] } })).toMatchObject({ status: 404 })
   })
 
-  it('counts a change of presets in the 20 of a request, stops at 30 presets, and seals the list like a rule', async () => {
+  it('renames first and deletes after, in one request: the rules follow in the same order', async () => {
+    const one = await make({ presets: ['A'] })
+    const done = await change({ presets: { save: [{ name: 'B', from: 'A' }], delete: ['B'] } })
+    expect(done.presets).toEqual([{ name: 'Default', rules: defaultRules().length + 1, default: true }])
+    expect(await find(one.id)).toMatchObject({ presets: [], version: 2 })
+    const two = await make({ presets: ['A'] })
+    const swapped = await change({ presets: { save: [{ name: 'B', from: 'A' }, { name: 'A' }], delete: ['A'] } })
+    expect(swapped.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length + 1], ['B', 1]])
+    expect(await find(two.id)).toMatchObject({ presets: ['B'], version: 1 })
+  })
+
+  it('takes a rule saved under the new name together with the rename, and refuses a name that another preset had before', async () => {
+    const one = await make({ presets: ['Old'] })
+    const two = await make()
+    await change({ presets: { save: [{ name: 'Taken' }] } })
+    const done = await change({ save: [{ id: two.id, presets: ['New'] }], presets: { save: [{ name: 'New', from: 'Old' }] } })
+    expect(done.presets.map((entry) => [entry.name, entry.rules])).toEqual([['Default', defaultRules().length], ['New', 2], ['Taken', 0]])
+    expect(await find(one.id)).toMatchObject({ presets: ['New'], version: 1 })
+    expect(await change({ save: [{ id: two.id, presets: ['Taken'] }], presets: { save: [{ name: 'Taken', from: 'New' }] } })).toMatchObject({ status: 409, code: 'preset_exists' })
+  })
+
+  it('counts a change of presets in the 20 of a request, and stops at 30 presets only when one is added', async () => {
     const names = (from, count) => Array.from({ length: count }, (_, i) => ({ name: `P${from + i}` }))
     expect((await change({ presets: { save: names(0, 21) } })).status).toBe(400)
     expect((await change({ presets: { save: names(0, 20) } })).status).toBe(200)
     expect(await change({ presets: { save: names(20, 10) } })).toMatchObject({ status: 409, code: 'too_many_presets' })
     expect((await change({ presets: { save: names(20, 9) } })).status).toBe(200)
     expect(await presets()).toHaveLength(30)
+    expect(await change({ save: [words({ presets: ['One more'] })] })).toMatchObject({ status: 409, code: 'too_many_presets' })
+    // More names than the limit, from rules saved before the list was kept: one can still be deleted.
+    await db.pg.query("delete from writing_rules where user_id = $1 and default_key = '@presets'", [alice.id])
+    for (let at = 0; at < 31; at += 1) await db.pg.query('insert into writing_rules (user_id, body, position) values ($1, $2, $3)', [alice.id, JSON.stringify(words({ description: '', scope: 'post', severity: 'warning', examples: [], presets: [`Old ${at}`] })), at + 1])
+    expect(await presets()).toHaveLength(32)
+    expect((await change({ presets: { delete: ['Old 0'] } })).status).toBe(200)
+    expect(await presets()).toHaveLength(31)
   })
 })
 
@@ -306,9 +336,11 @@ describe('with sealing on', () => {
 
   it('stores only sealed text, reads it back, and a body moved to another row does not open', async () => {
     const [one, two] = (await change({ save: [words({ title: 'סודי secret-title' }), words({ title: 'Other' })] })).saved
-    await change({ save: [{ id: one.id, enabled: false }, { id: 'default:voice', title: 'secret-voice' }] })
+    await change({ save: [{ id: one.id, enabled: false }, { id: 'default:voice', title: 'secret-voice' }], presets: { save: [{ name: 'secret-preset' }, { name: 'סודי ראשי', from: 'Default' }] } })
     const stored = await rows()
-    expect(stored).toHaveLength(3)
+    // The two own rules, the changed default, and the row of the presets.
+    expect(stored).toHaveLength(4)
+    expect((await send('GET')).presets.map((entry) => entry.name)).toEqual(['סודי ראשי', 'secret-preset'])
     for (const row of stored) expect(row.body).toMatch(SEALED_RE)
     expect(JSON.stringify(stored)).not.toMatch(/secret|סודי/)
     expect(await find(one.id)).toMatchObject({ title: 'סודי secret-title', enabled: false, version: 2 })

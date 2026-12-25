@@ -15,7 +15,7 @@ import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
-import { READ_RULES, openPresets, openRules, presetRules, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
+import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
 
 const RESULTS = ['pass', 'fail', 'not_applicable']
 const MAX_VERDICTS = 120 // every rule an account can have, the defaults too
@@ -123,14 +123,21 @@ async function readPreset({ request, params }) {
 async function attachPreset({ request, params }) {
   const session = await ownerSession(request, params)
   const body = checkedObject(await readJson(request), 'Body', ['preset'])
-  const { rows } = await query(READ_RULES, [session.uid])
-  refuseUnlessOn(rows[0])
-  const { preset } = presetRules(await openRules(session, rows[0].rules), await openPresets(session, rows[0].rules), body.preset ?? null)
-  // A name that only rules from before presets have is in no list yet: any save of a rule or a preset puts it there.
-  if (!preset.default && !preset.id) throw new HttpError(409, 'Save a rule of this preset once, then a draft can use it.', 'preset_not_kept')
-  const done = await query('update drafts set rules_preset = $3 where id = $1 and user_id = $2 returning id', [params.id, session.uid, preset.default ? null : preset.id])
-  if (done.rows.length === 0) throw notFound()
-  return json({ draft_id: params.id, preset: preset.name })
+  const sealer = await ruleSealer(session)
+  const name = await transaction(async (q) => {
+    // Held like a change of the rules, so the list of presets does not change under the draft.
+    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
+    const { rows } = await q(READ_RULES, [session.uid])
+    const kept = await openPresets(session, rows[0].rules, q)
+    const { preset } = presetRules(await openRules(session, rows[0].rules, q), kept, body.preset ?? null)
+    // A name that only rules from before the list of presets have: it joins the list now, so the draft has an id to keep.
+    const id = preset.default ? null : (preset.id ?? crypto.randomUUID())
+    if (id !== null && !preset.id) await q(WRITE_RULES, [session.uid, JSON.stringify([await presetsRow(session, sealer, rows[0].rules.find((row) => row.default_key === '@presets'), [...kept, { id, name: preset.name }])])])
+    const done = await q('update drafts set rules_preset = $3 where id = $1 and user_id = $2 returning id', [params.id, session.uid, id])
+    if (done.rows.length === 0) throw notFound()
+    return preset.name
+  })
+  return json({ draft_id: params.id, preset: name })
 }
 
 // ---- Jev ---------------------------------------------------------------------------------------------------------

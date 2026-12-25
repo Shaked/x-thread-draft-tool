@@ -425,7 +425,8 @@ export const writingRulesApi = {
   /**
    * Changes several rules, each with its `id` and `version`, and with `presets` (`{ save: [{ name, from? }], delete: [name] }`) the
    * presets too. The server takes 20 changes in one request, all or nothing, so more go in turn: when a later request fails, the
-   * earlier ones stay saved. The change of presets goes with the last one, after every rule. Resolves with every saved rule.
+   * earlier ones stay saved, and the error has them in `saved`. The change of presets goes with the last one, after every rule.
+   * Resolves with every saved rule.
    */
   async saveAll(rules, presets) {
     const saved = []
@@ -433,7 +434,9 @@ export const writingRulesApi = {
     for (let at = 0; at < rules.length || (presets && at === 0); at += room) {
       const last = at + room >= rules.length
       const save = rules.slice(at, at + room)
-      const answer = await request('/writing-rules', { method: 'PATCH', body: { ...(save.length > 0 ? { save } : {}), ...(presets && last ? { presets } : {}) } })
+      const answer = await request('/writing-rules', { method: 'PATCH', body: { ...(save.length > 0 ? { save } : {}), ...(presets && last ? { presets } : {}) } }).catch((failed) => {
+        throw Object.assign(failed, { saved })
+      })
       saved.push(...answer.saved)
     }
     return saved

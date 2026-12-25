@@ -24,8 +24,14 @@ describe('writingRulesApi.test', () => {
     const changes = Array.from({ length: 25 }, (_, i) => ({ id: `r${i}`, version: 1, presets: ['Blog'] }))
     expect((await writingRulesApi.saveAll(changes)).map((one) => one.id)).toEqual(changes.map((one) => one.id))
     expect(sent).toEqual([['PATCH', '/api/writing-rules', 20], ['PATCH', '/api/writing-rules', 5]])
-    await expect(writingRulesApi.saveAll(changes)).rejects.toMatchObject({ status: 412 })
+    await expect(writingRulesApi.saveAll(changes)).rejects.toMatchObject({ status: 412, saved: [] })
     expect(sent).toHaveLength(3)
+    // The second request fails: the error has what the first one saved.
+    let calls = 0
+    vi.stubGlobal('fetch', async (url, { body }) => ((calls += 1) === 2 ? Response.json({ error: 'down' }, { status: 500 }) : Response.json({ saved: JSON.parse(body).save.map(({ id }) => ({ id, version: 2 })) })))
+    const failed = await writingRulesApi.saveAll(changes).then(() => null, (error) => error)
+    expect(failed).toMatchObject({ status: 500 })
+    expect(failed.saved).toHaveLength(20)
   })
 
   it('sends a change of presets with the last request, after every rule, and alone when no rule changes', async () => {

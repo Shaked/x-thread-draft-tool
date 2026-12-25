@@ -255,6 +255,17 @@ describe('a preset', () => {
     expect(await screen.findByRole('heading', { name: 'New preset', level: 1 })).toBeInTheDocument()
   })
 
+  it('says that only part was saved when a later request of a long save fails, and reads the rules again', async () => {
+    writingRulesApi.saveAll.mockRejectedValue(Object.assign(failure(500, 'down'), { saved: [{ id: OWN.id, version: 5 }] }))
+    const user = open('/settings/rules/preset')
+    await screen.findByRole('heading', { name: 'New preset', level: 1 })
+    await user.type(screen.getByLabelText('Name'), 'Blog')
+    await user.click(tickBox('בלי הייפ'))
+    await savePreset(user)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only part of the preset was saved.')
+    expect(writingRulesApi.list).toHaveBeenCalledTimes(2)
+  })
+
   it('a name that is not a preset says that it is gone', async () => {
     open('/settings/rules/preset/Nope')
     expect(await screen.findByText('This preset does not exist any more.')).toBeInTheDocument()

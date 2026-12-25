@@ -35,8 +35,8 @@ export const rulesColumns = (userId) => `${FLAG(userId)} as flag,
     from writing_rules r where r.user_id = ${userId}), '[]'::jsonb) as rules`
 export const READ_RULES = `select ${rulesColumns('$1')}`
 // Held for the whole change, so two changes sent together cannot pass the limit of rules or both write the first row of one default.
-const LOCK_USER = `select ${FLAG('o.id')} as flag from users o where o.id = $1 for no key update`
-const WRITE_RULES = `insert into writing_rules (id, user_id, default_key, enabled, body, version, position)
+export const LOCK_USER = `select ${FLAG('o.id')} as flag from users o where o.id = $1 for no key update`
+export const WRITE_RULES = `insert into writing_rules (id, user_id, default_key, enabled, body, version, position)
   select x.id, $1, x.default_key, x.enabled, x.body, x.version, x.position
     from jsonb_to_recordset($2::jsonb) as x(id uuid, default_key text, enabled boolean, body text, version int, position int)
   on conflict (id) do update set enabled = excluded.enabled, body = excluded.body, version = excluded.version, updated_at = now()
@@ -249,10 +249,11 @@ async function rowOf(session, sealer, rule) {
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase()
 
 /**
- * The stored presets after the changes of a request, and what they do to rules: { list, renamed: [[from, name]], gone: [name],
- * goneIds }. `list` is the stored list with every name a rule has; the default preset is its entry with `default`, or none.
+ * The stored presets after the changes of a request, and what they do to rules: { renamed: [[from, name]], gone: [name], goneIds }.
+ * Changes `list`, which is the stored list with every name a rule has; the default preset is its entry with `default`, or none.
+ * `fresh` are the entries that only a rule of this request made: a rename to such a name takes its place.
  */
-function nextPresets(list, { save, remove }) {
+function nextPresets(list, { save, remove }, fresh) {
   const main = () => list.find((one) => one.default)?.name ?? DEFAULT_PRESET
   const find = (name) => (sameName(name, main()) ? (list.find((one) => one.default) ?? { default: true, name: main(), unsaved: true }) : presetNamed(list.filter((one) => !one.default), name))
   const renamed = []
@@ -266,7 +267,8 @@ function nextPresets(list, { save, remove }) {
     const entry = find(from)
     if (!entry) throw new HttpError(404, `${item}.from ${NO_PRESET}`)
     const other = find(name)
-    if (other && other !== entry && !(other.unsaved && entry.default)) throw new HttpError(409, `${item}: a preset named ${name} exists`, 'preset_exists')
+    if (other && fresh.includes(other)) list.splice(list.indexOf(other), 1)
+    else if (other && other !== entry && !(other.unsaved && entry.default)) throw new HttpError(409, `${item}: a preset named ${name} exists`, 'preset_exists')
     if (entry.unsaved) list.unshift({ default: true, name })
     else entry.name = name
     renamed.push([from, name])
@@ -279,43 +281,55 @@ function nextPresets(list, { save, remove }) {
     gone.push(name)
     goneIds.push(entry.id)
   }
-  return { list, renamed, gone, goneIds }
+  return { renamed, gone, goneIds }
 }
 
-/** The preset names of a rule after presets were renamed and deleted. */
-function movedNames(names, { renamed, gone }) {
-  const moved = names.filter((name) => !gone.some((one) => sameName(one, name))).map((name) => renamed.reduce((now, [from, to]) => (sameName(now, from) ? to : now), name))
-  return moved.filter((name, i) => moved.findIndex((other) => sameName(other, name)) === i)
-}
+const unique = (names) => names.filter((name, i) => names.findIndex((other) => sameName(other, name)) === i)
+const sameList = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * The stored presets after a request, and their ids that are gone. `after` has every rule the request opened, by id, as the saves
  * left it, and `next` the saved ones: a name that a saved rule has is kept in the list, and a rule that names a preset which the
- * request renames or deletes is changed in both, and written.
+ * request renames or deletes is changed in both, and written. The request renames first and deletes after, so the rules do too.
+ * A rule that only follows a new name keeps its version and its answers (`quiet`): nothing a check reads has changed. A rule that
+ * loses a preset gets a new version.
  */
 function applyPresets(before, presets, after, next) {
   const onPresets = presets.save.length + presets.remove.length > 0
   const list = before.map((one) => ({ ...one }))
   const isMain = (name) => sameName(name, DEFAULT_PRESET) && !list.some((one) => one.default)
-  const named = (onPresets ? [...after.values()] : next.filter((rule) => rule.write)).flatMap((rule) => rule.presets ?? [])
-  for (const name of named) if (!presetNamed(list, name) && !isMain(name)) list.push({ id: crypto.randomUUID(), name })
-  const moves = nextPresets(list, presets)
-  if (list.filter((one) => !one.default).length + 1 > RULE_LIMITS.accountPresets) throw new HttpError(409, `An account can have ${RULE_LIMITS.accountPresets} presets. Delete some first.`, 'too_many_presets')
+  const namesOf = (rules) => rules.flatMap((rule) => rule.presets ?? [])
+  // Names from before the list was kept are those of rules that this request does not write.
+  const old = namesOf([...after.values()].filter((rule) => !rule.write))
+  const fresh = []
+  for (const name of namesOf(onPresets ? [...after.values()] : next)) {
+    if (presetNamed(list, name) || isMain(name)) continue
+    list.push({ id: crypto.randomUUID(), name })
+    if (!old.some((one) => sameName(one, name))) fresh.push(list.at(-1))
+  }
+  const stored = list.filter((one) => !one.default).length
+  const { renamed, gone, goneIds } = nextPresets(list, presets, fresh)
+  // Refused only when the request adds a preset: an account with more names than the limit, from before, can still delete one.
+  const now = list.filter((one) => !one.default).length
+  if (now + 1 > RULE_LIMITS.accountPresets && (now > stored || fresh.length > 0)) throw new HttpError(409, `An account can have ${RULE_LIMITS.accountPresets} presets. Delete some first.`, 'too_many_presets')
   for (const rule of onPresets ? [...after.values()] : []) {
-    const names = movedNames(rule.presets ?? [], moves)
-    if (JSON.stringify(names) === JSON.stringify(rule.presets ?? [])) continue
-    const moved = rule.write ? { ...rule, presets: names } : {
+    const had = rule.presets ?? []
+    const followed = had.map((name) => renamed.reduce((at, [from, to]) => (sameName(at, from) ? to : at), name))
+    const names = unique(followed.filter((name) => !gone.some((one) => sameName(one, name))))
+    if (sameList(names, had)) continue
+    const quiet = !rule.write && names.length === had.length
+    const moved = rule.write ? { ...rule, presets: names } : quiet ? { ...rule, presets: names, write: true, quiet: true } : {
       ...rule, rowId: rule.rowId ?? crypto.randomUUID(), rowVersion: (rule.rowVersion ?? 0) + 1, position: rule.position ?? 0,
-      presets: names, version: rule.version + 1, changed: rule.default_key !== null, write: true
+      presets: names, version: rule.version + 1, changed: rule.default_key !== null, write: true, moved: true
     }
     after.set(rule.id, moved)
     if (next.includes(rule)) next[next.indexOf(rule)] = moved
   }
-  return { list, goneIds: moves.goneIds }
+  return { list, goneIds }
 }
 
 /** The row that keeps the presets of an account, sealed like a rule. */
-async function presetsRow(session, sealer, keptRow, list) {
+export async function presetsRow(session, sealer, keptRow, list) {
   const id = keptRow?.id ?? crypto.randomUUID()
   const body = JSON.stringify(list)
   return { id, default_key: PRESETS_KEY, enabled: true, version: (keptRow?.version ?? 0) + 1, position: 0, body: sealer ? await seal(sealer, where(session, id), body) : body }
@@ -362,11 +376,12 @@ async function changeRules({ request, url }) {
     // A draft of a deleted preset is of the default one again.
     if (goneIds.length > 0) await q('update drafts set rules_preset = null where user_id = $1 and rules_preset = any($2::uuid[])', [session.uid, goneIds])
     // An answer was given for the rule as it was.
-    const outdated = [...gone, ...undone, ...written].map((rule) => rule.id)
+    const outdated = [...gone, ...undone, ...written.filter((rule) => !rule.quiet)].map((rule) => rule.id)
     if (outdated.length > 0) await q('delete from draft_rule_verdicts where user_id = $1 and rule_ref = any($2::text[])', [session.uid, outdated])
     const code = new Map(defaultRules().map((rule) => [rule.id, rule]))
     return {
-      saved: next,
+      // With the rules that lost a deleted preset: their version went up too.
+      saved: [...next, ...[...after.values()].filter((rule) => rule.moved && !next.includes(rule))],
       deleted: gone.map((rule) => rule.id),
       reset: removed.filter(isDefault).map((rule) => ({ ...code.get(rule.id), version: rule.version + Number(rule.changed === true) })),
       // Every rule was opened only for a change of presets: then the answer has the presets as they are now.

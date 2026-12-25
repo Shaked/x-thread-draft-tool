@@ -16,8 +16,8 @@ import Section from '../ui/Section'
 import Stack from '../ui/Stack'
 import { useToast } from '../ui/Toast'
 
-const OF_DEFAULT = 'Ticked rules are checked for a draft with no other preset. A rule in no other preset stays ticked.'
-const OF_OTHER = 'Ticked rules are checked for a draft with this preset. A rule only in the default preset moves here.'
+const OF_DEFAULT = 'A draft with no other preset is checked with the ticked rules; a rule in no other preset stays ticked.'
+const OF_OTHER = 'A draft with this preset is checked with the ticked rules; a rule only in the default preset moves here.'
 
 /**
  * Makes a preset, or changes the one called `preset`: its name, and which rules are in it, all at once. `presets` is every preset of
@@ -51,7 +51,12 @@ export default function WritingRulePreset({ rules, presets, preset, listPath, on
       navigate(listPath)
     } catch (failed) {
       setBusy(false)
-      if (failed.status === 412 || failed.status === 404) {
+      // A long save goes in several requests: the first ones can be saved when a later one is not.
+      for (const one of failed.saved ?? []) raiseKeptVersion(one.id, one.version)
+      if (failed.saved?.length > 0) {
+        toast({ message: 'Only part of the preset was saved. Look at it again.', tone: 'danger' })
+        onReload()
+      } else if (failed.status === 412 || failed.status === 404) {
         toast({ message: 'Your rules changed elsewhere. Look at the preset again.', tone: 'danger' })
         onReload()
       } else if (failed.status >= 400 && failed.status < 500) toast({ message: failed.message, tone: 'danger' })
