@@ -41,8 +41,9 @@ export const asText = (_key, value) => (value instanceof Uint8Array ? Buffer.fro
 // What the server sends to PostHog is scanned with the log lines. A fake address and a fake fetch: no scan reaches the real project.
 const POSTHOG = 'https://posthog.test'
 export const isPosthogReport = (line) => line.startsWith(POSTHOG)
-function fakePosthog() {
+async function fakePosthog() {
   vi.doMock('../../../server/generated/posthog.js', () => ({ default: { host: POSTHOG, key: 'fake' } }))
+  await import('../../../server/generated/posthog.js') // The first calls run together: without this they miss the mock.
   const realFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (url, init) => {
     if (!String(url).startsWith(POSTHOG)) return realFetch(url, init)
@@ -131,7 +132,7 @@ export async function startLeakScan({ onQuery }) {
   process.env.VERCEL_ENV = 'production'
   process.env.DRAFT_MASTER_KEY_1 = TEST_MASTER
   resetSealingGate()
-  fakePosthog()
+  await fakePosthog()
   // Same SQL path as setupTestDb.
   setQueryImpl(async (text, params = []) => {
     onQuery(text, params)

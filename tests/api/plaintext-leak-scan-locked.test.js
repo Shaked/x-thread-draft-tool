@@ -19,7 +19,7 @@ import { deleteBlobUrls, listBlobPrefix, putBlob } from '../../server/blob.js'
 import { fetchRemoteImage } from '../../server/remote-image.js'
 import { makePng, pngChunk } from './helpers/images.js'
 import { sealRows } from '../../src/utils/lockDraft.js'
-import { ADMIN_WEB, adminKeys, adminSweep, asText, captured, hits, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
+import { ADMIN_WEB, adminKeys, adminSweep, asText, captured, hits, isPosthogReport, keyRecord, mcpCall, mcpTokenFor, randomTag, rest, scanFor, seen, startLeakScan, startViewAs, statusOf, stopLeakScan, tableTexts } from './helpers/leak-scan.js'
 
 // #394: a locked draft. Its own marker, sealed in the test as the browser seals it; the server only ever holds ciphertext.
 // So the marker must be absent from every table (the draft tables too), every log line and every answer, the owner's
@@ -283,6 +283,7 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
   })
 
   it('no log line holds a piece of the locked marker', () => {
+    expect(captured.filter(isPosthogReport).length, 'the reports to PostHog are scanned too').toBeGreaterThan(0)
     expect(lockLeaksIn(captured.map((line, index) => [`console line ${index}`, line]))).toEqual([])
   })
 
