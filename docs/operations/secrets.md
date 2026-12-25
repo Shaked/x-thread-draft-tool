@@ -41,10 +41,10 @@ This table covers only the secrets copied to 1Password on 2026-12-24. For these,
 
 | Secret | Read from | Why |
 |---|---|---|
-| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml` | `encrypt-drafts.yml` is started by hand on `main`. No workflow reads the copy in GitHub. |
-| `NEON_API_KEY` (`x-thread-draft-tool-NEON_API_KEY`) | 1Password, in `neon-preview-cleanup.yml` | A pull request event only starts the workflow again on `main` with its number; `main` reads the key. No workflow reads the copy in GitHub. |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` (`x-thread-draft-tool-VERCEL_AUTOMATION_BYPASS_SECRET`) | The copy in GitHub | The one exception to "no copy of a vault value" (Shaked, 2026-12-25; `.github/shared-board.json`). The smoke and image tests start on a deployment and run the deployed commit's own files, which cannot read 1Password. The key only opens this project's protected previews. |
-| The Telegram bot token and chat id (`TELEGRAM_NOTIFY_BOT_TOKEN`, `TELEGRAM_NOTIFY_CHAT_ID`) | 1Password, in every workflow that sends | A notice that starts on a pull request, an issue or a deployment is sent by a run on `main` ([telegram.md](telegram.md)). The copies in GitHub, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, are read by nothing. |
+| The database address (`x-thread-draft-tool-DATABASE_URL_UNPOOLED`) | 1Password, in `encrypt-drafts.yml` | `encrypt-drafts.yml` is started by hand on `main`. The copy in GitHub was deleted on 2026-12-25. |
+| `NEON_API_KEY` (`x-thread-draft-tool-NEON_API_KEY`) | 1Password, in `neon-preview-cleanup.yml` | A pull request event only starts the workflow again on `main` with its number; `main` reads the key. The copy in GitHub was deleted on 2026-12-25. |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` (`x-thread-draft-tool-VERCEL_AUTOMATION_BYPASS_SECRET`) | The copy in GitHub | The only vault value that workflows read from GitHub (Shaked, 2026-12-25; `.github/shared-board.json`). The smoke and image tests start on a deployment and run the deployed commit's own files, which cannot read 1Password. The key only opens this project's protected previews. |
+| The Telegram bot token and chat id (`TELEGRAM_NOTIFY_BOT_TOKEN`, `TELEGRAM_NOTIFY_CHAT_ID`) | 1Password, in every workflow that sends | A notice that starts on a pull request, an issue or a deployment is sent by a run on `main` ([telegram.md](telegram.md)). The copies in GitHub, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, were deleted on 2026-12-25. |
 
 When one of these values changes, change the item in 1Password first, then every copy.
 
@@ -52,5 +52,5 @@ Not in 1Password, so never delete one because of this page:
 
 - `BACKUP_PASSPHRASE`: GitHub only. No workflow reads it since the two Supabase workflows were removed on 2026-12-25. An
   old Supabase backup file can only be opened with it.
-- `BLOB_READ_WRITE_TOKEN`: in Vercel for the app. No workflow reads the copy in GitHub.
+- `BLOB_READ_WRITE_TOKEN`: in Vercel for the app. The copy in GitHub was deleted on 2026-12-25.
 - Production's `DRAFT_MASTER_KEY_*` keys: Vercel variables. Preview's is in 1Password (above). A copy still set in a GitHub environment is unused.
