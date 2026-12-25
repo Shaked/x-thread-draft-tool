@@ -76,10 +76,12 @@ const unlessEmpty = (key, list) => (list?.length > 0 ? { [key]: list } : {})
  * `named`: the preset the caller asked for. A rule that names only that one does not repeat it, unless `full`. `picked`: the caller
  * asked for rules by id. A rule that is turned off is otherwise only named: nothing is written or checked by it, and its words cost.
  */
-const shortRule = (full, named, picked = false) => ({ id, version, title, enabled, scope, severity, check_type, config, presets, description, category, changed, example_counts, examples, test_result }) => (!enabled && !full && !picked ? { id, version, title, enabled } : {
-  id, version, title, enabled, scope, severity, check_type, config, ...(!full && presets?.length === 1 && presets[0].toLowerCase() === named?.toLowerCase() ? {} : unlessEmpty('presets', presets)),
-  ...(full ? { description, category, changed, example_counts, examples, test_result } : {})
-})
+const shortRule = (full, named, picked = false) => ({ id, version, title, enabled, scope, severity, check_type, config, presets, description, category, changed, example_counts, examples, test_result }) => {
+  // The presets stay also for a rule that is off: an edit that sends presets replaces the list, so none may be dropped unseen.
+  const inPresets = !full && presets?.length === 1 && presets[0].toLowerCase() === named?.toLowerCase() ? {} : unlessEmpty('presets', presets)
+  if (!enabled && !full && !picked) return { id, version, title, enabled, ...inPresets }
+  return { id, version, title, enabled, scope, severity, check_type, config, ...inPresets, ...(full ? { description, category, changed, example_counts, examples, test_result } : {}) }
+}
 
 const savedRule = ({ id, version, title, enabled }) => ({ id, version, title, enabled })
 

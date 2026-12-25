@@ -125,6 +125,9 @@ describe('reading and changing rules', () => {
     expect((await call('get_writing_rules')).body.rules[1]).toEqual({ id: 'default:voice', version: 2, title: 'Sounds like a person', enabled: false })
     expect((await call('get_writing_rules', { ids: ['default:voice'] })).body.rules[0]).toMatchObject({ enabled: false, config: { question: expect.any(String) } })
     expect((await call('get_writing_rules', { full: true })).body.rules[1]).toMatchObject({ enabled: false, config: { question: expect.any(String) } })
+    // Its presets stay: an edit that sends presets replaces the list, so none may be dropped unseen.
+    await call('edit_writing_rules', { save: [{ id: 'default:voice', version: 2, presets: ['Blog', 'LinkedIn'] }] })
+    for (const preset of ['*', 'LinkedIn']) expect((await call('get_writing_rules', { preset })).body.rules.find((rule) => rule.id === 'default:voice')).toEqual({ id: 'default:voice', version: 3, title: 'Sounds like a person', enabled: false, presets: ['Blog', 'LinkedIn'] })
   })
 
   it('without a preset gives the rules of the default preset and the preset names; with one, only its rules; "*" gives all', async () => {

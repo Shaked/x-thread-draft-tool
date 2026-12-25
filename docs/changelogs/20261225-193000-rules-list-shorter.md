@@ -10,4 +10,4 @@ Screenshot: not needed, no page changes; only what the rules list gives an AI ap
 
 ## Technical details
 
-Implements docs/plans/rule-check-judges.md Task 8. Grok's own log says its connector cut the answer of `get_writing_rules` at about 16 KB. That is not confirmed from here. `shortRule` in `server/mcp/rules-tools.js` now gives `id`, `version`, `title` and `enabled` for a rule that is off, unless `full` or `ids` asks for more. In an account with the 7 built-in rules off this takes about a quarter off the list with `preset: "*"`. Paging is not built.
+Implements docs/plans/rule-check-judges.md Task 8. Grok's own log says its connector cut the answer of `get_writing_rules` at about 16 KB. That is not confirmed from here. `shortRule` in `server/mcp/rules-tools.js` now gives `id`, `version`, `title`, `enabled` and `presets` for a rule that is off, unless `full` or `ids` asks for more. In an account with the 7 built-in rules off this shortens the list with `preset: "*"`; the saving is not measured. Paging is not built.

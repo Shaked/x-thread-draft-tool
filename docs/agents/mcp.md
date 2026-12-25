@@ -204,7 +204,7 @@ While the `writing_rules` flag is on for the account (`docs/features/writing-rul
 
 | Tool | Does |
 |---|---|
-| `get_writing_rules` | Lists the rules. Without `preset`: the rules of the default preset and the names of the presets. With `preset`: only the rules of that preset. `preset: "*"`: every rule. `full: true` adds descriptions, examples and test scores; `ids` picks some. A rule that is off comes as `id`, `version`, `title` and `enabled` only, unless `full` or `ids` asks for it. |
+| `get_writing_rules` | Lists the rules. Without `preset`: the rules of the default preset and the names of the presets. With `preset`: only the rules of that preset. `preset: "*"`: every rule. `full: true` adds descriptions, examples and test scores; `ids` picks some. A rule that is off comes as `id`, `version`, `title`, `enabled` and its `presets` only, unless `full` or `ids` asks for it. |
 | `edit_writing_rules` | `save` adds or changes rules, `delete` removes them, at most 20 in all, all or nothing. `presets` makes, renames (`from`) and deletes presets in the same call, and sets a preset's `language` (such as `he`) and `fix_attempts` (0 to 10; 0 only reports; 3 when not set). A change sends `id`, `version` and only the fields that change; `enabled: false` turns a rule off. Deleting a default resets it. |
 | `check_writing_rules` | `id` checks a draft, `posts` checks text that is not saved. `preset` attaches the draft to that preset and checks with its rules only; the draft keeps it, so later calls need no name. `attempt` is the count of fixes since the first check. |
 | `test_writing_rules` | Tests rules on their own examples. |
