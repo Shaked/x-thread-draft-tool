@@ -11,16 +11,14 @@ beforeAll(async () => {
 
 const query = (text, params) => db.pg.query(text, params)
 
+// Reads pg_constraint: the same question through information_schema was over 10 times slower and went over the time limit in CI.
 async function foreignKeysPointingAt(table) {
   const { rows } = await query(
-    `select tc.table_name as source_table, rc.delete_rule
-     from information_schema.table_constraints tc
-     join information_schema.referential_constraints rc
-       on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
-     join information_schema.constraint_column_usage ccu
-       on ccu.constraint_name = tc.constraint_name and ccu.table_schema = tc.table_schema
-     where tc.table_schema = 'public' and tc.constraint_type = 'FOREIGN KEY' and ccu.table_name = $1`,
-    [table]
+    `select source.relname as source_table, case fk.confdeltype when 'c' then 'CASCADE' else fk.confdeltype::text end as delete_rule
+     from pg_constraint fk
+     join pg_class source on source.oid = fk.conrelid
+     where fk.contype = 'f' and fk.connamespace = 'public'::regnamespace and fk.confrelid = $1::text::regclass`,
+    [`public.${table}`]
   )
   return rows
 }
@@ -47,8 +45,7 @@ async function tablesWithPathToUsers() {
 describe('009_admin.sql', () => {
   it('admin_audit has no foreign key, so an audit row survives the deletion of the user it names', async () => {
     const { rows } = await query(
-      `select constraint_name from information_schema.table_constraints
-       where table_schema = 'public' and table_name = 'admin_audit' and constraint_type = 'FOREIGN KEY'`
+      `select conname from pg_constraint where contype = 'f' and conrelid = 'public.admin_audit'::regclass`
     )
     expect(rows).toEqual([])
   })

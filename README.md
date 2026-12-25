@@ -55,7 +55,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 1. Click the "Deploy with Vercel" button above
 2. Follow [SETUP.md](./SETUP.md) for complete instructions
 3. You'll need:
-   - Neon database and Vercel Blob store (both free, added from the Vercel Marketplace)
+   - Neon database and two Vercel Blob stores, one private and one public (all free, added from the Vercel Marketplace)
    - A GitHub OAuth App
 
 ### Option 2: Local Development
@@ -258,7 +258,6 @@ Contributions are welcome! Please open an issue or PR.
 ### Documentation update policy
 
 When a task changes behavior, contributors should update:
-- `docs/plans/current.md`
 - `docs/features/*.md`
 - `README.md` (if user-facing behavior/setup changed)
 - a new timestamped changelog file under `docs/changelogs/` (`YYYYMMDD-HHMMSS-<slug>.md`)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import ConfirmLoginDialog from '../../components/admin/ConfirmLoginDialog'
 import Banner from '../../ui/Banner'
-import Button from '../../ui/Button'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import Select from '../../ui/Select'
 import Skeleton from '../../ui/Skeleton'
@@ -69,13 +69,7 @@ export default function EncryptionOverview() {
   }
 
   if (state.state === 'loading') return <Skeleton variant="card" lines={4} />
-  if (state.state === 'error') {
-    return (
-      <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" icon="sync" onClick={() => { setState({ state: 'loading' }); load() }}>Try again</Button>}>
-        Could not load the encryption statistics.
-      </Banner>
-    )
-  }
+  if (state.state === 'error') return <RetryBanner onRetry={() => { setState({ state: 'loading' }); load() }}>Could not load the encryption statistics.</RetryBanner>
   const { stats } = state
   const rowOf = (name, counts) => ({ name, ...counts })
   const tableRows = [...Object.entries(TABLE_NAMES).map(([key, label]) => rowOf(label, stats.tables[key])), rowOf('All', stats.total)]
