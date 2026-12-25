@@ -30,26 +30,6 @@ Add the item to the vault, with exactly one password field, then its line to `SE
 `NAME_IN_VERCEL=title-of-the-item`, no spaces. Never add `DRAFT_MASTER_KEY_*`: a wrong value there makes drafts unreadable.
 Values that Vercel's own integrations set (`DATABASE_*`, `BLOB_*`) stay out too.
 
-## Copy a stored secret to 1Password
-
-GitHub never shows a stored secret again. The workflow "Export secrets (locked)" hands the values over without showing
-them: it writes them to one file that only one key can open, and keeps that file for one day. It is started by hand,
-on `main`, by the owner's account, prints names only, and changes nothing in GitHub or in 1Password.
-
-1. On the Mac, make the key: `age-keygen -o <a file only you can read>`. It prints the public key, which starts with
-   `age1`. The private half stays in that file and never leaves the Mac.
-2. Run the workflow with that public key as `recipient`. The job "Repository secrets" copies the secrets of the
-   repository, and one job for each of `preview` and `production` copies that environment's `DATABASE_URL_UNPOOLED`.
-3. On the Mac, download the files of the run, open each with `age --decrypt -i <the key file>`, and save each value as
-   an item in the vault, with exactly one password field. Give a value to a command through a file or its input,
-   never as an argument, and print none.
-   An environment with no `DATABASE_URL_UNPOOLED` of its own gets the repository's value, so compare the three
-   addresses first (equal or not, without showing them) and save equal ones as one item.
-4. Delete the downloaded files, the key file and the run's files on GitHub.
-
-The stored secrets stay in GitHub until the workflows that use them are proven to work from 1Password. A workflow that
-starts on a pull request or on a deployment keeps its stored copy: the vault is read on `main` only.
-
 ## Where each secret is
 
 This table covers only the secrets copied to 1Password on 2026-12-24. For these, the item in 1Password is the original.
@@ -65,7 +45,8 @@ When one of these values changes, change the item in 1Password first, then every
 
 Not in 1Password, so never delete one because of this page:
 
-- The `SUPABASE_*` secrets and `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml` and `data-migrate.yml`.
+- `BACKUP_PASSPHRASE`: GitHub only, read by `supabase-backup.yml`.
+- The five `SUPABASE_*` secrets that `supabase-backup.yml` and `data-migrate.yml` name are no longer stored in GitHub
+  (checked on 2026-12-24), so those two workflows cannot run as they are.
 - `BLOB_READ_WRITE_TOKEN`: in GitHub for `data-migrate.yml`, and in Vercel for the app.
-- `XT_SMOKE_TOKEN` and `XT_SMOKE_TOKEN_PRODUCTION`: GitHub only. No workflow has read them since 2026-11-08.
 - The `DRAFT_MASTER_KEY_*` keys: Vercel variables. A copy still set in a GitHub environment is unused.
