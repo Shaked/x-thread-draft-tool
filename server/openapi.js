@@ -60,9 +60,13 @@ const RULE_INPUT = {
 const RULE_ID = { type: 'string', description: 'A uuid, or default:<key> for a default rule.' }
 const EXAMPLES_PARAM = { name: 'examples', in: 'query', required: false, description: '1: send the examples of each rule too. Without it there are only their counts.', schema: { type: 'string', enum: ['1'] } }
 const PRESET = { type: 'string', minLength: 1, description: 'A preset name: the check uses only the rules of this preset, this once. Without it: the rules of the preset the draft is attached to (PUT /drafts/{id}/rule-check/preset), which is the default preset until it is set. A name that is not a preset is a 400 (code unknown_preset) that lists the names.' }
-const PRESETS_OF = { type: 'array', description: 'Every preset of the account, the default one first, with how many rules are in it.', items: { type: 'object', properties: { name: { type: 'string' }, rules: { type: 'integer' }, default: { type: 'boolean', description: 'true on the default preset.' } } } }
+const PRESETS_OF = { type: 'array', description: 'Every preset of the account, the default one first, with how many rules are in it.', items: { type: 'object', properties: { name: { type: 'string' }, rules: { type: 'integer' }, default: { type: 'boolean', description: 'true on the default preset.' }, language: { type: 'string', description: 'Only when set: see presets.save of PATCH.' }, fix_attempts: { type: 'integer', description: 'Only when set.' } } } }
 const PRESET_NAME = { type: 'string', minLength: 1, maxLength: RULE_LIMITS.preset }
 const PRESET_PARAM = { name: 'preset', in: 'query', required: false, description: PRESET.description, schema: { type: 'string' } }
+const PRESET_LANGUAGE = { type: ['string', 'null'], description: 'The language of what is written with this preset, as a tag such as he or en. null removes it.' }
+const PRESET_FIXES = { type: ['integer', 'null'], minimum: 0, maximum: 10, description: 'How many rounds of repair and a new check an AI app may run. 0: only report. null: 3.' }
+// What a check says of its preset. The answer of PUT .../rule-check/preset does not have these.
+const PRESET_SETTINGS = { language: { type: 'string', description: 'Only when the preset has one.' }, fix_attempts: { type: 'integer', description: 'The limit of the preset, 3 when it has none.' } }
 const PRESET_RESULT = {
   preset: { type: 'string', description: 'The preset whose rules were used.' },
   presets: { type: 'array', items: { type: 'string' }, description: 'Only when the account has more than one preset: their names, the default one first.' }
@@ -109,7 +113,7 @@ const RULE_ANSWER = {
 const CHECKED_DRAFT = {
   type: 'object',
   properties: {
-    draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, ...CHECK_RESULT, ...PRESET_RESULT,
+    draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, ...CHECK_RESULT, ...PRESET_RESULT, ...PRESET_SETTINGS,
     questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER } } } },
     unanswered: { type: 'array', items: RULE_ID, description: 'The questions with no current answer, or only an unsure one.' }, judge_on: JUDGE_ON
   }
@@ -730,10 +734,10 @@ export const OPENAPI = {
         responses: { ...json({ type: 'object', properties: { rules: rulesOf, presets: PRESETS_OF, judge_on: JUDGE_ON } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE }
       },
       patch: {
-        summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule. presets makes, renames and deletes presets, after the rules of the same request: a preset with a new name keeps its rules and its drafts; the rules of a deleted preset that are in no other go to the default preset, as do its drafts; the default preset can be renamed and not deleted. An account has up to ${RULE_LIMITS.accountPresets} presets.`,
+        summary: `Add, change and delete writing rules, up to 20 in one request, all of them or none. An item of save with no id makes a rule; with an id it changes only the fields sent (config and examples are replaced whole), and an optional version refuses the change when the rule is no longer at it. Deleting a default rule resets it to its first text. An error names the item, for example save[2]. An account has up to ${RULE_LIMITS.rules} rules of its own, each up to ${RULE_LIMITS.bytes / 1024} KB. A change deletes the stored answers about the rule. presets makes, renames and deletes presets and sets their language and fix_attempts (an item with the name alone changes nothing else), after the rules of the same request: a preset with a new name keeps its rules and its drafts; the rules of a deleted preset that are in no other go to the default preset, as do its drafts; the default preset can be renamed and not deleted. An account has up to ${RULE_LIMITS.accountPresets} presets.`,
         security: BEARER,
         parameters: [EXAMPLES_PARAM],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { id: RULE_ID, version: { type: 'integer', minimum: 1 }, ...RULE_INPUT } } }, delete: { type: 'array', maxItems: 20, items: RULE_ID }, presets: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: PRESET_NAME, from: { ...PRESET_NAME, description: 'To rename: the name the preset has now.' } } } }, delete: { type: 'array', maxItems: 20, items: PRESET_NAME } } } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, properties: { id: RULE_ID, version: { type: 'integer', minimum: 1 }, ...RULE_INPUT } } }, delete: { type: 'array', maxItems: 20, items: RULE_ID }, presets: { type: 'object', additionalProperties: false, properties: { save: { type: 'array', maxItems: 20, items: { type: 'object', required: ['name'], additionalProperties: false, properties: { name: PRESET_NAME, from: { ...PRESET_NAME, description: 'To rename: the name the preset has now.' }, language: PRESET_LANGUAGE, fix_attempts: PRESET_FIXES } } }, delete: { type: 'array', maxItems: 20, items: PRESET_NAME } } } } } } } },
         responses: {
           ...json({ type: 'object', properties: { saved: rulesOf, deleted: { type: 'array', items: { type: 'string', format: 'uuid' } }, reset: { ...rulesOf, description: 'The default rules that were deleted, as they are now.' }, presets: { ...PRESETS_OF, description: `Only after a change of presets. ${PRESETS_OF.description}` } } }),
           400: BAD_REQUEST,
@@ -752,7 +756,7 @@ export const OPENAPI = {
         summary: 'Check text that is not a saved draft against the writing rules that are on. Stores nothing. Post ids in the answer are 1, 2, and so on, in the order sent. The questions are for you to judge, or for jev with judge: true: each question then has its answers.',
         security: BEARER,
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['posts'], additionalProperties: false, properties: { posts: { type: 'array', minItems: 1, maxItems: 25, items: { type: 'string', maxLength: 4000 } }, judge: ASK_JEV, preset: PRESET } } } } },
-        responses: { ...json({ type: 'object', properties: { ...CHECK_RESULT, ...PRESET_RESULT, questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER, description: 'Only with judge: true.' } } } } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, ...JUDGE_FAILS }
+        responses: { ...json({ type: 'object', properties: { ...CHECK_RESULT, ...PRESET_RESULT, ...PRESET_SETTINGS, questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER, description: 'Only with judge: true.' } } } } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: RULES_OFF_RESPONSE, ...JUDGE_FAILS }
       }
     },
     '/writing-rules/test': {

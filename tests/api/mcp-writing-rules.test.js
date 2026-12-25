@@ -387,6 +387,35 @@ describe('Jev', () => {
     expect(wrong.texts[0]).toMatch(/attempt is the number of fixes[\s\S]*מספר התיקונים/)
   })
 
+  it('open questions alone use no fix: next is answer, and for text that is not saved the own answers end the loop', async () => {
+    const ask = { title: 'Short?', category: 'voice', check_type: 'llm_eval', config: { question: 'Is it short?' } }
+    const { saved } = (await call('edit_writing_rules', { save: [{ ...ask, presets: ['Ask'] }, { ...ask, title: 'Short too?', presets: ['Never'] }], presets: { save: [{ name: 'Ask', fix_attempts: 1 }, { name: 'Never', fix_attempts: 0, language: 'en-gb' }] } })).body
+    // Text that is not saved: nothing is stored, so the questions are open on every call. The app is not told to call again for a yes.
+    const posts = await call('check_writing_rules', { posts: ['fine'], preset: 'Ask' })
+    expect(posts.body).toMatchObject({ next: 'answer', fixes_left: 1, findings: [], failed: [] })
+    expect(posts.say).toContain('If every answer is yes: done, do not call again. If one is no: rewrite those posts without asking, then call check_writing_rules again with attempt 1 and the same preset.')
+    expect(posts.say).not.toContain('Next: fix')
+    both(posts.say)
+    const after = await call('check_writing_rules', { posts: ['fine'], preset: 'Ask', attempt: 1 })
+    expect(after.body).toMatchObject({ next: 'answer', fixes_left: 0 })
+    expect(after.say).toContain('If every answer is yes: done, tell the user in at most three lines what you changed. If one is no: do not rewrite, tell the user in at most three lines what fails.')
+    // A draft at the limit, or of a preset that only reports: the answers come first, and their result says what is next.
+    const open = await call('check_writing_rules', { id: draft.id, preset: 'Never' })
+    expect(open.body).toMatchObject({ next: 'answer', language: 'en-gb' })
+    expect(open.say).toContain('and verdicts')
+    expect(open.say).not.toMatch(/stop and report|Next: fix/)
+    expect(open.say).not.toMatch(HEBREW)
+    const verdict = (result) => call('check_writing_rules', { id: draft.id, version: open.body.version, verdicts: [{ rule_id: saved[1].id, rule_version: 1, result, ...(result === 'fail' ? { failures: [{ post_id: 'p1', evidence: '', feedback: 'Long' }] } : {}) }] })
+    const failed = await verdict('fail')
+    expect(failed.body).toMatchObject({ next: 'report', questions: [] })
+    expect(failed.say).toContain('report only (fix_attempts 0)')
+    expect((await verdict('pass')).body.next).toBe('done')
+    // Rules read by id are of no one preset: no language is said.
+    await call('edit_writing_rules', { presets: { save: [{ name: 'Default', language: 'he' }] } })
+    expect((await call('get_writing_rules')).body.language).toBe('he')
+    expect((await call('get_writing_rules', { ids: [saved[1].id] })).body.language).toBeUndefined()
+  })
+
   it('a preset with a language says it with its rules and with a check, and the next step comes in that language only', async () => {
     await call('edit_writing_rules', { save: [{ ...banned, presets: ['X עברית'] }, { ...banned, title: 'English', presets: ['Blog'] }], presets: { save: [{ name: 'X עברית', language: 'he' }, { name: 'Blog', language: 'en' }] } })
     const rules = await call('get_writing_rules', { preset: 'X עברית' })

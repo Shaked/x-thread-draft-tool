@@ -7,10 +7,10 @@ Shaked, 2026-12-25: after a rule check Grok listed the problems and asked whethe
 `npm run eval:rules` (Task 2) gives a real model one user message and the real MCP endpoint. With the text as it was (fix, check again once, said only in the tool result), Haiku passed 6 of 12 cases: in every case where something had to be fixed it reported and asked, as Grok did. Three things changed that, in this order of effect:
 
 1. The definition of `check_writing_rules` says to follow `next` without asking, in the description of its `attempt` argument. A model trusts the definition of a tool more than text inside a result. The sentence is not in the tool's own description, because there it lowered the discovery score of normal phrases (`tests/eval/discovery/rules.mjs`); in the argument the scores are what they were.
-2. The result has `next` in one word: `fix`, `report` or `done`.
+2. The result has `next` in one word: `answer`, `fix`, `report` or `done`.
 3. The text of the result opens with the step ("Next: fix, without asking.").
 
-After them, with tool results only, Sonnet passed 12 of 12 on each of three runs and Haiku 50 of 60 over five runs of every case (21 of 24, then 29 of 36); Haiku with the skill text passed 12 of 12. Haiku does not answer the same way twice: in its misses it still reported and asked, most often on the question rule and on the rules that cannot pass. The grading of the limit case counts the rounds that happened (a check after a write), not the number the model sends. These are Claude models through Claude Code. Grok and ChatGPT are not measured: no key for them is in this repository.
+After them, with tool results only, Sonnet passed 12 of 12 on each of three runs and Haiku 50 of 60 over five runs of every case (21 of 24, then 29 of 36); Haiku with the skill text passed 12 of 12. After `next: answer` was added (open questions alone use no fix), Haiku passed 12 of 12 on one run, and 5 of 6 on three more runs of the question case. Haiku does not answer the same way twice: in its misses it still reported and asked, most often on the question rule and on the rules that cannot pass. The grading of the limit case counts the rounds that happened (a check after a write), not the number the model sends. These are Claude models through Claude Code. Grok and ChatGPT are not measured: no key for them is in this repository.
 
 ## Tasks
 
