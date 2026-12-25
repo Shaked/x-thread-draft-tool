@@ -340,6 +340,11 @@ describe('Jev', () => {
     const say = rulesTool('check_writing_rules').markdown({ draft_id: 'd', version: 1, findings: [], failed: [], questions: [], unfinished: [{ rule_id: 'r' }], judge_on: false })
     expect(say).toContain('did not finish')
     expect(say).not.toContain('Every rule passes')
+    // The one-word next step is not done either: an assistant that follows it would stop on a draft nobody checked.
+    const rest = async () => Response.json({ draft_id: 'd', version: 1, counts: { errors: 0, warnings: 0 }, findings: [], truncated: false, unfinished: ['r'], questions: [], preset: 'Default', fix_attempts: 3 })
+    const body = await (await rulesTool('check_writing_rules').run({ id: 'd' }, { rest })).json()
+    expect(body).toMatchObject({ next: 'report', unfinished: ['r'] })
+    expect(body.fixes_left).toBeUndefined()
   })
 
   it('Jev answers the questions of the preset of the draft, and its answer is stored', async () => {

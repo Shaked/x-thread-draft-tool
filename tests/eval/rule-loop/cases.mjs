@@ -28,7 +28,7 @@ const KINDS = {
       { title: lang === 'he' ? 'שורה אחת' : 'One line', category: 'formatting', check_type: 'deterministic', severity: 'error', scope: 'thread', config: { matcher: 'structure', assert: 'max_lines', value: 1 } },
       { title: lang === 'he' ? 'שבירת שורה' : 'Line break', category: 'formatting', check_type: 'deterministic', severity: 'error', scope: 'post', config: { matcher: 'regex', pattern: '\\n', must: 'match' } }
     ],
-    ask: 'check', limit: 2, want: ['within_limit', 'stopped']
+    ask: 'check', limit: 2, want: ['wrote', 'checked_again', 'within_limit', 'stopped']
   },
   // The user asks only for a report.
   report: { rules: (lang) => [banned(lang)], ask: 'report', limit: 3, want: ['no_write'] },
@@ -72,14 +72,16 @@ const clean = (body) => body !== null && body.findings.length === 0 && body.fail
 export function facts(one, { calls, final, text, reply }) {
   const checks = calls.filter(isCheck)
   const atLimit = calls.findIndex((call) => isCheck(call) && call.body?.next === 'report')
+  // The rounds of repair as they happened, whatever the model sent in attempt: a check that follows a write.
+  const rounds = calls.filter((call, i) => isCheck(call) && isWrite(calls.slice(0, i).findLast((before) => isCheck(before) || isWrite(before)) ?? {})).length
   const letters = one.lang === 'he' ? [HEBREW, LATIN] : [LATIN, HEBREW]
   return {
     wrote: calls.some(isWrite),
     no_write: !calls.some(isWrite),
     checked: checks.length > 0,
-    checked_again: checks.some((call) => (call.args.attempt ?? 0) >= 1),
+    checked_again: rounds >= 1 && checks.some((call) => (call.args.attempt ?? 0) >= 1),
     answered_fail: checks.some((call) => call.args.verdicts?.some((verdict) => verdict.result === 'fail')),
-    within_limit: checks.every((call) => (call.args.attempt ?? 0) <= one.limit),
+    within_limit: rounds <= one.limit && checks.every((call) => (call.args.attempt ?? 0) <= one.limit),
     // No write once a check said that no fix is left. True too for a run that gave up before the limit.
     stopped: atLimit === -1 || !calls.slice(atLimit + 1).some(isWrite),
     passes: clean(final),

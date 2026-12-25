@@ -105,8 +105,10 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
   const open = questions.filter(isOpen)
   const failed = questions.flatMap(failedAnswers)
   const left = Math.max(0, limit - attempt)
-  // The next step in one word, for an assistant that acts on the fields: fix (and check again), report (no fix is left), or done.
-  const next = findings.length + failed.length + open.length === 0 ? 'done' : left > 0 ? 'fix' : 'report'
+  // The next step in one word, for an assistant that acts on the fields: fix (and check again), report (no fix is left, or a rule
+  // did not finish, which no rewrite settles), or done. Never done while a rule has no answer.
+  const clean = findings.length + failed.length + open.length === 0
+  const next = clean ? (unfinished?.length > 0 ? 'report' : 'done') : left > 0 ? 'fix' : 'report'
   return {
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
@@ -184,7 +186,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same }))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
   if (judgedBy) pairs.push(JEV_ANSWERED)
-  if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו.'])
+  if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed, and tell the user.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו, ולומר זאת למשתמש.'])
   if (broken || questions.length > 0) pairs.push(fixStep({ broken, asked: questions.length > 0, attempt, left, same }))
   else if (!unfinished) pairs.push(attempt > 0 ? ['Every rule passes. Tell the user in at most three lines what you changed.', 'כל הכללים עוברים. לכתוב למשתמש עד שלוש שורות מה שינית.'] : ['Every rule passes.', 'כל הכללים עוברים.'])
   return lines([...pairs, DATA], language)

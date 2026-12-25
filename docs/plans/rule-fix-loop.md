@@ -10,7 +10,7 @@ Shaked, 2026-12-25: after a rule check Grok listed the problems and asked whethe
 2. The result has `next` in one word: `fix`, `report` or `done`.
 3. The text of the result opens with the step ("Next: fix, without asking.").
 
-After them Haiku passed 24 of 24 over two runs and Sonnet 12 of 12, with tool results only, and 12 of 12 with the skill text. These are Claude models through Claude Code. Grok and ChatGPT are not measured: no key for them is in this repository.
+After them, with tool results only, Sonnet passed 12 of 12 on each of three runs and Haiku 50 of 60 over five runs of every case (21 of 24, then 29 of 36); Haiku with the skill text passed 12 of 12. Haiku does not answer the same way twice: in its misses it still reported and asked, most often on the question rule and on the rules that cannot pass. The grading of the limit case counts the rounds that happened (a check after a write), not the number the model sends. These are Claude models through Claude Code. Grok and ChatGPT are not measured: no key for them is in this repository.
 
 ## Tasks
 

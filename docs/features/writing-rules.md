@@ -72,7 +72,7 @@ Plan and measurements: `docs/plans/rule-fix-loop.md`.
 
 - A preset keeps two settings, stored with its name in the `@presets` row: `language`, a language tag such as `he` or `en-gb`, and `fix_attempts`, 0 to 10 (`DEFAULT_FIX_ATTEMPTS` is 3 when it is not set; 0 means an AI app only reports). `PATCH /writing-rules` takes them in `presets.save` (`{ name, language, fix_attempts }`, null takes one off), `edit_writing_rules` the same, and the preset page has a field for each. A rename keeps them.
 - Every check answers `fix_attempts` and, when the preset has one, `language`.
-- `check_writing_rules` takes `attempt`: how many times the AI app fixed since the first check. Its result has `next`: `fix` (with `fixes_left`), `report` (nothing is left to try, or the preset only reports) or `done`. The text says the same and names the next `attempt`, and the description of `attempt` tells the AI app to follow `next` without asking. The server keeps no count: the AI app carries it.
+- `check_writing_rules` takes `attempt`: how many times the AI app fixed since the first check. Its result has `next`: `fix` (with `fixes_left`), `report` (nothing is left to try, the preset only reports, or a rule did not finish) or `done`. The text says the same and names the next `attempt`, and the description of `attempt` tells the AI app to follow `next` without asking. The server keeps no count: the AI app carries it.
 - With a preset in Hebrew or English the next-step text comes in that language only (443 or 604 characters on a first check with findings, 1,047 with both).
 - `get_writing_rules` answers the `language` of the preset it read, and says to write in it.
 - `npm run eval:rules` (`tests/eval/rule-loop/`) runs a real model through the loop: see "Tests of the whole".

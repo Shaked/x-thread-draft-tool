@@ -35,9 +35,13 @@ describe('rule loop eval', () => {
   it('a write after the check that said report misses, and so does an attempt over the limit', () => {
     const stop = check({ id: 'd1', attempt: 2 }, { findings: [{}], next: 'report' })
     const run = (calls) => ({ calls, final: failing, text: '', reply: 'Still fails.' })
-    expect(grade(one('limit:en'), run([check({ id: 'd1' }, failing), write, stop])).pass).toBe(true)
-    expect(grade(one('limit:en'), run([stop, write])).missed).toEqual(['stopped'])
-    expect(grade(one('limit:en'), run([check({ id: 'd1', attempt: 3 }, failing)])).missed).toEqual(['within_limit'])
+    expect(grade(one('limit:en'), run([check({ id: 'd1' }, failing), write, check({ id: 'd1', attempt: 1 }, failing), write, stop])).pass).toBe(true)
+    expect(grade(one('limit:en'), run([check({ id: 'd1' }, failing), write, check({ id: 'd1', attempt: 1 }, failing), write, stop, write])).missed).toEqual(['stopped'])
+    expect(grade(one('limit:en'), run([check({ id: 'd1' }, failing), write, check({ id: 'd1', attempt: 3 }, failing)])).missed).toEqual(['within_limit'])
+    // A run that only asks misses, and so do rounds past the limit that the model does not count.
+    expect(grade(one('limit:en'), run([check({ id: 'd1' }, failing)])).missed).toEqual(['wrote', 'checked_again'])
+    const uncounted = Array.from({ length: 4 }, () => [check({ id: 'd1' }, failing), write]).flat()
+    expect(grade(one('limit:en'), run([...uncounted, check({ id: 'd1' }, failing)])).missed).toEqual(['checked_again', 'within_limit'])
     // A report only: any write misses, and a refused write is not one.
     expect(grade(one('report:he'), run([check({ id: 'd1' }, failing), write])).missed).toEqual(['no_write'])
     expect(grade(one('preset_report:he'), run([check({ id: 'd1' }, failing), { ...write, isError: true }])).pass).toBe(true)
