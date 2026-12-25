@@ -28,8 +28,12 @@ This guide deploys your own copy of the X Thread Draft Tool on Vercel, with Neon
 1. In your Vercel project, open **Storage**.
 2. Create a **Neon** database (Free plan) and connect it to Production, Preview and Development.
    This sets `DATABASE_URL` and `DATABASE_URL_UNPOOLED`.
-3. Create a **Blob** store (set it to **public**) and connect it to all environments.
-   This sets `BLOB_READ_WRITE_TOKEN`.
+3. Create two **Blob** stores. For each, select **Add a read-write token env var to this connection**. Vercel connects a
+   store to Production and Preview; add Development from the store's **Projects** tab.
+   - A **private** store for new images, with the custom environment variable prefix `BLOB_PRIVATE`.
+     This sets `BLOB_PRIVATE_READ_WRITE_TOKEN`.
+   - A **public** store with no custom prefix. This sets `BLOB_READ_WRITE_TOKEN`. The app keeps no new images there, but
+     it still reads that store when it lists or deletes an account's files.
 
 ## Step 4: Create a GitHub OAuth App
 
@@ -107,7 +111,7 @@ Secrets used by the migration workflows (repo → **Settings** → **Secrets and
 - Open the app on the domain set in `PUBLIC_APP_URL`; other origins are refused for writes.
 
 ### Images won't upload
-- Check that the Blob store is connected and `BLOB_READ_WRITE_TOKEN` is set.
+- Check that the private Blob store is connected and `BLOB_PRIVATE_READ_WRITE_TOKEN` is set.
 - Images must be 4 MB or smaller after compression.
 
 ### Build fails in the migration step
