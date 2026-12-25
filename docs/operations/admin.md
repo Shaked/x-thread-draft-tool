@@ -131,7 +131,7 @@ The encrypt-existing-drafts job uses the same Vercel variables: it runs in the a
 
 ## Preview has its own master key (#770)
 
-Preview never gets a Production master value. It has its own `DRAFT_MASTER_KEY_<n>` (now `DRAFT_MASTER_KEY_2`), and each Preview deploy starts from a copy of Production data, whose user keys are wrapped under Production's master.
+Preview never gets a Production master value. It has its own `DRAFT_MASTER_KEY_<n>` (now `DRAFT_MASTER_KEY_3`), and each Preview deploy starts from a copy of Production data, whose user keys are wrapped under Production's master.
 
 - Only when `VERCEL_ENV` is `preview`: a user key wrapped under a master that Preview does not have is never opened. The user's next write makes a fresh user key (the next key number) under Preview's master, and the write is sealed with it. The smoke test passes this way.
 - What Preview can read: drafts written on Preview. What it cannot read: the copied Production drafts. They answer "This draft could not be opened" (500), not a 503 for the whole app.

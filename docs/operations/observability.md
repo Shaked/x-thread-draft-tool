@@ -19,8 +19,7 @@ All of these are connectors in Claude and need no key. A missing connector or a 
 - **Server**: Vercel `get_runtime_errors` with `since: 7d`. Server errors do not go to Sentry.
 - It mixes production and previews. Take a word of the error, search it with `get_runtime_logs`, and read `environment=`
   and `branch=` in the line before you call it a production error.
-- Known noise: the `pg` warning about SSL modes, once per new function instance. `DRAFT_MASTER_KEY_2 must be base64`
-  comes from previews, whose key is not a real one.
+- Known noise: the `pg` warning about SSL modes, once per new function instance.
 
 ## Logs
 
