@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import Banner from '../../ui/Banner'
 import Button from '../../ui/Button'
 import DescriptionList from '../../ui/DescriptionList'
 import { List, ListItem } from '../../ui/List'
+import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import SegmentedControl from '../../ui/SegmentedControl'
 import Skeleton from '../../ui/Skeleton'
@@ -51,27 +51,7 @@ export default function DeliverySection() {
   let body
   if (state.status === 'loading') body = <Skeleton variant="card" lines={3} />
   else if (state.status === 'error') {
-    body = (
-      <Banner
-        tone="danger"
-        role="alert"
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="sync"
-            onClick={() => {
-              setState({ status: 'loading' })
-              setAttempt(attempt + 1)
-            }}
-          >
-            Try again
-          </Button>
-        }
-      >
-        Could not load the delivery numbers.
-      </Banner>
-    )
+    body = <RetryBanner onRetry={() => { setState({ status: 'loading' }); setAttempt(attempt + 1) }}>Could not load the delivery numbers.</RetryBanner>
   } else {
     const find = (area) => state.summary.findings.find((f) => f.area === area)
     const ci = find('ci')

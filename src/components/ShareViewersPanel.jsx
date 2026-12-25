@@ -5,6 +5,7 @@ import { useToast } from '../ui/Toast'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import EmptyState from '../ui/EmptyState'
+import RetryBanner from '../ui/RetryBanner'
 import Skeleton from '../ui/Skeleton'
 import { agoText } from './HistoryPanel'
 import './ShareViewersPanel.css'
@@ -128,11 +129,7 @@ function ViewersBody({ draftId, recording }) {
   return (
     <div className="viewers" dir="ltr">
       {status === 'loading' && <Skeleton lines={3} />}
-      {status === 'error' && (
-        <Banner tone="danger" role="alert" actions={<Button variant="secondary" size="sm" icon="sync" onClick={retry}>Try again</Button>}>
-          Could not load the viewers.
-        </Banner>
-      )}
+      {status === 'error' && <RetryBanner onRetry={retry}>Could not load the viewers.</RetryBanner>}
       {status === 'ready' && recording === 'off' && (
         <Banner tone="info" role="none">
           Recording is off, so new opens are not recorded. The share_views flag turns it on; the admin page has no switch for it yet.
