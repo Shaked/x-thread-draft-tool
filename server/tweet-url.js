@@ -6,4 +6,4 @@ export const isTweetUrl = (value) => typeof value === 'string' && TWEET_URL_RE.t
 /** What the editor shows as a quoted post: an https address of X with status/<digits>, also a share link with a query. */
 const QUOTED_POST_RE = /^https:\/\/(?:(?:www|mobile)\.)?(?:x|twitter)\.com\/\S*status\/\d+\S*$/
 
-export const isQuotedPost = (value) => typeof value === 'string' && QUOTED_POST_RE.test(value)
+export const isQuotedPost = (value) => typeof value === 'string' && value.length <= 2048 && QUOTED_POST_RE.test(value)
