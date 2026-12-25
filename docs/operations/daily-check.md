@@ -14,6 +14,7 @@ steps and the report. This page says only what a run reads here. How to read eac
 | Database | Compute, storage, incidents. Numbers of the project only, never a row | Neon, project `winter-recipe-73479043` |
 | Speed, CI and requests | The summary of 24 hours | `admin_metrics_summary` of the app's own connector |
 | Visits | A change that stands out | PostHog, project 839376 |
+| AI app calls | Failures, and a tool whose tokens stand out | PostHog, the same project, `$mcp_tool_call` |
 
 To fix a Sentry issue, follow the skill `sentry-triage`.
 

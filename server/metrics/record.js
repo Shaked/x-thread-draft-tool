@@ -11,6 +11,7 @@ import { SOURCES } from '../ops/sources.js'
 import { normalizeEvent } from '../ops/events.js'
 import { merge, oneHot } from './histogram.js'
 import { MCP_FAMILIES } from './client-family.js'
+import { reportToolCall } from './posthog.js'
 
 const CALLERS = new Set(['web', 'token', 'ci', 'anon', ...MCP_FAMILIES])
 const COLUMNS = [
@@ -223,23 +224,24 @@ function recordRequest(store, status, ms, now = Date.now()) {
       console.warn('[metrics] error event write failed')
     }))
   }
-  const write = Promise.all(writes)
-  inflight.add(write)
-  write.then(() => inflight.delete(write))
-  return write
+  return Promise.all(writes)
 }
 
-/** Called after each answer. waitUntil keeps the write alive after the response on Vercel. */
+/** Called after each answer. waitUntil keeps the write and the PostHog report alive after the response on Vercel. */
 export function afterRequest(store, status, ms) {
   const write = recordRequest(store, status, ms)
+  const report = metricsEnabled() ? reportToolCall(store, status, ms) : null
+  const work = Promise.all([write, report])
+  inflight.add(work)
+  work.then(() => inflight.delete(work))
   try {
-    waitUntil(write)
+    waitUntil(work)
   } catch {
     // Outside Vercel waitUntil is not available. The write still runs; flushMetrics waits for it.
   }
 }
 
-/** Resolves when every write started so far has finished (tests and shutdown). */
+/** Resolves when every write and report started so far has finished (tests and shutdown). */
 export async function flushMetrics() {
   await Promise.all([...inflight])
 }
