@@ -3,7 +3,7 @@
 - The small 1Password vault is now called `public-repos`, as first planned, so the jobs look for that name again.
 
 Area: Security
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1133
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1134
 
 ## Technical details
 
