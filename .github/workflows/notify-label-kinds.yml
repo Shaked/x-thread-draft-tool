@@ -1,69 +1,38 @@
-name: Notify label kinds (Telegram)
+name: Notify label kinds (relay)
 
-# Telegram notices for two labels the owner-updates reusable workflow does not send: `try-preview` on a pull request
-# (kind preview) and `cleanup-pr` on a pull request (kind needs-you). The sender is notify.py of the owner-updates
-# plugin at the pinned tag, run from the default branch's checkout. The owner label is in notify-labels.yml.
-# Only a label the repository owner adds sends (the `if` below). The event values reach the script only as
-# environment variables, never inside the shell text. Without the two secrets notify.py prints a skip line and
-# the job stays green. Forks get no secrets, so a fork pull request sends nothing.
+# Two labels the owner-updates reusable workflow does not send: `try-preview` on a pull request (kind preview) and
+# `cleanup-pr` on a pull request (kind needs-you). This file holds no secret and sends nothing itself. When the
+# repository owner adds one of the two labels, it starts notify-kinds-dispatch.yml on main with the label and the pull
+# request number, nothing else. Main checks both again, reads 1Password and sends. A fork pull request gets a read-only
+# token, so it starts nothing. The owner label is in notify-labels.yml.
 
 on:
-  pull_request:  # never pull_request_target: fork pull requests get no secrets
+  pull_request:  # never pull_request_target
     types: [labeled]
 
-run-name: notify ${{ github.event.label.name == 'try-preview' && 'preview' || 'needs-you' }}:${{ github.repository }}#${{ github.event.pull_request.number }}:${{ github.run_id }}
+run-name: relay ${{ github.event.label.name }}:${{ github.repository }}#${{ github.event.pull_request.number }}:${{ github.run_id }}
 
 permissions:
   contents: read
-  pull-requests: read
-  actions: read
 
 jobs:
-  notify:
-    name: Telegram label notice
+  relay:
+    name: Ask main to send the label notice
     if: github.event.sender.login == github.repository_owner && (github.event.label.name == 'try-preview' || github.event.label.name == 'cleanup-pr')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # A newer label event for the same pull request replaces a waiting one.
-    concurrency:
-      group: notify-${{ github.event.label.name }}-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to start notify-kinds-dispatch.yml, nothing else
     steps:
-      - name: Check out the default branch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-
-      - name: Check out the owner-updates sender (pinned tag)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Shaked/ai
-          ref: owner-updates-v0.2.1
-          path: .owner-updates
-          sparse-checkout: plugins/owner-updates/skills/owner-updates
-          persist-credentials: false
-
-      # The pull request title, URL and body are user-controlled text: they only ever enter as environment variables.
-      - name: Send the label notice
+      # The label is one of two fixed names (the `if` above) and the number is GitHub's own; both enter as environment variables.
+      - name: Start notify-kinds-dispatch.yml on main
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GITHUB_TOKEN: ${{ github.token }}
-          NOTIFY_WORKFLOW_FILE: notify-label-kinds.yml
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
           LABEL: ${{ github.event.label.name }}
           NUMBER: ${{ github.event.pull_request.number }}
-          TITLE: ${{ github.event.pull_request.title }}
-          URL: ${{ github.event.pull_request.html_url }}
-          BODY: ${{ github.event.pull_request.body }}
         run: |
           set -eu
-          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
-          printf '%s' "${BODY:-}" > "$RUNNER_TEMP/body.md"
-          if [ "$LABEL" = try-preview ]; then
-            jq -n --arg t "$TITLE" --arg u "$URL" --arg p "$(jq -r .telegram.previewUrl .claude/stack.json)" '{kind:"preview",headline:{text:"Preview is ready",url:$p},title:$t,needsYou:"try the change on preview.",links:[{label:"Pull request",url:$u}]}' > "$RUNNER_TEMP/m.json"
-            python3 -I "$N" --kind preview --message "$RUNNER_TEMP/m.json" --use-file "$RUNNER_TEMP/body.md" --item "$NUMBER" --comment-id "$GITHUB_RUN_ID"
-          else
-            jq -n --arg u "$URL" '{kind:"needs-you",headline:{text:"A PR needs you",url:$u},needsYou:"review the cleanup PR, then merge or close it. Agents never merge it."}' > "$RUNNER_TEMP/m.json"
-            python3 -I "$N" --kind needs-you --message "$RUNNER_TEMP/m.json" --item "$NUMBER" --comment-id "$GITHUB_RUN_ID"
-          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/notify-kinds-dispatch.yml/dispatches" \
+            -f "ref=$MAIN" -f "inputs[label]=$LABEL" -f "inputs[number]=$NUMBER"
+          echo "asked main to send the $LABEL notice for #$NUMBER"

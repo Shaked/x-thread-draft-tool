@@ -6,6 +6,9 @@ name: Speed metrics
 # Never fails for speed.
 # By hand (`last`): measures the most recent merged pull requests, keeps the artifact, and sends one
 # Telegram alert when a stage's p90 is over its limit.
+# The run that the smoke test starts holds no secret and measures nothing: it only starts this workflow again on main
+# with the merge commit (`merge`). That run measures, and reads the two Telegram values from 1Password in the step
+# that sends (.github/telegram-vault.sh). `merge` is not trusted: the script accepts a full commit sha only.
 
 on:
   workflow_dispatch:
@@ -14,6 +17,11 @@ on:
         description: 'How many of the most recent merged pull requests to measure (1 to 200)'
         required: false
         default: '50'
+        type: string
+      merge:
+        description: 'One merge commit to measure (full sha). Set by the run that the smoke test starts; empty by hand'
+        required: false
+        default: ''
         type: string
   workflow_run:
     workflows: ['Smoke test (deployed)']
@@ -27,22 +35,48 @@ permissions:
   # The only write: the per-merge gate issue (task M7, #446). Nothing else is written.
   issues: write
 
-# One group for every run: two merges must not read the gate issue at the same time (task M7, #446).
-# Known limit: GitHub keeps one pending run per group, so a newer run can replace a waiting one. A merge whose run is
-# replaced gets no gate step and no alert for that merge; the next over-limit merge reads the gate and keeps the streak.
-concurrency:
-  group: speed-metrics
-  cancel-in-progress: false
-
 jobs:
+  relay:
+    name: Ask main to measure the merge
+    # A cancelled smoke run (a newer deployment replaced it) is not measured. Only a smoke run that a deployment
+    # started counts: a hand-started smoke run is not a merge.
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.event == 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write  # to start this workflow on main, nothing else
+    steps:
+      # A preview deployment's smoke run is no merge: only a commit that is on main is passed on.
+      - name: Start this workflow on main with the merge commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -eu
+          where=$(gh api --method GET "repos/$GITHUB_REPOSITORY/compare/$MAIN...$MERGE_SHA" --jq .status)
+          case "$where" in identical|behind) ;; *) echo "not measured: the commit is not on $MAIN"; exit 0 ;; esac
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/speed-metrics.yml/dispatches" \
+            -f "ref=$MAIN" -f "inputs[merge]=$MERGE_SHA"
+
   measure:
     name: Speed metrics
-    # A cancelled smoke run (a newer deployment replaced it) is not measured. A dispatch always runs.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled'
+    # main only, so that no other branch's code runs with the vault.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # One group for every measuring run: two merges must not read the gate issue at the same time (task M7, #446).
+    # Known limit: GitHub keeps one pending run per group, so a newer run can replace a waiting one. A merge whose run is
+    # replaced gets no gate step and no alert for that merge; the next over-limit merge reads the gate and keeps the streak.
+    concurrency:
+      group: speed-metrics
+      cancel-in-progress: false
+    environment:
+      name: vault-public
+      deployment: false
     env:
       GITHUB_TOKEN: ${{ github.token }}
-      MERGE_SHA: ${{ github.event.workflow_run.head_sha }}
+      MERGE_SHA: ${{ inputs.merge }}
       LAST: ${{ inputs.last || '50' }}
     steps:
       - name: Check out
@@ -65,13 +99,17 @@ jobs:
           sparse-checkout: plugins/owner-updates/skills/owner-updates
           persist-credentials: false
 
+      # Only a run that has an alert to send needs it, so a failed install never stops the measurement or the gate.
+      - name: Install the 1Password CLI
+        continue-on-error: true
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
       # No `npm ci`: scripts/speed-metrics.mjs imports only node: modules and repository files.
       # The alert (a streak over a limit, or the manual p90 alert) is written to OWNER_UPDATE_FILE; the last line sends it.
       - name: Measure the merge
-        if: github.event_name == 'workflow_run'
+        if: inputs.merge != ''
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           NOTIFY_WORKFLOW_FILE: speed-metrics.yml
           OWNER_UPDATE_FILE: ${{ runner.temp }}/speed-alert.json
@@ -79,13 +117,12 @@ jobs:
           set -eu
           N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
           node scripts/speed-metrics.mjs --merge "$MERGE_SHA" --out speed-metrics
-          if [ -f "$OWNER_UPDATE_FILE" ]; then python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
+          if [ -f "$OWNER_UPDATE_FILE" ]; then . .github/telegram-vault.sh; python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
 
       - name: Measure the last merged pull requests
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.merge == ''
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           NOTIFY_WORKFLOW_FILE: speed-metrics.yml
           OWNER_UPDATE_FILE: ${{ runner.temp }}/speed-alert.json
@@ -93,10 +130,10 @@ jobs:
           set -eu
           N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
           node scripts/speed-metrics.mjs --last "$LAST" --out speed-metrics
-          if [ -f "$OWNER_UPDATE_FILE" ]; then python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
+          if [ -f "$OWNER_UPDATE_FILE" ]; then . .github/telegram-vault.sh; python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
 
       - name: Upload the speed metrics
-        if: hashFiles('speed-metrics/speed.json') != ''
+        if: ${{ !cancelled() && hashFiles('speed-metrics/speed.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: speed-metrics

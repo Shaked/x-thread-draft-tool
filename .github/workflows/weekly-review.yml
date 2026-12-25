@@ -10,11 +10,11 @@ name: Weekly review
 #
 # Speed (task S7, #315): the speed metrics of the last 7 days are measured first, with the speed.json of the last
 # successful run as --previous (the `speed-metrics-weekly` artifact). Only booleans per stage enter the fingerprint.
-# The speed step has no Telegram secrets, so it never sends a message, and it never fails the job.
+# The speed step has no secret, so it never sends a message, and it never fails the job.
 #
 # Safety: `contents: read`, `issues: write`, and read-only `actions`, `pull-requests` and `deployments`, which
 # the speed metrics read (task S7, #315, see docs/operations/weekly-review.md). No tag, no push. The checkout keeps
-# no token in .git. The only secrets are the two Telegram ones. The Telegram step never fails the job.
+# no token in .git. The only secret is the 1Password token, in the job `notify`. That job never makes the run red.
 
 on:
   schedule:
@@ -44,6 +44,9 @@ jobs:
     # Only the default branch can write. A manual run on another branch only prints (dry_run true).
     if: inputs.dry_run == true || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
+    outputs:
+      issue_url: ${{ steps.issue.outputs.url }}
+      issue_title: ${{ steps.plan.outputs.title }}
     timeout-minutes: 15
     env:
       GH_TOKEN: ${{ github.token }}
@@ -58,15 +61,6 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
-
-      - name: Check out the owner-updates sender (pinned tag)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Shaked/ai
-          ref: owner-updates-v0.2.1
-          path: .owner-updates
-          sparse-checkout: plugins/owner-updates/skills/owner-updates
-          persist-credentials: false
 
       - name: Install dependencies (no scripts) for npm outdated and npm audit
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -152,18 +146,49 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "opened $URL"
 
-      - name: "Telegram: one line about the new issue"
-        if: steps.plan.outputs.action == 'create' && inputs.dry_run != true && steps.issue.outcome == 'success'
-        # Structural guarantee: a Telegram failure can never fail the job.
-        continue-on-error: true
+  # The Telegram line is a job of its own: only this job gets the environment `vault-public`, and only on main.
+  # The two Telegram values come from 1Password, in the send step only (.github/telegram-vault.sh).
+  notify:
+    name: "Telegram: one line about the new issue"
+    needs: review
+    if: needs.review.outputs.issue_url != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Structural guarantee: a Telegram failure never makes the run red.
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    environment:
+      name: vault-public
+      deployment: false
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      - name: Send
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           NOTIFY_WORKFLOW_FILE: weekly-review.yml
-          ISSUE_TITLE: ${{ steps.plan.outputs.title }}
-          ISSUE_URL: ${{ steps.issue.outputs.url }}
+          ISSUE_TITLE: ${{ needs.review.outputs.issue_title }}
+          ISSUE_URL: ${{ needs.review.outputs.issue_url }}
         run: |
           set -eu
+          . .github/telegram-vault.sh
           N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
           python3 -I "$N" --kind status --headline-key weekly-started --item "${ISSUE_URL##*/}" --title "$ISSUE_TITLE" --url "$ISSUE_URL" --comment-id "$GITHUB_RUN_ID"

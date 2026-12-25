@@ -90,6 +90,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # The two Telegram values come from 1Password, in the send step only (.github/telegram-vault.sh).
+    environment:
+      name: vault-public
+      deployment: false
     steps:
       - name: Check out
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -110,16 +114,19 @@ jobs:
           sparse-checkout: plugins/owner-updates/skills/owner-updates
           persist-credentials: false
 
+      - name: Install the 1Password CLI
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
       - name: Send one message per new alert
         env:
           ALERTS: ${{ needs.daily.outputs.alerts }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           NOTIFY_WORKFLOW_FILE: metrics-daily.yml
           NOTIFY_FAIL_ON_ERROR: '1'
         run: |
           set -uo pipefail
+          . .github/telegram-vault.sh || exit 1
           N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
           # A failed send must not stop the next alert: keep going, then fail the job so the run is red.
           failed=0

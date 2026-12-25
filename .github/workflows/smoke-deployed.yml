@@ -29,15 +29,14 @@ jobs:
   smoke:
     name: Smoke test
     # Only successful deployments (or manual runs) continue.
-    if: github.event_name == 'workflow_dispatch' || github.event.deployment_status.state == 'success'
+    # `vault-public` is the GitHub environment of the jobs that read 1Password, not a deployment of the app.
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment != 'vault-public')
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
-      # Reads the changelog pictures of the pull request's CI run (scripts/changelog-pictures.mjs, #805 task 2).
-      actions: read
-      # Finds the pull request of the deployed commit (GET repos/{repo}/commits/{sha}/pulls).
-      pull-requests: read
+      # Starts deploy-notice.yml on main after a production smoke test, nothing else.
+      actions: write
     env:
       VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
       BASE_URL: ${{ github.event.deployment_status.environment_url || inputs.base_url }}
@@ -47,47 +46,20 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          # The live notice walks at most RANGE_MAX (20) first-parent commits and reads each one's parent (#628),
-          # so 21 commits is the same answer as full history; tests/unit/smoke-checkout-depth.test.js pins it (#885).
-          fetch-depth: 21
 
       - name: Set up Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
 
-      - name: Check out the owner-updates sender (pinned tag)
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: Shaked/ai
-          ref: owner-updates-v0.2.1
-          path: .owner-updates
-          sparse-checkout: plugins/owner-updates/skills/owner-updates
-          persist-credentials: false
-
-      # No `npm ci`: scripts/smoke.mjs and scripts/deploy-message.mjs import only node: modules and
-      # repository files (tests/unit/smoke-imports.test.js checks it).
+      # No `npm ci`: scripts/smoke.mjs imports only node: modules and repository files
+      # (tests/unit/smoke-imports.test.js checks it).
 
       - name: Run the smoke test
         id: smoke
-        env:
-          # Only the picture download gets the token: it is passed to that one command below, and unset before the smoke test runs.
-          PICTURES_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          DEPLOY_SHA: ${{ github.event.deployment.sha }}
         run: |
           set -euo pipefail
           if [ -z "$BASE_URL" ]; then echo "::error::No base URL"; exit 1; fi
-          # Production deployments: start the pictures download for the live notice now and wait for it after the smoke
-          # test. It never fails the step (scripts/changelog-pictures.mjs catches every error), and a failed smoke test
-          # ends the step first, which is fine: no notice with a picture is sent then (#885).
-          pictures_pid=""
-          if [ "$GITHUB_EVENT_NAME" = "deployment_status" ] && [ "$DEPLOY_ENV" = "Production" ]; then
-            GH_TOKEN="$PICTURES_TOKEN" node scripts/changelog-pictures.mjs > "$RUNNER_TEMP/changelog-pictures.log" 2>&1 &
-            pictures_pid=$!
-          fi
-          # The background command has its own copy as GH_TOKEN; nothing after this line sees the token.
-          unset PICTURES_TOKEN
           # The production environment name or the production domain selects the production audience.
           if [ "$DEPLOY_ENV" = "Production" ] || [ "$BASE_URL" = "https://x-thread-draft-tool.vercel.app" ]; then
             AUD=x-thread-draft-tool-ci-production
@@ -101,49 +73,19 @@ jobs:
           echo "::add-mask::$oidc"
           echo "auth: OIDC"
           XT_EXPECT_AUTH=ci-oidc XT_TOKEN="$oidc" XT_BASE_URL="$BASE_URL" npm run smoke
-          if [ -n "$pictures_pid" ]; then
-            wait "$pictures_pid" || true
-            cat "$RUNNER_TEMP/changelog-pictures.log"
-          fi
 
-      # Telegram notices for production only (epic #241). Both steps run even when the smoke step
-      # failed, never fail the job (continue-on-error), and send nothing without the two secrets.
-      # The commit sha comes in through env, never through ${{ }} inside run; the script reads the title and the description from git (issue #692).
-      # The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
-      # deploy-message.mjs finds the path and notify.py checks it (docs/changelogs/img/<name>.png, regular file, no symlink, at most 200,000 bytes).
-      # The pictures of pages that the deployed pull request's entries name come from its CI run `Tests` (artifact
-      # `changelog-screens`, #805 task 2). The smoke step downloads them beside the smoke test, so the 3 to 5 s
-      # of the download do not add to the stage (#885). A missing run or artifact only means text; it never fails the job.
-      - name: "Telegram: production is live and tested"
-        if: always() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && steps.smoke.outcome == 'success'
+      # Telegram notices for production only (epic #241). This run holds no Telegram secret and sends nothing: the step
+      # starts deploy-notice.yml on main with this run's id, nothing else. Main waits for this job to end, reads its
+      # result from GitHub itself, reads 1Password and sends "live and tested" or "smoke failed". It runs even when the
+      # smoke step failed, or was skipped because checkout or setup-node failed. !cancelled() keeps a cancelled run
+      # (a newer deployment replaced it) silent. It never fails the job. Only this step gets the token.
+      - name: "Telegram: ask main to send the production notice"
+        if: "!cancelled() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production'"
         continue-on-error: true
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GITHUB_TOKEN: ${{ github.token }}
-          NOTIFY_WORKFLOW_FILE: smoke-deployed.yml
-          DEPLOY_SHA: ${{ github.event.deployment.sha }}
-          NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          MAIN: ${{ github.event.repository.default_branch }}
         run: |
           set -eu
-          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
-          node scripts/deploy-message.mjs live "$RUNNER_TEMP/ou"
-          python3 -I "$N" --kind deploy --message "$RUNNER_TEMP/ou/message.json" --use-file "$RUNNER_TEMP/ou/use.md" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$GITHUB_RUN_ID"
-
-      # Sends when the smoke step failed, or was skipped because checkout or setup-node failed
-      # before it ran. !cancelled() keeps a cancelled run (a newer deployment replaced it) silent.
-      - name: "Telegram: production smoke failed"
-        if: "!cancelled() && github.event_name == 'deployment_status' && github.event.deployment.environment == 'Production' && (steps.smoke.outcome == 'failure' || steps.smoke.outcome == 'skipped')"
-        continue-on-error: true
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          GITHUB_TOKEN: ${{ github.token }}
-          NOTIFY_WORKFLOW_FILE: smoke-deployed.yml
-          DEPLOY_SHA: ${{ github.event.deployment.sha }}
-          NOTIFY_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -eu
-          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
-          node scripts/deploy-message.mjs failed "$RUNNER_TEMP/ou"
-          python3 -I "$N" --kind incident --message "$RUNNER_TEMP/ou/message.json" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$GITHUB_RUN_ID"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-notice.yml/dispatches" \
+            -f "ref=$MAIN" -f "inputs[run_id]=$GITHUB_RUN_ID"

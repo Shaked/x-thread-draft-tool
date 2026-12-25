@@ -1,0 +1,164 @@
+name: Deploy notice (Telegram)
+
+# Sends the production Telegram notice (epic #241): "Production is live" (kind deploy) after a production smoke test
+# that passed, or "Production smoke test failed" (kind incident) after one that failed.
+# The last step of smoke-deployed.yml starts it on main with the id of its own run; it can also be started by hand.
+# The run id is not trusted. This run accepts a plain number and reads everything else from GitHub itself: the run must
+# be a run of smoke-deployed.yml that a deployment started, started at most one hour ago, its commit must be on main and
+# have a Production deployment made by Vercel, the run must have asked for the notice itself, and the result is the result
+# of its job "Smoke test". Anything else sends nothing.
+# The commit sha reaches the scripts through env, never through ${{ }} inside run; the message is read from git (issue #692).
+# The live notice sends the changelog screenshot as a photo when the deployed commit added an entry with one;
+# deploy-message.mjs finds the path and notify.py checks it (docs/changelogs/img/<name>.png, regular file, no symlink, at most 200,000 bytes).
+# The pictures of pages that the deployed pull request's entries name come from its CI run `Tests` (artifact
+# `changelog-screens`, #805 task 2). A missing run or artifact only means text; it never fails the job.
+# The two Telegram values come from 1Password, in the send step only (.github/telegram-vault.sh).
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Id of the "Smoke test (deployed)" run of a production deployment'
+        required: true
+        type: string
+
+run-name: deploy notice for smoke run ${{ inputs.run_id }}
+
+permissions:
+  contents: read
+
+jobs:
+  notice:
+    name: Telegram production notice
+    # main only, so that no other branch's code runs with the vault.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Reads the smoke run, and the changelog pictures of the pull request's CI run (scripts/changelog-pictures.mjs).
+      actions: read
+      # Finds the pull request of the deployed commit (GET repos/{repo}/commits/{sha}/pulls).
+      pull-requests: read
+      # Checks that the commit has a Production deployment.
+      deployments: read
+    environment:
+      name: vault-public
+      deployment: false
+    steps:
+      - name: Check out
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          # The live notice walks RANGE_MAX (20) first-parent commits from the deployed commit, which can be behind
+          # main's head by now, so the whole history is fetched (tests/unit/smoke-checkout-depth.test.js).
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Check out the owner-updates sender (pinned tag)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Shaked/ai
+          ref: owner-updates-v0.2.1
+          path: .owner-updates
+          sparse-checkout: plugins/owner-updates/skills/owner-updates
+          persist-credentials: false
+
+      # No `npm ci`: scripts/deploy-message.mjs and scripts/changelog-pictures.mjs import only node: modules and
+      # repository files (tests/unit/smoke-imports.test.js checks it).
+
+      - name: Check the smoke run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          case "$RUN_ID" in ''|*[!0-9]*) echo "::error::run_id must be a plain number"; exit 1;; esac
+          none() { echo "nothing sent: $1"; echo "outcome=none" >> "$GITHUB_OUTPUT"; exit 0; }
+          gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > "$RUNNER_TEMP/run.json"
+          [ "$(jq -r .path "$RUNNER_TEMP/run.json")" = .github/workflows/smoke-deployed.yml ] || none "not a run of smoke-deployed.yml"
+          [ "$(jq -r .event "$RUNNER_TEMP/run.json")" = deployment_status ] || none "no deployment started that run"
+          # run_started_at is the start of the latest attempt, so a late re-run still counts.
+          [ "$(jq -r '(now - (.run_started_at | fromdateiso8601)) < 3600' "$RUNNER_TEMP/run.json")" = true ] || none "the run started more than one hour ago"
+          sha=$(jq -r .head_sha "$RUNNER_TEMP/run.json")
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || none "the run has no commit"
+          git merge-base --is-ancestor "$sha" HEAD || none "the commit is not on main"
+          made=$(gh api --method GET "repos/$GITHUB_REPOSITORY/deployments?sha=$sha&environment=Production&per_page=20" \
+            --jq '[.[] | select(.creator.login == "vercel[bot]")] | length')
+          [ "$made" -gt 0 ] || none "the commit has no Production deployment made by Vercel"
+          # The smoke job asks for this run in its last step, so it may still be ending: wait for it, at most two minutes.
+          result=""
+          for _ in $(seq 24); do
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "Smoke test")][0] // {}' > "$RUNNER_TEMP/job.json"
+            result=$(jq -r '.conclusion // ""' "$RUNNER_TEMP/job.json")
+            [ -z "$result" ] || break
+            sleep 5
+          done
+          # A commit on main has a Production and a Preview smoke run. Only the Production one runs the step that asks.
+          asked=$(jq -r '[.steps[]? | select(.name == "Telegram: ask main to send the production notice")][0].conclusion // ""' "$RUNNER_TEMP/job.json")
+          [ "$asked" = success ] || none "that run did not ask for a production notice"
+          # A re-run of a smoke run that already passed was announced by its earlier attempt.
+          attempt=$(jq -r '.run_attempt // 1' "$RUNNER_TEMP/run.json")
+          for n in $(seq 1 $((attempt - 1))); do
+            before=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$n/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "Smoke test")][0].conclusion // ""')
+            [ "$before" != success ] || none "attempt $n of that run already passed and was announced"
+          done
+          case "$result" in
+            success) outcome=live ;;
+            failure) outcome=failed ;;
+            *) none "the job Smoke test ended as '${result:-not finished}'" ;;
+          esac
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "smoke run $RUN_ID of ${sha:0:7}: $outcome"
+
+      - name: Changelog pictures from the pull request's run
+        if: steps.run.outputs.outcome == 'live'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEPLOY_SHA: ${{ steps.run.outputs.sha }}
+        run: node scripts/changelog-pictures.mjs
+
+      - name: Install the 1Password CLI
+        if: steps.run.outputs.outcome != 'none'
+        uses: 1password/install-cli-action@1a3160d5e9de1ae0803eaa08a88746f5ae3daa50 # v4.1.0
+
+      - name: "Telegram: production is live and tested"
+        if: steps.run.outputs.outcome == 'live'
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: deploy-notice.yml
+          DEPLOY_SHA: ${{ steps.run.outputs.sha }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -eu
+          . .github/telegram-vault.sh
+          export NOTIFY_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/deploy-message.mjs live "$RUNNER_TEMP/ou"
+          python3 -I "$N" --kind deploy --message "$RUNNER_TEMP/ou/message.json" --use-file "$RUNNER_TEMP/ou/use.md" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$RUN_ID"
+
+      - name: "Telegram: production smoke failed"
+        if: steps.run.outputs.outcome == 'failed'
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          NOTIFY_WORKFLOW_FILE: deploy-notice.yml
+          DEPLOY_SHA: ${{ steps.run.outputs.sha }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -eu
+          . .github/telegram-vault.sh
+          export NOTIFY_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          N=.owner-updates/plugins/owner-updates/skills/owner-updates/scripts/notify.py
+          node scripts/deploy-message.mjs failed "$RUNNER_TEMP/ou"
+          python3 -I "$N" --kind incident --message "$RUNNER_TEMP/ou/message.json" --item "$(cat "$RUNNER_TEMP/ou/item")" --comment-id "$RUN_ID"

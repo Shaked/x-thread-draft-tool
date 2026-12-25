@@ -76,9 +76,10 @@ describe('metrics-daily workflow (M3)', () => {
 
   it('runs only the collector script, with the workflow token as its only secret-like value', () => {
     expect(WORKFLOW).toMatch(/run: node scripts\/ops-emit\.mjs/)
-    // O7 (#338): the only secrets are the two Telegram ones, in the `alerts` job, which holds no OIDC token.
+    // O7 (#338): the only secret is the 1Password token of the environment `vault-public`, in the send step of the `alerts` job,
+    // which holds no OIDC token. The two Telegram values come from 1Password in that step (.github/telegram-vault.sh).
     const secrets = [...WORKFLOW.matchAll(/secrets\.(\w+)/g)].map((m) => m[1])
-    expect(secrets).toEqual(['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'])
+    expect(secrets).toEqual(['OP_SERVICE_ACCOUNT_TOKEN'])
   })
 
   it('has an alerts job (O7, #338) that sends the new alerts with the metrics kind, with no OIDC token', () => {
@@ -86,9 +87,11 @@ describe('metrics-daily workflow (M3)', () => {
     expect(alerts).toMatch(/needs: daily/)
     expect(alerts).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: read\s*$/m)
     expect(alerts).not.toMatch(/id-token/)
+    expect(alerts).toMatch(/^ {4}environment:\n {6}name: vault-public\n {6}deployment: false$/m)
+    expect(alerts).toMatch(/\. \.github\/telegram-vault\.sh \|\| exit 1/)
     expect(alerts).toMatch(/--kind incident --message "\$RUNNER_TEMP\/alert\.json"/)
     expect(alerts).toMatch(/ALERTS: \$\{\{ needs\.daily\.outputs\.alerts \}\}/)
     // Values reach the script through the environment, never inside the shell text.
-    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.TELEGRAM_\w+|github\.token) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
+    expect(alerts.match(/\$\{\{[^}]*\}\}/g).every((e) => /^\$\{\{ (needs\.daily\.outputs\.alerts|secrets\.OP_SERVICE_ACCOUNT_TOKEN|github\.token) \}\}$/.test(e) || /github\.ref/.test(e))).toBe(true)
   })
 })

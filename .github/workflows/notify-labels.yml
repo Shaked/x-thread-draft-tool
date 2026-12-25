@@ -1,27 +1,26 @@
-# Copy to .github/workflows/notify-labels.yml; nothing else is copied. Sends one needs-you message when the owner adds the label.
-# Keep the file name and the run-name: notify.py's dedupe key equals the run-name, read from this file's runs.
+# Asks main to send one needs-you Telegram message when the owner adds the label `owner` and the newest agent comment asks
+# him something. This file holds no secret: the reusable workflow of Shaked/ai, pinned by commit, decides and then starts
+# notify-dispatch.yml on main, which reads 1Password and sends. Guide: docs/operations/telegram.md.
 name: notify-labels
 run-name: notify needs-you:${{ github.repository }}#${{ github.event.issue.number || github.event.pull_request.number }}:${{ github.run_id }}
 
 on:
   issues:
     types: [labeled]
-  pull_request:  # never pull_request_target; fork PRs get no secrets, so they send nothing
+  pull_request:  # never pull_request_target; a fork pull request gets a read-only token, so it starts nothing
     types: [labeled]
 
 permissions:
   contents: read
   issues: read
   pull-requests: read
-  actions: read
+  actions: write  # to start notify-dispatch.yml, nothing else
 
 jobs:
   notify:
-    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@owner-updates-v0.2.1
+    uses: Shaked/ai/.github/workflows/owner-updates-needs-you.yml@9ec4013b5efaccf1c1245f16c0973210eeea40ef # owner-updates-v0.3.1
     with:
-      ref: owner-updates-v0.2.1  # the same tag as on the uses line
+      ref: 9ec4013b5efaccf1c1245f16c0973210eeea40ef  # the same commit as on the uses line
       label: owner  # equal to telegram.labels.needsYou
-      owner: ""  # organization repository: your login
-    secrets:
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      owner: ""
+      relay: notify-dispatch.yml
