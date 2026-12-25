@@ -15,7 +15,7 @@ import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
 import { linkOrigin, signPosts } from '../image-links.js'
-import { isTweetUrl } from '../tweet-url.js'
+import { isQuotedPost } from '../tweet-url.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
 import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
@@ -225,7 +225,7 @@ function attachedOf(session, draft, questions, origin) {
   if (questions.length === 0) return {}
   const opens = (url) => typeof url === 'string' && (url.startsWith('https://') || url.startsWith(`${origin}/api/images/`))
   const attached = signPosts(draft.posts, origin, session.uid).flatMap((post, i) => (hasAttached(post) ? [{
-    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(opens), quoted_post: isTweetUrl(post.embeddedTweet) ? post.embeddedTweet : null
+    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(opens), quoted_post: isQuotedPost(post.embeddedTweet) ? post.embeddedTweet : null
   }] : []))
   return attached.length > 0 ? { attached } : {}
 }
