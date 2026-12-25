@@ -284,19 +284,29 @@ function checkedFailure(failure, item) {
   return { item, post_id: postId, evidence, feedback }
 }
 
+/**
+ * The part of the evidence that is really in the posts, so that an invented quote is never stored. An AI app often shortens a quote with
+ * "..." or wraps it in quotation marks: refusing the whole answer for that lost the check, so the longest piece that is there is kept, or none.
+ */
+function quotedIn(posts, evidence) {
+  const texts = posts.map((post) => post?.text ?? '')
+  const there = (words) => texts.some((text) => text.includes(words))
+  if (there(evidence)) return evidence
+  const pieces = evidence.split(/\.{3,}|…/).map((piece) => piece.trim().replace(/^["'“”״]+|["'“”״]+$/g, '').trim())
+  return pieces.filter((piece) => piece.length >= 3 && there(piece)).sort((a, b) => b.length - a.length)[0] ?? ''
+}
+
 /** The answer against the draft: the rule as it was judged, posts that are in its scope, and evidence that is really there. */
 function answerFor({ item, ruleId, ruleVersion, result, unseen, failures }, { draft, questions }) {
   const question = questions.find((one) => one.rule_id === ruleId)
   if (!question || question.rule_version !== ruleVersion) throw new HttpError(409, `${item} ${RULE_CHANGED}`, 'rule_changed')
   const covered = postsOf(draft, question.post_ids)
-  for (const { item: at, post_id: postId, evidence } of failures) {
+  for (const { item: at, post_id: postId } of failures) {
     const about = covered.filter((post) => post?.id === postId)
     if (about.length === 0 && (postId !== null || question.post_ids !== null)) throw bad(`${at}.post_id must be the id of a post that the rule covers`)
-    // This stops an invented quote. A failure with nothing to quote (a picture, something missing) sends none.
-    if (!(postId === null ? covered : about).some((post) => (post?.text ?? '').includes(evidence))) throw bad(`${at}.evidence must be the exact words of the post, or empty`)
   }
   if (unseen && !covered.some(hasAttached)) throw bad(`${item}.unseen is only for a rule whose posts have an image or a quoted post`)
-  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence, feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
+  const body = { result, failures: failures.map(({ post_id, evidence, feedback }) => ({ post_id, evidence: quotedIn(covered.filter((post) => post_id === null || post?.id === post_id), evidence), feedback })), digest: digestOf(covered), ...(unseen ? { unseen } : {}) }
   return { rule_ref: ruleId, rule_version: ruleVersion, body }
 }
 

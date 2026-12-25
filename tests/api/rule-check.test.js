@@ -206,13 +206,10 @@ describe('answering the questions', () => {
     expect((await judge([good, pass('default:voice', 2)])).status).toBe(200)
   })
 
-  it('takes evidence only when it is in the post, and a failure with nothing to quote', async () => {
+  it('keeps evidence only when it is in the post, and takes a failure with nothing to quote', async () => {
     const wrong = [
-      [fail('default:voice', { evidence: 'never written' }), 'failures[0].evidence must be the exact words'],
-      [fail('default:voice', { evidence: 'שלום' }), 'failures[0].evidence must be the exact words'],
       [fail('default:voice', { post_id: 'p9' }), 'failures[0].post_id must be the id of a post that the rule covers'],
-      [fail('default:voice', { post_id: null }), 'failures[0].post_id must be the id of a post that the rule covers'],
-      [fail('default:thread_structure', { post_id: null, evidence: 'never written' }), 'failures[0].evidence must be the exact words']
+      [fail('default:voice', { post_id: null }), 'failures[0].post_id must be the id of a post that the rule covers']
     ]
     for (const [verdict, message] of wrong) {
       const res = await judge([verdict])
@@ -225,6 +222,13 @@ describe('answering the questions', () => {
     expect(check.status).toBe(200)
     expect(answersOf(check, 'default:media_consistency')[0].failures[0].evidence).toBe('')
     expect(answersOf(check, 'default:thread_structure')[0].failures[0].post_id).toBe(null)
+    // An inexact quote does not lose the answer: the piece that is in the post is kept, and an invented quote is stored as none.
+    const kept = async (evidence, id = 'default:voice', failure = {}) => answersOf(await judge([fail(id, { evidence, ...failure })]), id)[0].failures[0].evidence
+    expect(await kept('never written')).toBe('')
+    expect(await kept('שלום')).toBe('')
+    expect(await kept('"game changer"')).toBe('game changer')
+    expect(await kept('It is a ... game changer...')).toBe('game changer')
+    expect(await kept('never written', 'default:thread_structure', { post_id: null })).toBe('')
   })
 
   it('covers only the posts in the scope of the rule', async () => {
