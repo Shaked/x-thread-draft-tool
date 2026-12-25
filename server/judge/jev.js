@@ -25,9 +25,10 @@ const statePost = (post) => ({
   attached_but_not_shown: [...(post?.images ?? []).map(() => 'image'), ...(post?.embeddedTweet ? ['quoted post'] : [])]
 })
 
-const passes = (at, question) => ({
+// The description is the user's own words on what the rule wants. It can say what the question leaves out, such as that a quoted post counts.
+const passes = (at, question, description) => ({
   type: 'noul',
-  instructions: `${at} ${question}`,
+  instructions: `${at} ${question}${description ? ` What the rule wants: ${description}` : ''}`,
   criteria: { true: 'The answer is yes: it passes.', false: 'The answer is no: it fails.' }
 })
 // A rule can name a case in which it does not apply. Jev has no such answer, so it gets a second question.
@@ -40,10 +41,10 @@ const doesNotApply = (at, question) => ({
 const tooMuch = (message) => new HttpError(413, message, 'too_long_to_judge')
 
 /** `request` with one more thing to judge: a post, or the whole thread when `index` is null. The caller looks at the size before it keeps it. */
-function withItem(request, thread, name, { id, question, index }) {
+function withItem(request, thread, name, { id, question, description, index }) {
   const wanted = index === null ? thread.map((_, i) => i) : [index]
   const at = index === null ? `Look at the whole thread: ${wanted.map(name).join(', ')}, in this order.` : `Judge only ${name(index)}. The other posts named ${name(index).replace(/\d+$/, '')} are of the same thread, in order: use them only where the question needs the thread.`
-  const asked = { passes: passes(at, question), ...(question.includes('not_applicable') ? { skip: doesNotApply(at, question) } : {}) }
+  const asked = { passes: passes(at, question, description), ...(question.includes('not_applicable') ? { skip: doesNotApply(at, question) } : {}) }
   const added = wanted.filter((i) => !request.state.has(name(i))).map((i) => [name(i), statePost(thread[i])])
   const stateSize = request.stateSize + added.reduce((sum, post) => sum + tokens(post) + 5, 0)
   const sizes = Object.values(asked).map((one) => tokens(one) + 20)
@@ -57,10 +58,10 @@ function planRequests(threads, questions) {
   const empty = { state: new Map(), items: [], stateSize: 100, askedSize: 0 }
   const full = []
   let open = empty
-  for (const { id, question, thread, posts } of questions) {
+  for (const { id, question, description, thread, posts } of questions) {
     const name = (i) => `post_${thread + 1}_${i + 1}`
     for (const index of posts ?? [null]) {
-      const item = { id, question, index }
+      const item = { id, question, description, index }
       let next = withItem(open, threads[thread], name, item)
       if (!next.fits) {
         if (open.items.length > 0) full.push(open)
@@ -98,7 +99,7 @@ function resultOf(passed, skipped = 0) {
 }
 
 /**
- * Asks Jev. `threads` are lists of posts ({ text, images, embeddedTweet }). A question is { id, question, thread, posts }: `thread` is an
+ * Asks Jev. `threads` are lists of posts ({ text, images, embeddedTweet }). A question is { id, question, description?, thread, posts }: `thread` is an
  * index of threads, and `posts` the indexes of the posts to judge one by one, or null to judge the thread as a whole.
  * `count(n)` is called with the number of requests before any is sent, and may throw.
  * The answer is one { id, index, result, probability } for each post, or for the thread (index null). `probability` is the chance that

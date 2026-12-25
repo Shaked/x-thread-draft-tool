@@ -5,9 +5,9 @@ import { judge } from './jev.js'
 /** One result for many: a failure anywhere fails, and a doubt anywhere is a doubt. */
 export const overall = (results) => ['fail', 'unsure', 'pass'].find((one) => results.includes(one)) ?? 'not_applicable'
 
-/** What judge() needs to know of a question of runRules about `draft`, which is threads[thread]. */
-export const jevQuestion = ({ rule_id: id, question, post_ids: postIds }, draft, thread = 0) => ({
-  id, question, thread, posts: postIds && postIds.map((postId) => draft.posts.findIndex((post) => post?.id === postId)).filter((i) => i >= 0)
+/** What judge() needs to know of a question of runRules about `draft`, which is threads[thread]. `description`: the rule's, when it has one. */
+export const jevQuestion = ({ rule_id: id, question, post_ids: postIds }, draft, thread = 0, description = '') => ({
+  id, question, description, thread, posts: postIds && postIds.map((postId) => draft.posts.findIndex((post) => post?.id === postId)).filter((i) => i >= 0)
 })
 
 /** What Jev says about each example of the question rules, by rule id. An example without the post that the rule is about gets no answer. */
@@ -18,7 +18,7 @@ export async function judgeExamples(rules, count) {
     for (const [i, { posts }] of rule.examples.entries()) {
       const draft = { posts: posts.map((text, at) => ({ id: String(at + 1), text })) }
       const [question] = runRules([{ ...rule, enabled: true }], draft).questions
-      if (question) asked.push({ ...jevQuestion(question, draft, threads.push(draft.posts) - 1), id: `${rule.id} ${i}` })
+      if (question) asked.push({ ...jevQuestion(question, draft, threads.push(draft.posts) - 1, rule.description), id: `${rule.id} ${i}` })
     }
   }
   const answers = await judge({ threads, questions: asked, count })
