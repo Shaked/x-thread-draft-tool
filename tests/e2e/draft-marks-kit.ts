@@ -58,12 +58,17 @@ export const setFlag = (value: 'on' | 'off') => setNamedFlag('marks', value)
 // other runs waits for it. In CI they are in different shards, each with its own API, so there they run at the same time (#576).
 async function takeTurn() {
   mkdirSync('test-results', { recursive: true })
+  let warned = false
   for (;;) {
     try {
       mkdirSync(LOCK)
       return
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      if (process.env.CI && !warned) {
+        console.log('\n::warning title=Slow E2E shard::draft-marks.spec.ts and mark-brush.spec.ts are in the same shard, so one waits for the other. Change PWTEST_SHARD_WEIGHTS in .github/workflows/tests.yml.')
+        warned = true
+      }
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
   }

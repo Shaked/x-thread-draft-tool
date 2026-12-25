@@ -202,11 +202,13 @@ jobs:
 
       # Playwright gives each shard an equal number of tests, but the tests differ in length: one shard ran 72 s while
       # another ran 45 s (#576). The weights are the number of tests per shard, in file order, that make the times equal.
-      # draft-marks.spec.ts and mark-brush.spec.ts each run in one worker, in order: keep them in different shards.
+      # draft-marks.spec.ts and mark-brush.spec.ts each run in one worker, in order, and wait for each other: keep them in different
+      # shards. New tests move the borders, and on 2026-12-24 both files ended up in shard 2 (#1067). The numbers below end shard 2 about
+      # 8 tests before mark-brush.spec.ts; the run shows a warning when the two files meet (draft-marks-kit.ts).
       # When one shard is the slowest on run after run, lower its number and raise the others.
       - name: Run E2E tests
         env:
-          PWTEST_SHARD_WEIGHTS: '116:101:116:96'
+          PWTEST_SHARD_WEIGHTS: '126:94:136:100'
         run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
 
       - name: Upload E2E artifacts
