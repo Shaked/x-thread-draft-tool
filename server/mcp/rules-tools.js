@@ -85,7 +85,7 @@ const byJev = (answer) => answer.judge === 'jev'
 const jevFailed = (one) => live(one).some((answer) => byJev(answer) && answer.result === 'fail')
 /** Jev failed it and nobody answered with reasons: a doubt with nothing to fix from, so the assistant has to answer the question itself. */
 const isDoubt = (one) => jevFailed(one) && deciding(one).every(byJev)
-/** Only Jev answered, and it skipped a post with an image or a quoted post, which it never sees: the assistant may see it, so it is asked. */
+/** Only Jev answered, and it skipped a post with an image, or a quoted post whose words it did not get: the assistant may see it, so it is asked. */
 const jevBlind = (one) => stateOf(one) === 'unseen' && deciding(one).every(byJev)
 const isOpen = (one) => isDoubt(one) || jevBlind(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
 /** A rule that the assistant or a person passed, with reasons, over a fail of Jev. */

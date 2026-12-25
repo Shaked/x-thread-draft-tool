@@ -26,7 +26,7 @@ export const judgeOn = () => Boolean(process.env.TYPESAFE_API_KEY)
 const statePost = (post) => ({
   text: post?.text ?? '',
   ...(post?.quotedText ? { quoted_post: post.quotedText } : {}),
-  attached_but_not_shown: [...(post?.images ?? []).map(() => 'image'), ...(post?.embeddedTweet && !post.quotedText ? ['quoted post'] : [])]
+  attached_but_not_shown: [...(post?.images ?? []).map(() => 'image'), ...(post?.embeddedTweet && !post.quotedText ? ['quoted post'] : []), ...(post?.quotedMedia ? ['image in the quoted post'] : [])]
 })
 
 // The description is the user's own words on what the rule wants. It can say what the question leaves out, such as that a quoted post counts.

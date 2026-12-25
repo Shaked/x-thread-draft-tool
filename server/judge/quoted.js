@@ -15,11 +15,16 @@ const decoded = (text) => text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/
   return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : all
 })
 
+const MAX_HTML = 20000
+// Tags are dropped by position, not by a pattern: an unclosed "<" takes the rest with it, so no half tag is left.
+const untagged = (html) => html.split('<').map((part, i) => (i === 0 ? part : part.slice(part.indexOf('>') + 1 || part.length))).join('')
+const MEDIA = /\bpic\.(?:twitter|x)\.com\//i
+
 /** The words of the post in oEmbed's html: its first paragraph, with line breaks kept and tags dropped. Null when there is none. */
 export function wordsOf(html) {
-  const found = typeof html === 'string' ? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(html) : null
+  const found = typeof html === 'string' && html.length <= MAX_HTML ? /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(html) : null
   if (!found) return null
-  const text = decoded(found[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')).trim()
+  const text = decoded(untagged(found[1].replace(/<br\s*\/?>/gi, '\n'))).trim()
   return text === '' ? null : text.slice(0, MAX_CHARS).toWellFormed()
 }
 
@@ -33,11 +38,16 @@ async function quotedText(url, signal) {
   }
 }
 
-/** The posts, each with `quotedText` when it quotes a post of X whose words could be read. At most 8 are read, all within 2.5 seconds. */
-export async function withQuotedText(posts) {
-  const quoting = posts.filter((post) => isQuotedPost(post?.embeddedTweet)).slice(0, MAX_QUOTED)
+/**
+ * The posts, each with `quotedText` when it quotes a post of X whose words could be read, and `quotedMedia` when that post also has a
+ * picture or a video, which nobody read. Only posts whose id is in `ids` are asked about (all when it is null), at most 8, all within
+ * 2.5 seconds.
+ */
+export async function withQuotedText(posts, ids = null) {
+  const quoting = posts.filter((post) => isQuotedPost(post?.embeddedTweet) && (ids === null || ids.has(post.id))).slice(0, MAX_QUOTED)
   if (quoting.length === 0) return posts
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   const texts = new Map(await Promise.all(quoting.map(async (post) => [post, await quotedText(post.embeddedTweet, signal)])))
-  return posts.map((post) => (texts.get(post) ? { ...post, quotedText: texts.get(post) } : post))
+  const shown = (post, text) => ({ ...post, quotedText: text, ...(MEDIA.test(text) ? { quotedMedia: true } : {}) })
+  return posts.map((post) => (texts.get(post) ? shown(post, texts.get(post)) : post))
 }

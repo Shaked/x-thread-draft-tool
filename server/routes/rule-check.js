@@ -83,7 +83,7 @@ function checkedAnswer(value, item, keys) {
 
 // ---- The check of a draft ----------------------------------------------------------------------------------------
 
-/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never can. */
+/** A post with something that a judge may not be able to open: an image or a quoted post. Jev never sees an image, and a quoted post only when X gave its words. */
 const hasAttached = (post) => (post?.images ?? []).length > 0 || Boolean(post?.embeddedTweet)
 
 /** The posts a question is about: null (the whole thread) or the ids of the posts in its scope. */
@@ -166,15 +166,18 @@ async function jevEntries(session, draft, questions, rules) {
   // The rule's description goes with its question: it can say what the question leaves out.
   const described = (one) => rules.find((rule) => rule.id === one.rule_id)?.description ?? ''
   // Jev reads only text, so it gets the words of the posts that the draft quotes from X, where X gives them.
-  const shown = await withQuotedText(draft.posts)
+  // Only for the posts that are asked about, and not at all when Jev is off or nothing is asked.
+  const ids = questions.some((one) => one.post_ids === null) ? null : new Set(questions.flatMap((one) => one.post_ids))
+  const shown = judgeOn() && questions.length > 0 ? await withQuotedText(draft.posts, ids) : draft.posts
   const answers = await askJev({ threads: [shown], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
   const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
   const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
   for (const { id, index, result, probability } of answers) {
     const post = index === null ? null : draft.posts[index]
-    // `quoted`: the ids of the posts whose quoted post Jev read, so that a skip of such a post is not taken for a blind one.
-    const quoted = (post ? [shown[index]] : shown).filter((one) => one?.quotedText).map((one) => one.id)
+    // `quoted`: the ids of the posts whose quoted post Jev read, so that a skip of such a post is not taken for a blind one. A quoted
+    // post with a picture was not read in full, so it is not listed.
+    const quoted = (post ? [shown[index]] : shown).filter((one) => one?.quotedText && !one.quotedMedia).map((one) => one.id)
     byRule.set(id, [...(byRule.get(id) ?? []), { post_id: post?.id ?? null, result, probability, digest: digestOf(post ? [post] : draft.posts), thread, ...(quoted.length > 0 ? { quoted } : {}) }])
   }
   return byRule

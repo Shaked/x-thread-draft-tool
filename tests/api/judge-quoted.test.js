@@ -11,6 +11,8 @@ describe('the words of a quoted post, for Jev', () => {
     expect(wordsOf('<blockquote></blockquote>')).toBeNull()
     expect(wordsOf(undefined)).toBeNull()
     expect(wordsOf(`<p>${'a'.repeat(5000)}</p>`)).toHaveLength(1500)
+    expect(wordsOf('<p>a <b>b</b> < c <i unclosed</p>')).toBe('a b')
+    expect(wordsOf(`<p>${'<'.repeat(30000)}</p>`)).toBeNull()
   })
 
   it('asks X only for posts of X, sends only the address, and leaves a post as it was when X gives nothing', async () => {
@@ -33,5 +35,11 @@ describe('the words of a quoted post, for Jev', () => {
       ['https://publish.x.com/oembed?url=https%3A%2F%2Ftwitter.com%2Fsomeone%2Fstatus%2F2&omit_script=1&dnt=true', 'error']
     ])
     expect(await withQuotedText([posts[3]])).toEqual([posts[3]])
+    // Only the posts that are asked about go to X, and a quoted post with a picture is marked: its picture was not read.
+    asked.length = 0
+    const one = await withQuotedText(posts, new Set(['a']))
+    expect(asked).toHaveLength(1)
+    expect(one[0]).toMatchObject({ quotedMedia: true })
+    expect(await withQuotedText(posts, new Set(['d']))).toEqual(posts)
   })
 })

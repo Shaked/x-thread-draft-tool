@@ -386,6 +386,10 @@ describe('Jev', () => {
     jev.mockImplementationOnce(outside(null)).mockImplementationOnce(outside(null))
     const blind = (await call('check_writing_rules', { id: draft.id, judge: true })).body
     expect(blind.questions.map((one) => one.rule_id)).toEqual([media.rule_id])
+    // X gives words and a picture link: the picture was not read, so the assistant is still asked.
+    const picture = 'look <a href="https://t.co/x">pic.twitter.com/abc</a>'
+    jev.mockImplementationOnce(outside(picture)).mockImplementationOnce(outside(picture))
+    expect((await call('check_writing_rules', { id: draft.id, judge: true })).body.questions.map((one) => one.rule_id)).toEqual([media.rule_id])
     // X gives the words: Jev read them, and its "does not apply" settles the rule.
     jev.mockImplementationOnce(outside('the quoted words')).mockImplementationOnce(outside('the quoted words'))
     const read = (await call('check_writing_rules', { id: draft.id, judge: true })).body
