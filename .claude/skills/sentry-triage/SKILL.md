@@ -71,7 +71,9 @@ Shaked, 2026-12-25: "When you find errors and crash reports you fix them". To fi
    opened, so the crash was on the page of the first breadcrumb, not on the one in the address.
 2. Compare the time with the production deployments (Vercel `list_deployments`). An error minutes after one is often a
    saved or open page of the build before, and the `release` names the build that opened afterwards.
-3. `stopped` with no error of its own at that time: a page in its own file did not load (`lazyPage` in `src/App.jsx`). Any other stop is reported by itself.
+   So for "The app opened after", a `release` that holds a fix does not prove that the fix failed: the older build may have stopped.
+3. `stopped` with no error of its own at that time: a page in its own file did not load (`lazyPage` in `src/App.jsx`). Any other stop is usually
+   reported by itself; not from a build before 2026-12-25 opened after a deploy, which could not load the error reports.
 4. Rebuild that state in a test in a real browser (`tests/e2e/load-failure.spec.ts` has a deploy), and go to section 3.
 
 Two sessions can run this skill at the same time. So read the issue again just before you change or report it, and leave it if
