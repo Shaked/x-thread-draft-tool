@@ -117,8 +117,11 @@ const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, me
   rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
 })
 
+/** The images and quoted posts of the draft, only while a question is open. */
+const toOpen = (open, attached) => unlessEmpty('attached', open.length > 0 ? attached : [])
+
 /** What needs work, and only a count of what passed: the assistant pays for every answer it reads. */
-function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, preset, presets, language, fix_attempts: limit }, named = false, attempt = 0) {
+function shortCheck({ draft_id, version, counts, findings, truncated, unfinished, questions, attached, preset, presets, language, fix_attempts: limit }, named = false, attempt = 0) {
   const open = questions.filter(isOpen)
   const failed = questions.flatMap(failedAnswers)
   const left = Math.max(0, limit - attempt)
@@ -131,6 +134,8 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: open.map(openQuestion),
+    // What the assistant has to open to answer: every link costs tokens.
+    ...toOpen(open, attached),
     failed,
     // Rules, not answers. An answer with reasons decides over Jev's, which has none: a fail of Jev alone is an open question.
     passed: questions.filter((one) => !isOpen(one) && !notSeen(one) && !deciding(one).some((answer) => answer.result === 'fail')).length,
@@ -166,7 +171,7 @@ const JEV_DOUBT = (count) => [
   `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא רואה רק טקסט, לא תמונות ולא ציוצים מצוטטים. לשפוט אותן בעצמך לגבי כל פוסט בתחום: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
 ]
 const OVER_JEV = (count) => [`Your answers passed ${count === 1 ? '1 rule' : `${count} rules`} that Jev failed: say so in your report.`, `התשובות שלך העבירו ${count === 1 ? 'כלל אחד' : `${count} כללים`} ש-Jev הכשיל: לציין את זה בדיווח.`]
-const CANNOT_SEE = ['If a question is about an image or a quoted post that you cannot open, answer not_applicable with unseen: true.', 'אם שאלה עוסקת בתמונה או בציוץ מצוטט שאי אפשר לפתוח, לענות not_applicable עם unseen: true.']
+const CANNOT_SEE = ['attached has the images and quoted posts of the posts: open each link before you answer about it. An image link works for 10 minutes; check again for a new one. If you cannot open one that a question is about, answer not_applicable with unseen: true.', 'ב-attached יש את התמונות והציוצים המצוטטים של הפוסטים: לפתוח כל קישור לפני שעונים עליו. קישור לתמונה פועל 10 דקות; בדיקה חוזרת נותנת קישור חדש. אם אי אפשר לפתוח משהו ששאלה עוסקת בו, לענות not_applicable עם unseen: true.']
 const NOT_SEEN = (count) => [`No judge could see the image or quoted post that ${count === 1 ? '1 rule is' : `${count} rules are`} about (not_seen): these are not checked. Tell the user to look at them.`, `אף שופט לא ראה את התמונה או את הציוץ המצוטט ש${count === 1 ? 'כלל אחד עוסק' : `${count} כללים עוסקים`} בהם (not_seen): הם לא נבדקו. לומר למשתמש להסתכל עליהם.`]
 const JEV_ANSWERED = ['Jev, an outside service, gives a result with no reasons.', 'השופט החיצוני Jev נותן תוצאה בלי נימוקים.']
 
@@ -226,7 +231,7 @@ function closingStep({ broken, asked, draftId, unfinished, unseen, attempt, left
  * The next step. The order is the order of the work: answer on this version, fix everything in one go, check again. The assistant
  * counts its fixes in `attempt`, and the preset says how many it may make: so the loop ends when every rule passes, or at the limit.
  */
-function checkText({ draft_id: draftId, version, findings, unfinished, questions, failed, not_seen: unseen, passed_over_jev: overJev, judged_by: judgedBy, judge_on: canAskJev, preset, presets, language, fixes_left: left = 0 }, ctx, { args } = {}) {
+function checkText({ draft_id: draftId, version, findings, unfinished, questions, attached, failed, not_seen: unseen, passed_over_jev: overJev, judged_by: judgedBy, judge_on: canAskJev, preset, presets, language, fixes_left: left = 0 }, ctx, { args } = {}) {
   const attempt = args?.attempt ?? 0
   const pairs = presets ? [NO_PRESET] : []
   // A draft keeps its preset; text that is not saved has to name it again.
@@ -234,7 +239,7 @@ function checkText({ draft_id: draftId, version, findings, unfinished, questions
   const broken = findings.length > 0 || failed.length > 0
   const doubts = questions.filter((one) => one.jev === 'fail').length
   // CANNOT_SEE comes last: it is the exception to "otherwise fail" in JEV_DOUBT.
-  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...[doubts > 0 && JEV_DOUBT(doubts), draftId && CANNOT_SEE].filter(Boolean))
+  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...[doubts > 0 && JEV_DOUBT(doubts), attached && CANNOT_SEE].filter(Boolean))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
   if (overJev) pairs.push(OVER_JEV(overJev))
   if (unseen) pairs.push(NOT_SEEN(unseen.length))

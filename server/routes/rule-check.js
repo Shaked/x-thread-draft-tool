@@ -14,6 +14,7 @@ import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/
 import { judge as askJev, judgeOn } from '../judge/jev.js'
 import { countJudgeCalls } from '../judge/limits.js'
 import { jevQuestion, judgeExamples, overall } from '../judge/rules.js'
+import { linkOrigin, signPosts } from '../image-links.js'
 import { MARKS_COLUMNS, openMarks, ownerSession } from './marks.js'
 import { isUuid, notFound } from './drafts.js'
 import { LOCK_USER, READ_RULES, WRITE_RULES, openPresets, openRules, presetRules, presetsRow, refuseUnlessOn, ruleSealer, rulesColumns, rulesSession } from './writing-rules.js'
@@ -214,7 +215,19 @@ function shownAnswer(answer, question, draft) {
 }
 
 /** The whole check: what the app found, and every question with its answers. `verdicts` are stored answers with their body opened. */
-async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts) {
+/**
+ * What a judge has to open to answer about a post: its images and its quoted post. A private image is a signed link of the app that
+ * lives 10 minutes (#387), for a judge that is not signed in, such as an AI app; the bare private address opens for nobody.
+ */
+function attachedOf(session, draft, questions, origin) {
+  if (questions.length === 0) return {}
+  const attached = signPosts(draft.posts, origin, session.uid).flatMap((post, i) => (hasAttached(post) ? [{
+    post_id: post.id, post_index: i + 1, images: (post.images ?? []).map((image) => (typeof image === 'string' ? image : image?.url)).filter(Boolean), quoted_post: post.embeddedTweet || null
+  }] : []))
+  return attached.length > 0 ? { attached } : {}
+}
+
+async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts, origin) {
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
   const answered = questions.map((question) => {
@@ -225,7 +238,7 @@ async function checkAnswer(session, { stored, draft, rules, questions, preset, p
   })
   const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
   const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
-  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
+  return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, ...attachedOf(session, draft, questions, origin), judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
 }
 
 async function openVerdicts(session, draftId, verdicts, run = query) {
@@ -238,7 +251,7 @@ async function readCheck({ request, params, url }) {
   const session = await ownerSession(request, params)
   const { rows } = await query(READ_CHECK, [params.id, session.uid])
   const check = await openCheck(session, rows[0], url.searchParams.get('preset') ?? undefined)
-  return checkAnswer(session, check, await openVerdicts(session, params.id, rows[0].verdicts))
+  return checkAnswer(session, check, await openVerdicts(session, params.id, rows[0].verdicts), linkOrigin(request))
 }
 
 /** The answers of a body, checked as far as the body alone tells. */
@@ -291,7 +304,7 @@ function refuseOldVersion(stored, version) {
  * Stores the answers of one judge, all or nothing, and gives the whole check. `makeAnswers(check, before)` gives { rule_ref, rule_version,
  * body } for each, or throws; it gets the draft as the lock found it, and the answers stored before.
  */
-async function storeAnswers(session, draftId, { version, preset }, judge, makeAnswers) {
+async function storeAnswers(session, draftId, { version, preset }, judge, origin, makeAnswers) {
   // Before the transaction, which holds the pool's one connection (as in server/routes/marks.js).
   const sealer = await ruleSealer(session)
   const { check, verdicts } = await transaction(async (q) => {
@@ -313,7 +326,7 @@ async function storeAnswers(session, draftId, { version, preset }, judge, makeAn
     const now = answers.map((answer) => ({ ...answer, created_at: written.find((one) => one.rule_ref === answer.rule_ref).created_at }))
     return { check: opened, verdicts: [...before.filter((one) => !replaced(one)), ...now] }
   })
-  return checkAnswer(session, check, verdicts)
+  return checkAnswer(session, check, verdicts, origin)
 }
 
 /** POST /api/drafts/:id/rule-check/verdicts with { version, verdicts }: replaces this judge's answers to the rules sent. */
@@ -321,7 +334,7 @@ async function writeVerdicts({ request, params }) {
   const session = await ownerSession(request, params)
   const body = await readJson(request)
   const sent = checkedVerdicts(body)
-  return storeAnswers(session, params.id, body, judgeOf(session), (check) => sent.map((verdict) => answerFor(verdict, check)))
+  return storeAnswers(session, params.id, body, judgeOf(session), linkOrigin(request), (check) => sent.map((verdict) => answerFor(verdict, check)))
 }
 
 /** The questions that a body of the judge route asks about: all, or those of `rule_ids`, and with `post_id` only about that post. */
@@ -348,8 +361,8 @@ async function judgeDraft({ request, params }) {
   const asked = chosenQuestions(body, read)
   // Outside a transaction: Jev can take seconds. The draft and the rules are looked at again before anything is stored.
   const entries = await jevEntries(session, read.draft, asked, read.rules)
-  if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts))
-  return storeAnswers(session, params.id, body, 'jev', ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
+  if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts), linkOrigin(request))
+  return storeAnswers(session, params.id, body, 'jev', linkOrigin(request), ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
     const question = questions.find((one) => one.rule_id === id && one.rule_version === version)
     if (!question) throw new HttpError(409, `${id} ${RULE_CHANGED}`, 'rule_changed')
     const fresh = entries.get(id)
