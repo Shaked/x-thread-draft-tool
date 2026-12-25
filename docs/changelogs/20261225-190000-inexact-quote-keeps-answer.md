@@ -4,7 +4,7 @@
 - Now the answers are kept. The part of the quote that is in the post is saved, and a quote that is not in the post is left out.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/PRNUM
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1110
 Use: Nothing to do. A check by your AI app should need fewer tries.
 Screenshot: not needed, no page changes; only how a rule check takes an AI app's answers
 
