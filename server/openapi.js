@@ -91,7 +91,7 @@ const RULE_FAILURE = {
   type: 'object',
   properties: {
     post_id: { type: ['string', 'null'], description: 'A post that the rule covers. null only for a rule about the whole thread.' },
-    evidence: { type: 'string', maxLength: 1000, description: 'The exact words of the post, or empty when there is nothing to quote.' },
+    evidence: { type: 'string', maxLength: 1000, description: 'Words copied from the post, or empty when there is nothing to quote. Words that are not in the post are not stored: the answer still counts.' },
     feedback: { type: 'string', minLength: 1, maxLength: 1000, description: 'What to change.' }
   }
 }

@@ -405,7 +405,7 @@ const RULES_TOOLS = [
               failures: {
                 type: 'array',
                 description: 'Only with fail. Leave out post_id for the whole thread.',
-                items: { type: 'object', properties: { post_id: { type: 'string' }, evidence: { type: 'string' }, feedback: { type: 'string' } }, required: ['feedback'] }
+                items: { type: 'object', properties: { post_id: { type: 'string' }, evidence: { type: 'string', description: 'Words copied from the post, no "...".' }, feedback: { type: 'string' } }, required: ['feedback'] }
               }
             },
             required: ['rule_id', 'rule_version', 'result']
