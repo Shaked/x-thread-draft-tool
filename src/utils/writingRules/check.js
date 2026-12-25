@@ -38,13 +38,14 @@ export function answerOf(answer, posts) {
   const rows = [...fromWords, ...(answer.judge === 'jev' ? jevRows(answer, placeOf) : [])]
   // A badge that says failed or not sure always says where, at least "The whole thread".
   const bare = rows.length === 0 && !open && ['fail', 'unsure'].includes(answer.result)
+  const notSeen = answer.unseen && !answer.overruled && rows.length === 0
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
     // `overruled` (set by the server): a current answer with reasons decides this question, so Jev's does not count (see deciding).
-    badge: outdated ? 'Out of date' : open ? 'Not complete' : answer.overruled ? `${RESULTS[answer.result]}, not counted` : RESULTS[answer.result],
-    tone: outdated || open || answer.overruled ? 'neutral' : TONES[answer.result],
+    badge: outdated ? 'Out of date' : open ? 'Not complete' : answer.overruled ? `${RESULTS[answer.result]}, not counted` : answer.unseen ? 'Could not see it' : RESULTS[answer.result],
+    tone: outdated || open || answer.overruled ? 'neutral' : answer.unseen ? 'warning' : TONES[answer.result],
     partial,
-    rows: outdated ? [] : bare ? [{ post_id: null, post_index: null, quote: '', text: 'No details were given.' }] : rows
+    rows: outdated ? [] : bare ? [{ post_id: null, post_index: null, quote: '', text: 'No details were given.' }] : notSeen ? [{ post_id: null, post_index: null, quote: '', text: 'This judge could not see the image or the quoted post. Look at it yourself.' }] : rows
   }
 }
 
@@ -58,11 +59,14 @@ export function deciding({ answers = [] }) {
   return worded.length > 0 ? worded : live
 }
 
-/** Where a question stands over the answers that decide it: fail, unsure, pass, or open (no answer that is current and complete). */
+/** Where a question stands over the answers that decide it: fail, unsure, pass, unseen (no judge could see what it is about), or open (no answer that is current and complete). */
 export function stateOf(question) {
   const live = deciding(question)
-  const current = (...results) => live.some((one) => one.status === 'current' && results.includes(one.result))
-  return live.some((one) => one.result === 'fail') ? 'fail' : live.some((one) => one.result === 'unsure') ? 'unsure' : current('pass', 'not_applicable') ? 'pass' : 'open'
+  const settled = live.filter((one) => one.status === 'current' && ['pass', 'not_applicable'].includes(one.result))
+  if (live.some((one) => one.result === 'fail')) return 'fail'
+  if (live.some((one) => one.result === 'unsure')) return 'unsure'
+  // `unseen`: the judge could not open the image or quoted post the rule is about. With no answer from a judge that could, nobody checked it.
+  return settled.length === 0 ? 'open' : settled.every((one) => one.unseen) ? 'unseen' : 'pass'
 }
 
 // A text area shows a Windows line end as one character, so the places after it move by one.
@@ -91,6 +95,7 @@ export function summaryOf({ counts, unfinished, truncated, questions, notAsked =
   const left = [
     [unfinished.length, (n) => `${many(n, 'rule')} did not finish, so there may be more.`],
     [count('open'), (n) => `${n === 1 ? '1 question for an AI still needs' : `${n} questions for an AI still need`} an answer.`],
+    [count('unseen'), (n) => `${n === 1 ? '1 question is' : `${n} questions are`} about an image or a quoted post that no judge could see: look yourself.`],
     [notAsked, (n) => `This draft is locked, so ${n === 1 ? '1 question for an AI was' : `${n} questions for an AI were`} not asked.`]
   ].filter(([n]) => n > 0).map(([n, words]) => words(n))
   const outcome = found.length > 0 ? 'problems' : left.length > 0 ? 'open' : 'clear'

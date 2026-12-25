@@ -106,6 +106,7 @@ const RULE_ANSWER = {
   type: 'object',
   properties: {
     judge: JUDGE, rule_version: { type: 'integer' }, result: SHOWN_RESULT, probability: PROBABILITY, failures: { type: 'array', items: RULE_FAILURE, description: 'Always empty from jev, which has no words: look at posts.' }, answered_at: { type: 'string', format: 'date-time' },
+    unseen: { type: 'boolean', description: 'Only true: this judge could not see the image or quoted post that the rule is about, so the rule is not checked there. jev never sees them: its answer has this when it skipped (not_applicable) a post that has one, also when it passed the other posts. When no current answer comes from a judge that could see, nobody checked the rule: tell the user to look.' },
     overruled: { type: 'boolean', description: 'Only on a current answer of jev, and only true: a current answer with reasons, from an AI app or a person, decides this question, so this one is not counted.' },
     status: { type: 'string', enum: ['current', 'partial', 'outdated'], description: 'outdated: the posts or the rule changed since. partial, only from jev: some posts of the rule have no current result, or were judged next to posts that changed since. posts has the results whose own post is the same. Judge the whole draft again to get current.' },
     posts: { type: ['array', 'null'], description: 'The result of each post of a current answer.', items: { type: 'object', properties: { post_id: { type: 'string' }, result: SHOWN_RESULT, probability: PROBABILITY } } }
@@ -826,7 +827,7 @@ export const OPENAPI = {
           content: { 'application/json': { schema: { type: 'object', required: ['version', 'verdicts'], additionalProperties: false, properties: {
             version: { type: 'integer', description: 'The version of the draft that you judged.' },
             preset: PRESET,
-            verdicts: { type: 'array', minItems: 1, maxItems: 120, items: { type: 'object', required: ['rule_id', 'rule_version', 'result'], additionalProperties: false, properties: { ...ANSWER, failures: { type: 'array', maxItems: 200, description: 'One or more when the result is fail, none otherwise.', items: { ...RULE_FAILURE, required: ['feedback'], additionalProperties: false } } } } }
+            verdicts: { type: 'array', minItems: 1, maxItems: 120, items: { type: 'object', required: ['rule_id', 'rule_version', 'result'], additionalProperties: false, properties: { ...ANSWER, unseen: { type: 'boolean', description: 'true with not_applicable, when you could not open the image or quoted post that the rule is about. Only for a rule whose posts have one.' }, failures: { type: 'array', maxItems: 200, description: 'One or more when the result is fail, none otherwise.', items: { ...RULE_FAILURE, required: ['feedback'], additionalProperties: false } } } } }
           } } } }
         },
         responses: {

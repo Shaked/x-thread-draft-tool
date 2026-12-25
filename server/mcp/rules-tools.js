@@ -3,7 +3,7 @@
 // the assistant pays for every word. The last text part says the next step in English and Hebrew, for apps that show text only.
 import { json } from '../http.js'
 import { judgeOn } from '../judge/jev.js'
-import { deciding } from '../../src/utils/writingRules/check.js'
+import { deciding, stateOf } from '../../src/utils/writingRules/check.js'
 import { CHECK_TYPES, DEFAULT_FIX_ATTEMPTS, MAX_FIX_ATTEMPTS, SCOPES, SEVERITIES, rulesFor } from '../../src/utils/writingRules/format.js'
 
 const MAX_FINDINGS_SHOWN = 50
@@ -85,9 +85,11 @@ const byJev = (answer) => answer.judge === 'jev'
 const jevFailed = (one) => live(one).some((answer) => byJev(answer) && answer.result === 'fail')
 /** Jev failed it and nobody answered with reasons: a doubt with nothing to fix from, so the assistant has to answer the question itself. */
 const isDoubt = (one) => jevFailed(one) && deciding(one).every(byJev)
-const isOpen = (one) => isDoubt(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
+/** Only Jev answered, and it skipped a post with an image or a quoted post, which it never sees: the assistant may see it, so it is asked. */
+const jevBlind = (one) => stateOf(one) === 'unseen' && deciding(one).every(byJev)
+const isOpen = (one) => isDoubt(one) || jevBlind(one) || !(one.answers ?? []).some((answer) => answer.status === 'current' && answer.result !== 'unsure')
 /** A rule that the assistant or a person passed, with reasons, over a fail of Jev. */
-const passedOverJev = (one) => !isOpen(one) && jevFailed(one) && !deciding(one).some((answer) => answer.result === 'fail')
+const passedOverJev = (one) => !isOpen(one) && !notSeen(one) && jevFailed(one) && !deciding(one).some((answer) => answer.result === 'fail')
 /** The ids of the posts Jev answered `result` for. */
 const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (byJev(one) ? one.posts ?? [] : []).filter((post) => post.result === result).map((post) => post.post_id)))]
 
@@ -99,13 +101,17 @@ const postsWith = (answers, result) => [...new Set(answers.flatMap((one) => (byJ
 const openQuestion = (one) => ({
   rule_id: one.rule_id, rule_version: one.rule_version, scope: one.scope, question: one.question,
   // With a fail of Jev the whole scope is open: `unsure_posts` would tell the assistant to skip the posts that failed.
-  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')))
+  // The same when Jev skipped a post (not_applicable): it may have an image that Jev could not see.
+  ...(isDoubt(one) ? { jev: 'fail', ...unlessEmpty('fail_posts', postsWith(live(one), 'fail')) } : postsWith(live(one), 'not_applicable').length > 0 ? {} : unlessEmpty('unsure_posts', postsWith(live(one).filter((answer) => answer.status === 'current'), 'unsure')))
 })
 
 /** The failed answers that have reasons. The first one carries the question, so the fix needs no second read of the rules. */
 const failedAnswers = (one) => live(one).filter((answer) => !byJev(answer) && answer.result === 'fail').map((answer, i) => ({
   rule_id: one.rule_id, title: one.title, scope: one.scope, ...(i === 0 ? { question: one.question } : {}), judge: answer.judge, ...unlessEmpty('failures', answer.failures)
 }))
+
+/** Settled only by judges that could not see the image or quoted post it is about: not open, and not passed. The user has to look. */
+const notSeen = (one) => !isOpen(one) && stateOf({ answers: one.answers ?? [] }) === 'unseen'
 
 const shortFinding = ({ rule_id, title, severity, post_id, post_index, match, message }) => ({
   rule_id, title, severity, message, ...(post_id === null ? {} : { post_id, post_index }), ...(match === null ? {} : { match: match.length > MAX_MATCH ? `${match.slice(0, MAX_MATCH).toWellFormed()}...` : match })
@@ -117,17 +123,18 @@ function shortCheck({ draft_id, version, counts, findings, truncated, unfinished
   const failed = questions.flatMap(failedAnswers)
   const left = Math.max(0, limit - attempt)
   // The next step in one word, for an assistant that acts on the fields: answer (only open questions are left, and an answer uses
-  // no fix), fix (and check again), report (no fix is left, or a rule did not finish, which no rewrite settles), or done. Never
-  // done while a rule has no answer.
+  // no fix), fix (and check again), report (no fix is left, or a rule did not finish or was seen by no judge, which no rewrite
+  // settles), or done. Never done while a rule has no answer.
   const broken = findings.length + failed.length > 0
-  const next = broken ? (left > 0 ? 'fix' : 'report') : open.length > 0 ? 'answer' : unfinished?.length > 0 ? 'report' : 'done'
+  const next = broken ? (left > 0 ? 'fix' : 'report') : open.length > 0 ? 'answer' : unfinished?.length > 0 || questions.some(notSeen) ? 'report' : 'done'
   return {
     ...(draft_id ? { draft_id, version } : {}), counts, findings: findings.slice(0, MAX_FINDINGS_SHOWN).map(shortFinding),
     ...(truncated || findings.length > MAX_FINDINGS_SHOWN ? { more_findings: true } : {}), ...unlessEmpty('unfinished', unfinished),
     questions: open.map(openQuestion),
     failed,
     // Rules, not answers. An answer with reasons decides over Jev's, which has none: a fail of Jev alone is an open question.
-    passed: questions.filter((one) => !isOpen(one) && !deciding(one).some((answer) => answer.result === 'fail')).length,
+    passed: questions.filter((one) => !isOpen(one) && !notSeen(one) && !deciding(one).some((answer) => answer.result === 'fail')).length,
+    ...unlessEmpty('not_seen', questions.filter(notSeen).map(({ rule_id, title }) => ({ rule_id, title }))),
     ...(questions.some(passedOverJev) ? { passed_over_jev: questions.filter(passedOverJev).length } : {}),
     ...(questions.some((one) => live(one).some(byJev)) ? { judged_by: 'jev' } : {}),
     // With one preset in the account, nothing. The names only while the default preset is used and none was named: then the
@@ -159,6 +166,8 @@ const JEV_DOUBT = (count) => [
   `Jev הכשיל ${count} מהן (jev: fail) בלי נימוק; הוא רואה רק טקסט, לא תמונות ולא ציוצים מצוטטים. לשפוט אותן בעצמך לגבי כל פוסט בתחום: לענות pass רק כשאפשר להצביע על המילים שעומדות בכלל, אחרת fail עם הפוסט, הציטוט ומה לשנות.`
 ]
 const OVER_JEV = (count) => [`Your answers passed ${count === 1 ? '1 rule' : `${count} rules`} that Jev failed: say so in your report.`, `התשובות שלך העבירו ${count === 1 ? 'כלל אחד' : `${count} כללים`} ש-Jev הכשיל: לציין את זה בדיווח.`]
+const CANNOT_SEE = ['If a question is about an image or a quoted post that you cannot open, answer not_applicable with unseen: true.', 'אם שאלה עוסקת בתמונה או בציוץ מצוטט שאי אפשר לפתוח, לענות not_applicable עם unseen: true.']
+const NOT_SEEN = (count) => [`No judge could see the image or quoted post that ${count === 1 ? '1 rule is' : `${count} rules are`} about (not_seen): these are not checked. Tell the user to look at them.`, `אף שופט לא ראה את התמונה או את הציוץ המצוטט ש${count === 1 ? 'כלל אחד עוסק' : `${count} כללים עוסקים`} בהם (not_seen): הם לא נבדקו. לומר למשתמש להסתכל עליהם.`]
 const JEV_ANSWERED = ['Jev, an outside service, gives a result with no reasons.', 'השופט החיצוני Jev נותן תוצאה בלי נימוקים.']
 
 /** The line after a new draft, for an account that has writing rules. */
@@ -204,10 +213,12 @@ function ownAnswersStep({ attempt, left, same }) {
 }
 
 /** The step that closes the text: a fix or a report for what fails; for open questions alone, only what text that is not saved needs (for a draft the result of the verdicts says what is next); otherwise that all pass. */
-function closingStep({ broken, asked, draftId, unfinished, attempt, left, same }) {
+function closingStep({ broken, asked, draftId, unfinished, unseen, attempt, left, same }) {
   if (broken) return [fixStep({ broken, asked, attempt, left, same })]
   if (asked) return draftId ? [] : [ownAnswersStep({ attempt, left, same })]
   if (unfinished) return []
+  // Rules nobody could see are not passed: NOT_SEEN says what to tell the user.
+  if (unseen) return attempt > 0 ? [['Every other rule passes. Tell the user in at most three lines what you changed.', 'כל שאר הכללים עוברים. לכתוב למשתמש עד שלוש שורות מה שינית.']] : []
   return [attempt > 0 ? ['Every rule passes. Tell the user in at most three lines what you changed.', 'כל הכללים עוברים. לכתוב למשתמש עד שלוש שורות מה שינית.'] : ['Every rule passes.', 'כל הכללים עוברים.']]
 }
 
@@ -215,20 +226,21 @@ function closingStep({ broken, asked, draftId, unfinished, attempt, left, same }
  * The next step. The order is the order of the work: answer on this version, fix everything in one go, check again. The assistant
  * counts its fixes in `attempt`, and the preset says how many it may make: so the loop ends when every rule passes, or at the limit.
  */
-function checkText({ draft_id: draftId, version, findings, unfinished, questions, failed, passed_over_jev: overJev, judged_by: judgedBy, judge_on: canAskJev, preset, presets, language, fixes_left: left = 0 }, ctx, { args } = {}) {
+function checkText({ draft_id: draftId, version, findings, unfinished, questions, failed, not_seen: unseen, passed_over_jev: overJev, judged_by: judgedBy, judge_on: canAskJev, preset, presets, language, fixes_left: left = 0 }, ctx, { args } = {}) {
   const attempt = args?.attempt ?? 0
   const pairs = presets ? [NO_PRESET] : []
   // A draft keeps its preset; text that is not saved has to name it again.
   const same = preset === undefined || draftId ? ['', ''] : [', the same preset', ', אותו preset']
   const broken = findings.length > 0 || failed.length > 0
-  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }))
   const doubts = questions.filter((one) => one.jev === 'fail').length
-  if (doubts > 0) pairs.push(JEV_DOUBT(doubts))
+  // CANNOT_SEE comes last: it is the exception to "otherwise fail" in JEV_DOUBT.
+  if (questions.length > 0) pairs.push(answerStep({ count: questions.length, draftId, version, attempt, same, last: broken && left <= 0 }), ...[doubts > 0 && JEV_DOUBT(doubts), draftId && CANNOT_SEE].filter(Boolean))
   if (questions.length > 0 && canAskJev && !judgedBy) pairs.push(ASK_JEV)
   if (overJev) pairs.push(OVER_JEV(overJev))
+  if (unseen) pairs.push(NOT_SEEN(unseen.length))
   if (judgedBy) pairs.push(JEV_ANSWERED)
   if (unfinished) pairs.push(['Rules in unfinished did not finish: do not count them as passed, and tell the user.', 'הכללים ב-unfinished לא נבדקו עד הסוף: לא להחשיב אותם כאילו עברו, ולומר זאת למשתמש.'])
-  pairs.push(...closingStep({ broken, asked: questions.length > 0, draftId, unfinished, attempt, left, same }))
+  pairs.push(...closingStep({ broken, asked: questions.length > 0, draftId, unfinished, unseen, attempt, left, same }))
   return lines([...pairs, DATA], language)
 }
 
@@ -384,6 +396,7 @@ const RULES_TOOLS = [
               rule_id: { type: 'string' },
               rule_version: RULE_VERSION,
               result: RESULT,
+              unseen: { type: 'boolean', description: 'true with not_applicable: you could not open the image or quoted post.' },
               failures: {
                 type: 'array',
                 description: 'Only with fail. Leave out post_id for the whole thread.',
