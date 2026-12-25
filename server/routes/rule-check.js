@@ -292,8 +292,9 @@ function quotedIn(posts, evidence) {
   const texts = posts.map((post) => post?.text ?? '')
   const there = (words) => texts.some((text) => text.includes(words))
   if (there(evidence)) return evidence
-  const pieces = evidence.split(/\.{3,}|…/).map((piece) => piece.trim().replace(/^["'“”״]+|["'“”״]+$/g, '').trim())
-  return pieces.filter((piece) => piece.length >= 3 && there(piece)).sort((a, b) => b.length - a.length)[0] ?? ''
+  // At most 10 pieces are tried, and a piece of under 8 characters is too short to be a quote.
+  const pieces = evidence.split(/\.{3,}|…/, 10).map((piece) => piece.replace(/^[\s"'“”‘’«»„״[\]()]+|[\s"'“”‘’«»„״[\]().]+$/g, ''))
+  return pieces.filter((piece) => piece.length >= 8 && there(piece)).sort((a, b) => b.length - a.length)[0] ?? ''
 }
 
 /** The answer against the draft: the rule as it was judged, posts that are in its scope, and evidence that is really there. */

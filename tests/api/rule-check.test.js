@@ -228,6 +228,10 @@ describe('answering the questions', () => {
     expect(await kept('שלום')).toBe('')
     expect(await kept('"game changer"')).toBe('game changer')
     expect(await kept('It is a ... game changer...')).toBe('game changer')
+    // The longest piece that is there wins, a piece too short to be a quote is not kept, and brackets around a cut are dropped.
+    expect(await kept('This is a ... game changer')).toBe('game changer')
+    expect(await kept('never written ... for us')).toBe('')
+    expect(await kept('«This is a game» [...] never')).toBe('This is a game')
     expect(await kept('never written', 'default:thread_structure', { post_id: null })).toBe('')
   })
 

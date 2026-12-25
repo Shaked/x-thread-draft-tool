@@ -487,7 +487,7 @@ curl -s -X POST $BASE/api/drafts/$ID/rule-check/verdicts -H "Authorization: Bear
 }'
 ```
 
-`412` `draft_changed`: the draft is no longer at `version`. `409` `rule_changed`: a rule is no longer at `rule_version`, or is gone or off. `409` `locked`: the check works only on drafts that are not locked. Evidence that is not in the post is a `400`; leave it empty when there is nothing to quote. Answers are kept per judge (`web`, `api`, or the AI app), and one becomes `outdated` when the posts it is about change.
+`412` `draft_changed`: the draft is no longer at `version`. `409` `rule_changed`: a rule is no longer at `rule_version`, or is gone or off. `409` `locked`: the check works only on drafts that are not locked. Of evidence that is not exactly in the post, only the longest piece that is there is kept (split on `...`), or none; the answer still counts. Leave it empty when there is nothing to quote. Answers are kept per judge (`web`, `api`, or the AI app), and one becomes `outdated` when the posts it is about change.
 
 ```bash
 # Or ask Jev, an outside yes or no judge (TypeSafe), to answer now. Only on request, and only while "judge_on" is true.
