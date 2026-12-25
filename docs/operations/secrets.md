@@ -1,7 +1,7 @@
 # Secrets from 1Password
 
 1Password holds the value; Vercel gets a copy, because the running app can only read its own environment. The workflow
-"Sync secrets" makes the copy, for production and preview. It is started by hand, on `main`, and prints names only.
+"Sync secrets" makes the copy, for production and preview or for preview only. It is started by hand, on `main`, and prints names only.
 
 Look for a way without a stored key first. A GitHub Actions job can sign in to our app with GitHub's own token for that
 job, as `metrics-daily.yml` does (`server/oidc-ci.js`), and Vercel's integrations look after `DATABASE_*` and `BLOB_*`.
@@ -27,7 +27,10 @@ Run the workflow "Sync secrets". The app uses a new value from its next deployme
 ## Add a secret
 
 Add the item to the vault, with exactly one password field, then its line to `SECRETS` in `.github/workflows/sync-secrets.yml`:
-`NAME_IN_VERCEL=title-of-the-item`, no spaces. Never add `DRAFT_MASTER_KEY_*`: a wrong value there makes drafts unreadable.
+`NAME_IN_VERCEL=title-of-the-item`, no spaces; `NAME_IN_VERCEL:preview=title-of-the-item` copies to Preview only.
+Never add Production's `DRAFT_MASTER_KEY_*`: a wrong value there makes drafts unreadable, and the workflow refuses it. Preview's
+key comes from the item `x-thread-draft-tool-DRAFT_MASTER_KEY_3-preview`: 43 letters and numbers, no symbols. Do not change its
+value: Preview's drafts would be unreadable, and its writes would answer 503. For another key, use the next number.
 Values that Vercel's own integrations set (`DATABASE_*`, `BLOB_*`) stay out too.
 
 ## Where each secret is
@@ -49,4 +52,4 @@ Not in 1Password, so never delete one because of this page:
 - The five `SUPABASE_*` secrets that `supabase-backup.yml` and `data-migrate.yml` name are no longer stored in GitHub
   (checked on 2026-12-24), so those two workflows cannot run as they are.
 - `BLOB_READ_WRITE_TOKEN`: in GitHub for `data-migrate.yml`, and in Vercel for the app.
-- The `DRAFT_MASTER_KEY_*` keys: Vercel variables. A copy still set in a GitHub environment is unused.
+- Production's `DRAFT_MASTER_KEY_*` keys: Vercel variables. Preview's is in 1Password (above). A copy still set in a GitHub environment is unused.

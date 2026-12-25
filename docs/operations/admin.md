@@ -118,7 +118,7 @@ What the server does, in order:
 
 ## How to rotate the draft master key (#756)
 
-Draft text is sealed with one key per user; each user key is wrapped by a master key (`DRAFT_MASTER_KEY_<n>`, a Vercel variable). Master keys live in Vercel only: not in GitHub, not in the repository (#771). Rotating re-wraps only the small user keys; no draft is re-encrypted. Only the owner makes, adds or removes a master value; the app never does.
+Draft text is sealed with one key per user; each user key is wrapped by a master key (`DRAFT_MASTER_KEY_<n>`, a Vercel variable). Production master keys live in Vercel only: not in GitHub, not in the repository (#771). Rotating re-wraps only the small user keys; no draft is re-encrypted. Only the owner makes, adds or removes a master value; the app never does.
 
 1. On your own computer run `openssl rand -base64 32`. Save the value in your password manager as "x-thread draft master key 2" for that environment. Never paste it in chat, an issue or the repository.
 2. Vercel: add `DRAFT_MASTER_KEY_<n+1>` (here `DRAFT_MASTER_KEY_2`, Sensitive on) for that environment. Keep `DRAFT_MASTER_KEY_1`.
@@ -131,13 +131,13 @@ The encrypt-existing-drafts job uses the same Vercel variables: it runs in the a
 
 ## Preview has its own master key (#770)
 
-Preview never gets a Production master value. It has its own `DRAFT_MASTER_KEY_<n>` (now `DRAFT_MASTER_KEY_2`), and each Preview deploy starts from a copy of Production data, whose user keys are wrapped under Production's master.
+Preview never gets a Production master value. It has its own `DRAFT_MASTER_KEY_<n>` (now `DRAFT_MASTER_KEY_3`), and each Preview deploy starts from a copy of Production data, whose user keys are wrapped under Production's master.
 
 - Only when `VERCEL_ENV` is `preview`: a user key wrapped under a master that Preview does not have is never opened. The user's next write makes a fresh user key (the next key number) under Preview's master, and the write is sealed with it. The smoke test passes this way.
 - What Preview can read: drafts written on Preview. What it cannot read: the copied Production drafts. They answer "This draft could not be opened" (500), not a 503 for the whole app.
 - Nothing is deleted: the old key rows, the old values and master 1's row in `data_key_masters` stay as they are.
 - Production and local runs are unchanged: a missing master still fails closed with 503 "Drafts are briefly unavailable".
-- Preview's master number must be one Production never uses. A Preview copy holds Production's stored fingerprints for Production's master numbers, so the same number with Preview's value fails closed. When Production rotates to that number, move Preview to a higher one. Master values live only in Vercel ([#771 master keys only in Vercel](https://github.com/Shaked/x-thread-draft-tool/issues/771), decided 2026-12-04).
+- Preview's master number must be one Production never uses. A Preview copy holds Production's stored fingerprints for Production's master numbers, so the same number with Preview's value fails closed. When Production rotates to that number, move Preview to a higher one. Preview's value comes from 1Password ([secrets.md](./secrets.md)); Production's lives only in Vercel ([#771 master keys only in Vercel](https://github.com/Shaked/x-thread-draft-tool/issues/771), decided 2026-12-04).
 
 ## The audit log
 
