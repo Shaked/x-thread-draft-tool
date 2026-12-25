@@ -35,7 +35,6 @@
   },
   "enabledPlugins": {
     "shaked-stack@shaked-plugins": true,
-    "dispatcher-board@shaked-plugins": true,
     "templated-responses@shaked-plugins": true,
     "observability@shaked-plugins": true,
     "task-janitor@shaked-plugins": true,

@@ -9,7 +9,7 @@ JSON API with a personal token: start at `/llms.txt` or `/api/openapi.json`; det
 
 ## Working in this repo
 ### Where the work is
-- The queue is the open issue labelled `dispatch`; tasks are sub-issues labelled `task`.
+- The dispatcher is off (Shaked, 2026-12-25); ignore its rules meanwhile. Tasks are issues labelled `task`.
 - Labels `cleanup` and `weekly` mark review tasks (`docs/operations/cleanup-review.md`, `weekly-review.md`).
 - **Use the whole queue** (Shaked, 2026-12-03: "If you can run to the limit (5 now), make sure you are working on 5 tasks. There is no reason to wait."). The dispatcher keeps `MAX_SESSIONS` sessions busy.
 
