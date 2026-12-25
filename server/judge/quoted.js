@@ -18,7 +18,8 @@ const decoded = (text) => text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,6});/
 const MAX_HTML = 20000
 // Tags are dropped by position, not by a pattern: an unclosed "<" takes the rest with it, so no half tag is left.
 const untagged = (html) => html.split('<').map((part, i) => (i === 0 ? part : part.slice(part.indexOf('>') + 1 || part.length))).join('')
-const MEDIA = /\bpic\.(?:twitter|x)\.com\//i
+// How X writes a picture or a video in the words of a post. Plain text is looked for, not an address that is opened.
+const hasMedia = (text) => ['pic.twitter.com/', 'pic.x.com/'].some((mark) => text.toLowerCase().includes(mark))
 
 /** The words of the post in oEmbed's html: its first paragraph, with line breaks kept and tags dropped. Null when there is none. */
 export function wordsOf(html) {
@@ -48,6 +49,6 @@ export async function withQuotedText(posts, ids = null) {
   if (quoting.length === 0) return posts
   const signal = AbortSignal.timeout(TIMEOUT_MS)
   const texts = new Map(await Promise.all(quoting.map(async (post) => [post, await quotedText(post.embeddedTweet, signal)])))
-  const shown = (post, text) => ({ ...post, quotedText: text, ...(MEDIA.test(text) ? { quotedMedia: true } : {}) })
+  const shown = (post, text) => ({ ...post, quotedText: text, ...(hasMedia(text) ? { quotedMedia: true } : {}) })
   return posts.map((post) => (texts.get(post) ? shown(post, texts.get(post)) : post))
 }
