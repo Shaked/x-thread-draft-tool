@@ -332,8 +332,14 @@ describe('Jev', () => {
     expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [unseen] })).body.error).toContain('unseen is only for a rule whose posts have an image or a quoted post')
     expect((await call('check_writing_rules', { id: draft.id, version: first.version, verdicts: [{ ...unseen, result: 'pass' }] })).body.error).toContain('true only with not_applicable')
 
-    await db.pg.query("update drafts set posts = '[{\"id\":\"p0\",\"text\":\"plain words\",\"images\":[],\"embeddedTweet\":null},{\"id\":\"p1\",\"text\":\"clean\",\"images\":[{\"url\":\"https://img.example/a.png\"}],\"embeddedTweet\":null}]'::jsonb where id = $1", [draft.id])
-    const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
+    await db.pg.query("update drafts set posts = ('[{\"id\":\"p0\",\"text\":\"plain words\",\"images\":[],\"embeddedTweet\":null},{\"id\":\"p1\",\"text\":\"clean\",\"images\":[{\"url\":\"https://store.private.blob.vercel-storage.com/drafts/' || user_id || '/' || id || '/a.png\"},\"javascript:alert(1)\",\"http://169.254.169.254/x\",\"https://store.private.blob.vercel-storage.com/drafts/00000000-0000-4000-8000-000000000000/' || id || '/b.png\"],\"embeddedTweet\":\"https://x.com/someone/status/1?s=20\"}]')::jsonb where id = $1", [draft.id])
+    const opened = await call('check_writing_rules', { id: draft.id })
+    const { questions, version, attached } = opened.body
+    expect(opened.say).toContain('attached has the images and quoted posts')
+    both(opened.say)
+    // The assistant gets what it has to open: the quoted post, and the private image as a link of the app that lives 10 minutes.
+    // Another user's file is never signed, and an address that is not https is not listed.
+    expect(attached).toEqual([{ post_id: 'p1', post_index: 2, images: [expect.stringMatching(new RegExp(`^${APP_URL}/api/images/${alice.id}/${draft.id}/a\\.png\\?exp=\\d+&sig=[0-9a-f]{64}$`)), `https://store.private.blob.vercel-storage.com/drafts/00000000-0000-4000-8000-000000000000/${draft.id}/b.png`], quoted_post: 'https://x.com/someone/status/1?s=20' }])
     const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === media.rule_id ? { ...unseen, rule_version } : { rule_id, rule_version, result: 'pass' }))
     const { body, say } = await call('check_writing_rules', { id: draft.id, version, verdicts })
     expect(body).toMatchObject({ questions: [], failed: [], passed: questions.length - 1, not_seen: [{ rule_id: media.rule_id, title: 'Text and media match' }], next: 'report' })

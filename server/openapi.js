@@ -101,6 +101,7 @@ const CHECK_RESULT = {
   truncated: { type: 'boolean', description: 'true when there are more than 200 findings: counts is then a lower bound.' },
   unfinished: { type: 'array', items: RULE_ID, description: 'Rules that ran out of time, or of room for findings. They did not pass.' }
 }
+const ATTACHED = { type: 'array', description: 'Only when the check has questions and a post has an image or a quoted post: what a judge has to open to answer about that post. A private image is a link of this app that works for 10 minutes without a sign-in; read the check again for a new one. Only https addresses and posts of X are listed; a post whose image is left out is still listed.', items: { type: 'object', properties: { post_id: { type: 'string' }, post_index: { type: 'integer' }, images: { type: 'array', items: { type: 'string' } }, quoted_post: { type: ['string', 'null'] } } } }
 const RULE_QUESTION = { type: 'object', properties: { rule_id: RULE_ID, rule_version: { type: 'integer' }, title: { type: 'string' }, severity: { type: 'string', enum: SEVERITIES }, scope: { type: 'string', enum: SCOPES }, question: { type: 'string', description: 'Yes means that the post passes.' }, post_ids: { type: ['array', 'null'], items: { type: 'string' }, description: 'The posts to judge, each by itself. null: judge the whole thread.' } } }
 const RULE_ANSWER = {
   type: 'object',
@@ -117,7 +118,7 @@ const CHECKED_DRAFT = {
   properties: {
     draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, ...CHECK_RESULT, ...PRESET_RESULT, ...PRESET_SETTINGS,
     questions: { type: 'array', items: { ...RULE_QUESTION, properties: { ...RULE_QUESTION.properties, answers: { type: 'array', items: RULE_ANSWER } } } },
-    unanswered: { type: 'array', items: RULE_ID, description: 'The questions with no current answer, or only an unsure one.' }, judge_on: JUDGE_ON
+    unanswered: { type: 'array', items: RULE_ID, description: 'The questions with no current answer, or only an unsure one.' }, attached: ATTACHED, judge_on: JUDGE_ON
   }
 }
 const rulesOf = { type: 'array', items: { $ref: '#/components/schemas/WritingRule' } }
