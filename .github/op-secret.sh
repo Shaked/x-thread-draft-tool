@@ -2,7 +2,7 @@
 # Prints the secret of the 1Password item with this title. Needs op and OP_SERVICE_ACCOUNT_TOKEN.
 # Never run it where the output reaches a log: capture it, then mask it. The vault holds only what the public repositories read.
 set -euo pipefail
-vault='Public facing Github Shaked Projects'
+vault='public-repos'
 item=$1
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
   echo "::error::The secret OP_SERVICE_ACCOUNT_TOKEN of the environment vault-public is not set (docs/operations/secrets.md)" >&2
