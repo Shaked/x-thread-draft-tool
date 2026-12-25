@@ -5,7 +5,7 @@
 - With a preset in Hebrew or English, the AI app writes and fixes in that language, and gets its instructions in that language only.
 
 Area: AI apps
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0000
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1091
 Use: Open Settings, Writing rules, open a preset and set Language and Fixes by an AI app. Then ask your AI app to check a draft.
 Screens: /settings/rules/preset
 
