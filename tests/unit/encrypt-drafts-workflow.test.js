@@ -16,7 +16,7 @@ describe('encrypt drafts workflow', () => {
 
   it('reads one stored secret, the vault token, in the vault environment', () => {
     expect([...WORKFLOW.matchAll(/\$\{\{ secrets\.(\w+)/g)].map((m) => m[1])).toEqual(['OP_SERVICE_ACCOUNT_TOKEN'])
-    expect(WORKFLOW).toMatch(/^ {4}environment:\n {6}name: vault\n {6}deployment: false$/m)
+    expect(WORKFLOW).toMatch(/^ {4}environment:\n {6}name: vault-public\n {6}deployment: false$/m)
     expect(WORKFLOW).toMatch(/\.github\/op-secret\.sh x-thread-draft-tool-DATABASE_URL_UNPOOLED/)
   })
 

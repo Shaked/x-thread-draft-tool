@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment:
-      name: vault
+      name: vault-public
       deployment: false
     steps:
       - name: Check out the default branch

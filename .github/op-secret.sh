@@ -4,7 +4,18 @@
 set -euo pipefail
 item=$1
 if [ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]; then
-  echo "::error::The secret OP_SERVICE_ACCOUNT_TOKEN of the environment vault is not set (docs/operations/secrets.md)" >&2
+  echo "::error::The secret OP_SERVICE_ACCOUNT_TOKEN of the environment vault-public is not set (docs/operations/secrets.md)" >&2
+  exit 1
+fi
+vaults=$(op vault list --format json | jq -r '[.[].name] | join(",")') || {
+  echo "::error::1Password did not list the vaults: is the token of the environment vault-public the one of public-repos-read?" >&2
+  exit 1
+}
+if [ "$vaults" != public-repos ]; then
+  case "$vaults" in
+    *,*) echo "::error::The token must open the vault public-repos and no other. It opens more than one." >&2 ;;
+    *) echo "::error::The token must open the vault public-repos. It opens one vault with another name: $vaults" >&2 ;;
+  esac
   exit 1
 fi
 json=$(op item get "$item" --vault public-repos --format json --reveal) || {
