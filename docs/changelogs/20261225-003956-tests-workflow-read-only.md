@@ -5,4 +5,4 @@
 - New `.github/labels.json` with the label `owner`, as the shared defaults ask.
 
 Area: ci
-Link: PRLINK
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1089
