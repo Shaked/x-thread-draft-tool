@@ -1,7 +1,7 @@
 # Secrets from 1Password
 
 1Password holds the value; Vercel gets a copy, because the running app can only read its own environment. The workflow
-"Sync secrets" makes the copy, for production and preview. It is started by hand, on `main`, and prints names only.
+"Sync secrets" makes the copy, for production and preview or for preview only. It is started by hand, on `main`, and prints names only.
 
 Look for a way without a stored key first. A GitHub Actions job can sign in to our app with GitHub's own token for that
 job, as `metrics-daily.yml` does (`server/oidc-ci.js`), and Vercel's integrations look after `DATABASE_*` and `BLOB_*`.

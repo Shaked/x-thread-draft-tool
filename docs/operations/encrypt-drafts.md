@@ -2,7 +2,7 @@
 
 One reusable job, `server/encrypt-job.js` (E273 task H14, [#391](https://github.com/Shaked/x-thread-draft-tool/issues/391)).
 Since [#771](https://github.com/Shaked/x-thread-draft-tool/issues/771) it runs inside the app, with the master keys of the deployment.
-Master keys live only in Vercel; nothing key-related is stored in GitHub. `scripts/encrypt-drafts.mjs` is the same job on the command line.
+The app reads the master keys from Vercel; nothing key-related is stored in GitHub. `scripts/encrypt-drafts.mjs` is the same job on the command line.
 It makes every stored draft value sealed with the server key (`xenc1:`, see `server/data-crypto.js`), and keeps doing so on every
 rerun. Rows written after #389 are already sealed; this job covers the rest and any later gap.
 
@@ -83,8 +83,8 @@ Rules of one call:
 5. Preview first, then Production. An apply on Production is the owner's call. Run the deployed smoke test after.
 6. Rolling back: `restore-plain` from offset 0 until `work_left` is false.
 
-Secrets: the master keys `DRAFT_MASTER_KEY_1` (and higher numbers when rotated) are Vercel variables of each environment, and
-nowhere else. The app checks them against the fingerprints the database stores before any write.
+Secrets: the master keys `DRAFT_MASTER_KEY_1` (and higher numbers when rotated) are Vercel variables of each environment.
+Production's are nowhere else; Preview's comes from 1Password ([secrets.md](./secrets.md)). The app checks them against the fingerprints the database stores before any write.
 
 The GitHub Actions workflow `Encrypt drafts` now runs the dry run only (counts, no master key). It needs only
 the production database address, which it reads from 1Password on `main` (item `x-thread-draft-tool-DATABASE_URL_UNPOOLED`,
