@@ -155,7 +155,7 @@ function Judge({ draftId, version, posts, whenCurrent }) {
   const options = [{ value: ALL, label: 'The whole thread' }, ...posts.map((one, i) => ({ value: one.id, label: `Post ${i + 1}` }))]
   return (
     <Stack gap={3}>
-      <Field label="Ask Jev about" help="Jev is an outside service. It gets the text of the posts, and the questions with the descriptions of their rules.">
+      <Field label="Ask Jev about" help="Jev is an outside service. It gets the text of the posts and of the posts they quote from X, and the questions with the descriptions of their rules.">
         <Select value={post} options={options} onChange={setPost} />
       </Field>
       <Inline>

@@ -9,6 +9,6 @@ describe('isQuotedPost', () => {
 
   it('refuses another site, another scheme and a very long address', () => {
     for (const url of ['http://x.com/a/status/1', 'javascript:alert(1)', 'https://x.com.evil.com/a/status/1', 'https://evil.com/x.com/status/1', null]) expect(isQuotedPost(url)).toBe(false)
-    expect(isQuotedPost(`https://x.com/${'status/1'.repeat(400)} `)).toBe(false)
+    expect(isQuotedPost(`https://x.com/${'status/1'.repeat(400)}`)).toBe(false)
   })
 })
