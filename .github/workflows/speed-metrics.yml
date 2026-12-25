@@ -40,7 +40,7 @@ jobs:
     name: Ask main to measure the merge
     # A cancelled smoke run (a newer deployment replaced it) is not measured. Only a smoke run that a deployment
     # started counts: a hand-started smoke run is not a merge.
-    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.event == 'deployment_status'
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion != 'cancelled' && github.event.workflow_run.conclusion != 'skipped' && github.event.workflow_run.event == 'deployment_status'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -133,7 +133,7 @@ jobs:
           if [ -f "$OWNER_UPDATE_FILE" ]; then . .github/telegram-vault.sh; python3 -I "$N" --kind alert --message "$OWNER_UPDATE_FILE" --item speed --comment-id "$GITHUB_RUN_ID"; fi
 
       - name: Upload the speed metrics
-        if: hashFiles('speed-metrics/speed.json') != ''
+        if: ${{ !cancelled() && hashFiles('speed-metrics/speed.json') != '' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: speed-metrics
