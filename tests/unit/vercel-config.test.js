@@ -23,11 +23,12 @@ const MAIN_REWRITES = [
 ]
 
 describe('vercel.json deployment rules', () => {
-  it('deploys only the stable preview branch among claude/* and codex/* branches', () => {
+  it('deploys only the stable preview branch among claude/*, codex/* and dependabot/* branches', () => {
     expect(config.git).toEqual({
       deploymentEnabled: {
         'claude/**': false,
         'codex/**': false,
+        'dependabot/**': false,
         'claude/lucid-sagan-bbciuo': true,
       },
     })

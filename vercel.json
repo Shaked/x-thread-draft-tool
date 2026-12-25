@@ -3,6 +3,7 @@
     "deploymentEnabled": {
       "claude/**": false,
       "codex/**": false,
+      "dependabot/**": false,
       "claude/lucid-sagan-bbciuo": true
     }
   },
