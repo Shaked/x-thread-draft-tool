@@ -44,3 +44,4 @@ _Last refreshed: 2026-12-24 11:02:56.219 UTC_
 - Before pushing API changes: `npm run test:unit` (includes the API tests), and `npm run smoke` against `npm run dev:api`. Never ask a human to run them.
 - Branches, commits, PRs and CI reading: follow [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md) and use the pr-workflow skill's helper. `scripts/agent-pr.sh smoke` does the deployed smoke run.
 - Keep E2E as a GitHub Actions gate unless debugging a specific E2E failure.
+- New behaviour goes behind a feature flag where possible, so it can be turned on or off without a deploy. The flags are listed under "Feature flags page" in [`docs/features/platform-and-auth.md`](./docs/features/platform-and-auth.md), and one is set on `/admin/flags`, with `POST /api/admin/flags` or with `admin_set_flag`. A new flag or setting that Shaked may want to change is never changeable only in code or an environment variable.
