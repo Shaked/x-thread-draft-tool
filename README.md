@@ -258,7 +258,6 @@ Contributions are welcome! Please open an issue or PR.
 ### Documentation update policy
 
 When a task changes behavior, contributors should update:
-- `docs/plans/current.md`
 - `docs/features/*.md`
 - `README.md` (if user-facing behavior/setup changed)
 - a new timestamped changelog file under `docs/changelogs/` (`YYYYMMDD-HHMMSS-<slug>.md`)
