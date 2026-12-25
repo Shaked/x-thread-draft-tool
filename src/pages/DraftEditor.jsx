@@ -762,8 +762,8 @@ function DraftEditorBody({ user }) {
               <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
                 lockButton={
                   <>
-                    <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
                     <RuleCheck draftId={id} posts={draft.posts} locked={locked} off={[viewAs, published, fromCache].some(Boolean)} disabled={swapping} conflict={Boolean(conflict)} flush={flushForSwap} />
+                    <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
                   </>
                 }>
                 <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />

@@ -10,7 +10,7 @@ const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label })
 /** The button that enters mark mode (docs/plans/draft-marks.md 3.1), beside the Lock button. `loading` while the pending save runs. */
 export function MarkWordsButton({ onClick, loading = false, disabled = false, conflict = false }) {
   return (
-    <Button size="sm" loading={loading} disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={onClick}>
+    <Button size="sm" icon="marker" loading={loading} disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={onClick}>
       Mark words
     </Button>
   )

@@ -61,6 +61,15 @@ test('a rule is added, turned off, changed and deleted from the menu on, at 390 
     const made = await request.post(`${BASE}/api/drafts`, { data: { title: 'Rules', posts: [{ id: 'p1', text: 'שלום' }, { id: 'p2', text: 'זה כלי מהפכני ממש' }] }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}` } })
     expect(made.ok(), 'make a draft').toBeTruthy()
     await page.goto(`${BASE}/draft/${(await made.json()).draft?.id ?? ''}`)
+    // The tools row is one line on a phone, inside the page gutter: the text buttons share the width and Lock is a 44 px icon button at the end.
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 664 })
+      const check = (await page.getByRole('button', { name: 'Check rules' }).boundingBox())!
+      const lockBox = (await page.getByRole('button', { name: 'Lock this draft' }).boundingBox())!
+      expect([check.y, check.height, lockBox.width, lockBox.height], `one line at ${width} px`).toEqual([lockBox.y, 44, 44, 44])
+      const first = (await page.locator('.editor-tools button').first().boundingBox())! // "Mark words" when marks are on, else "Check rules"
+      expect([first.x, lockBox.x + lockBox.width], `gutter at ${width} px`).toEqual([16, width - 16])
+    }
     await page.getByRole('button', { name: 'Check rules' }).click()
     const row = page.getByRole('dialog').getByRole('region', { name: 'Post 2' }).getByRole('button', { name: title })
     await expect(row).toBeVisible()
