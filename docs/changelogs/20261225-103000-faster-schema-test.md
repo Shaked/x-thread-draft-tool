@@ -3,7 +3,7 @@
 - The automatic checks on a change no longer stop now and then because one database test ran out of time.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1099
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1100
 
 ## Technical details
 
