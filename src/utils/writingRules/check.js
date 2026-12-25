@@ -40,16 +40,27 @@ export function answerOf(answer, posts) {
   const bare = rows.length === 0 && !open && ['fail', 'unsure'].includes(answer.result)
   return {
     judge: Object.hasOwn(JUDGES, answer.judge) ? JUDGES[answer.judge] : 'Another app',
-    badge: outdated ? 'Out of date' : open ? 'Not complete' : RESULTS[answer.result],
-    tone: outdated || open ? 'neutral' : TONES[answer.result],
+    // `overruled` (set by the server): a current answer with reasons decides this question, so Jev's does not count (see deciding).
+    badge: outdated ? 'Out of date' : open ? 'Not complete' : answer.overruled ? `${RESULTS[answer.result]}, not counted` : RESULTS[answer.result],
+    tone: outdated || open || answer.overruled ? 'neutral' : TONES[answer.result],
     partial,
     rows: outdated ? [] : bare ? [{ post_id: null, post_index: null, quote: '', text: 'No details were given.' }] : rows
   }
 }
 
-/** Where a question stands over all its answers: fail, unsure, pass, or open (no answer that is current and complete). */
-export function stateOf({ answers }) {
+/**
+ * The answers that decide a question (docs/plans/rule-check-judges.md): the current ones that come with reasons, from an AI app or a
+ * person, when there are any. Jev gives no reasons and sees only text, so its answer decides only while nobody else has answered.
+ */
+export function deciding({ answers = [] }) {
   const live = answers.filter((one) => one.status !== 'outdated')
+  const worded = live.filter((one) => one.judge !== 'jev' && one.status === 'current')
+  return worded.length > 0 ? worded : live
+}
+
+/** Where a question stands over the answers that decide it: fail, unsure, pass, or open (no answer that is current and complete). */
+export function stateOf(question) {
+  const live = deciding(question)
   const current = (...results) => live.some((one) => one.status === 'current' && results.includes(one.result))
   return live.some((one) => one.result === 'fail') ? 'fail' : live.some((one) => one.result === 'unsure') ? 'unsure' : current('pass', 'not_applicable') ? 'pass' : 'open'
 }

@@ -265,8 +265,10 @@ test('full run: an AI app adds a rule and checks a draft, its owner sees both on
     await expect(panel.getByText('Failed. The chance that it passes is 10%.').first()).toBeVisible()
     await expect(panel.getByText('No answer yet')).toHaveCount(0)
     const judged = await app.call('check_writing_rules', { id: draftId })
-    expect(judged.questions).toEqual([])
-    expect(judged.failed).toContainEqual(expect.objectContaining({ rule_id: 'default:voice', judge: 'jev', posts: ['p2'] }))
+    // The answer with reasons decides: the rule the AI app failed is the only thing to fix. What Jev alone failed is a question for the app.
+    expect(judged.failed.map((one: { rule_id: string, judge: string }) => [one.rule_id, one.judge === 'jev'])).toEqual([['default:voice', false]])
+    for (const one of judged.questions) expect(one).toMatchObject({ jev: 'fail' })
+    expect(judged.questions.map((one: { rule_id: string }) => one.rule_id)).not.toContain('default:voice')
 
     // Another account has no tools, no page, no button, and no way to the draft or the rule.
     const theirs = await appOf(other)

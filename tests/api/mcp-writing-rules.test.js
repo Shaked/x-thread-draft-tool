@@ -288,7 +288,7 @@ describe('Jev', () => {
     expect((await call('check_writing_rules', { posts: ['x'], judge: true })).body.judged_by).toBe('jev')
   })
 
-  it('names only the posts that failed or that Jev was unsure of, with the question, and says to fix them now', async () => {
+  it('asks the assistant to settle what Jev failed or was unsure of, with the posts, before any fix', async () => {
     // Jev fails the second post on "Sounds like a person", is unsure of the first on "Clear to a general reader", and passes the rest.
     jev.mockImplementationOnce(async (_url, init) => {
       const body = JSON.parse(init.body)
@@ -297,16 +297,19 @@ describe('Jev', () => {
     })
     const asked = (await call('check_writing_rules', { id: draft.id })).body.questions.length
     const { body, say, texts } = await call('check_writing_rules', { id: draft.id, judge: true })
-    expect(body.failed).toEqual([{ rule_id: 'default:voice', title: 'Sounds like a person', scope: 'post', question: expect.stringContaining('real person'), judge: 'jev', posts: ['p2'] }])
-    expect(body.questions).toEqual([{ rule_id: 'default:clarity', rule_version: 1, scope: 'post', question: expect.stringContaining('outside the field'), unsure_posts: ['p1'] }])
-    expect(body.passed).toBe(asked - 2)
+    // Jev gives no reason, so its fail is nothing to fix from: it is an open question that says so, and the next step is an answer.
+    expect(body.failed).toEqual([])
+    expect(body.questions).toEqual([
+      { rule_id: 'default:voice', rule_version: 1, scope: 'post', question: expect.stringContaining('real person'), jev: 'fail', fail_posts: ['p2'] },
+      { rule_id: 'default:clarity', rule_version: 1, scope: 'post', question: expect.stringContaining('outside the field'), unsure_posts: ['p1'] }
+    ])
+    expect(body).toMatchObject({ passed: asked - 2, next: 'answer' })
     expect(texts[0]).not.toContain('probability')
     expect(texts[0]).not.toContain('"result"')
-    expect(say).toContain('Open questions: 1.')
+    expect(say).toContain('Open questions: 2.')
     expect(say).toContain('only for unsure_posts')
-    expect(say).toContain('Next: fix, without asking.')
-    expect(say).toContain('again with attempt 1')
-    expect(say).toContain('at most three lines')
+    expect(say).toContain('Jev failed 1 of them (jev: fail) and gives no reason')
+    expect(say).not.toContain('Next: fix')
     both(say)
 
     // After the fix of p2 Jev's answers are partial: nobody judged the new p2, so the whole scope is open and no post is left out.
@@ -321,18 +324,29 @@ describe('Jev', () => {
     for (const one of done.failed) expect(done.failed.filter((other) => other.rule_id === one.rule_id && other.question).length).toBe(1)
   })
 
-  it('counts a rule once when two judges answered it, and gives its question once', async () => {
+  it('lets an answer with reasons decide over a fail of Jev, either way, and says when it passed one', async () => {
     jev.mockImplementationOnce(async (_url, init) => {
       const body = JSON.parse(init.body)
-      const noul = (name, { instructions }) => (name.startsWith('skip') ? 0.1 : instructions.includes('Judge only post_1_2.') && instructions.includes('real person') ? 0.1 : 0.9)
+      const noul = (name, { instructions }) => (name.startsWith('skip') ? 0.1 : instructions.includes('real person') ? (instructions.includes('Judge only post_1_2.') ? 0.1 : instructions.includes('Judge only post_1_1.') ? 0.5 : 0.9) : 0.9)
       return Response.json({ model: body.model, answers: Object.fromEntries(Object.entries(body.questions).map(([name, asked]) => [name, { type: 'noul', noul: noul(name, asked) }])), usage: { input_tokens: 1, output_tokens: 1 } })
     })
     const { questions, version } = (await call('check_writing_rules', { id: draft.id })).body
-    await call('check_writing_rules', { id: draft.id, judge: true })
-    const verdicts = questions.map(({ rule_id, rule_version }) => (rule_id === 'default:voice' ? { rule_id, rule_version, result: 'fail', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] } : { rule_id, rule_version, result: 'pass' }))
-    const { body } = await call('check_writing_rules', { id: draft.id, version, verdicts })
-    expect(body.passed).toBe(questions.length - 1)
-    expect(body.failed.map((one) => [one.rule_id, one.judge, 'question' in one])).toEqual([['default:voice', 'jev', true], ['default:voice', 'mcp:other', false]])
+    const judged = (await call('check_writing_rules', { id: draft.id, judge: true })).body
+    expect(judged.questions.map((one) => [one.rule_id, one.jev])).toEqual([['default:voice', 'fail']])
+    // Jev was also unsure of the first post. Only the failed posts are named: unsure_posts would narrow the answer to the others.
+    expect(judged.questions[0]).toMatchObject({ fail_posts: ['p2'] })
+    expect(judged.questions[0]).not.toHaveProperty('unsure_posts')
+    const { rule_id, rule_version } = judged.questions[0]
+    // The assistant agrees with Jev and says where and why: now there is something to fix.
+    const failed = await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id, rule_version, result: 'fail', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }] })
+    expect(failed.body).toMatchObject({ questions: [], passed: questions.length - 1, next: 'fix' })
+    expect(failed.body.failed).toEqual([{ rule_id, title: 'Sounds like a person', scope: 'post', question: expect.any(String), judge: 'mcp:other', failures: [{ post_id: 'p2', evidence: 'secret-second', feedback: 'Too stiff' }] }])
+    expect(failed.say).toContain('Next: fix, without asking.')
+    // It disagrees: its answer decides, the rule passes, and the report has to say that Jev failed it.
+    const passed = await call('check_writing_rules', { id: draft.id, version, verdicts: [{ rule_id, rule_version, result: 'pass' }] })
+    expect(passed.body).toMatchObject({ questions: [], failed: [], passed: questions.length, passed_over_jev: 1, next: 'done' })
+    expect(passed.say).toContain('Your answers passed 1 rule that Jev failed: say so in your report.')
+    both(passed.say)
   })
 
   it('does not say that every rule passes when a rule did not finish', async () => {
