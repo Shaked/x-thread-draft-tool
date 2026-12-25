@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { answerOf, marked, placeIn, stateOf, summaryOf } from '../../src/utils/writingRules/check.js'
+import { answerOf, placeIn, stateOf, summaryOf } from '../../src/utils/writingRules/check.js'
 
 describe('the rule check in words (#1053 Task 7)', () => {
   const none = { findings: [], counts: { errors: 0, warnings: 0 }, unfinished: [], truncated: false, questions: [] }
@@ -35,9 +35,8 @@ describe('the rule check in words (#1053 Task 7)', () => {
     expect(stateOf({ answers: [...asked(['pass']).answers, worded('fail')] })).toBe('fail')
     expect(stateOf({ answers: [...asked(['fail']).answers, worded('pass', 'outdated')] })).toBe('fail')
     // The panel still shows Jev's answer, without its colour, and says that it is not counted.
-    const [jevs, apps] = marked({ answers: [...asked(['fail']).answers, worded('pass')] }).map((one) => answerOf(one, []))
-    expect(jevs).toMatchObject({ badge: 'Failed, not counted', tone: 'neutral' })
-    expect(apps).toMatchObject({ badge: 'Passed', tone: 'success' })
+    expect(answerOf({ ...asked(['fail']).answers[0], overruled: true }, [])).toMatchObject({ badge: 'Failed, not counted', tone: 'neutral' })
+    expect(answerOf(worded('pass'), [])).toMatchObject({ badge: 'Passed', tone: 'success' })
   })
 
   it('says where for every answer that failed or is not sure, and lists many posts in one row', () => {

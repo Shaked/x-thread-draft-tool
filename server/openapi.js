@@ -106,6 +106,7 @@ const RULE_ANSWER = {
   type: 'object',
   properties: {
     judge: JUDGE, rule_version: { type: 'integer' }, result: SHOWN_RESULT, probability: PROBABILITY, failures: { type: 'array', items: RULE_FAILURE, description: 'Always empty from jev, which has no words: look at posts.' }, answered_at: { type: 'string', format: 'date-time' },
+    overruled: { type: 'boolean', description: 'Only on a current answer of jev, and only true: a current answer with reasons, from an AI app or a person, decides this question, so this one is not counted.' },
     status: { type: 'string', enum: ['current', 'partial', 'outdated'], description: 'outdated: the posts or the rule changed since. partial, only from jev: some posts of the rule have no current result, or were judged next to posts that changed since. posts has the results whose own post is the same. Judge the whole draft again to get current.' },
     posts: { type: ['array', 'null'], description: 'The result of each post of a current answer.', items: { type: 'object', properties: { post_id: { type: 'string' }, result: SHOWN_RESULT, probability: PROBABILITY } } }
   }

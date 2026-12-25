@@ -7,8 +7,8 @@
 Area: AI apps
 Link: https://github.com/Shaked/x-thread-draft-tool/pull/1098
 Use: Ask your AI app to check a draft with Jev. For a rule Jev does not pass it should answer the rule itself, then fix or tell you why it passes.
-Screenshot: not needed, the only change on screen is a grey "not counted" badge inside the Check rules dialog, which a page picture does not open
+Screenshot: not needed, no page file changes; the Check rules dialog only greys out a Jev answer that is not counted
 
 ## Technical details
 
-Implements docs/plans/rule-check-judges.md Task 1. Seen on the iPhone 27.3.1 draft: Jev failed a thread rule, `check_writing_rules` said `next: fix` with no post and no reason, and Grok could only pass the doubt on. `deciding` (`src/utils/writingRules/check.js`) picks the answers that decide a question; `stateOf` (the panel) and `shortCheck` (`server/mcp/rules-tools.js`) use it. A fail of Jev alone is an open question with `jev: "fail"` and `fail_posts`; `passed_over_jev` counts rules the app passed over it. REST and stored answers are unchanged. Not tried in a real AI app.
+Implements docs/plans/rule-check-judges.md Task 1. Seen on the iPhone 27.3.1 draft: Jev failed a thread rule, `check_writing_rules` said `next: fix` with no post and no reason, and Grok could only pass the doubt on. `deciding` (`src/utils/writingRules/check.js`) picks the answers that decide a question; `stateOf` (the panel) and `shortCheck` (`server/mcp/rules-tools.js`) use it. A fail of Jev alone is an open question with `jev: "fail"` and `fail_posts`; `passed_over_jev` counts rules the app passed over it. Stored answers are unchanged; the REST check adds `overruled: true` on such an answer of Jev, which the panel shows as "not counted". Not tried in a real AI app.

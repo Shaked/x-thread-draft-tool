@@ -21,4 +21,4 @@ The whiteboard [Rule check decision trees](https://claude.ai/artifact/7dufmjdpoW
 ## Decisions (Claude's, not Shaked's)
 
 - The answer with reasons decides in both directions. The other ways are on the board: never ask Jev about posts with attachments (Jev would still fail text rules without a reason), or read quoted posts from X for Jev (needs X read access, not checked, and still no reasons).
-- The stored answers and the REST shape do not change. `unanswered` of the REST check is as before; the panel and the AI app tools read the answers through `deciding`.
+- The stored answers do not change. The REST check marks an answer of Jev that does not decide with `overruled: true`, and `unanswered` is as before; the panel and the AI app tools read the answers through `deciding`.

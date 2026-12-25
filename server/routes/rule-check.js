@@ -8,6 +8,7 @@ import { HttpError, json, readJson } from '../http.js'
 import { canonicalId, openDraft, readValues } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { marksOf } from '../../src/utils/markAnchor.js'
+import { deciding } from '../../src/utils/writingRules/check.js'
 import { runExamples, runRules, scoreExamples } from '../../src/utils/writingRules/engine.js'
 import { DEFAULT_FIX_ATTEMPTS, RULE_LIMITS } from '../../src/utils/writingRules/format.js'
 import { judge as askJev, judgeOn } from '../judge/jev.js'
@@ -206,7 +207,12 @@ function shownAnswer(answer, question, draft) {
 async function checkAnswer(session, { stored, draft, rules, questions, preset, presets, language, fix_attempts }, verdicts) {
   const openMarkList = stored.marks_flag === 'on' ? marksOf(draft.posts, await openMarks(session, stored.id, stored.marks)) : null
   const { findings, counts, truncated, unfinished } = runRules(rules.filter((rule) => !isQuestion(rule)), draft, { openMarks: openMarkList })
-  const answered = questions.map((question) => ({ ...question, answers: verdicts.filter((one) => one.rule_ref === question.rule_id).map((one) => shownAnswer(one, question, draft)) }))
+  const answered = questions.map((question) => {
+    const answers = verdicts.filter((one) => one.rule_ref === question.rule_id).map((one) => shownAnswer(one, question, draft))
+    // An answer with reasons decides over Jev's (docs/plans/rule-check-judges.md): Jev's current answer next to one is marked, and shown as not counted.
+    const decides = deciding({ answers })
+    return { ...question, answers: answers.map((one) => (one.status === 'current' && !decides.includes(one) ? { ...one, overruled: true } : one)) }
+  })
   const settled = (answer) => answer.status === 'current' && answer.result !== 'unsure'
   const unanswered = answered.filter((one) => !one.answers.some(settled)).map((one) => one.rule_id)
   return json({ draft_id: stored.id, version: stored.version, findings, counts, truncated, unfinished, questions: answered, unanswered, judge_on: judgeOn(), preset, ...(presets ? { presets } : {}), ...(language ? { language } : {}), fix_attempts })
