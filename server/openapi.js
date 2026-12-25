@@ -80,7 +80,7 @@ const ANSWER = { rule_id: RULE_ID, rule_version: { type: 'integer', description:
 const SHOWN_RESULT = { type: 'string', enum: [...ANSWER.result.enum, 'unsure'], description: 'unsure comes only from jev. It is not a pass, and the question stays in unanswered.' }
 const PROBABILITY = { type: ['number', 'null'], description: 'Only from jev: how likely the answer is yes, from 0 to 1. 0.7 and up is pass, 0.3 and down is fail, between is unsure.' }
 const JUDGE_ON = { type: 'boolean', description: 'true when this server can ask jev.' }
-const ASK_JEV = { type: 'boolean', description: 'true: ask jev, an outside service, to answer the questions now. The text of the posts and of the questions is sent to TypeSafe.' }
+const ASK_JEV = { type: 'boolean', description: 'true: ask jev, an outside service, to answer the questions now. The text of the posts, of the questions and of the descriptions of their rules is sent to TypeSafe.' }
 const JUDGE_FAILS = {
   413: { description: 'The body is over 1 MB, or it is too much for jev at once (code too_long_to_judge).', content: errorContent() },
   429: { description: 'The daily limit of jev is reached, for this account or for the whole app (code judge_limit).', content: errorContent() },
@@ -845,7 +845,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/rule-check/judge': {
       post: {
-        summary: 'Ask jev, an outside yes or no judge, to answer the questions of a check now, and get the whole check back. It answers with a probability and no words. The text of the posts that the questions are about, and of the questions, is sent to TypeSafe; pictures, the title and who you are, never. With post_id only that post is sent and judged, and the results of the other posts stay. At most 200 requests to jev a day for an account; a long thread or many rules can take a few.',
+        summary: 'Ask jev, an outside yes or no judge, to answer the questions of a check now, and get the whole check back. It answers with a probability and no words. The text of the posts that the questions are about, of the questions and of the descriptions of their rules, is sent to TypeSafe; pictures, the title and who you are, never. With post_id only that post is sent and judged, and the results of the other posts stay. At most 200 requests to jev a day for an account; a long thread or many rules can take a few.',
         security: BEARER,
         parameters: [ID],
         requestBody: {

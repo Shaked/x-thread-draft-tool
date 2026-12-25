@@ -159,8 +159,10 @@ const counterOf = (session) => (calls) => countJudgeCalls(session.uid, calls)
  * Asks Jev, and gives the entries of a stored answer by rule id. Each post has its own digest, so that one post can be judged again alone.
  * `thread` is the digest of the whole draft when Jev saw other posts next to it, and null when it saw this post alone.
  */
-async function jevEntries(session, draft, questions) {
-  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft)), count: counterOf(session) })
+async function jevEntries(session, draft, questions, rules) {
+  // The rule's description goes with its question: it can say what the question leaves out.
+  const described = (one) => rules.find((rule) => rule.id === one.rule_id)?.description ?? ''
+  const answers = await askJev({ threads: [draft.posts], questions: questions.map((one) => jevQuestion(one, draft, 0, described(one))), count: counterOf(session) })
   const alone = new Set(answers.map((one) => one.index)).size === 1 && answers[0].index !== null
   const thread = alone ? null : digestOf(draft.posts)
   const byRule = new Map()
@@ -343,7 +345,7 @@ async function judgeDraft({ request, params }) {
   refuseOldVersion(read.stored, body.version)
   const asked = chosenQuestions(body, read)
   // Outside a transaction: Jev can take seconds. The draft and the rules are looked at again before anything is stored.
-  const entries = await jevEntries(session, read.draft, asked)
+  const entries = await jevEntries(session, read.draft, asked, read.rules)
   if (entries.size === 0) return checkAnswer(session, read, await openVerdicts(session, params.id, rows[0].verdicts))
   return storeAnswers(session, params.id, body, 'jev', ({ draft, questions }, before) => asked.filter((one) => entries.has(one.rule_id)).map(({ rule_id: id, rule_version: version }) => {
     const question = questions.find((one) => one.rule_id === id && one.rule_version === version)
@@ -381,7 +383,7 @@ async function checkTexts({ request }) {
   const result = { ...ran, ...presetNote(chosen) }
   const questions = found.map((one) => ({ ...one, rule_version: rules.find((rule) => rule.id === one.rule_id).version }))
   if (!withJev) return json({ ...result, questions })
-  const entries = await jevEntries(session, draft, questions)
+  const entries = await jevEntries(session, draft, questions, rules)
   const answersTo = (one) => (entries.has(one.rule_id) ? [shownJev({ judge: 'jev', rule_version: one.rule_version, created_at: Date.now(), body: { posts: entries.get(one.rule_id) } }, one, draft)] : [])
   return json({ ...result, questions: questions.map((one) => ({ ...one, answers: answersTo(one) })) })
 }
