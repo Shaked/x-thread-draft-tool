@@ -85,6 +85,9 @@
   "overrides": {
     "zod": "^4.6.6",
     "enhanced-resolve": "5.26.1",
-    "tapable": "2.3.3"
+    "tapable": "2.3.3",
+    "workbox-build": {
+      "glob": "14.0.9"
+    }
   }
 }
