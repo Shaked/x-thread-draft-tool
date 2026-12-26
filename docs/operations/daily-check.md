@@ -34,10 +34,13 @@ To fix a Sentry issue, follow the skill `sentry-triage`.
 
 Shaked's decision for the daily run:
 
-- A run may merge here, and only a pull request that this run opened, after all its checks are green and the separate
-  review that `AGENTS.md` asks for has passed at the current head commit.
+- Pull requests of Dependabot follow the
+  [shared default](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md#merging): green checks and a
+  separate AI review at the head commit, then merge without asking.
+- A run also merges a pull request that it opened itself, after all its checks are green and the separate review that
+  `AGENTS.md` asks for has passed at the current head commit.
 - A merge here deploys to production, so then check the live app as `observability.md` says.
-- Pull requests of the weekly AI cleanup task, of other threads and of earlier runs wait for Shaked.
+- Other pull requests of the weekly AI cleanup task, of other threads and of earlier runs wait for Shaked.
 - A run never changes this section.
 
 ## Change this page
