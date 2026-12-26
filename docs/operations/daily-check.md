@@ -38,11 +38,13 @@ Shaked's decision for the daily run:
   [shared default](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md#merging): green checks and a
   separate AI review at the head commit, then merge without asking.
 - The check "Codex review" stays red on them, because Codex does not start by itself for a bot. It is an AI review, not a
-  test, and it is optional here. The separate AI review takes its place, so this one check does not block them.
+  test, and it is optional here. The separate AI review takes its place, so this one check does not
+  block them while it says that Codex has not reviewed the commit. A finding of Codex does.
 - A run also merges a pull request that it opened itself, after all its checks are green and the separate review that
   `AGENTS.md` asks for has passed at the current head commit.
 - A merge here deploys to production, so then check the live app as `observability.md` says.
-- Other pull requests of the weekly AI cleanup task, of other threads and of earlier runs wait for Shaked.
+- Every other pull request waits for Shaked: of the weekly AI cleanup task, of other threads, of earlier runs and of
+  anyone else.
 - A run never changes this section.
 
 ## Change this page
