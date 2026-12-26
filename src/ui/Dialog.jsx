@@ -10,7 +10,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 const OPEN_PANELS = []
 
 // A modal dialog in a portal on <body>, outside #root. While it is open #root is inert (set through the DOM,
-// React 18.2 has no `inert` prop) and the page does not scroll. Tab stays inside, Escape and the scrim close it
+// because React does not render #root itself) and the page does not scroll. Tab stays inside, Escape and the scrim close it
 // (unless `dismissible` is false), and focus goes back to the element that was focused when it opened.
 // `actions`: [{ label, variant, onClick, autoFocus, disabledReason, loading, disabled, ariaLabel }]; the one with `autoFocus` gets focus first.
 // `ariaLabel` (optional) is the button's accessible name when it must say more than the label, and starts with the label (WCAG 2.5.3).

@@ -668,7 +668,7 @@ Some components have a second implementation behind the Components feature flag 
 | `children` | node | required | The whole app, wrapped once in `src/main.jsx`. |
 
 - Also exports `Recovering`: renders nothing and calls `window.xtRecover(true)`. The admin area uses it as its `LoadBoundary` fallback.
-- Why: React 18 removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here the
+- Why: React removes the whole tree on an error no boundary catches, so a render or effect error left a blank page. Here the
   page loads again by itself. The person is never asked to reload. It hands the error to `window.reportError`,
   so the error reports see it (`docs/plans/front-end-monitoring.md`).
 - `xtRecover` is in the `index.html` script, which also calls it when the main script fails to load or nothing is drawn 5 s after

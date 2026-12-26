@@ -10,7 +10,7 @@ import { RATE_LIMIT_MESSAGE, withinToolRate } from '../mcp/rate.js'
  * calls admin. Everyone else, signed out included, gets the answer of an unknown path (404, same body).
  */
 export async function requireAdminUser(request) {
-  let caller = null
+  let caller
   try {
     caller = await authenticate(request)
   } catch {

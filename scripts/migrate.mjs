@@ -46,7 +46,7 @@ export async function applyMigrations(queryFn, dir = MIGRATIONS_DIR) {
       await queryFn('commit')
     } catch (error) {
       await queryFn('rollback')
-      throw new Error(`Migration ${file} failed: ${error.message}`)
+      throw new Error(`Migration ${file} failed: ${error.message}`, { cause: error })
     }
     applied.push(file)
   }
