@@ -18,7 +18,7 @@
 ## Speed metrics
 - `scripts/speed-metrics.mjs` measures the four stages of `docs/plans/speed.md` section 1 (CI, merge wait, Vercel, smoke) from the GitHub API only. It writes `speed.json` and `speed.md`; the job summary shows `speed.md`. A wait for a runner is not running time: it is in the column "Waiting".
 - Manual run: Actions, "Speed metrics", "Run workflow", input `last` (default 50). It prints the p90 table to the job log, sends one Telegram line when a stage's p90 is over its limit, and keeps the artifact `speed-metrics` for 90 days.
-- Per merge: after each production `Smoke test (deployed)` run, the same workflow starts itself again on `main` with the merge commit; that run measures that merge and writes one `::warning::` per stage over its limit. It never fails the run.
+- Per merge: `metrics-daily.yml` stores the stages of every merge with `ok` or `over` ([metrics-daily.md](metrics-daily.md)), and the daily check reads the slow ones. No issue and no message.
 - Local: `GITHUB_TOKEN=<read token> GITHUB_REPOSITORY=Shaked/x-thread-draft-tool node scripts/speed-metrics.mjs --last 50`. The token needs read access only.
 
 ## Request timing (`[perf]`)

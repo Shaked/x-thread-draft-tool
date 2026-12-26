@@ -457,6 +457,9 @@ For an agent that is asked "is anything wrong?" or that receives an alert.
 
 ## 6. Alert text for Telegram
 
+**Since 2026-12-26 the speed part is only for a run by hand:** the per-merge run, its gate issue and its message are gone
+(`docs/plans/speed.md` section 5).
+
 This replaces the one-line speed message. Today the owner gets the headline "Speed budget over limit"
 and the line "p90 over the limit: CI, Smoke, Total" with a link to the run
 (`scripts/speed-metrics.mjs`, `alert()`). It does not say how much, since when, why, or what to do.
@@ -642,8 +645,7 @@ artifact stays the raw store). This replaces "Delivery numbers stay in GitHub" i
 - O7's message uses the Alert shape. Section 5 "Metrics alert" of `telegram-message.md` is a second shape for the
   same kind of message; #475 folds it first, and O7 depends on #475.
 - A3 reads `count(*)` of `ops_events` itself (over 100 000 rows, the M2 guard), since M2 stores no flag.
-- Two alert state stores stay on purpose: the speed check runs in a workflow with no database (gate issue), the
-  app alerts run in the server (`metrics_alert_state`).
+- One alert state store: `metrics_alert_state` in the server. The gate issue of the speed check is gone since 2026-12-26.
 
 **D7.** O3 changes the `caller` key of `record.js`; M4 adds error rows. Different parts of one file.
 

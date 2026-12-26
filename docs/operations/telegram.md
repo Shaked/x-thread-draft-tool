@@ -16,7 +16,7 @@ Its `notify.py` builds and sends each message; this repo only decides when a wor
 | `smoke-deployed.yml` | Sends nothing itself. After a production smoke test its last step starts `deploy-notice.yml` on `main` with its run id |
 | `deploy-notice.yml` | `deploy` (production live and tested); `incident` (production smoke test failed). It reads the smoke run's result from GitHub |
 | `metrics-daily.yml` | `incident`: one per new metrics alert |
-| `speed-metrics.yml` | `alert`: a stage over its limit. The run that the smoke test starts only starts the workflow again on `main`, which measures and sends |
+| `speed-metrics.yml` | `alert`: a stage's p90 is over its limit, only in a run started by hand |
 | `cleanup-review-daily.yml`, `weekly-review.yml` | `status`: a review issue was opened (the job `notify`, on `main` only) |
 
 ## Where the two values come from

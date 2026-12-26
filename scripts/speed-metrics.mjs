@@ -5,7 +5,6 @@
 // Modes:
 //   --last <N>      the N most recent merged pull requests (default 50)
 //   --since <D>d    every merge of the last D days
-//   --merge <sha>   one merge commit: the per-merge check after a production smoke run
 // Options:
 //   --previous <file>  a speed.json from an earlier run: adds the change per stage
 //   --out <dir>        where speed.json and speed.md are written (default speed-metrics)
@@ -13,8 +12,7 @@
 // Stages: (a) CI, (b) merge wait, (c) Vercel, (d) smoke. Running time and queue time are kept apart;
 // the queue is reported but is not part of the target. Output is deterministic: keys sorted, whole
 // seconds, pull requests sorted by number, no timestamps.
-// --merge warns (one ::warning:: per stage over its limit), never fails for speed, and runs the per-merge gate:
-//   one gate issue, and one alert (OWNER_UPDATE_FILE, sent by the workflow) when a streak over a limit starts (task M7, #446).
+// A slow merge is not reported here: scripts/ops-emit.mjs stores every merge's stages, and the daily check reads them.
 // --last writes one alert (OWNER_UPDATE_FILE) when a stage's p90 is over its limit.
 
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -227,15 +225,6 @@ export function addTrend(summary, previous) {
   return out
 }
 
-// Stages of one merge over their p90 limit (the limit is compared with the value itself).
-export function overLimit(record) {
-  const lim = LIMITS[record.kind]
-  const values = { ci: record.stages.ci?.running, vercel: record.stages.vercel?.running, smoke: record.stages.smoke?.running, total: record.total }
-  return Object.keys(lim)
-    .filter((stage) => values[stage] !== null && values[stage] !== undefined && values[stage] > lim[stage])
-    .map((stage) => ({ stage, value: values[stage], limit: lim[stage] }))
-}
-
 const signed = (d) => (d > 0 ? `+${d} s` : d < 0 ? `${d} s` : '0 s')
 const cell = (v) => (v === null || v === undefined ? '-' : `${v} s`)
 
@@ -292,12 +281,6 @@ export function githubApi({ token, repo, fetchImpl = fetch, sleep = realSleep })
     if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
     return res.json()
   }
-  // Writes are used only by the per-merge gate (issues: write). The token is never printed.
-  async function send(method, path, payload) {
-    const res = await fetchImpl(`${base}${path}`, { method, headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(payload) })
-    if (!res.ok) throw new Error(`GitHub API ${res.status} for ${path.split('?')[0]}`)
-    return res.json()
-  }
   return {
     // Merged pull requests, newest merge first: the `count` newest, or every one merged since sinceMs.
     // Pages come in updated_at order, and a merge is never later than its last update. So paging stops
@@ -322,30 +305,6 @@ export function githubApi({ token, repo, fetchImpl = fetch, sleep = realSleep })
     // `filter`: the jobs of the latest attempt, or of all attempts.
     async jobsForRun(runId, filter = 'latest') {
       return (await get(`/actions/runs/${runId}/jobs?per_page=100&filter=${filter}`)).jobs ?? []
-    },
-    // The open speed gate issue (label task, the title below), or null.
-    async openGateIssue() {
-      // Every page: the repository has more open task issues than one page holds.
-      for (let page = 1; page <= 20; page++) {
-        const list = await get(`/issues?state=open&labels=task&per_page=100&page=${page}`)
-        const found = list.find((issue) => !issue.pull_request && issue.title === GATE_TITLE)
-        if (found || list.length < 100) return found ?? null
-      }
-      return null
-    },
-    async createGateIssue(body) {
-      return send('POST', '/issues', { title: GATE_TITLE, body, labels: ['task'] })
-    },
-    async updateGateBody(number, body) {
-      return send('PATCH', `/issues/${number}`, { body })
-    },
-    async closeGate(number, comment) {
-      await send('POST', `/issues/${number}/comments`, { body: comment })
-      return send('PATCH', `/issues/${number}`, { state: 'closed', state_reason: 'completed' })
-    },
-    async pullForMergeSha(sha) {
-      const list = await get(`/commits/${sha}/pulls?per_page=10`)
-      return list.find((pr) => pr.merge_commit_sha === sha && pr.merged_at) ?? null
     },
     async runsForSha(sha) {
       return (await get(`/actions/runs?head_sha=${sha}&per_page=100`)).workflow_runs ?? []
@@ -375,19 +334,14 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i]
     const value = argv[i + 1]
-    if (!/^--(last|since|merge|previous|out)$/.test(flag) || value === undefined) throw new Error(`bad option: ${flag}`)
+    if (!/^--(last|since|previous|out)$/.test(flag) || value === undefined) throw new Error(`bad option: ${flag}`)
     opts[flag.slice(2)] = value
   }
   return opts
 }
 
-// The pull requests one run measures, and its mode label. Null when a merge commit has no pull request.
+// The pull requests one run measures, and its mode label.
 async function pullsFor(opts, client, now) {
-  if (opts.merge !== undefined) {
-    if (!/^[0-9a-f]{40}$/.test(opts.merge)) throw new Error('--merge needs a full commit sha')
-    const pr = await client.pullForMergeSha(opts.merge)
-    return pr ? { mode: `merge ${opts.merge.slice(0, 7)}`, pulls: [pr] } : null
-  }
   if (opts.since !== undefined) {
     if (!/^[1-9]\d{0,2}d$/.test(opts.since)) throw new Error('--since needs a number of days, such as 7d')
     const days = Number(opts.since.slice(0, -1))
@@ -398,14 +352,9 @@ async function pullsFor(opts, client, now) {
   return { mode: `last ${n}`, pulls: await client.recentMergedPulls({ count: n }) }
 }
 
-// Plain words for the stages (the Telegram alert and the gate issue; the table keeps STAGE_LABEL).
+// Plain words for the stages (the Telegram alert; the table keeps STAGE_LABEL).
 const PLAIN_STAGE = { ci: 'CI checks', merge_wait: 'merge wait', vercel: 'deploy', smoke: 'smoke test', total: 'the total' }
-export const GATE_TITLE = 'Speed gate: delivery is over its limit'
-const DAY_MS = 86400000
-// Merges measured for a streak: docs-only merges use up part of it. A streak longer than this keeps its stored start.
-const GATE_WINDOW = 40
 const SPEED_DOC = 'docs/plans/speed.md#1-definitions'
-const FOOTER = '---\n_Generated by [Claude Code](https://claude.ai/code)_'
 
 // "3 min 38 s", or "47 s" under a minute.
 export function secsText(s) {
@@ -419,126 +368,6 @@ export function plainList(names) {
   return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 const pct = (value, limit) => Math.round((value / limit - 1) * 100)
-
-// The stage furthest over its limit, by how many times its limit it is.
-export function worstOver(record) {
-  return [...overLimit(record)].sort((a, b) => b.value / b.limit - a.value / a.limit)[0] ?? null
-}
-
-// The streak: production merges, newest first, counted back from the merge `from` while each is over a limit.
-// Stops at the first one within its limits.
-export function streakOf(records, from) {
-  const upTo = Date.parse(from.merged_at)
-  const code = records
-    .filter((r) => r.kind === 'code' && r.stages.vercel && Date.parse(r.merged_at) <= upTo)
-    .sort((a, b) => Date.parse(b.merged_at) - Date.parse(a.merged_at))
-  const streak = []
-  for (const r of code) {
-    if (overLimit(r).length === 0) break
-    streak.push(r)
-  }
-  return streak
-}
-
-// Likely cause for CI: the step of the newest merge's Tests run that is furthest above its median over the streak.
-// Null when there is no step to compare (one run, or no step above its usual time).
-export async function ciCause(record, recent, api) {
-  const stepSecs = []
-  const compare = [record, ...recent.filter((r) => r.kind === 'code' && r.head_sha !== record.head_sha)].slice(0, 20)
-  for (const r of compare) {
-    const tests = earliest((await api.runsForSha(r.head_sha)).filter((run) => run.name === 'Tests'))
-    if (!tests) continue
-    const byName = new Map()
-    for (const job of await api.jobsForRun(tests.id)) {
-      for (const step of job.steps ?? []) {
-        if (step.started_at && step.completed_at) byName.set(step.name, (byName.get(step.name) ?? 0) + secs(step.started_at, step.completed_at))
-      }
-    }
-    stepSecs.push({ sha: r.head_sha, byName })
-  }
-  const newest = stepSecs.find((x) => x.sha === record.head_sha)?.byName
-  if (!newest || stepSecs.length < 2) return null
-  let best = null
-  for (const [name, value] of newest) {
-    const usual = median(stepSecs.map((x) => x.byName.get(name)).filter((v) => v !== undefined))
-    const above = value - usual
-    if (above > 0 && (!best || above > best.above)) best = { name, value, usual, above }
-  }
-  return best ? `${best.name} took ${secsText(best.value)} against a usual ${secsText(best.usual)}` : null
-}
-
-// The gate issue body. Its last line holds the state the next run reads back; nothing else is stored.
-export function gateBody(state, lines) {
-  return [
-    `Delivery is over its limit since ${utcText(state.since)} (${state.count} in a row).`,
-    '',
-    ...lines.map((line) => `- ${line}`),
-    '',
-    'A diagnosis is written on this issue (AGENTS.md speed rule), then a fix PR follows.',
-    '',
-    FOOTER,
-    '',
-    `<!-- speed-gate ${JSON.stringify(state)} -->`,
-  ].join('\n')
-}
-export function readGate(body) {
-  const m = String(body || '').match(/<!-- speed-gate (\{.*\}) -->/)
-  try {
-    return m ? JSON.parse(m[1]) : null
-  } catch {
-    return null
-  }
-}
-
-// The streak start and count. The window holds GATE_WINDOW merges: a streak that reaches it keeps the start and
-// count already stored in the gate, so the reported start does not move forward.
-export function streakFields(prev, streak, truncated) {
-  const start = minDate(streak.map((r) => r.merged_at))
-  // Keep the stored start only for the same streak: the gate is not clear, and the window ran out before the streak did.
-  const same = prev?.active && !prev.clearSince && prev.since && truncated
-  if (same) return { since: Date.parse(prev.since) < Date.parse(start) ? prev.since : start, count: Math.max(prev.count, streak.length) }
-  return { since: start, count: streak.length }
-}
-
-// The per-merge gate, after a production merge with a streak over a limit (it sends once per streak).
-// Opens or updates the gate issue. Closes it after 24 hours within the limits. Returns the message to send, or null.
-export async function gateStep({ record, streak, recent, api, now, runUrl, docsUrl }) {
-  const gate = await api.openGateIssue()
-  const prev = gate ? readGate(gate.body) : null
-  const state = prev ?? { active: false, since: null, count: 0, clearSince: null }
-  const worst = worstOver(record)
-  if (worst) {
-    const cause = worst.stage === 'ci' ? await ciCause(record, recent, api) : null
-    const sendNow = !state.active
-    state.active = true
-    state.clearSince = null
-    // The window ran out while every code merge in it was over its limit: the streak may go on past the window.
-    const truncated = recent.length >= GATE_WINDOW && streak.length === recent.filter((r) => r.kind === 'code' && r.stages.vercel).length
-    Object.assign(state, streakFields(prev, streak, truncated))
-    const lines = overLimit(record).map((o) => `${PLAIN_STAGE[o.stage]}: ${secsText(o.value)}, limit ${secsText(o.limit)}`)
-    const body = gateBody(state, lines)
-    const issue = gate ? await api.updateGateBody(gate.number, body) : await api.createGateIssue(body)
-    const url = issue?.html_url ?? gate?.html_url ?? runUrl
-    if (!sendNow) return null
-    const names = plainList(overLimit(record).map((o) => PLAIN_STAGE[o.stage]))
-    return alertData({
-      headline: `Delivery is slower than its limit: ${names}`,
-      url,
-      numberLine: `This merge took ${secsText(worst.value)} in ${PLAIN_STAGE[worst.stage]}. The limit is ${secsText(worst.limit)} (${pct(worst.value, worst.limit)} % over), since ${utcText(state.since)} (${state.count} in a row).`,
-      causeLine: cause ? `Likely cause: ${cause}.` : 'Likely cause: not known yet.',
-      links: [{ label: 'Speed table', url: runUrl }, { label: 'What the stages mean', url: docsUrl }],
-    })
-  }
-  if (gate && state.active) {
-    state.clearSince ??= new Date(now).toISOString()
-    if (now - Date.parse(state.clearSince) >= DAY_MS) {
-      await api.closeGate(gate.number, `Within the limits for 24 hours since ${utcText(state.clearSince)}. Closing this gate.\n\n${FOOTER}`)
-    } else {
-      await api.updateGateBody(gate.number, gateBody(state, [`Within the limits since ${utcText(state.clearSince)}.`]))
-    }
-  }
-  return null
-}
 
 // The manual run (--last): one message for the stages over their p90 limit, from the summary.
 function manualAlert(summary, prs, runUrl, docsUrl) {
@@ -555,27 +384,6 @@ function manualAlert(summary, prs, runUrl, docsUrl) {
   })
 }
 
-// Per-merge: warns in the log for each stage over its limit, then runs the gate.
-// Manual (--last): sends one Telegram message when a stage's p90 is over its limit.
-async function alert(opts, prs, summary, env, { log, notifyImpl, api, now }) {
-  const server = env.GITHUB_SERVER_URL || 'https://github.com'
-  const runUrl = `${server}/${env.GITHUB_REPOSITORY || ''}/actions/runs/${env.GITHUB_RUN_ID || ''}`
-  const docsUrl = `${server}/${env.GITHUB_REPOSITORY || ''}/blob/main/${SPEED_DOC}`
-  const send = (message) => (message ? notifyImpl(message) : null)
-  if (opts.merge !== undefined) {
-    for (const pr of prs) {
-      for (const o of overLimit(pr)) {
-        log(`::warning title=Speed budget::#${pr.number} ${STAGE_LABEL[o.stage]} ${o.value} s is over the limit of ${o.limit} s`)
-      }
-    }
-    const record = prs[0]
-    const recent = await measureAll(await api.recentMergedPulls({ count: GATE_WINDOW }), api)
-    const streak = streakOf([record, ...recent.filter((r) => r.merge_sha !== record.merge_sha)], record)
-    return send(await gateStep({ record, streak, recent, api, now, runUrl, docsUrl }))
-  }
-  await send(manualAlert(summary, prs, runUrl, docsUrl))
-}
-
 // Writes speed.json and speed.md, and the markdown to the job summary when GitHub gives one. Returns the markdown.
 function writeOutputs(doc, out, env) {
   mkdirSync(out, { recursive: true })
@@ -586,28 +394,21 @@ function writeOutputs(doc, out, env) {
   return md
 }
 
-// Runs one measurement. Returns { status: 'done' | 'skipped', summary }.
+// Runs one measurement. Returns { status: 'done', summary }.
 export async function run(argv, env = {}, deps = {}) {
   const { now = Date.now(), log = console.log, notifyImpl = (data) => writeAlert(data, env) } = deps
   const opts = parseArgs(argv)
   const client = deps.api ?? githubApi({ token: env.GITHUB_TOKEN || '', repo: env.GITHUB_REPOSITORY || '' })
   const found = await pullsFor(opts, client, now)
-  if (!found) {
-    log('speed: skipped, no merged pull request has this commit as its merge commit')
-    return { status: 'skipped' }
-  }
   const prs = await measureAll(found.pulls, client)
-  // A per-merge check only means something for a production merge (it has a Vercel stage).
-  if (opts.merge !== undefined && (prs[0].kind !== 'code' || !prs[0].stages.vercel)) {
-    log('speed: skipped, this merge has no Production deployment (docs-only or not deployed)')
-    return { status: 'skipped' }
-  }
   const previous = opts.previous ? JSON.parse(readFileSync(opts.previous, 'utf8')).summary : null
   const summary = addTrend(summarize(prs), previous)
   const md = writeOutputs({ mode: found.mode, limits: LIMITS, summary, prs }, opts.out ?? 'speed-metrics', env)
-  // By hand (--last) the table goes to the job log too, so the p90 numbers can be read without the artifact.
-  if (opts.merge === undefined) log(md)
-  await alert(opts, prs, summary, env, { log, notifyImpl, api: client, now })
+  // The table goes to the job log too, so the p90 numbers can be read without the artifact.
+  log(md)
+  const repoUrl = `${env.GITHUB_SERVER_URL || 'https://github.com'}/${env.GITHUB_REPOSITORY || ''}`
+  const message = manualAlert(summary, prs, `${repoUrl}/actions/runs/${env.GITHUB_RUN_ID || ''}`, `${repoUrl}/blob/main/${SPEED_DOC}`)
+  if (message) await notifyImpl(message)
   log(`speed: ${found.mode}, ${prs.length} merged pull requests, written to ${opts.out ?? 'speed-metrics'}`)
   return { status: 'done', summary }
 }

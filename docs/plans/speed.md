@@ -302,6 +302,11 @@ Before the change, the median run time over the last 12 runs was 113 s for CodeQ
 
 ## 5. Speed budget check in CI
 
+**Replaced on 2026-12-26.** Shaked asked for a better way than issues (#1067). No workflow runs per merge for speed any
+more, and nothing opens an issue or sends a message for a slow merge. `metrics-daily.yml` stores the stages of every
+merge, and the daily check reads the ones over a limit (its section "Slow merges"). The limits and the measurement are
+the same. The text below is the old plan.
+
 - After every production smoke run, `speed-metrics.yml` runs `--merge <sha>` for that merge commit
   and compares each stage with the p90 limits of section 1.
 - **Warn first** (task S5): a `::warning::` line per stage over its limit and a job summary table.
