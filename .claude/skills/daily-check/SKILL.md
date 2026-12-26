@@ -1,8 +1,12 @@
+---
+name: daily-check
+description: What the daily o11y and maintenance run reads and may merge in this repository. Use it in a daily check, together with the shared skill of Shaked/shared-board, and when a service, a connector or a plan of this repository changes.
+---
 # Daily check
 
-Read with [The daily check](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md). It has the rules, the
-steps and the report. This page says only what a run reads here. How to read each source is in
-[`observability.md`](observability.md).
+Read after [the shared daily check](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md). It has the rules, the
+steps and the report. This skill says only what a run reads here. How to read each source is in
+[`observability.md`](../../../docs/operations/observability.md).
 
 ## Check
 
@@ -47,7 +51,7 @@ Shaked's decision for the daily run:
   anyone else.
 - A run never changes this section.
 
-## Change this page
+## Change this skill
 
 Change it in the pull request that adds or removes a host, a database, an error tracker, an analytics source or a
 plan. Never add a date of a run, a finding or a count.
