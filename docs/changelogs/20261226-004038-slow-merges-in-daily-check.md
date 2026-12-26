@@ -4,7 +4,7 @@
 - One slow merge alone, or a stalled download, no longer counts as slow tests.
 
 Area: Speed
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/1106
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1145
 Screenshot: not needed, only workflows and docs change
 
 ## Technical details

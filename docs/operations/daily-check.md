@@ -22,6 +22,7 @@ To fix a Sentry issue, follow the skill `sentry-triage`.
 ## Slow merges
 
 - A finding is the same stage over its limit in two or more merges. The summary does not show it: it judges only the total.
+- Count only merges after the last merged fix for that stage: the 48 hours still show the slow ones before it.
 - One merge alone is not a finding. Say it in one line.
 - First read the steps of the slowest job. Time in a checkout, a download or a set-up step is a stalled network, not slow
   tests, and that merge does not count.
