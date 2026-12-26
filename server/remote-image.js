@@ -102,6 +102,13 @@ function raceAbort(promise, signal) {
     signal.addEventListener('abort', onAbort, { once: true })
   })
 }
+/** Connects to `address` only, whatever the URL's host. The wrapper is what Node's own fetch needs to accept an undici 8 agent. */
+export async function pinnedDispatcher(address) {
+  const { Agent, Dispatcher1Wrapper } = await import('undici')
+  const family = isIP(address)
+  const lookup = (_name, options, callback) => (options?.all ? callback(null, [{ address, family }]) : callback(null, address, family))
+  return new Dispatcher1Wrapper(new Agent({ connect: { lookup } }))
+}
 /**
  * Resolves the host once, refuses if any address is private, and connects only to the first checked
  * address. TLS (SNI and the certificate) still uses url.hostname. Redirects are returned, not followed.
@@ -113,15 +120,7 @@ export async function pinnedFetch(url, { resolve, timeoutMs, headers, signal = A
   if (addresses.length === 0 || addresses.some((entry) => isPrivateAddress(entry.address))) {
     throw new AddressRefusedError('That address is not allowed')
   }
-  const address = addresses[0].address
-  const family = isIP(address)
-  const { Agent } = await import('undici')
-  const dispatcher = new Agent({
-    connect: {
-      lookup: (_name, options, callback) =>
-        options && options.all ? callback(null, [{ address, family }]) : callback(null, address, family)
-    }
-  })
+  const dispatcher = await pinnedDispatcher(addresses[0].address)
   try {
     return await fetch(url, { redirect: 'manual', signal, headers, dispatcher })
   } finally {

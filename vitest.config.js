@@ -12,6 +12,8 @@ export default defineConfig({
         plugins: [react()],
         test: {
           name: 'unit',
+          // Vitest 5 clears every mock's calls before each test by default. Some files make their calls in beforeAll and check them later.
+          clearMocks: false,
           environment: 'jsdom',
           globals: true,
           setupFiles: ['./tests/unit/setup.js'],
@@ -22,6 +24,7 @@ export default defineConfig({
       {
         test: {
           name: 'api',
+          clearMocks: false,
           environment: 'node',
           include: ['tests/api/**/*.test.js'],
           setupFiles: ['./tests/api/helpers/metrics-off.js'],
