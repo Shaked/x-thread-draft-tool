@@ -1,6 +1,6 @@
-# A slow test no longer stops the checks by chance
+# Checks no longer fail on a slow day
 
-- One test file ran a little over its time limit on slow days and turned the checks red. It is now two shorter files.
+- The longest test file is now two shorter ones, so a slow machine does not turn the checks red.
 - The tests, what they check and the limit are the same.
 
 Area: Speed
