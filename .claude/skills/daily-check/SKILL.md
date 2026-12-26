@@ -17,10 +17,22 @@ steps and the report. This skill says only what a run reads here. How to read ea
 | Deployments | Failed ones, and the count of the day | Vercel, the same project |
 | Database | Compute, storage, incidents. Numbers of the project only, never a row | Neon, project `winter-recipe-73479043` |
 | Speed, CI and requests | The summary of 24 hours | `admin_metrics_summary` of the app's own connector |
+| Slow merges | Stages over their limit in the last 48 hours (a merge can take 15 hours to show up) | `admin_metrics_events` of the same connector, with `source` `speed`, `status` `over`, `since` 48 hours ago and `limit` 100 |
 | Visits | A change that stands out | PostHog, project 839376 |
 | AI app calls | Failures, and a tool whose tokens stand out | PostHog, the same project, `$mcp_tool_call` |
 
 To fix a Sentry issue, follow the skill `sentry-triage`.
+
+## Slow merges
+
+- A finding is the same stage over its limit in two or more merges. The summary does not show it: it judges only the total.
+- Count only merges after the last merged fix for that stage: the 48 hours still show the slow ones before it.
+- One merge alone is not a finding. Say it in one line.
+- First read the steps of the slowest job. A checkout, download or set-up step that stalled in one merge is the network,
+  not slow tests, and that merge does not count. The same step slow in two or more merges is a finding.
+- A finding gets a fix of the cause, with the diagnosis in the pull request. Never raise a limit, skip a test or change the
+  measurement. After two fixes for one cause, report the diagnosis instead.
+- Never open an issue for it. The stages and limits are in [`speed.md`](../../../docs/plans/speed.md#1-definitions).
 
 ## Limits
 

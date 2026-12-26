@@ -6,10 +6,9 @@ slot in the turn it sees it, with the first of these that exists:
 1. a due item;
 2. a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);
 3. any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;
-4. a spec session (at most 2 at once);
-5. a speed-gate fix: an open task whose title says "Speed gate" and that has no open pull request.
+4. a spec session (at most 2 at once).
 
-A slot stays empty only when none of the five exists, and then the board health line says why.
+A slot stays empty only when none of the four exists, and then the board health line says why.
 An item that waits for Shaked takes no slot and is never a reason to leave one empty.
 Never fill a slot with #391, with #165 before 2026-12-17, with an issue labelled `owner`, `held` or `parked`, or with anything on the never-list.
 Filling a slot never raises a limit and never skips a test.

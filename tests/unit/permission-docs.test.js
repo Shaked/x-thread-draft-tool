@@ -150,12 +150,11 @@ describe('task-facing docs', () => {
     const order = ['a due item;',
       'a Ready task, by priority (Ready, as on the board: body has "Done when" and "Files", no `held`, `owner` or `parked` label, every "Depends on" issue closed, no open pull request, not paused);',
       'any other open task with no `held`, `owner` or `parked` label, whose dependencies are met and which needs no written yes from Shaked;',
-      'a spec session (at most 2 at once);',
-      'a speed-gate fix: an open task whose title says "Speed gate" and that has no open pull request.']
+      'a spec session (at most 2 at once).']
     const places = order.map((step, index) => slots.indexOf(`${index + 1}. ${step}`))
     expect(places.every((place) => place > 0)).toBe(true)
     expect(places).toEqual([...places].sort((a, b) => a - b))
-    expect(slots).toContain('A slot stays empty only when none of the five exists, and then the board health line says why.')
+    expect(slots).toContain('A slot stays empty only when none of the four exists, and then the board health line says why.')
     expect(slots).toContain('An item that waits for Shaked takes no slot and is never a reason to leave one empty.')
     expect(slots).toContain(`Never fill a slot with #391, with #165 before 2026-12-17, with ${EXCLUDED}, or with anything on the never-list.`)
     expect(slots).toContain(`Filling a slot ${NO_GATE}.`)

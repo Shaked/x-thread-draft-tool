@@ -7,22 +7,16 @@ import { describe, it, expect } from 'vitest'
 const WORKFLOW = readFileSync(new URL('../../.github/workflows/speed-metrics.yml', import.meta.url), 'utf8')
 
 describe('speed metrics workflow', () => {
-  it('runs after the production smoke test and on demand, nothing else', () => {
+  it('runs on demand, nothing else: no run per merge', () => {
     expect(WORKFLOW).toMatch(/^on:\n\s+workflow_dispatch:/m)
-    expect(WORKFLOW).toMatch(/workflow_run:\n\s+workflows: \['Smoke test \(deployed\)'\]\n\s+types: \[completed\]/)
+    expect(WORKFLOW).not.toMatch(/^\s*workflow_run:/m)
     expect(WORKFLOW).not.toMatch(/^\s*schedule:/m)
     expect(WORKFLOW).not.toMatch(/^\s*-\s*cron:/m)
   })
 
-  it('has the read permissions of the plan, and one write: the gate issue (task M7)', () => {
+  it('has the read permissions of the plan and no write, so it can open no issue', () => {
     expect(WORKFLOW).toMatch(/^permissions:\n\s+contents: read\n\s+actions: read\n\s+pull-requests: read\n\s+deployments: read\n/m)
-    // Two write scopes: issues, the per-merge gate (plan #439, section 6), and actions in the relay job only, which
-    // starts this workflow on main and holds no secret.
-    expect(WORKFLOW.match(/: write\b/g)).toHaveLength(2)
-    expect(WORKFLOW).toMatch(/^\s+issues: write$/m)
-    const relay = WORKFLOW.slice(WORKFLOW.indexOf('\n  relay:\n'), WORKFLOW.indexOf('\n  measure:\n'))
-    expect(relay).toMatch(/^ {4}permissions:\n {6}contents: read\n {6}actions: write {2}#[^\n]*$/m)
-    expect(relay).not.toMatch(/secrets\.|environment:/)
+    expect(WORKFLOW).not.toMatch(/: write\b|write-all/)
     expect(WORKFLOW).not.toMatch(/id-token/)
   })
 
@@ -36,16 +30,15 @@ describe('speed metrics workflow', () => {
 
   it('measures on main only, with the vault environment, and reads one secret: the 1Password token', () => {
     const measure = WORKFLOW.slice(WORKFLOW.indexOf('\n  measure:\n'))
-    expect(measure).toMatch(/^ {4}if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'$/m)
+    expect(measure).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m)
     expect(measure).toMatch(/^ {4}environment:\n {6}name: vault-public\n {6}deployment: false$/m)
     expect([...new Set([...WORKFLOW.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]))]).toEqual(['OP_SERVICE_ACCOUNT_TOKEN'])
-    // The merge commit reaches the script through the environment; the script accepts a full sha only.
-    expect(measure).toMatch(/MERGE_SHA: \$\{\{ inputs\.merge \}\}/)
-    expect(measure).toMatch(/--merge "\$MERGE_SHA"/)
+    // The input reaches the script through the environment; the script accepts a whole number only.
+    expect(measure).toMatch(/LAST: \$\{\{ inputs\.last/)
+    expect(measure).toMatch(/--last "\$LAST"/)
   })
 
-  it('skips a cancelled smoke run, and installs no packages', () => {
-    expect(WORKFLOW).toMatch(/github\.event\.workflow_run\.conclusion != 'cancelled'/)
+  it('installs no packages', () => {
     // Comments may say "no npm ci"; only the commands count.
     const commands = WORKFLOW.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
     expect(commands).not.toMatch(/npm ci|npm install/)
