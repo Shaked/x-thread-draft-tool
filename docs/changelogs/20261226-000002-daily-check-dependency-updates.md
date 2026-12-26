@@ -3,7 +3,7 @@
 - The daily check now merges a dependency update when its tests are green and a separate review passed.
 
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1142
 
 ## Technical details
 
