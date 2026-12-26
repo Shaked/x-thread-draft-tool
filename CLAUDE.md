@@ -6,7 +6,7 @@
 each change must update. Codex: read `AGENTS.md` first, then this file.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-24 11:02:56.219 UTC_
+_Last refreshed: 2026-12-26 00:33:09.606 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -22,6 +22,7 @@ _Last refreshed: 2026-12-24 11:02:56.219 UTC_
 - Skill: Agent Branch, PR and CI Workflow: [`.claude/skills/agent-pr-workflow.md`](./.claude/skills/agent-pr-workflow.md)
 - Skill: AI cleanup (weekly, or on demand): [`.claude/skills/ai-cleanup/SKILL.md`](./.claude/skills/ai-cleanup/SKILL.md)
 - Skill: Build and Test Workflow: [`.claude/skills/build-and-test.md`](./.claude/skills/build-and-test.md)
+- Daily check: [`.claude/skills/daily-check/SKILL.md`](./.claude/skills/daily-check/SKILL.md)
 - Skill: Deploy and Release Safety: [`.claude/skills/deploy-and-release.md`](./.claude/skills/deploy-and-release.md)
 - Skill: End-to-end contract tests without real clients or LLMs: [`.claude/skills/e2e-contract-tests.md`](./.claude/skills/e2e-contract-tests.md)
 - Skill: High-Risk Feature Concentration: [`.claude/skills/high-risk-features.md`](./.claude/skills/high-risk-features.md)
