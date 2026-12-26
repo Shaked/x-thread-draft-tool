@@ -39,7 +39,7 @@ A web app for drafting X threads, on the web or from your AI app. AI apps connec
 
 ## Tech Stack
 
-- **Frontend**: React 18 + Vite
+- **Frontend**: React 19 + Vite
 - **API**: one Vercel Function (`api/handler.js`) under `/api`
 - **Database**: Neon Postgres (`pg`)
 - **Images**: Vercel Blob

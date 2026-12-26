@@ -1,7 +1,11 @@
+import { createRequire } from 'node:module'
 import js from '@eslint/js'
 import globals from 'globals'
 import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
+
+// Read here and not with 'detect': that part of eslint-plugin-react 7.37.5 calls a function that ESLint 10 removed.
+const REACT_VERSION = createRequire(import.meta.url)('react/package.json').version
 
 const vitestGlobals = {
   describe: 'readonly',
@@ -42,7 +46,7 @@ export default [
     files: ['src/**/*.{js,jsx}'],
     languageOptions: { globals: { ...globals.browser, __BUILD_INFO__: 'readonly' } },
     plugins: { react, 'react-hooks': reactHooks },
-    settings: { react: { version: 'detect' } },
+    settings: { react: { version: REACT_VERSION } },
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs['jsx-runtime'].rules,
@@ -78,7 +82,7 @@ export default [
     files: ['tests/unit/**/*.{js,jsx}'],
     languageOptions: { globals: globals.browser },
     plugins: { react, 'react-hooks': reactHooks },
-    settings: { react: { version: 'detect' } },
+    settings: { react: { version: REACT_VERSION } },
     rules: {
       ...react.configs.recommended.rules,
       ...react.configs['jsx-runtime'].rules,

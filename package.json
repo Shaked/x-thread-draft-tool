@@ -40,8 +40,8 @@
     "@emoji-mart/data": "^1.1.2",
     "@emoji-mart/react": "^1.1.1",
     "@sentry/react": "^11.29.0",
-    "@vercel/blob": "^2.9.0",
-    "@vercel/functions": "3.12.2",
+    "@vercel/blob": "^3.0.0",
+    "@vercel/functions": "4.0.5",
     "idb-keyval": "^6.2.1",
     "jose": "^6.3.1",
     "motion": "15.0.3",
@@ -50,37 +50,37 @@
     "re2js": "2.13.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "sonner": "2.0.8",
-    "undici": "^6.29.1"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
-    "@electric-sql/pglite": "^0.5.15",
-    "@eslint/js": "^9.39.5",
-    "@modelcontextprotocol/ext-apps": "1.7.5",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@playwright/test": "^1.65.2",
+    "@electric-sql/pglite": "^0.6.3",
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/ext-apps": "2.2.0",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "4.3.5",
-    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.14",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "6.2.1",
-    "@vitest/ui": "4.1.12",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitest/ui": "5.1.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
-    "jscpd": "^5.4.3",
+    "jscpd": "^5.4.4",
     "jsdom": "29.1.1",
-    "knip": "^6.53.0",
-    "vite": "8.4.1",
+    "knip": "^6.56.2",
+    "vite": "8.4.4",
     "vite-plugin-pwa": "2.0.0",
-    "vitest": "4.1.12"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "zod": "^4.6.6",
@@ -88,6 +88,9 @@
     "tapable": "2.3.3",
     "workbox-build": {
       "glob": "14.0.9"
+    },
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
     },
     "@emoji-mart/react": {
       "react": "$react"

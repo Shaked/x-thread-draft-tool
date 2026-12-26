@@ -111,9 +111,12 @@ describe('DraftEditor, guards around a lock or unlock (#400)', () => {
     swapDraft.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
     renderEditor()
     await screen.findByDisplayValue('first secret')
-    visible('hidden')
-    visible('visible') // a check starts now and stays in flight
-    await waitFor(() => expect(draftsApi.check).toHaveBeenCalledTimes(1))
+    // A check starts now and stays in flight. The text can be on the page a moment before the editor listens, so the switch repeats.
+    await waitFor(() => {
+      visible('hidden')
+      visible('visible')
+      expect(draftsApi.check).toHaveBeenCalledTimes(1)
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Lock this draft' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Lock' }))
     await waitFor(() => expect(swapDraft).toHaveBeenCalled())

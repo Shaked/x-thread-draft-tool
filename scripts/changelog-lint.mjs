@@ -27,13 +27,13 @@ export function loadChangelogConfig(file = CONFIG_FILE) {
   try {
     text = readFileSync(file, 'utf8')
   } catch (error) {
-    throw new Error(`${file} cannot be read (${error.code || error.message})`)
+    throw new Error(`${file} cannot be read (${error.code || error.message})`, { cause: error })
   }
   let raw
   try {
     raw = JSON.parse(text)
   } catch (error) {
-    throw new Error(`${file} is not valid JSON (${error.message})`)
+    throw new Error(`${file} is not valid JSON (${error.message})`, { cause: error })
   }
   if (!isPlainObject(raw)) throw new Error(`${file} must hold a JSON object`)
   for (const key of Object.keys(raw)) {

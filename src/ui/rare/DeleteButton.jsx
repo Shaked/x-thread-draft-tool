@@ -143,7 +143,7 @@ export default function DeleteButton({ label, question, description, confirmLabe
     trigger.current?.focus()
     if (next === 'kept') return setStatus('kept')
     setStatus('busy')
-    let ok = false
+    let ok
     try {
       ok = (await onConfirm()) !== false
     } catch {
