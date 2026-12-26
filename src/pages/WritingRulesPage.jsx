@@ -194,7 +194,7 @@ function RuleEditor({ id }) {
   const { rules, failed, load } = useRules({ examples: true })
   const isNew = id === 'new'
   const rule = isNew ? undefined : rules?.find((one) => one.id === id)
-  if (rules !== null && (isNew || rule)) return <WritingRuleForm rule={rule} categories={categoriesOf(rules)} listPath={RULES} onReload={load} />
+  if (rules !== null && (isNew || rule)) return <WritingRuleForm key={rule?.version} rule={rule} categories={categoriesOf(rules)} listPath={RULES} onReload={load} />
   return (
     <Page width="narrow">
       <PageHeader title={isNew ? 'New rule' : 'Edit rule'} back={{ to: RULES, label: 'Back to rules' }} />

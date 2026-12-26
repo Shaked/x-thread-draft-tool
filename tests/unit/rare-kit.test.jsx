@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import DeleteButton from '../../src/ui/DeleteButton.jsx'
@@ -119,7 +119,9 @@ describe('Rare UI components (feature flag)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('')
     await user.click(trigger)
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('group')).toBeNull()
+    // The panel leaves when its fade-out ends, and a busy button does not open it again.
+    await waitFor(() => expect(screen.queryByRole('group')).toBeNull())
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
     await act(async () => request.resolve(true))
     expect(screen.getByRole('status')).toHaveTextContent('Deleted')
     expect(trigger).not.toHaveAttribute('aria-busy')
