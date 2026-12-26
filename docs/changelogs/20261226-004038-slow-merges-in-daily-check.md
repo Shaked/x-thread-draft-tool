@@ -1,6 +1,7 @@
 # Slow merges go to the daily check, not to an issue
 
-- A merge that is slower than its limit no longer opens an issue or sends a Telegram message. The daily check reads the slow merges, finds the cause and fixes it.
+- A merge that is slower than its limit no longer opens an issue or sends a Telegram message.
+- The daily check reads the slow merges, finds the cause and fixes it.
 - One slow merge alone, or a stalled download, no longer counts as slow tests.
 
 Area: Speed
