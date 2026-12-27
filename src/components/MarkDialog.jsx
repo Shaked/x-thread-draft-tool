@@ -6,12 +6,12 @@ import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
-import { MARK_KINDS, markKindOf } from '../utils/markKinds'
+import { kindsFor, markKindOf } from '../utils/markKinds'
 import { quoteAround, withoutWord } from '../utils/markStroke'
 import { wordsOf } from '../utils/markWords'
 import './MarkDialog.css'
 
-const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))
+const OPTIONS = kindsFor('text').map((kind) => ({ value: kind.id, label: kind.label }))
 const MAX_NOTE = 1000
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
 const MAX_LENGTH = 1000

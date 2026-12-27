@@ -34,7 +34,8 @@ describe('026_draft_marks.sql', () => {
 
   it('has the columns of the plan, with a generated id and times', async () => {
     const { rows } = await db.pg.query("select column_name from information_schema.columns where table_name = 'draft_marks' order by column_name")
-    expect(rows.map((r) => r.column_name)).toEqual(['created_at', 'draft_id', 'end_at', 'id', 'kind', 'note', 'post_id', 'quote', 'start_at', 'updated_at', 'user_id'])
+    // 031_mark_targets.sql adds target and options (docs/plans/mark-media.md 4.1).
+    expect(rows.map((r) => r.column_name)).toEqual(['created_at', 'draft_id', 'end_at', 'id', 'kind', 'note', 'options', 'post_id', 'quote', 'start_at', 'target', 'updated_at', 'user_id'])
     const { rows: [mark] } = await insert({ kind: 'a-future-kind' })
     expect(mark.id).toMatch(/^[0-9a-f-]{36}$/)
     expect(mark.note).toBe('')
@@ -89,5 +90,18 @@ describe('028_writing_rules.sql (#1053 Task 1)', () => {
     expect(await count('draft_rule_verdicts')).toBe(1)
     await db.pg.query('delete from users where id = $1', [owner.id])
     expect([await count('writing_rules'), await count('draft_rule_verdicts')]).toEqual([1, 0])
+  })
+})
+
+describe('031_mark_targets.sql', () => {
+  const TARGETS_SQL = readFileSync('db/migrations/031_mark_targets.sql', 'utf8')
+
+  it('runs twice without error (idempotent), and reads an old row (no target given) as a mark on words with no options', async () => {
+    const owner = await db.insertUser({ github_id: 5002, login: 'targets' })
+    const on = await db.insertDraft(owner.id)
+    await expect(db.pg.exec(TARGETS_SQL)).resolves.toBeDefined()
+    await expect(db.pg.exec(TARGETS_SQL)).resolves.toBeDefined()
+    const { rows: [old] } = await db.pg.query('insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, $3, $4, 0, 5, $5) returning target, options', [on.id, owner.id, 'p1', 'hebrew', 'hello'])
+    expect(old).toEqual({ target: 'text', options: null })
   })
 })

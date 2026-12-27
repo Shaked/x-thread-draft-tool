@@ -2,10 +2,10 @@ import Button from '../ui/Button'
 import Inline from '../ui/Inline'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
-import { MARK_KINDS, markKindOf } from '../utils/markKinds'
+import { kindsFor, markKindOf } from '../utils/markKinds'
 import './MarkToolbar.css'
 
-const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))
+const OPTIONS = kindsFor('text').map((kind) => ({ value: kind.id, label: kind.label }))
 
 /** The button that enters mark mode (docs/plans/draft-marks.md 3.1), beside the Lock button. `loading` while the pending save runs. */
 export function MarkWordsButton({ onClick, loading = false, disabled = false, conflict = false }) {

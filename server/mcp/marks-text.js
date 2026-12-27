@@ -3,7 +3,7 @@
 // The sentences are server-written (language.js rules; the Hebrew names no tool). The quote and the note are the user's own words: each
 // line goes in as a quoted ("> ") line, byte for byte, never as raw markdown (the rule of render/markdown.js and thread-text.js).
 import { MARKDOWN_LIMIT } from './render/markdown.js'
-import { markKindOf } from '../../src/utils/markKinds.js'
+import { diagramText, markKindOf } from '../../src/utils/markKinds.js'
 
 const INTRO_EN =
   "Marks to fix: <n>. The user marked these words for you; a mark's note is the user's own request for that text. " +
@@ -11,10 +11,20 @@ const INTRO_EN =
 const INTRO_HE =
   'סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. ' +
   'לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.'
+// Said only when a mark is on an image, an embedded post or a whole post (docs/plans/mark-media.md 6.1).
+const MEDIA_EN =
+  'A mark on an image, an embedded post or a whole post asks you to change what the post shows: remove_image, add_image_from_url, ' +
+  'or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.'
+const MEDIA_HE = 'סימון על תמונה, על פוסט מוטמע או על פוסט שלם מבקש לשנות את מה שהפוסט מראה: להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.'
 const MEANS = 'What each mark means (מה כל סימון אומר):'
 const NOTE_LABEL = 'Note (הערה):'
 const CHANGED = ', the text changed (הטקסט השתנה)'
 const REMOVED = ', its post was removed (הפוסט נמחק)'
+const IMAGE_GONE = ', the image is no longer in the post (התמונה כבר לא בפוסט)'
+const EMBED_GONE = ', the embedded post changed or was removed (הפוסט המוטמע השתנה או הוסר)'
+const IMAGE_LABEL = 'Image (תמונה):'
+const EMBED_LABEL = 'Embedded post (פוסט מוטמע):'
+const DIAGRAM_LABEL = 'Diagram (תרשים):'
 const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: fix and clear these, then call get_draft again.`
 const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
 
@@ -35,11 +45,34 @@ function kindOf(id) {
   return { label: kind?.label ?? id, labelHe: kind?.labelHe ?? id, en: kind?.en, he: kind?.he }
 }
 
-/** One mark: the numbered line, its quote and (when there is one) its note. */
+const STALE = { text: CHANGED, image: IMAGE_GONE, embed: EMBED_GONE, post: '' }
+
+/** Where in the post a mark is, after the post number: nothing for words, else the image, the embedded post or the whole post. */
+function placeWords(mark) {
+  if (mark.target === 'image') return mark.image_index ? `, image ${mark.image_index} (תמונה ${mark.image_index})` : ', an image (תמונה)'
+  if (mark.target === 'embed') return ', the embedded post (הפוסט המוטמע)'
+  if (mark.target === 'post') return ', the whole post (כל הפוסט)'
+  return ''
+}
+
+/** What a mark is on, as quoted lines: the words, the image's or the embedded post's address under its label, and nothing for a whole post. */
+function placeLines(mark) {
+  if (mark.target === 'post') return []
+  if (mark.target === 'image') return [`   ${IMAGE_LABEL}`, ...quoted(mark.quote)]
+  if (mark.target === 'embed') return [`   ${EMBED_LABEL}`, ...quoted(mark.quote)]
+  return quoted(mark.quote)
+}
+
+/** One mark: the numbered line, what it is on, a diagram's language and direction, and (when there is one) its note. */
 function markLines(mark, number) {
   const { label, labelHe } = kindOf(mark.kind)
-  const flags = `${mark.status === 'stale' ? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
-  const lines = [`${number}. Post ${mark.post_index ?? '-'}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...quoted(mark.quote)]
+  const target = mark.target ?? 'text'
+  const flags = `${mark.status === 'stale' ? STALE[target] ?? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
+  const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...placeLines(mark)]
+  if (mark.kind === 'diagram') {
+    const { en, he } = diagramText(mark.options)
+    lines.push(`   ${DIAGRAM_LABEL} ${en} (${he})`)
+  }
   if (typeof mark.note === 'string' && mark.note !== '') lines.push(`   ${NOTE_LABEL}`, ...quoted(mark.note))
   return lines
 }
@@ -59,6 +92,7 @@ export function marksText(marks) {
     const here = marks.slice(0, count)
     const kinds = [...new Set(here.map((mark) => mark.kind))].map(kindOf)
     const lines = [INTRO_EN.replace('<n>', total), INTRO_HE.replace('<n>', total)]
+    if (marks.some((mark) => (mark.target ?? 'text') !== 'text')) lines.push(MEDIA_EN, MEDIA_HE)
     if (kinds.length) lines.push('', MEANS, ...kinds.map(({ label, en, he }) => `- ${en?.startsWith(`${label}: `) ? '' : `${label}: `}${[en, he].filter(Boolean).join(' ')}`))
     here.forEach((mark, i) => lines.push('', ...markLines(mark, i + 1)))
     if (count < total) lines.push('', MORE_EN(total - count), MORE_HE(total - count))
