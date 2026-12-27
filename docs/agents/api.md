@@ -265,7 +265,7 @@ The owner marks words of a draft (mostly in the browser) to say what an AI app s
 
 ```bash
 # Read the marks (owner only). Sorted by post order, then start. 403 {"code":"marks_off"} with marks off; 409 {"code":"locked"} on a locked draft.
-# The ETag is the version and a hash of the marks: send it as If-None-Match to get 304 with no body when nothing changed.
+# The ETag is the version and a hash of the marks and of the markers they use: send it as If-None-Match to get 304 with no body when nothing changed.
 curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
 # → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
 # Mark: { id, post_id, post_index, target, kind, quote, note, start, end, image_index?, options, status, created_at, updated_at }
@@ -316,7 +316,8 @@ The first five kinds mark words (`text`); `note` also fits every other target. `
 
 A user can make markers of their own (behind the `mark_kinds` flag, on top of `marks`; 403 `{"code":"mark_kinds_off"}` with it off). A
 marker's id, `custom:<id>`, is a `kind` a mark can take on the targets the marker lists; `kinds` of `GET /api/drafts/:id/marks` has its
-label and ask (the user's words) with `custom: true`. Private to the user.
+label and ask (the user's words) with `custom: true`. Private to the user. With the flag off a mark cannot be given a marker (403
+`mark_kinds_off`); marks that have one are still read, changed and cleared.
 
 ```bash
 curl -s $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN"

@@ -47,7 +47,10 @@ export const MARKS_COLUMNS = `${FLAG},
     'quote', m.quote, 'note', m.note, 'options', m.options, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.id)
     from draft_marks m where m.draft_id = d.id), '[]'::jsonb) as marks`
 // GET: the draft, the flag and every mark in one statement.
-const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS}
+// `markers_at`: when each marker the marks use last changed, so the ETag changes with a marker's label or ask (`kinds`).
+const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS},
+  (select string_agg(k.id::text || ':' || k.updated_at::text, ',' order by k.id) from custom_mark_kinds k
+    where k.user_id = d.user_id and 'custom:' || k.id::text in (select m.kind from draft_marks m where m.draft_id = d.id)) as markers_at
   from drafts d where d.id = $1 and d.user_id = $2`
 // Resolve: the owner check, the delete and the count of what is left, in one statement. The count sees the rows from before the delete.
 // With the owner's `mark_kinds` flag on, each cleared mark's kind, target and note (sealed as it was) go to mark_history, which "Suggest
@@ -246,10 +249,11 @@ function placeQuote(post, mark) {
   return mark.image
 }
 
-/** The tag of the marks of a draft at one version: changes with the version and with any mark written or cleared. */
-function tagOf(version, marks) {
+/** The tag of the marks of a draft at one version: changes with the version, with any mark written or cleared, and with a marker they use. */
+function tagOf(version, marks, markersAt) {
   const digest = createHash('md5')
     .update([...marks].sort((a, b) => (a.id < b.id ? -1 : 1)).map((mark) => `${mark.id}:${mark.updated_at}`).join('\n'))
+    .update(markersAt ? `\n${markersAt}` : '')
     .digest('hex')
   return `"${version}.${digest.slice(0, 16)}"`
 }
@@ -286,7 +290,7 @@ async function listMarks({ request, params }) {
   if (!stored) throw notFound()
   refuseUnlessOn(stored)
   if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
-  const tag = tagOf(stored.version, stored.marks)
+  const tag = tagOf(stored.version, stored.marks, stored.markers_at)
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))

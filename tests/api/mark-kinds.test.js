@@ -101,6 +101,31 @@ describe('marks that use a marker', () => {
     expect((await post(body('p1', 'world', { kind: theirs.marker.id }))).status).toBe(400)
     expect((await patch(mark.id, { kind: theirs.marker.id })).status).toBe(400)
   })
+
+  it('are not given a marker with the flag off, but stay readable, editable and clearable', async () => {
+    const { marker } = await add(SOURCE)
+    const mark = await made(body('p1', 'brave', { kind: marker.id }))
+    await setKinds('off')
+    for (const res of [await post(body('p1', 'world', { kind: marker.id })), await patch(mark.id, { kind: 'note', note: 'x' }).then(() => patch(mark.id, { kind: marker.id }))]) {
+      expect(res.status).toBe(403)
+      expect((await res.json()).code).toBe('mark_kinds_off')
+    }
+    expect((await patch(mark.id, { note: 'a newer study' })).status).toBe(200)
+    expect((await (await list()).json()).kinds).toHaveProperty('note')
+    expect((await resolve([mark.id])).status).toBe(200)
+  })
+
+  it('change the ETag of the marks when their label or ask changes', async () => {
+    const { marker } = await add(SOURCE)
+    await made(body('p1', 'brave', { kind: marker.id }))
+    const tag = (await list()).headers.get('etag')
+    expect((await list({ headers: { 'if-none-match': tag } })).status).toBe(304)
+    await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { ask: 'Link the paper.' } })
+    const fresh = await list({ headers: { 'if-none-match': tag } })
+    expect(fresh.status).toBe(200)
+    expect((await fresh.json()).kinds[marker.id].en).toBe('Link the paper.')
+    expect(fresh.headers.get('etag')).not.toBe(tag)
+  })
 })
 
 describe('Suggest markers', () => {

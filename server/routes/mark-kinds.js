@@ -127,10 +127,15 @@ export async function markersOf(session, kinds, run = query) {
   return new Map((await openMarkers(session, rows, run)).map((marker) => [marker.id, marker]))
 }
 
-/** 400 unless `kind` is a marker of the user that is not removed and is for `target`. Runs inside the mark's transaction. */
+/** 403 with `mark_kinds` off; 400 unless `kind` is a marker of the user that is not removed and is for `target`. Runs inside the mark's
+ * transaction. Only a write that gives a mark a marker comes here: marks that have one stay readable, editable and clearable with the flag off. */
 export async function checkMarkerKind(q, session, kind, target) {
-  const { rows } = await q('select targets from custom_mark_kinds where id = $1 and user_id = $2 and removed_at is null', [markerIdOf(kind), session.uid])
-  if (!rows[0]) throw bad('kind is not a marker of this account.')
+  const { rows } = await q(
+    `select ${FLAG} as flag, (select k.targets from custom_mark_kinds k where k.id = $2 and k.user_id = $1 and k.removed_at is null) as targets`,
+    [session.uid, markerIdOf(kind)]
+  )
+  if (rows[0]?.flag !== 'on') throw new HttpError(403, KINDS_OFF, 'mark_kinds_off')
+  if (!rows[0].targets) throw bad('kind is not a marker of this account.')
   if (!rows[0].targets.includes(target)) throw bad(`This marker is not for marks on ${target === 'text' ? 'words' : `the ${target}`}.`)
 }
 
