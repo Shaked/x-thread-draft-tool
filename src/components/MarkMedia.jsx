@@ -14,7 +14,7 @@ const TweetEmbed = lazy(() => import('./TweetEmbed'))
 // The kind a new mark starts with: a note on an image or the embedded post (the least it can ask), an image for a request.
 const FIRST_KIND = { image: 'note', embed: 'note', post: 'add_image' }
 
-export const firstKindFor = (target) => FIRST_KIND[target] ?? kindsFor(target)[0]?.id
+const firstKindFor = (target) => FIRST_KIND[target] ?? kindsFor(target)[0]?.id
 
 // The open marks on one image or on the embedded post of a post, as the server's `quote` holds the image's address or the embed's link.
 const marksOn = (marks, postId, target, quote) => marks.filter((mark) => mark.post_id === postId && mark.target === target && mark.quote === quote && mark.status === 'ok')
