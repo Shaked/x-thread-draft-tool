@@ -5,7 +5,7 @@ import Input from '../ui/Input'
 import SegmentedControl from '../ui/SegmentedControl'
 import Select from '../ui/Select'
 import Stack from '../ui/Stack'
-import { displayImageUrl } from '../utils/image-src'
+import { imageSrcOf } from '../utils/image-src'
 import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, kindsFor } from '../utils/markKinds'
 import './MarkMedia.css'
 
@@ -35,7 +35,7 @@ export function kindOptions(target) {
 function Place({ mark }) {
   if (mark.target === 'post') return null
   if (mark.status === 'stale') return <p className="mark-media__gone">{GONE[mark.target]}</p>
-  if (mark.target === 'image') return <img className="mark-media__preview" src={displayImageUrl(mark.quote)} alt={mark.image_index ? `Image ${mark.image_index}` : 'The image'} />
+  if (mark.target === 'image') return <img className="mark-media__preview" src={imageSrcOf(mark.quote)} alt={mark.image_index ? `Image ${mark.image_index}` : 'The image'} />
   return (
     <p className="mark-media__link" dir="ltr">
       {mark.quote}
