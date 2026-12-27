@@ -141,3 +141,11 @@
   text-decoration-color: var(--color-mark-note-line);
   text-decoration-style: double;
 }
+
+/* A mark on an image, the embedded post or a whole post: the icon says where it points, with no colour of its own. */
+.post-marks__sample--media {
+  padding-inline: var(--space-0);
+  background-color: var(--color-surface-2);
+  color: var(--color-text-soft);
+  text-decoration-line: none;
+}

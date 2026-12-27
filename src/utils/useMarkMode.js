@@ -45,6 +45,8 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   const inConflict = Boolean(conflict)
   // The finger brush and "Remove word" (brush plan 3.1): the flag `mark_brush`, on top of mark features being available.
   const brush = available && user?.flags?.mark_brush === 'on'
+  // Images, the embedded post and requests in mark mode (docs/plans/mark-media.md 3.1): the flag `mark_media`, on top of mark features.
+  const media = available && user?.flags?.mark_media === 'on'
 
   // A conflict that opens puts the screen back in edit mode (state adjusted while rendering, not in an effect).
   const [wasConflict, setWasConflict] = useState(inConflict)
@@ -79,5 +81,5 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
     setKindState(next)
   }
 
-  return { available, brush, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
+  return { available, brush, media, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
 }

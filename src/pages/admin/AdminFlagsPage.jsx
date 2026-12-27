@@ -32,7 +32,7 @@ const MARKS = SHARE_VIEWS
 const MARK_BRUSH = SHARE_VIEWS
 
 // The flags with the short labels Off and On: their choices sit in one row.
-const OFF_ON = ['share_views', 'marks', 'mark_brush', 'slim_header', 'writing_rules']
+const OFF_ON = ['share_views', 'marks', 'mark_brush', 'mark_media', 'slim_header', 'writing_rules']
 // The MCP write tools draw a card after each save, or only the one card get_draft shows at the end (#984).
 const WRITE_CARD = [
   { value: 'get_draft_only', label: 'One card, at the end' },
@@ -151,6 +151,11 @@ export default function AdminFlagsPage() {
       {flagOf(state.flags, 'mark_brush') && (
         <Section title="Mark brush" headingLevel={2} description="Mark mode: swipe across words to mark them, and remove one word from a mark.">
           <FlagControls flags={state.flags} name="mark_brush" legend="Mark brush" options={MARK_BRUSH} choose={choose('mark_brush')} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'mark_media') && (
+        <Section title="Mark media" headingLevel={2} description="Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.">
+          <FlagControls flags={state.flags} name="mark_media" legend="Mark media" options={SHARE_VIEWS} choose={choose('mark_media')} />
         </Section>
       )}
       {flagOf(state.flags, 'slim_header') && (

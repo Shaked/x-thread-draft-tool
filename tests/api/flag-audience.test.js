@@ -75,7 +75,7 @@ describe('/api/auth/me tells each account what it gets', () => {
   })
 
   it('answers the ten flags and nothing about the audience', async () => {
-    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', slim_header: 'off', writing_rules: 'off', mcp_write_card: 'get_draft_only' })
+    expect(await me(normalCookie)).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', mark_media: 'off', slim_header: 'off', writing_rules: 'off', mcp_write_card: 'get_draft_only' })
   })
 })
 
@@ -94,7 +94,7 @@ describe('an admin viewing as a normal account (the cause of the preview cards a
     await setConfig('components', audience, 'rare')
     const user = await viewing()
     expect(user).toMatchObject({ login: 'alice', role: 'admin', view_as: { login: 'alice' } })
-    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', slim_header: 'off', writing_rules: 'off', mcp_write_card: 'get_draft_only' })
+    expect(user.flags).toEqual({ look: 'default', components: 'default', share_views: 'off', encryption: 'shadow', header: 'right', marks: 'off', mark_brush: 'off', mark_media: 'off', slim_header: 'off', writing_rules: 'off', mcp_write_card: 'get_draft_only' })
     expect(user.flags_covered).toMatchObject({ look: false, components: false })
   })
 
@@ -313,5 +313,26 @@ describe('the slim_header flag (#1022 Task 1)', () => {
     expect((await post({ name: 'slim_header', value: 'on', audience })).status).toBe(200)
     expect((await me(adminCookie)).slim_header).toBe(forAdmin)
     expect((await me(normalCookie)).slim_header).toBe(forNormal)
+  })
+})
+
+describe('the mark_media flag (docs/plans/mark-media.md section 5)', () => {
+  beforeEach(async () => {
+    await db.pg.query("delete from feature_flags where name = 'mark_media'")
+  })
+
+  it('is off for everyone, the admin too, until the admin sets it (no seed row)', async () => {
+    expect((await me(adminCookie)).mark_media).toBe('off')
+    expect((await me(normalCookie)).mark_media).toBe('off')
+    expect((await loadFlagConfig()).mark_media).toEqual({ audience: 'admin', value: 'off' })
+  })
+
+  it('follows its audience and does not touch the marks flag', async () => {
+    expect((await post({ name: 'mark_media', value: 'on', audience: 'admin' })).status).toBe(200)
+    expect((await me(adminCookie)).mark_media).toBe('on')
+    expect((await me(normalCookie)).mark_media).toBe('off')
+    expect((await post({ name: 'mark_media', audience: 'all' })).status).toBe(200)
+    expect((await me(normalCookie)).mark_media).toBe('on')
+    expect((await me(normalCookie)).marks).toBe('off')
   })
 })

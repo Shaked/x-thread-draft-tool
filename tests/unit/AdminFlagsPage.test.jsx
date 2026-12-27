@@ -213,8 +213,9 @@ describe('admin feature flags page', () => {
 
   it.each([
     ['slim_header', 'Slim editor header'],
-    ['writing_rules', 'Writing rules']
-  ])('sets the %s flag from the %s section (#1022, #1053)', async (name, title) => {
+    ['writing_rules', 'Writing rules'],
+    ['mark_media', 'Mark media']
+  ])('sets the %s flag from the %s section (#1022, #1053, #1147)', async (name, title) => {
     let value = 'off'
     const fetchMock = vi.fn(async (url, init = {}) => {
       if (init.method === 'POST') value = JSON.parse(init.body).value

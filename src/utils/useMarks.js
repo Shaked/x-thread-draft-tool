@@ -232,7 +232,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   // The server's answer to a change. The range is taken only from the dialog's own change (`range`): a grow tap may have come since a PATCH left.
   const settle = (queue, saved, range = false) => {
     confirmed.current.set(saved.id, saved)
-    const next = { kind: saved.kind, note: saved.note, updated_at: saved.updated_at, ...(range && { start: saved.start, end: saved.end, quote: saved.quote }) }
+    const next = { kind: saved.kind, note: saved.note, updated_at: saved.updated_at, ...('options' in saved && { options: saved.options }), ...(range && { start: saved.start, end: saved.end, quote: saved.quote }) }
     setList((marks) => marks.map((mark) => (mark.id === queue.id ? { ...mark, ...next } : mark)))
   }
 
