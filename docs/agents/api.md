@@ -268,13 +268,18 @@ The owner marks words of a draft (mostly in the browser) to say what an AI app s
 # The ETag is the version and a hash of the marks: send it as If-None-Match to get 304 with no body when nothing changed.
 curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
 # → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
-# Mark: { id, post_id, post_index, kind, quote, note, start, end, status, created_at, updated_at }
+# Mark: { id, post_id, post_index, target, kind, quote, note, start, end, image_index?, options, status, created_at, updated_at }
 
 # Add a mark (the browser does this for the owner; a client may too). 201 { mark }. The quote must be in the post.
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"post_id":"p1","start":6,"end":11,"quote":"brave","kind":"hebrew","note":"optional"}'
+# A mark on an image (its address as the post holds it), the embedded post, or a whole post: no start, end or quote.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"post_id":"p1","target":"image","image":"https://example.com/a.png","kind":"remove"}'
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"post_id":"p1","target":"post","kind":"diagram","note":"draft, review, post","options":{"language":"he","direction":"rtl"}}'
 
-# Change a mark: kind and/or note, or start, end and quote together. 200 { mark }; 404 "This mark was already cleared."
+# Change a mark: kind, note and (a diagram) options, or start, end and quote together (words only). 200 { mark }; 404 "This mark was already cleared."
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/marks/MARK_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"kind":"note","note":"say it twice"}'
 
 # Clear marks after you fixed the text: 1 to 100 ids. Idempotent. Works with marks off and on a locked or published draft.
@@ -282,7 +287,7 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Beare
 # → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
 ```
 
-`kind` is one of five. A mark's note is the owner's own request for that text; a `note` mark always has one.
+`target` says what a mark points at: `text` (words, the default), `image`, `embed` (the post's embedded post) or `post` (the whole post). `kind` must fit the target (the table below). A mark's note is the owner's own request; a `note` mark always has one.
 
 | Kind | Underline | What it asks for (English) | מה זה מבקש (עברית) |
 |---|---|---|---|
@@ -291,6 +296,16 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Beare
 | `shorter` | dashed | Make it shorter: fewer words, the same meaning. | לקצר: פחות מילים, אותה משמעות. |
 | `clearer` | dotted | Make it clearer: a reader should get it on the first read. | להבהיר: שקורא יבין את זה בקריאה הראשונה. |
 | `note` | double | Do what the user's note says for this text. | לעשות מה שכתוב בהערה של המשתמש לגבי הטקסט הזה. |
+| `remove` | (image, embed) | Remove it: take the marked image or embedded post out of the post. Keep the text. | להסיר: להוציא מהפוסט את התמונה או את הפוסט המוטמע שסומנו. לא לגעת בטקסט. |
+| `add_image` | (post) | Add an image: this post needs one. Find or make an image that shows what the post says and add it to the post (at most 4). | להוסיף תמונה: לפוסט הזה חסרה תמונה. למצוא או ליצור תמונה שמראה את מה שהפוסט אומר ולהוסיף אותה לפוסט (עד 4). |
+| `add_embed` | (post) | Embed a post: this post should quote a post from X. Find that post and set it as the embedded post. | להטמיע פוסט: הפוסט הזה צריך לצטט פוסט מאקס. למצוא את הפוסט ולהגדיר אותו כפוסט המוטמע. |
+| `find_mine` | (post) | Find in my X posts: search the author's own earlier posts on X for one that fits here, then embed it or reuse its words, as the note says. | לחפש בפוסטים שלי: לחפש בפוסטים הקודמים של הכותב באקס פוסט שמתאים כאן, ואז להטמיע אותו או להשתמש במילים שלו. |
+| `diagram` | (post, image) | Make a diagram of the steps the note gives, with its words in the language and its flow in the direction of `options`, and add it as an image; on a marked image it takes its place. | ליצור תרשים של השלבים שבהערה, עם המילים בשפה ועם הזרימה בכיוון שנבחרו, ולהוסיף אותו כתמונה; על תמונה מסומנת הוא בא במקומה. |
+
+The first five kinds mark words (`text`); `note` also fits every other target. `kinds` in the answer has the full text of each kind present.
+
+- A mark that is not on words has `start` and `end` `null`, and the server sets its `quote`: the image's address (`image`, with `image_index`, its place from 1), the embedded post's link (`embed`) or empty (`post`). Its `status` is `ok`, or `stale` once the post no longer holds that image or that embedded post (`image_index` is then `null`). Creating one for an image or embed that is not in the post is `409` with `{"code":"stale_media"}`.
+- `options` is for a `diagram` mark only: `{ "language": "post" | "he" | "en", "direction": "reading" | "rtl" | "ltr" | "ttb" }`, defaults `post` and `reading`; `null` for every other mark.
 
 - `start` and `end` are UTF-16 code units of the post text as it is now (a JavaScript string index; an emoji counts as 2). `quote` is the marked text. The server stores the offsets it was sent and re-anchors on every read, so `status` says what the text looks like now: `ok` (the quote is at `start`..`end`), `moved` (the text changed and the quote is now at `start`..`end`, the occurrence nearest the old place), `stale` (the quote is not in the post any more: decide from the note, then clear the mark) or `gone` (the post was removed; `post_index` is `null`).
 - On a write, `start`, `end` and `quote` that do not match the post text are moved to where the quote is found, and a quote that is not in the post is `409` with `{"code":"stale_text"}`. Other errors: `400` (shape, kind, lengths, a `note` mark with no note, a text that looks sealed), `404` (draft, post, mark), `409` for a locked draft (`locked`), a published draft, or a draft with 100 marks (`too_many`).
