@@ -327,7 +327,7 @@ curl -s -X POST $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN" -H 'Conte
 # 201 { marker }; 409 {"code":"marker_exists"} for a label in use, {"code":"too_many"} at 20.
 curl -s -X PATCH $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"label":"Source please"}'
 curl -s -X DELETE $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN"   # marks that use it keep its words
-# Suggest markers: Jev reads the notes of the newest 60 marks (kept since the flag was on, and open) and answers which candidates they ask for.
+# Suggest markers: Jev reads the newest 60 notes of marks (kept since the flag was on, and open; marks without a note do not count) and answers which candidates they ask for.
 # The notes are sent to TypeSafe. Counts toward the daily Jev limit; 503 {"code":"judge_off"} without the judge.
 curl -s -X POST $BASE/api/mark-kinds/suggest -H "Authorization: Bearer $TOKEN"
 # → { "marks", "scanned", "kinds_used": [{ kind, label, count }], "suggestions": [{ key, label, ask, targets, matches, examples }], "unmatched" }

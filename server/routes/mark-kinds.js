@@ -31,10 +31,12 @@ const READ_MARKERS = `select ${FLAG} as flag,
   coalesce((select jsonb_agg(${MARKER_COLUMNS} order by k.position, k.created_at, k.id) from custom_mark_kinds k where k.user_id = $1 and k.removed_at is null), '[]'::jsonb) as markers`
 // Held for the whole change, so two adds sent together cannot pass the limit or take one label twice.
 const LOCK_USER = `select ${FLAG} as flag from users o where o.id = $1 for no key update`
-// What a scan reads: the newest notes of cleared marks (mark_history) and the notes of open marks, with the markers they may use.
+// What a scan reads: the kinds of the newest cleared marks (mark_history), the newest notes of cleared marks apart from them, so marks
+// without a note do not hide older notes, and the open marks, with the markers they may use.
 const READ_NOTES = `select ${FLAG} as flag,
-  coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'draft_id', h.draft_id, 'kind', h.kind, 'note', h.note, 'at', h.resolved_at))
-    from (select * from mark_history where user_id = $1 order by resolved_at desc, id limit 500) h), '[]'::jsonb) as history,
+  coalesce((select jsonb_agg(h.kind) from (select kind from mark_history where user_id = $1 order by resolved_at desc, id limit 500) h), '[]'::jsonb) as history,
+  coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'draft_id', h.draft_id, 'note', h.note, 'at', h.resolved_at))
+    from (select * from mark_history where user_id = $1 and note <> '' order by resolved_at desc, id limit ${MAX_NOTES}) h), '[]'::jsonb) as history_notes,
   coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'draft_id', m.draft_id, 'kind', m.kind, 'note', m.note, 'at', m.updated_at))
     from draft_marks m where m.user_id = $1), '[]'::jsonb) as open,
   coalesce((select jsonb_agg(${MARKER_COLUMNS}) from custom_mark_kinds k where k.user_id = $1), '[]'::jsonb) as markers`
@@ -225,16 +227,16 @@ async function suggestMarkers({ request }) {
   const session = await markersSession(request)
   const { rows } = await query(READ_NOTES, [session.uid])
   refuseUnlessOn(rows[0])
-  const marks = [...rows[0].history, ...rows[0].open]
+  const kinds = [...rows[0].history, ...rows[0].open.map((mark) => mark.kind)]
   const markers = new Map((await openMarkers(session, rows[0].markers)).map((one) => [one.id, one]))
   const counts = new Map()
-  for (const { kind } of marks) counts.set(kind, (counts.get(kind) ?? 0) + 1)
+  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1)
   const kindsUsed = [...counts].map(([kind, count]) => ({ kind, label: labelOf(kind, markers), count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-  const newest = marks.filter((mark) => mark.note !== '').sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, MAX_NOTES)
+  const newest = [...rows[0].history_notes, ...rows[0].open].filter((mark) => mark.note !== '').sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, MAX_NOTES)
   const notes = (await readValues(session, newest.map((mark) => [mark.note, noteWhere(session, mark)]))).filter((note) => note.trim() !== '')
   const taken = new Set([...markers.values()].filter((one) => !one.removed).map((one) => one.from))
   const candidates = MARKER_CANDIDATES.filter((one) => !taken.has(one.key))
-  const result = { marks: marks.length, scanned: notes.length, kinds_used: kindsUsed, suggestions: [], unmatched: notes.length }
+  const result = { marks: kinds.length, scanned: notes.length, kinds_used: kindsUsed, suggestions: [], unmatched: notes.length }
   if (notes.length === 0 || candidates.length === 0) return json(result)
   const answers = await judge({
     threads: notes.map((text) => [{ text }]),

@@ -165,6 +165,22 @@ describe('Suggest markers', () => {
     expect((await db.pg.query('select count(*)::int as n from judge_calls')).rows[0].n).toBeGreaterThan(0)
   })
 
+  it('still reads older notes when the newest 500 cleared marks have none', async () => {
+    const marks = []
+    for (const note of ['where is this from? [source]', 'link the study [source]']) marks.push(await made(body('p1', 'brave', { kind: 'note', note })))
+    expect((await resolve(marks.map((mark) => mark.id))).status).toBe(200)
+    const [kept] = await history()
+    await db.pg.query(
+      `insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, resolved_at)
+        select gen_random_uuid(), $1, $2, 'shorter', 'text', '', now(), now() + interval '1 hour' from generate_series(1, 500)`,
+      [kept.user_id, kept.draft_id]
+    )
+    const answer = await send('/mark-kinds/suggest', { method: 'POST' })
+    expect(answer).toMatchObject({ status: 200, marks: 500, scanned: 2, unmatched: 0 })
+    expect(answer.kinds_used).toEqual([{ kind: 'shorter', label: 'Make it shorter', count: 500 }])
+    expect(answer.suggestions.map((one) => one.key)).toEqual(['source'])
+  })
+
   it('stops suggesting a candidate once it is a marker, and needs no judge when there is no note', async () => {
     expect(await send('/mark-kinds/suggest', { method: 'POST' })).toMatchObject({ status: 200, scanned: 0, suggestions: [] })
     expect(asked).toEqual([])
