@@ -13,12 +13,13 @@ export function displayImageUrl(url) {
 }
 
 /**
- * The `src` of an <img> for an image of a draft: displayImageUrl, only for an https, app, data image or blob address (no picture otherwise),
- * with quotes and angle brackets percent-encoded as a browser would. A draft that comes back in a save conflict is read from the error.
+ * The `src` of an <img> for an image of a draft: displayImageUrl, only for an https, app, data image or blob address, or the local
+ * image store of `npm run dev:api` (no picture otherwise), with quotes and angle brackets percent-encoded as a browser would. A draft
+ * that comes back in a save conflict is read from the error.
  */
 export function imageSrcOf(url) {
   const shown = displayImageUrl(url)
-  if (typeof shown !== 'string' || !/^(?:https:\/\/|\/api\/images\/|data:image\/|blob:)/.test(shown)) return undefined
+  if (typeof shown !== 'string' || !/^(?:https:\/\/|\/api\/images\/|data:image\/|blob:|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/dev-blob\/)/.test(shown)) return undefined
   return shown.replace(/["'<>]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
