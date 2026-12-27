@@ -4,7 +4,7 @@ import Inline from '../ui/Inline'
 import LoadBoundary from '../ui/LoadBoundary'
 import Stack from '../ui/Stack'
 import { imageUrlOf } from '../utils/clipboard'
-import { displayImageUrl } from '../utils/image-src'
+import { imageSrcOf } from '../utils/image-src'
 import { kindsFor } from '../utils/markKinds'
 import { useKinds } from '../utils/customKinds'
 import { useMarksContext } from '../utils/marksContext'
@@ -27,7 +27,7 @@ function ImageButton({ url, number, postNumber, marks, onOpen }) {
   const label = latest ? `Image ${number} of post ${postNumber}, marked: ${kindOf(latest.kind)?.label ?? latest.kind}` : `Mark image ${number} of post ${postNumber}`
   return (
     <button type="button" className={`mark-media__image${latest ? ' mark-media__image--marked' : ''}`} aria-haspopup="dialog" aria-label={label} onClick={() => onOpen(latest)}>
-      <img className="mark-media__picture" src={displayImageUrl(url)} alt="" loading="lazy" decoding="async" />
+      <img className="mark-media__picture" src={imageSrcOf(url)} alt="" loading="lazy" decoding="async" />
       {latest && (
         <span className="mark-media__tag" aria-hidden="true">
           {kindOf(latest.kind)?.short ?? latest.kind}
