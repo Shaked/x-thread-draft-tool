@@ -57,6 +57,8 @@
   --color-mark-clearer-line: light-dark(#c2410c, #fb923c);
   --color-mark-note: light-dark(#fbcfe8, #4a1035);
   --color-mark-note-line: light-dark(#be185d, #f472b6);
+  --color-mark-custom: light-dark(#a5f3fc, #0b3a44);
+  --color-mark-custom-line: light-dark(#0e7490, #22d3ee);
 
   /* Colour: on dark photo overlays (image carousel). Same in both themes. */
   --color-overlay: #000000b3;

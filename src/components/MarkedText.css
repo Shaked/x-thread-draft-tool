@@ -62,3 +62,11 @@
   text-decoration-color: var(--color-mark-note-line);
   text-decoration-style: double;
 }
+
+/* Every marker of the account (#1148): one colour, and a line over the words as well as under them. */
+.mark--custom {
+  background-color: var(--color-mark-custom);
+  text-decoration-color: var(--color-mark-custom-line);
+  text-decoration-line: underline overline;
+  text-decoration-style: solid;
+}

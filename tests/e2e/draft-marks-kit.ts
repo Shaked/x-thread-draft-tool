@@ -47,7 +47,7 @@ async function adminSession() {
   return cookie!
 }
 
-type FlagName = 'marks' | 'mark_brush' | 'mark_media' | 'slim_header'
+type FlagName = 'marks' | 'mark_brush' | 'mark_media' | 'mark_kinds' | 'slim_header'
 export async function setNamedFlag(name: FlagName, value: 'on' | 'off') {
   const cookie = await adminSession()
   const set = await api.post('/api/admin/flags', { data: { name, value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })

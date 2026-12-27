@@ -75,6 +75,19 @@ describe('AppMenu', () => {
     expect(screen.queryByRole('link', { name: 'Writing rules' })).toBeNull()
   })
 
+  it('lists Markers only for an account with the flags marks and mark_kinds on (#1148)', async () => {
+    const user = userEvent.setup()
+    renderMenu({ login: 'bob', flags: { marks: 'on', mark_kinds: 'on' } })
+    await user.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('link', { name: 'Markers' })).toHaveAttribute('href', '/settings/markers')
+    for (const flags of [{ marks: 'on', mark_kinds: 'off' }, { marks: 'off', mark_kinds: 'on' }]) {
+      cleanup()
+      renderMenu({ login: 'bob', flags })
+      await user.click(screen.getByRole('button', { name: 'Menu' }))
+      expect(screen.queryByRole('link', { name: 'Markers' })).toBeNull()
+    }
+  })
+
   // The app menu has one admin entry, "Admin" to /admin; the changelog and the rest live inside /admin (#551).
   it('gives the admin exactly one admin link, Admin to /admin, and no Changelog link', async () => {
     const user = userEvent.setup()

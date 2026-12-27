@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { isLockedDraft } from './lockedDrafts'
-import { TEXT_KIND_IDS } from './markKinds'
+import { TEXT_KIND_IDS, isCustomKind } from './markKinds'
+import { useCustomKinds, useLoadMarkers } from './customKinds'
 
 // The editor's mode (docs/plans/draft-marks.md 3.1): `edit` or `mark`, and the colour chosen in mark mode. Both are remembered on this device.
 export const MODE_KEY = 'xt-draft-mode'
@@ -41,12 +42,19 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   const available = marksAvailable({ user, draft, published, fromCache })
   const [mode, setMode] = useState(() => (readStored(MODE_KEY) === 'mark' ? 'mark' : 'edit'))
   const [entering, setEntering] = useState(false)
-  const [kind, setKindState] = useState(() => (TEXT_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))
+  const [kind, setKindState] = useState(() => {
+    const stored = readStored(KIND_KEY)
+    return TEXT_KIND_IDS.includes(stored) || isCustomKind(stored) ? stored : FIRST_KIND
+  })
   const inConflict = Boolean(conflict)
   // The finger brush and "Remove word" (brush plan 3.1): the flag `mark_brush`, on top of mark features being available.
   const brush = available && user?.flags?.mark_brush === 'on'
   // Images, the embedded post and requests in mark mode (docs/plans/mark-media.md 3.1): the flag `mark_media`, on top of mark features.
   const media = available && user?.flags?.mark_media === 'on'
+  // The account's markers (docs/plans/mark-kinds.md 3.2): the flag `mark_kinds`. A chosen marker that is gone falls back to the first colour.
+  useLoadMarkers(available && user?.flags?.mark_kinds === 'on')
+  const custom = useCustomKinds()
+  const textKinds = [...TEXT_KIND_IDS, ...custom.filter((one) => one.targets.includes('text')).map((one) => one.id)]
 
   // A conflict that opens puts the screen back in edit mode (state adjusted while rendering, not in an effect).
   const [wasConflict, setWasConflict] = useState(inConflict)
@@ -76,10 +84,10 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   }
 
   function setKind(next) {
-    if (!TEXT_KIND_IDS.includes(next)) return
+    if (!textKinds.includes(next)) return
     writeStored(KIND_KEY, next)
     setKindState(next)
   }
 
-  return { available, brush, media, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
+  return { available, brush, media, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind: textKinds.includes(kind) ? kind : FIRST_KIND, setKind }
 }

@@ -7,7 +7,7 @@ import Dialog from '../ui/Dialog'
 import IconButton from '../ui/IconButton'
 import Section from '../ui/Section'
 import Stack from '../ui/Stack'
-import { hasWritingRules, isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
+import { hasMarkers, hasWritingRules, isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
 import { signOut } from './LogoutButton'
 import ThemeSetting from './ThemeSetting'
 import './AppMenu.css'
@@ -55,6 +55,11 @@ export default function AppMenu({ side = 'end' }) {
               {hasWritingRules(user) && (
                 <Button variant="ghost" fullWidth to="/settings/rules" onClick={close}>
                   Writing rules
+                </Button>
+              )}
+              {hasMarkers(user) && (
+                <Button variant="ghost" fullWidth to="/settings/markers" onClick={close}>
+                  Markers
                 </Button>
               )}
             </Stack>

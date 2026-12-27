@@ -5,7 +5,8 @@ import LoadBoundary from '../ui/LoadBoundary'
 import Stack from '../ui/Stack'
 import { imageUrlOf } from '../utils/clipboard'
 import { displayImageUrl } from '../utils/image-src'
-import { kindsFor, markKindOf } from '../utils/markKinds'
+import { kindsFor } from '../utils/markKinds'
+import { useKinds } from '../utils/customKinds'
 import { useMarksContext } from '../utils/marksContext'
 import './MarkMedia.css'
 
@@ -21,14 +22,15 @@ const marksOn = (marks, postId, target, quote) => marks.filter((mark) => mark.po
 
 // One image as a button: a tap opens its mark (the newest one) or a new one. The kind's short label shows on a marked image.
 function ImageButton({ url, number, postNumber, marks, onOpen }) {
+  const { kindOf } = useKinds()
   const latest = marks.at(-1)
-  const label = latest ? `Image ${number} of post ${postNumber}, marked: ${markKindOf(latest.kind)?.label ?? latest.kind}` : `Mark image ${number} of post ${postNumber}`
+  const label = latest ? `Image ${number} of post ${postNumber}, marked: ${kindOf(latest.kind)?.label ?? latest.kind}` : `Mark image ${number} of post ${postNumber}`
   return (
     <button type="button" className={`mark-media__image${latest ? ' mark-media__image--marked' : ''}`} aria-haspopup="dialog" aria-label={label} onClick={() => onOpen(latest)}>
       <img className="mark-media__picture" src={displayImageUrl(url)} alt="" loading="lazy" decoding="async" />
       {latest && (
         <span className="mark-media__tag" aria-hidden="true">
-          {markKindOf(latest.kind)?.short ?? latest.kind}
+          {kindOf(latest.kind)?.short ?? latest.kind}
         </span>
       )}
     </button>

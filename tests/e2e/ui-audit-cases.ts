@@ -26,7 +26,7 @@ const OUT = path.join('test-results', 'ui-audit')
 // Pages under audit. A page joins when its migration PR lands (plan section 5, rules for every migration PR).
 // `drafts` are seeded for that page's user (the draft list with rows, one Hebrew title for the RTL pass).
 // skin and kit: 'rare' (the Rare UI look and components) is the admin's opt-in (#406); nothing else is seeded, so every other case is the purple look.
-export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; wait?: string; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean }[] = [
+export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; wait?: string; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean; markers?: boolean }[] = [
   { name: 'about', path: '/about' },
   // The "Viewing as" bar (#291): the admin views as another user, read-only.
   { name: 'view-as-bar', path: '/', viewAs: true },
@@ -135,7 +135,9 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   // The writing rules (flag writing_rules, #1053): the list, and the form of a rule with examples.
   { name: 'rules', path: '/settings/rules', rules: true, wait: '.ui-switch' },
   { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' },
-  { name: 'rule-preset', path: '/settings/rules/preset', rules: true, wait: '.ui-checkbox' }
+  { name: 'rule-preset', path: '/settings/rules/preset', rules: true, wait: '.ui-checkbox' },
+  // The markers (flag mark_kinds, #1148): the form and a list with one marker in Hebrew.
+  { name: 'markers', path: '/settings/markers', markers: true, wait: '.ui-list-item' }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.
@@ -242,7 +244,7 @@ const DELIVERY_EVENTS = {
 // another origin, and no audited page has one.
 const audit = (page: Page) => new AxeBuilder({ page }).setLegacyMode()
 
-async function openPage(browser: Browser, request: APIRequestContext, pagePath: string, c: (typeof CASES)[number], extra: { heading?: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean } = {}) {
+async function openPage(browser: Browser, request: APIRequestContext, pagePath: string, c: (typeof CASES)[number], extra: { heading?: string; drafts?: Seed[]; menu?: boolean; skin?: 'rare'; kit?: 'rare'; signedOut?: boolean; noHeading?: boolean; viewAs?: boolean; rules?: boolean; markers?: boolean } = {}) {
   const phone = c.width < 800
   const context: BrowserContext = await browser.newContext({
     viewport: { width: c.width, height: phone ? 844 : 800 },
@@ -268,6 +270,16 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
         const body = await res.json()
         return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, writing_rules: 'on' } } } })
       })
+    }
+    // The same for the markers (#1148): the flags marks and mark_kinds on, and one marker of the account.
+    if (extra.markers && new URL(route.request().url()).pathname === '/api/auth/me') {
+      return route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } }).then(async (res) => {
+        const body = await res.json()
+        return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, marks: 'on', mark_kinds: 'on' } } } })
+      })
+    }
+    if (extra.markers && new URL(route.request().url()).pathname === '/api/mark-kinds') {
+      return route.fulfill({ json: { markers: [{ id: 'custom:11111111-1111-4111-8111-111111111111', label: 'צריך מקור', ask: 'להוסיף קישור למחקר שהמספר הזה בא ממנו.', targets: ['text', 'post'], from: null, removed: false }], candidates: [], limit: 20 } })
     }
     if (extra.rules && new URL(route.request().url()).pathname === '/api/writing-rules') {
       const rules = defaultRules().map((rule) => ({ ...rule, changed: true }))
@@ -448,7 +460,7 @@ export function registerPageAudit(pages: typeof MIGRATED) {
   for (const pageInfo of pages) {
     for (const c of CASES) {
       test(`${pageInfo.name} at ${c.name}`, async ({ browser, request }) => {
-        const { context, page } = await openPage(browser, request, pageInfo.path, c, { drafts: pageInfo.drafts, menu: pageInfo.menu, skin: pageInfo.skin, kit: pageInfo.kit, signedOut: pageInfo.signedOut, noHeading: pageInfo.noHeading, viewAs: pageInfo.viewAs, rules: pageInfo.rules })
+        const { context, page } = await openPage(browser, request, pageInfo.path, c, { drafts: pageInfo.drafts, menu: pageInfo.menu, skin: pageInfo.skin, kit: pageInfo.kit, signedOut: pageInfo.signedOut, noHeading: pageInfo.noHeading, viewAs: pageInfo.viewAs, rules: pageInfo.rules, markers: pageInfo.markers })
         try {
           if (pageInfo.wait) await expect(page.locator(pageInfo.wait).first()).toBeVisible()
           // No horizontal scroll (plan: scrollWidth <= innerWidth).
