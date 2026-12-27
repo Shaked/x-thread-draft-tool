@@ -112,11 +112,32 @@ export const MARK_KINDS = [
 
 export const MARK_KIND_IDS = MARK_KINDS.map((kind) => kind.id)
 
-/** The kind with this id, or undefined. */
-export const markKindOf = (id) => MARK_KINDS.find((kind) => kind.id === id)
+// A marker of the account (#1148, docs/plans/mark-kinds.md section 2) is a kind too: its id is `custom:<marker id>`, the server checks it
+// against the account's markers, and the browser reads them from GET /api/mark-kinds. `custom` is a list of kindOfMarker results.
+const CUSTOM_PREFIX = 'custom:'
+const CUSTOM_ID = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The kinds a mark on `target` can have, in table order. */
-export const kindsFor = (target) => MARK_KINDS.filter((kind) => kind.targets.includes(target))
+export const isCustomKind = (id) => typeof id === 'string' && CUSTOM_ID.test(id)
+export const customKindId = (markerId) => `${CUSTOM_PREFIX}${markerId}`
+export const markerIdOf = (kind) => kind.slice(CUSTOM_PREFIX.length).toLowerCase()
+
+/** A marker ({ id, label, ask, targets }) as a kind of this table: every marker has the one colour and underline of `custom`. */
+export const kindOfMarker = (marker) => ({ id: marker.id, label: marker.label, short: marker.label, underline: 'custom', targets: marker.targets, en: marker.ask, he: marker.ask, labelHe: marker.label, custom: true })
+
+/** The CSS name of a kind's colour: its id, or `custom` for a marker. */
+export const kindClassOf = (id) => (isCustomKind(id) ? 'custom' : id)
+
+/** The sample a swatch or a list row draws: "Aa", or for a marker the first letters of its first two words, so markers differ by more than the label. */
+export const sampleOf = (kind) => (kind?.custom ? kind.label.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase() || 'Aa' : 'Aa')
+
+/** SwatchPicker options for kinds: `{ value, label, sample }`. */
+export const swatchOptions = (kinds) => kinds.map((kind) => ({ value: kind.id, label: kind.label, sample: sampleOf(kind) }))
+
+/** The kind with this id, or undefined. */
+export const markKindOf = (id, custom = []) => MARK_KINDS.find((kind) => kind.id === id) ?? custom.find((kind) => kind.id === id)
+
+/** The kinds a mark on `target` can have, in table order, then the account's markers for it. */
+export const kindsFor = (target, custom = []) => [...MARK_KINDS, ...custom].filter((kind) => kind.targets.includes(target))
 
 /** The kinds drawn on words: the swatches of mark mode and of the mark dialog. */
 export const TEXT_KIND_IDS = kindsFor('text').map((kind) => kind.id)

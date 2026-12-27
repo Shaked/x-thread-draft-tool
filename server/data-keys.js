@@ -82,7 +82,7 @@ async function keysFor(session, numbers, run) {
 function refusal(error, session, owner = 'draft') {
   if (!(error instanceof DataCryptoError)) return error
   logError(`[data-keys] a value of user ${session.uid} did not read: ${error.message}`, error)
-  return new HttpError(error.status, error.status === 503 ? `${owner === 'rule' ? 'Rules' : 'Drafts'} are briefly unavailable` : `This ${owner} could not be opened`)
+  return new HttpError(error.status, error.status === 503 ? `${owner === 'rule' ? 'Rules' : owner === 'marker' ? 'Markers' : 'Drafts'} are briefly unavailable` : `This ${owner} could not be opened`)
 }
 
 /**

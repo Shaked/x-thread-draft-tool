@@ -127,7 +127,7 @@ describe('lock an existing draft (#400)', () => {
     expect(await draftState(id)).toEqual(locked)
   })
 
-  it('locking deletes the marks of the draft (their quote and note are text the server could read); a lock that is refused keeps them; unlocking makes none (docs/plans/draft-marks.md I4)', async () => {
+  it('locking deletes the marks of the draft and their kept notes (their quote and note are text the server could read); a lock that is refused keeps them; unlocking makes none (docs/plans/draft-marks.md I4)', async () => {
     const { id } = await plainDraftWithHistory()
     const other = (await (await call('/drafts', { method: 'POST', body: { title: 'Other', posts: [{ id: 'a', text: 'Other text' }] } })).json()).draft.id
     const addMark = (draftId, quote, note) =>
@@ -135,6 +135,10 @@ describe('lock an existing draft (#400)', () => {
     const marksOf = async (draftId) => (await db.pg.query('select quote, note from draft_marks where draft_id = $1', [draftId])).rows
     await addMark(id, `${MARK} quote`, `${MARK_HE} note`)
     await addMark(other, 'kept', 'kept too')
+    // The kept note of a cleared mark (#1148, mark_history) goes with the lock too.
+    const keep = (draftId, note) => db.pg.query("insert into mark_history (id, user_id, draft_id, kind, note, created_at) values (gen_random_uuid(), $1, $2, 'note', $3, now())", [carol.id, draftId, note])
+    await keep(id, `${MARK} kept note`)
+    await keep(other, 'kept history')
     expect(await allTables()).toContain(MARK_HE) // a control: the marks hold the marker
 
     // A refused lock (a stale version) rolls the whole swap back, the marks with it.
@@ -147,6 +151,7 @@ describe('lock an existing draft (#400)', () => {
     expect(await marksOf(id)).toEqual([])
     expect(await allTables()).not.toContain(MARK_HE)
     expect(await marksOf(other)).toEqual([{ quote: 'kept', note: 'kept too' }]) // another draft is not touched
+    expect((await db.pg.query('select draft_id, note from mark_history')).rows).toEqual([{ draft_id: other, note: 'kept history' }])
 
     await swapDraft(id, false, key)
     expect(await marksOf(id)).toEqual([])

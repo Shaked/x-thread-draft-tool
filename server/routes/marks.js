@@ -13,7 +13,8 @@ import { redactForViewAs } from '../view-as-redact.js'
 import { canonicalId, openDraft, readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
-import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_TARGETS, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
+import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_TARGETS, isCustomKind, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
+import { checkMarkerKind, markersOf } from './mark-kinds.js'
 import { anchorMark, marksOf } from '../../src/utils/markAnchor.js'
 import { PUBLISHED_ERROR, POST_NOT_FOUND } from './draft-edits.js'
 import { isUuid, notFound, notSealedLooking } from './drafts.js'
@@ -49,8 +50,15 @@ export const MARKS_COLUMNS = `${FLAG},
 const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS}
   from drafts d where d.id = $1 and d.user_id = $2`
 // Resolve: the owner check, the delete and the count of what is left, in one statement. The count sees the rows from before the delete.
-const RESOLVE_MARKS = `with owned as (select id from drafts where id = $1 and user_id = $2),
-  removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid) returning m.id)
+// With the owner's `mark_kinds` flag on, each cleared mark's kind, target and note (sealed as it was) go to mark_history, which "Suggest
+// markers" reads (server/routes/mark-kinds.js): a mark that is cleared is gone from draft_marks.
+const RESOLVE_MARKS = `with owned as (select d.id, (select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = d.user_id) as kinds_flag
+    from drafts d where d.id = $1 and d.user_id = $2),
+  removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid)
+    returning m.id, m.user_id, m.draft_id, m.kind, m.target, m.note, m.created_at),
+  kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at)
+    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at from removed r, owned o where o.kinds_flag = 'on'
+    on conflict (id) do nothing)
   select (select count(*)::int from owned) as found,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
          (select count(*)::int from draft_marks m where m.draft_id = $1 and m.user_id = $2) - (select count(*)::int from removed) as open`
@@ -65,7 +73,9 @@ function checkedBody(body) {
   return body
 }
 
+/** A fixed kind for `target`, or a marker id (`custom:<id>`), which the transaction checks against the account (checkMarkerKind). */
 function checkedKind(kind, target) {
+  if (isCustomKind(kind)) return kind.toLowerCase()
   const allowed = kindsFor(target).map((one) => one.id)
   if (typeof kind !== 'string' || !allowed.includes(kind)) throw bad(`kind must be one of ${allowed.join(', ')} (a mark on ${TARGET_WORDS[target]})`)
   return kind
@@ -246,12 +256,16 @@ function tagOf(version, marks) {
 
 const matchesTag = (request, tag) => (request.headers.get('if-none-match') ?? '').split(',').some((one) => one.trim().replace(/^W\//, '') === tag)
 
-/** The kinds that are present in the marks, with what each asks for in both languages, so an agent reading only this route knows. */
-function kindsOf(marks) {
+/** The kinds that are present in the marks, with what each asks for in both languages, so an agent reading only this route knows. A marker
+ * of the account has the user's own label and ask in both, and `custom: true`; markers are read only when a mark uses one. */
+async function kindsOf(session, marks) {
+  const markers = await markersOf(session, marks.map((mark) => mark.kind))
   const kinds = {}
   for (const { kind } of marks) {
     const one = markKindOf(kind)
+    const marker = markers.get(kind)
     if (one) kinds[kind] = { label: one.label, label_he: one.labelHe, en: one.en, he: one.he }
+    else if (marker) kinds[kind] = { label: marker.label, label_he: marker.label, en: marker.ask, he: marker.ask, custom: true }
   }
   return kinds
 }
@@ -276,7 +290,7 @@ async function listMarks({ request, params }) {
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))
-  return json({ draft_id: stored.id, version: stored.version, marks: marks.map(shown), kinds: kindsOf(marks) }, 200, { etag: tag })
+  return json({ draft_id: stored.id, version: stored.version, marks: marks.map(shown), kinds: await kindsOf(session, marks) }, 200, { etag: tag })
 }
 
 /** POST /api/drafts/:id/marks */
@@ -289,6 +303,7 @@ async function createMark({ request, params }) {
   const id = crypto.randomUUID()
   return json({ mark: await transaction(async (q) => {
     const stored = await lockedDraft(q, params, session)
+    if (isCustomKind(mark.kind)) await checkMarkerKind(q, session, mark.kind, mark.target)
     // A separate statement, after the lock is held: under Read Committed a subquery of the locking statement keeps the snapshot from
     // before its lock wait, so two requests at 99 marks could both see 99.
     const { rows: counted } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [params.id])
@@ -321,6 +336,7 @@ async function updateMark({ request, params }) {
     const draft = await openDraft(session, stored, q)
     const [current] = await openMarks(session, params.id, [rowMark(found)], q)
     const { kind, options } = checkedAgainst(change, found.target, current)
+    if (change.kind !== undefined && kind !== current.kind && isCustomKind(kind)) await checkMarkerKind(q, session, kind, found.target)
     const range = change.range ? anchoredRange(postOf(draft, found.post_id), change.range) : null
     const next = { ...current, kind, options, note: change.note ?? current.note, ...(range ?? {}) }
     if (needsNote(next.kind, next.note)) throw bad(NOTE_NEEDED)

@@ -128,7 +128,7 @@ const TOOLS = [
       const draft = { ...owned.draft, url: editorUrl(ctx.origin, owned.draft.id) }
       if (found?.failed) return withText(json({ draft, marks_error: MARKS_ERROR }), MARKS_ERROR)
       const res = json({ draft, ...(found ? { marks: found.marks, mark_kinds: found.kinds } : {}) })
-      return found ? withText(res, marksText(found.marks)) : res
+      return found ? withText(res, marksText(found.marks, found.kinds)) : res
     }
   },
   {

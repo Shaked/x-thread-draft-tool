@@ -38,7 +38,25 @@ const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this acco
 const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has no embedded post (code stale_media); or the draft already has 100 marks (code too_many).', content: errorContent() }
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
-const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')}`
+const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} custom:<id>: a marker of the account (GET /mark-kinds), with the user's own label and ask in the kinds of GET /drafts/{id}/marks.`
+const MARK_KIND = { type: 'string', pattern: `^(${MARK_KIND_IDS.join('|')}|custom:[0-9a-f-]{36})$`, description: MARK_KIND_TEXT }
+const MARK_KINDS_OFF_RESPONSE = { description: 'Markers are not turned on for this account (code mark_kinds_off), or the caller is viewing as another user.', content: errorContent() }
+const MARKER = {
+  type: 'object',
+  description: 'A marker of the account: a mark kind with the user\'s own label and ask. Its id is the kind a mark takes.',
+  properties: {
+    id: { type: 'string', pattern: '^custom:[0-9a-f-]{36}$' },
+    label: { type: 'string', minLength: 1, maxLength: 40 },
+    ask: { type: 'string', minLength: 1, maxLength: 500, description: 'What the AI app should do with a mark of this marker.' },
+    targets: { type: 'array', items: MARK_TARGET, minItems: 1 },
+    from: { type: ['string', 'null'], description: 'The key of the suggestion it was added from, or null.' },
+    removed: { type: 'boolean' },
+    created_at: { type: 'string', format: 'date-time' },
+    updated_at: { type: 'string', format: 'date-time' }
+  }
+}
+const MARKER_INPUT = { label: { type: 'string', minLength: 1, maxLength: 40 }, ask: { type: 'string', minLength: 1, maxLength: 500 }, targets: { type: 'array', items: MARK_TARGET, minItems: 1, description: 'What a mark of this marker can be on. Default: [text].' } }
+const MARKER_ID = { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'custom:<id>, or the bare id.' }
 
 // Lists come from the format itself, so this document cannot name a value the server refuses.
 const RULE_INPUT = {
@@ -209,7 +227,7 @@ export const OPENAPI = {
           post_id: { type: 'string' },
           post_index: { type: ['integer', 'null'], minimum: 1, description: 'The 1-based place of the post in the draft; null when status is gone.' },
           target: MARK_TARGET,
-          kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT },
+          kind: MARK_KIND,
           quote: { type: 'string', maxLength: 1000, description: 'target text: the marked text. image: the image\'s address as the post holds it (remove_image and replace take it). embed: the embedded post\'s address. post: empty.' },
           note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
           start: { type: ['integer', 'null'], minimum: 0 },
@@ -419,7 +437,7 @@ export const OPENAPI = {
               user: {
                 type: ['object', 'null'],
                 properties: {
-                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, mark_media, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, mark_media, mark_kinds, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
                   flags_covered: { type: 'object', description: 'For each flag, whether its audience includes this account (#956).', additionalProperties: { type: 'boolean' } },
                   role: { type: 'string', description: 'Browser session only (#282). Absent for API token callers. While viewing as a user it stays the real session role.' },
                   view_as: {
@@ -698,7 +716,7 @@ export const OPENAPI = {
         summary: 'Add a mark (owner only; the owner usually does this in the browser). On words (target text, the default): the quote must be in the post; if the offsets point at other text, the nearest place where the quote is found is stored. On an image: image is its address as the post holds it. On the embedded post or the whole post: no start, end, quote or image. Up to 100 marks per draft. Never changes the draft version.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, target: MARK_TARGET, start: { type: 'integer', minimum: 0, description: 'Target text only, and then required.' }, end: { type: 'integer', description: 'Target text only, and then required: after start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target text only, and then required.' }, image: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target image only, and then required: the image\'s address as the post holds it.' }, kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT }, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' }, options: MARK_OPTIONS } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, target: MARK_TARGET, start: { type: 'integer', minimum: 0, description: 'Target text only, and then required.' }, end: { type: 'integer', description: 'Target text only, and then required: after start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target text only, and then required.' }, image: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target image only, and then required: the image\'s address as the post holds it.' }, kind: MARK_KIND, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' }, options: MARK_OPTIONS } } } } },
         responses: {
           ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }, '201'),
           400: BAD_REQUEST,
@@ -723,7 +741,7 @@ export const OPENAPI = {
         summary: 'Change a mark (owner only): the kind (one for the mark\'s target), the note, the options of a diagram mark, and/or the range with its quote (start, end and quote together, target text only; the quote is anchored as on POST). The target never changes. Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
         security: BEARER,
         parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: { type: 'string', enum: MARK_KIND_IDS }, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: MARK_KIND, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
         responses: {
           ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }),
           400: BAD_REQUEST,
@@ -732,6 +750,46 @@ export const OPENAPI = {
           404: { description: 'Draft not found, the post of a new range is not in the draft, or the mark was already cleared ("This mark was already cleared.").', content: errorContent() },
           409: MARK_CONFLICT
         }
+      }
+    },
+    '/mark-kinds': {
+      get: {
+        summary: 'The markers of the account (#1148): mark kinds of the user\'s own, each with a label, an ask and the targets it is for, and the candidates that Suggest markers looks for. Private to the user; removed markers are not listed.',
+        security: BEARER,
+        responses: { ...json({ type: 'object', properties: { markers: { type: 'array', items: MARKER }, candidates: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, ...MARKER_INPUT } } }, limit: { type: 'integer' } } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE }
+      },
+      post: {
+        summary: 'Add a marker (at most 20). The label is unique in the account, any case. A mark takes it as kind custom:<id>.',
+        security: BEARER,
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['label', 'ask'], properties: { ...MARKER_INPUT, from: { type: ['string', 'null'], description: 'The key of a candidate this marker comes from: Suggest markers stops suggesting it.' } } } } } },
+        responses: { 201: { description: 'Added', content: { 'application/json': { schema: { type: 'object', properties: { marker: MARKER } } } } }, 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 409: { description: 'The label is taken (code marker_exists), or the account has 20 markers (code too_many).', content: errorContent() } }
+      }
+    },
+    '/mark-kinds/suggest': {
+      post: {
+        summary: 'Suggest markers: jev reads the newest 60 notes of the user\'s marks (cleared ones, kept while the flag is on, and open ones) and answers, for each note and each candidate that is not a marker yet, whether the note asks for it. A candidate at least 2 notes ask for is suggested, with up to 3 of those notes. kinds_used counts every kept and open mark by kind. The notes are sent to TypeSafe. Counts toward the daily jev limit.',
+        security: BEARER,
+        responses: {
+          ...json({ type: 'object', properties: { marks: { type: 'integer' }, scanned: { type: 'integer', description: 'The notes jev read.' }, kinds_used: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, label: { type: 'string' }, count: { type: 'integer' } } } }, suggestions: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, ...MARKER_INPUT, matches: { type: 'integer' }, examples: { type: 'array', items: { type: 'string' } } } } }, unmatched: { type: 'integer', description: 'Notes that asked for no candidate.' } } }),
+          401: UNAUTHORIZED,
+          403: MARK_KINDS_OFF_RESPONSE,
+          ...JUDGE_FAILS
+        }
+      }
+    },
+    '/mark-kinds/{id}': {
+      patch: {
+        summary: 'Change a marker\'s label, ask or targets. Marks that use it show the new words.',
+        security: BEARER,
+        parameters: [MARKER_ID],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: MARKER_INPUT } } } },
+        responses: { ...json({ type: 'object', properties: { marker: MARKER } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND, 409: { description: 'The label is taken (code marker_exists).', content: errorContent() } }
+      },
+      delete: {
+        summary: 'Remove a marker: it leaves the list and no new mark can take it. Marks that use it keep its label and ask.',
+        security: BEARER,
+        parameters: [MARKER_ID],
+        responses: { ...json({ type: 'object', properties: { removed: { type: 'string' } } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND }
       }
     },
     '/writing-rules': {

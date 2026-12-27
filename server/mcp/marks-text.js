@@ -3,7 +3,7 @@
 // The sentences are server-written (language.js rules; the Hebrew names no tool). The quote and the note are the user's own words: each
 // line goes in as a quoted ("> ") line, byte for byte, never as raw markdown (the rule of render/markdown.js and thread-text.js).
 import { MARKDOWN_LIMIT } from './render/markdown.js'
-import { diagramText, markKindOf } from '../../src/utils/markKinds.js'
+import { diagramText, isCustomKind, markKindOf } from '../../src/utils/markKinds.js'
 
 const INTRO_EN =
   "Marks to fix: <n>. The user marked these words for you; a mark's note is the user's own request for that text. " +
@@ -25,6 +25,10 @@ const EMBED_GONE = ', the embedded post changed or was removed (הפוסט המ�
 const IMAGE_LABEL = 'Image (תמונה):'
 const EMBED_LABEL = 'Embedded post (פוסט מוטמע):'
 const DIAGRAM_LABEL = 'Diagram (תרשים):'
+// A marker of the user's own (#1148, docs/plans/mark-kinds.md 6.1): numbered here, its name and its ask quoted as the user's words.
+const CUSTOM_MEANS = (n) => `- Custom marker ${n} (סימון אישי ${n}): the user's own marker; its name and what it asks for are the user's words (סימון של המשתמש עצמו; השם והבקשה במילים שלו).`
+const CUSTOM_NAME = 'Name (שם):'
+const CUSTOM_ASK = 'Asks for (מבקש):'
 const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: fix and clear these, then call get_draft again.`
 const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
 
@@ -39,10 +43,19 @@ export const RESOLVE_FAILED =
 /** The user's text as quoted lines under a 3-space indent: every line of it starts with "> " (a line break of any kind starts a new one). */
 const quoted = (text) => String(text).split(/\r\n|\r|\n/).map((line) => (line ? `   > ${line}` : '   >'))
 
-/** The kind's UI label, its Hebrew label and what it asks for; a kind this build does not know is shown by its id. */
-function kindOf(id) {
+/** The kind's UI label, its Hebrew label and what it asks for; a kind this build does not know is shown by its id. A marker of the user
+ * (`custom` of the route's `kinds`) is "Custom marker <n>", with its name and ask as `own`, quoted where they are shown. */
+function kindOf(id, kinds = {}, numbers = new Map()) {
   const kind = markKindOf(id)
-  return { label: kind?.label ?? id, labelHe: kind?.labelHe ?? id, en: kind?.en, he: kind?.he }
+  const own = !kind && isCustomKind(id) && kinds[id]?.custom ? kinds[id] : null
+  if (own) return { id, label: `Custom marker ${numbers.get(id)}`, labelHe: `סימון אישי ${numbers.get(id)}`, own: { name: own.label, ask: own.en } }
+  return { id, label: kind?.label ?? id, labelHe: kind?.labelHe ?? id, en: kind?.en, he: kind?.he }
+}
+
+/** What a kind means, under MEANS: what a fixed kind asks for, or a marker's number with its name and ask as quoted lines. */
+function meansLines({ label, en, he, own }, numbers, id) {
+  if (own) return [CUSTOM_MEANS(numbers.get(id)), `   ${CUSTOM_NAME}`, ...quoted(own.name), `   ${CUSTOM_ASK}`, ...quoted(own.ask)]
+  return [`- ${en?.startsWith(`${label}: `) ? '' : `${label}: `}${[en, he].filter(Boolean).join(' ')}`]
 }
 
 const STALE = { text: CHANGED, image: IMAGE_GONE, embed: EMBED_GONE, post: '' }
@@ -64,8 +77,8 @@ function placeLines(mark) {
 }
 
 /** One mark: the numbered line, what it is on, a diagram's language and direction, and (when there is one) its note. */
-function markLines(mark, number) {
-  const { label, labelHe } = kindOf(mark.kind)
+function markLines(mark, number, kinds, numbers) {
+  const { label, labelHe } = kindOf(mark.kind, kinds, numbers)
   const target = mark.target ?? 'text'
   const flags = `${mark.status === 'stale' ? STALE[target] ?? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
   const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...placeLines(mark)]
@@ -78,11 +91,12 @@ function markLines(mark, number) {
 }
 
 /**
- * The marks text for the marks of one draft (the `marks` of GET /drafts/:id/marks, in its order). At most MARKDOWN_LIMIT characters:
- * it shows the most marks that fit and then says how many are left; the JSON of the result always holds every mark.
+ * The marks text for the marks of one draft (the `marks` of GET /drafts/:id/marks, in its order, and its `kinds`). At most MARKDOWN_LIMIT
+ * characters: it shows the most marks that fit and then says how many are left; the JSON of the result always holds every mark.
  */
-export function marksText(marks) {
+export function marksText(marks, kinds = {}) {
   const total = marks.length
+  const numbers = new Map([...new Set(marks.map((mark) => mark.kind).filter((id) => !markKindOf(id) && kinds[id]?.custom))].map((id, i) => [id, i + 1]))
   let shown = total
   let text = render(shown)
   while (text.length > MARKDOWN_LIMIT && shown > 0) text = render(--shown)
@@ -90,11 +104,11 @@ export function marksText(marks) {
 
   function render(count) {
     const here = marks.slice(0, count)
-    const kinds = [...new Set(here.map((mark) => mark.kind))].map(kindOf)
+    const used = [...new Set(here.map((mark) => mark.kind))].map((id) => kindOf(id, kinds, numbers))
     const lines = [INTRO_EN.replace('<n>', total), INTRO_HE.replace('<n>', total)]
     if (marks.some((mark) => (mark.target ?? 'text') !== 'text')) lines.push(MEDIA_EN, MEDIA_HE)
-    if (kinds.length) lines.push('', MEANS, ...kinds.map(({ label, en, he }) => `- ${en?.startsWith(`${label}: `) ? '' : `${label}: `}${[en, he].filter(Boolean).join(' ')}`))
-    here.forEach((mark, i) => lines.push('', ...markLines(mark, i + 1)))
+    if (used.length) lines.push('', MEANS, ...used.flatMap((kind) => meansLines(kind, numbers, kind.id)))
+    here.forEach((mark, i) => lines.push('', ...markLines(mark, i + 1, kinds, numbers)))
     if (count < total) lines.push('', MORE_EN(total - count), MORE_HE(total - count))
     return lines.join('\n')
   }
