@@ -42,11 +42,13 @@ async function call(name, args) {
 }
 const texts = (result) => result.content.map((part) => part.text)
 
-/** Inserts a mark that is not on words, as the routes store it (the hidden range 0..1; plain: sealing is off here). */
+/** Inserts a mark that is not on words, as the routes store it (the hidden range 0..1; plain: sealing is off here). Each mark is made a
+ * second after the one before: two inserts can share a clock tick, and marks on the same place are listed in the order they were made. */
+let made = 0
 async function addMark(postId, target, kind, { quote = '', note = '', options = null } = {}) {
   const { rows } = await db.pg.query(
-    'insert into draft_marks (draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options) values ($1, $2, $3, $4, $5, 0, 1, $6, $7, $8::jsonb) returning id',
-    [draft.id, alice.id, postId, target, kind, quote, note, options && JSON.stringify(options)]
+    "insert into draft_marks (draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options, created_at) values ($1, $2, $3, $4, $5, 0, 1, $6, $7, $8::jsonb, now() + make_interval(secs => $9)) returning id",
+    [draft.id, alice.id, postId, target, kind, quote, note, options && JSON.stringify(options), ++made]
   )
   return rows[0].id
 }
