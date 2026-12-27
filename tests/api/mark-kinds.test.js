@@ -9,7 +9,7 @@ vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 import { SEALED_RE } from '../../server/data-crypto.js'
 import { resetSealingGate } from '../../server/data-keys.js'
 import { call, db } from './helpers/lock-draft.js'
-import { body, list, made, patch, post, resolve, useMarksSetup } from './helpers/marks.js'
+import { body, draft, list, made, patch, post, resolve, useMarksSetup } from './helpers/marks.js'
 
 useMarksSetup()
 
@@ -44,6 +44,13 @@ describe('markers', () => {
       expect(res.code).toBe('mark_kinds_off')
     }
     const mark = await made(body('p1', 'brave', { kind: 'note', note: 'add a link' }))
+    expect((await resolve([mark.id])).status).toBe(200)
+    expect(await history()).toEqual([])
+  })
+
+  it('keep no note of a mark cleared on a locked draft', async () => {
+    const mark = await made(body('p1', 'brave', { kind: 'note', note: 'add a link' }))
+    await db.pg.query('update drafts set locked = true where id = $1', [draft.id])
     expect((await resolve([mark.id])).status).toBe(200)
     expect(await history()).toEqual([])
   })

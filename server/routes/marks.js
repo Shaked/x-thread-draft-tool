@@ -54,13 +54,14 @@ const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.v
   from drafts d where d.id = $1 and d.user_id = $2`
 // Resolve: the owner check, the delete and the count of what is left, in one statement. The count sees the rows from before the delete.
 // With the owner's `mark_kinds` flag on, each cleared mark's kind, target and note (sealed as it was) go to mark_history, which "Suggest
-// markers" reads (server/routes/mark-kinds.js): a mark that is cleared is gone from draft_marks.
-const RESOLVE_MARKS = `with owned as (select d.id, (select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = d.user_id) as kinds_flag
-    from drafts d where d.id = $1 and d.user_id = $2),
+// markers" reads (server/routes/mark-kinds.js): a mark that is cleared is gone from draft_marks. The draft row is held (`for key share`)
+// before any mark is deleted, the order a lock takes them in (server/routes/lock.js), so the two cannot deadlock; a locked draft keeps no note.
+const RESOLVE_MARKS = `with owned as (select d.id, d.locked, (select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = d.user_id) as kinds_flag
+    from drafts d where d.id = $1 and d.user_id = $2 for key share of d),
   removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid)
     returning m.id, m.user_id, m.draft_id, m.kind, m.target, m.note, m.created_at),
   kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at)
-    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at from removed r, owned o where o.kinds_flag = 'on'
+    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at from removed r, owned o where o.kinds_flag = 'on' and not o.locked
     on conflict (id) do nothing)
   select (select count(*)::int from owned) as found,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
