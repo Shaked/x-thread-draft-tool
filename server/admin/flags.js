@@ -17,6 +17,7 @@ export const FLAGS = [
   { name: 'header', chooser: 'admin', values: ['right', 'left'], meaning: 'Where the menu button sits in the top bar of signed-in pages. right: the logo and app name first, the menu button last, and the menu opens from that side. left: the menu button first, the menu opens from that side, and the app name is on two lines with a line of stitches under it.' },
   { name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' },
   { name: 'mark_brush', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode: swipe a finger or the mouse across words to mark them in one stroke, and remove one word from a mark in its dialog. Needs marks on. off keeps mark mode tap only.' },
+  { name: 'mark_media', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode shows each post\'s images and embedded post: tap one to mark it (remove it, a note, or make it a diagram), and Add request asks the AI for an image, an embedded post, one of your X posts or a diagram. Needs marks on. off keeps mark mode to the words.' },
   { name: 'slim_header', chooser: 'admin', values: ['off', 'on'], meaning: 'A shorter top bar in the editor. on: the save status sits in the bar, mark mode shows the title in the bar too, and its button back to editing says Edit. off keeps the taller header, where that button says Done.' },
   { name: 'writing_rules', chooser: 'admin', values: ['off', 'on'], meaning: 'Writing rules: each account keeps its own list of rules, and a draft can be checked against them. off hides it and its routes answer 403.' },
   // #984: the write tools of the MCP connector draw their thread card (every_write) or not (get_draft_only, the default: the assistant calls get_draft once after its last write).
@@ -79,7 +80,7 @@ export function isRemovable(flag, { audience, since }, now = Date.now()) {
 }
 
 /**
- * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks, mark_brush, slim_header, writing_rules, mcp_write_card }`. `githubId` decides who is an admin
+ * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks, mark_brush, mark_media, slim_header, writing_rules, mcp_write_card }`. `githubId` decides who is an admin
  * (server/admin/role.js); `ownEncryption` is the value the admin set for this account (`users.ui_flags.encryption`), if any. That value
  * is an override for a normal account only: the admin always gets the flag's value.
  */

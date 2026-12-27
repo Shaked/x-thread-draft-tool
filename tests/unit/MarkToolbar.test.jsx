@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import MarkToolbar, { MarkWordsButton } from '../../src/components/MarkToolbar.jsx'
-import { MARK_KINDS } from '../../src/utils/markKinds.js'
+import { kindsFor } from '../../src/utils/markKinds.js'
+
+const TEXT_KINDS = kindsFor('text')
 import SwatchPicker from '../../src/ui/SwatchPicker.jsx'
 
 afterEach(cleanup)
@@ -18,8 +20,8 @@ describe('MarkToolbar', () => {
     render(<MarkToolbar mode={mode({ kind: 'shorter' })} />)
     const group = screen.getByRole('group', { name: 'Mark colour' })
     const radios = screen.getAllByRole('radio')
-    expect(radios.map((radio) => radio.getAttribute('value'))).toEqual(MARK_KINDS.map((kind) => kind.id))
-    expect(radios.map((radio) => radio.closest('label').textContent.replace('Aa', ''))).toEqual(MARK_KINDS.map((kind) => kind.label))
+    expect(radios.map((radio) => radio.getAttribute('value'))).toEqual(TEXT_KINDS.map((kind) => kind.id))
+    expect(radios.map((radio) => radio.closest('label').textContent.replace('Aa', ''))).toEqual(TEXT_KINDS.map((kind) => kind.label))
     expect(screen.getByRole('radio', { name: 'Make it shorter' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Fix the Hebrew' })).not.toBeChecked()
     expect(group).toContainElement(radios[0])
@@ -28,7 +30,7 @@ describe('MarkToolbar', () => {
   it('shows the underline sample of each kind, so colour is not the only signal', () => {
     const { container } = render(<MarkToolbar mode={mode()} />)
     const samples = [...container.querySelectorAll('.ui-swatch__sample')]
-    expect(samples.map((sample) => sample.className.replace('ui-swatch__sample ui-swatch__sample--', ''))).toEqual(MARK_KINDS.map((kind) => kind.id))
+    expect(samples.map((sample) => sample.className.replace('ui-swatch__sample ui-swatch__sample--', ''))).toEqual(TEXT_KINDS.map((kind) => kind.id))
     expect(samples.every((sample) => sample.getAttribute('aria-hidden') === 'true' && sample.textContent === 'Aa')).toBe(true)
   })
 

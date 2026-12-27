@@ -1,6 +1,6 @@
 // OpenAPI 3.1 description of the public API, served at GET /api/openapi.json.
 // tests/api/openapi.test.js fails if this document and server/router.js ROUTES disagree.
-import { MARK_KINDS, MARK_KIND_IDS } from '../src/utils/markKinds.js'
+import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KINDS, MARK_KIND_IDS, MARK_TARGETS } from '../src/utils/markKinds.js'
 import { ASSERTS, CATEGORIES, CHECK_TYPES, RULE_LIMITS, SCOPES, SEVERITIES } from '../src/utils/writingRules/format.js'
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -35,7 +35,9 @@ const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
 const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
-const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); or the draft already has 100 marks (code too_many).', content: errorContent() }
+const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has no embedded post (code stale_media); or the draft already has 100 marks (code too_many).', content: errorContent() }
+const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
+const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')}`
 
 // Lists come from the format itself, so this document cannot name a value the server refuses.
@@ -201,17 +203,20 @@ export const OPENAPI = {
       },
       Mark: {
         type: 'object',
-        description: 'A mark: words of one post that the owner marked for an AI app to fix, with a kind and an optional note. start and end are UTF-16 code units of the post text as it is now (the server re-anchors the stored quote on every read).',
+        description: 'A mark: words of one post that the owner marked for an AI app to fix, with a kind and an optional note; or (target image, embed or post) an image, the embedded post or the whole post, with what to do about it. start and end are UTF-16 code units of the post text as it is now (the server re-anchors the stored quote on every read); they are null for a mark that is not on words.',
         properties: {
           id: { type: 'string', format: 'uuid' },
           post_id: { type: 'string' },
           post_index: { type: ['integer', 'null'], minimum: 1, description: 'The 1-based place of the post in the draft; null when status is gone.' },
+          target: MARK_TARGET,
           kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT },
-          quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'The marked text.' },
+          quote: { type: 'string', maxLength: 1000, description: 'target text: the marked text. image: the image\'s address as the post holds it (remove_image and replace take it). embed: the embedded post\'s address. post: empty.' },
           note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
-          start: { type: 'integer', minimum: 0 },
-          end: { type: 'integer', minimum: 1 },
-          status: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone'], description: 'ok: the quote is at start..end. moved: the text changed and the quote is now at start..end. stale: the quote is not in the post any more (decide from the note, then clear the mark). gone: the post was removed.' },
+          start: { type: ['integer', 'null'], minimum: 0 },
+          end: { type: ['integer', 'null'], minimum: 1 },
+          image_index: { type: ['integer', 'null'], minimum: 1, description: 'Only for target image: the 1-based place of the image in its post now; null when the post no longer holds it.' },
+          options: MARK_OPTIONS,
+          status: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone'], description: 'ok: the quote is at start..end (for a mark that is not on words: its image or embedded post is still in the post). moved: the text changed and the quote is now at start..end. stale: the quote, the image or the embedded post is not in the post any more (decide from the note, then clear the mark). gone: the post was removed.' },
           created_at: { type: 'string', format: 'date-time' },
           updated_at: { type: 'string', format: 'date-time' }
         }
@@ -414,7 +419,7 @@ export const OPENAPI = {
               user: {
                 type: ['object', 'null'],
                 properties: {
-                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, mark_media, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
                   flags_covered: { type: 'object', description: 'For each flag, whether its audience includes this account (#956).', additionalProperties: { type: 'boolean' } },
                   role: { type: 'string', description: 'Browser session only (#282). Absent for API token callers. While viewing as a user it stays the real session role.' },
                   view_as: {
@@ -690,10 +695,10 @@ export const OPENAPI = {
         }
       },
       post: {
-        summary: 'Add a mark (owner only; the owner usually does this in the browser). The quote must be in the post: if the offsets point at other text, the nearest place where the quote is found is stored. Up to 100 marks per draft. Never changes the draft version.',
+        summary: 'Add a mark (owner only; the owner usually does this in the browser). On words (target text, the default): the quote must be in the post; if the offsets point at other text, the nearest place where the quote is found is stored. On an image: image is its address as the post holds it. On the embedded post or the whole post: no start, end, quote or image. Up to 100 marks per draft. Never changes the draft version.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'start', 'end', 'quote', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, start: { type: 'integer', minimum: 0 }, end: { type: 'integer', description: 'After start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000 }, kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT }, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, target: MARK_TARGET, start: { type: 'integer', minimum: 0, description: 'Target text only, and then required.' }, end: { type: 'integer', description: 'Target text only, and then required: after start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target text only, and then required.' }, image: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target image only, and then required: the image\'s address as the post holds it.' }, kind: { type: 'string', enum: MARK_KIND_IDS, description: MARK_KIND_TEXT }, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' }, options: MARK_OPTIONS } } } } },
         responses: {
           ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }, '201'),
           400: BAD_REQUEST,
@@ -715,10 +720,10 @@ export const OPENAPI = {
     },
     '/drafts/{id}/marks/{markId}': {
       patch: {
-        summary: 'Change a mark (owner only): the kind and/or the note, and/or the range with its quote (start, end and quote together; the quote is anchored as on POST). Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
+        summary: 'Change a mark (owner only): the kind (one for the mark\'s target), the note, the options of a diagram mark, and/or the range with its quote (start, end and quote together, target text only; the quote is anchored as on POST). The target never changes. Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
         security: BEARER,
         parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: { type: 'string', enum: MARK_KIND_IDS }, note: { type: 'string', maxLength: 1000 }, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: { type: 'string', enum: MARK_KIND_IDS }, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
         responses: {
           ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }),
           400: BAD_REQUEST,

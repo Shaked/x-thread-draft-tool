@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { isLockedDraft } from './lockedDrafts'
-import { MARK_KIND_IDS } from './markKinds'
+import { TEXT_KIND_IDS } from './markKinds'
 
 // The editor's mode (docs/plans/draft-marks.md 3.1): `edit` or `mark`, and the colour chosen in mark mode. Both are remembered on this device.
 export const MODE_KEY = 'xt-draft-mode'
 export const KIND_KEY = 'xt-mark-kind'
-const FIRST_KIND = MARK_KIND_IDS[0]
+const FIRST_KIND = TEXT_KIND_IDS[0]
 
 // Storage can be blocked (private mode): the choice then holds for this page only.
 function readStored(key) {
@@ -41,10 +41,12 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   const available = marksAvailable({ user, draft, published, fromCache })
   const [mode, setMode] = useState(() => (readStored(MODE_KEY) === 'mark' ? 'mark' : 'edit'))
   const [entering, setEntering] = useState(false)
-  const [kind, setKindState] = useState(() => (MARK_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))
+  const [kind, setKindState] = useState(() => (TEXT_KIND_IDS.includes(readStored(KIND_KEY)) ? readStored(KIND_KEY) : FIRST_KIND))
   const inConflict = Boolean(conflict)
   // The finger brush and "Remove word" (brush plan 3.1): the flag `mark_brush`, on top of mark features being available.
   const brush = available && user?.flags?.mark_brush === 'on'
+  // Images, the embedded post and requests in mark mode (docs/plans/mark-media.md 3.1): the flag `mark_media`, on top of mark features.
+  const media = available && user?.flags?.mark_media === 'on'
 
   // A conflict that opens puts the screen back in edit mode (state adjusted while rendering, not in an effect).
   const [wasConflict, setWasConflict] = useState(inConflict)
@@ -74,10 +76,10 @@ export function useMarkMode({ user, draft, published, fromCache, conflict, flush
   }
 
   function setKind(next) {
-    if (!MARK_KIND_IDS.includes(next)) return
+    if (!TEXT_KIND_IDS.includes(next)) return
     writeStored(KIND_KEY, next)
     setKindState(next)
   }
 
-  return { available, brush, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
+  return { available, brush, media, markMode: mode === 'mark' && available && !inConflict, entering, enter, leave, kind, setKind }
 }

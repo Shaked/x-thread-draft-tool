@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import Badge from '../ui/Badge'
+import Icon from '../ui/Icon'
 import { markKindOf } from '../utils/markKinds'
 import { useMarksContext } from '../utils/marksContext'
 import './PostMarks.css'
@@ -7,25 +8,44 @@ import './PostMarks.css'
 // One mark as a row button (docs/plans/draft-marks.md 3.5). Line 1: the colour sample, the short label, the quote, and "Text changed" when
 // the quote is no longer in the post. Line 2, only with a note: the note. The name is "<Short>, <UI label>: <quote>": it starts with the
 // words the row shows (WCAG 2.5.3, label in name). The badge and the note are its description, so a screen reader hears them too.
+// A mark on an image, the embedded post or a whole post (docs/plans/mark-media.md 3.3): an icon in place of the colour sample, and where it
+// points in place of the quote.
+const MEDIA_ICONS = { image: 'image', embed: 'link', post: 'plus' }
+const STALE_WORDS = { text: 'Text changed', image: 'Image removed', embed: 'Embed changed' }
+function placeOf(mark) {
+  if (mark.target === 'image') return mark.image_index ? `Image ${mark.image_index}` : 'Image'
+  if (mark.target === 'embed') return 'Embedded post'
+  if (mark.target === 'post') return 'Whole post'
+  return mark.quote
+}
+
 function MarkRow({ mark, onOpen }) {
   const id = useId()
   const kind = markKindOf(mark.kind)
+  const target = mark.target ?? 'text'
   const stale = mark.status === 'stale'
+  const place = placeOf({ ...mark, target })
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
   return (
     <li>
-      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${kind?.short ?? mark.kind}, ${kind?.label ?? mark.kind}: ${mark.quote}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
+      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${kind?.short ?? mark.kind}, ${kind?.label ?? mark.kind}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
-          <span className={`post-marks__sample post-marks__sample--${mark.kind}`} aria-hidden="true">
-            Aa
-          </span>
+          {target === 'text' ? (
+            <span className={`post-marks__sample post-marks__sample--${mark.kind}`} aria-hidden="true">
+              Aa
+            </span>
+          ) : (
+            <span className="post-marks__sample post-marks__sample--media" aria-hidden="true">
+              <Icon name={MEDIA_ICONS[target]} />
+            </span>
+          )}
           <span className="post-marks__kind">{kind?.short ?? mark.kind}</span>
           <span className="post-marks__quote" dir="auto">
-            {mark.quote}
+            {place}
           </span>
           {stale && (
             <span id={`${id}-stale`} className="post-marks__badge">
-              <Badge tone="warning">Text changed</Badge>
+              <Badge tone="warning">{STALE_WORDS[target]}</Badge>
             </span>
           )}
         </span>

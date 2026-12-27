@@ -1,0 +1,76 @@
+/* Mark mode's images, embedded post and request button under a post (docs/plans/mark-media.md 3.1), and the media mark dialog (3.2). Tokens only. */
+.mark-media__images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+/* Each image is a square button, larger than the touch minimum; a marked one has the accent ring and its kind's short label. */
+.mark-media__image {
+  position: relative;
+  display: block;
+  inline-size: calc(var(--space-12) * 2);
+  block-size: calc(var(--space-12) * 2);
+  padding: var(--space-0);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-soft);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.mark-media__image--marked {
+  border: var(--border-width-strong) solid var(--color-accent);
+}
+
+.mark-media__image:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-width);
+}
+
+.mark-media__picture {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+.mark-media__tag {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline-start: var(--space-1);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-soft-text);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+}
+
+.mark-media__embed {
+  min-inline-size: 0;
+}
+
+.mark-media__loading,
+.mark-media__gone {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+
+/* The dialog's picture of the marked image: whole, never cropped, and short enough to leave the choices on screen. */
+.mark-media__preview {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: calc(var(--space-16) * 2);
+  border-radius: var(--radius-md);
+  object-fit: contain;
+}
+
+.mark-media__link {
+  overflow-wrap: anywhere;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}

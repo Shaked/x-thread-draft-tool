@@ -47,7 +47,8 @@ async function adminSession() {
   return cookie!
 }
 
-export async function setNamedFlag(name: 'marks' | 'mark_brush' | 'slim_header', value: 'on' | 'off') {
+type FlagName = 'marks' | 'mark_brush' | 'mark_media' | 'slim_header'
+export async function setNamedFlag(name: FlagName, value: 'on' | 'off') {
   const cookie = await adminSession()
   const set = await api.post('/api/admin/flags', { data: { name, value }, headers: { origin: APP_ORIGIN, cookie: `xt_session=${cookie}`, 'x-xt-admin': '1' } })
   expect(set.ok(), `set the ${name} flag ${value}`).toBeTruthy()
@@ -74,7 +75,8 @@ async function takeTurn() {
   }
 }
 
-export function useMarks() {
+// `flags`: more flags a file needs on (mark-media.spec.ts: `mark_media`), turned on after `marks` and `mark_brush` and off before them.
+export function useMarks(flags: FlagName[] = []) {
   test.describe.configure({ mode: 'serial' })
   let myTurn = false
 
@@ -85,6 +87,7 @@ export function useMarks() {
     api = await playwrightRequest.newContext({ baseURL: BASE })
     await setFlag('on')
     await setNamedFlag('mark_brush', 'on')
+    for (const flag of flags) await setNamedFlag(flag, 'on')
     adminCookie = await adminSession()
     plainToken = (await (await api.post('/api/dev/token', { data: { login: `marks-plain-${Date.now()}` } })).json()).token as string
     const make = async (headers: Record<string, string>, title: string) => {
@@ -106,6 +109,7 @@ export function useMarks() {
   test.afterAll(async () => {
     if (!myTurn) return
     try {
+      for (const flag of flags) await setNamedFlag(flag, 'off')
       await setNamedFlag('mark_brush', 'off')
       await setFlag('off')
       await api.dispose()

@@ -88,3 +88,40 @@ describe('marksOf', () => {
     expect(marksOf(undefined, [mark()])[0].status).toBe('gone')
   })
 })
+
+describe('marksOf with marks that are not on words (docs/plans/mark-media.md 4.2)', () => {
+  const posts = [{ id: 'a', text: 'Hello world', images: ['https://i.test/1.png', { url: 'https://i.test/2.png' }], embeddedTweet: 'https://x.com/u/status/1' }]
+
+  it('places an image by its address, the embedded post by its address, and a whole post while the post exists', () => {
+    const [image, embed, whole] = marksOf(posts, [
+      { id: 'i', post_id: 'a', target: 'image', quote: 'https://i.test/2.png' },
+      { id: 'e', post_id: 'a', target: 'embed', quote: 'https://x.com/u/status/1' },
+      { id: 'w', post_id: 'a', target: 'post', quote: '' }
+    ])
+    expect(image).toMatchObject({ id: 'i', status: 'ok', image_index: 2, post_index: 1 })
+    expect(embed).toMatchObject({ id: 'e', status: 'ok' })
+    expect(whole).toMatchObject({ id: 'w', status: 'ok' })
+  })
+
+  it('is stale when the image or the embedded post is no longer in the post, and gone with the post', () => {
+    const [image, embed] = marksOf(posts, [
+      { id: 'i', post_id: 'a', target: 'image', quote: 'https://i.test/3.png' },
+      { id: 'e', post_id: 'a', target: 'embed', quote: 'https://x.com/u/status/2' }
+    ])
+    expect(image).toMatchObject({ status: 'stale', image_index: null })
+    expect(embed.status).toBe('stale')
+    expect(marksOf([], [{ id: 'w', post_id: 'a', target: 'post', quote: '' }])[0]).toMatchObject({ status: 'gone', post_index: null })
+  })
+
+  it('orders a post\'s marks: words by start, images by place, the embedded post, the whole post, and same-place marks by when they were made', () => {
+    const order = marksOf(posts, [
+      { id: 'w2', post_id: 'a', target: 'post', quote: '', created_at: '2026-12-27T10:00:02.000Z' },
+      { id: 'w1', post_id: 'a', target: 'post', quote: '', created_at: '2026-12-27T10:00:01.000Z' },
+      { id: 'e', post_id: 'a', target: 'embed', quote: 'https://x.com/u/status/1' },
+      { id: 'i2', post_id: 'a', target: 'image', quote: 'https://i.test/2.png' },
+      { id: 'i1', post_id: 'a', target: 'image', quote: 'https://i.test/1.png' },
+      { id: 't', post_id: 'a', start: 6, end: 11, quote: 'world' }
+    ]).map((mark) => mark.id)
+    expect(order).toEqual(['t', 'i1', 'i2', 'e', 'w1', 'w2'])
+  })
+})

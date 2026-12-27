@@ -6,12 +6,13 @@ import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
-import { MARK_KINDS, markKindOf } from '../utils/markKinds'
+import { kindsFor, markKindOf } from '../utils/markKinds'
 import { quoteAround, withoutWord } from '../utils/markStroke'
 import { wordsOf } from '../utils/markWords'
+import MediaMarkDialog from './MediaMarkDialog'
 import './MarkDialog.css'
 
-const OPTIONS = MARK_KINDS.map((kind) => ({ value: kind.id, label: kind.label }))
+const OPTIONS = kindsFor('text').map((kind) => ({ value: kind.id, label: kind.label }))
 const MAX_NOTE = 1000
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
 const MAX_LENGTH = 1000
@@ -164,7 +165,7 @@ const textFor = (mark, posts) => (['ok', 'moved', undefined].includes(mark.statu
 /**
  * The one mark dialog of the draft screen, drawn by `MarksProvider` (src/utils/marksContext.js), so a tap in mark mode and a row of a marks
  * list in either mode open the same dialog. `dialog` is `{ id, snapshot }` for a mark that exists or `{ fresh }` for a note mark that Save
- * creates. `store` is the marks context. A mark a poll drops while the dialog is open (an AI app cleared it) keeps the dialog and what was
+ * creates, or a mark on an image, the embedded post or a whole post (`{ post_id, target, image, quote, kind }`, shown by `MediaMarkDialog`). `store` is the marks context. A mark a poll drops while the dialog is open (an AI app cleared it) keeps the dialog and what was
  * typed; its Save then answers "This mark was already cleared." A new mark that is cancelled while its Save is on the way is not kept.
  */
 export function MarkDialogHost({ store, dialog, posts, onClose }) {
@@ -180,14 +181,24 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
   const saved = Boolean(dialog.id)
   const current = dialog.fresh ?? store.marks.find((mark) => mark.id === store.resolveId(dialog.id)) ?? dialog.snapshot
   if (!current) return null
+  // A mark on an image, the embedded post or a whole post (docs/plans/mark-media.md 3.2) has its own dialog: no words to grow or remove.
+  const media = (current.target ?? 'text') !== 'text'
 
   async function save({ kind, note, ...range }) {
     if (!saved) {
+      if (media) {
+        const { post_id: postId, target, image } = dialog.fresh
+        const spec = { post_id: postId, target, ...(target === 'image' && { image }), kind, note, ...(kind === 'diagram' && { options: range.options }) }
+        done(await store.createNow(spec, { cancelled: () => !open.current, keepServerWords: true }))
+        return
+      }
       const result = await store.createNow({ ...dialog.fresh, ...range, kind, note }, { cancelled: () => !open.current })
       done(result)
       return
     }
-    const patch = { ...(kind !== current.kind && { kind }), ...(note !== (current.note ?? '') && { note }), ...range }
+    const { options, ...rest } = range
+    const optionsChanged = media && kind === 'diagram' && JSON.stringify(options) !== JSON.stringify(current.options ?? null)
+    const patch = { ...(kind !== current.kind && { kind }), ...(note !== (current.note ?? '') && { note }), ...(optionsChanged && { options }), ...(!media && rest) }
     if (Object.keys(patch).length === 0) return onClose()
     // A new range is checked against the saved text: in edit mode the pending edits are saved first.
     if ('start' in range) await store.flush()
@@ -221,6 +232,7 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
 
   // Only while the mark is where it was when the word was tapped (a live update that moved it hides the button and the bold word).
   const moved = !dialog.at || dialog.at.start !== current.start || dialog.at.end !== current.end
+  if (media) return <MediaMarkDialog key={dialog.id ?? 'fresh'} mark={current} saved={saved} onSave={save} onRemove={remove} onClose={onClose} />
   const props = { mark: current, saved, text: textFor(current, posts), onSave: save, onRemove: remove, onClose }
   return (
     <MarkDialog

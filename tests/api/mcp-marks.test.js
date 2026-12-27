@@ -11,7 +11,7 @@ import { MARKDOWN_LIMIT } from '../../server/mcp/render/markdown.js'
 import { INSTRUCTIONS } from '../../server/mcp/server.js'
 import { readSkillResource } from '../../server/mcp/skills.js'
 import { textThread } from '../../server/mcp/ui/client.js'
-import { MARK_KINDS, markKindOf } from '../../src/utils/markKinds.js'
+import { MARK_KINDS, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
 import { resetSealingGate } from '../../server/data-keys.js'
 import { SEALED_RE } from '../../server/data-crypto.js'
 import { APP_URL, apiRequest, setupTestDb } from './helpers/db.js'
@@ -350,14 +350,14 @@ describe('what every kind of client can read', () => {
     const heard = readText(texts({ content: result.content }))
     expect(heard.marks.map((m) => ({ id: m.id, post: Number(m.post), quote: m.quote, note: m.note }))).toEqual(expected(ids).map(({ id, post, quote, note }) => ({ id, post, quote, note })))
     expect(heard.marks.map((m) => [m.label, m.labelHe])).toEqual(expected(ids).map(({ kind }) => [markKindOf(kind).label, markKindOf(kind).labelHe]))
-    for (const kind of MARK_KINDS) expect(heard.meaning[kind.id], kind.id).toBe(`${kind.en} ${kind.he}`)
+    for (const kind of kindsFor('text')) expect(heard.meaning[kind.id], kind.id).toBe(`${kind.en} ${kind.he}`)
   })
 
   it('a JSON-only client (structuredContent alone) finds the same: marks and mark_kinds', async () => {
     const ids = await setup()
     const { structuredContent: body } = await call('get_draft', { id: draft.id })
     expect(body.marks.map((m) => ({ id: m.id, post: m.post_index, kind: m.kind, quote: m.quote, note: m.note }))).toEqual(expected(ids))
-    for (const kind of MARK_KINDS) expect(body.mark_kinds[kind.id]).toEqual({ label: kind.label, label_he: kind.labelHe, en: kind.en, he: kind.he })
+    for (const kind of kindsFor('text')) expect(body.mark_kinds[kind.id]).toEqual({ label: kind.label, label_he: kind.labelHe, en: kind.en, he: kind.he })
   })
 
   it('a client that reads only the first text part gets the same marks as JSON', async () => {
@@ -365,7 +365,7 @@ describe('what every kind of client can read', () => {
     const result = await call('get_draft', { id: draft.id })
     const first = JSON.parse(result.content[0].text)
     expect(first.marks.map((m) => m.id)).toEqual(expected(ids).map((m) => m.id))
-    expect(Object.keys(first.mark_kinds).sort()).toEqual([...MARK_KINDS.map((kind) => kind.id)].sort())
+    expect(Object.keys(first.mark_kinds).sort()).toEqual([...kindsFor('text').map((kind) => kind.id)].sort())
   })
 })
 

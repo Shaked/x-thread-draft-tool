@@ -7,23 +7,27 @@ import { useBrush } from '../utils/useBrush'
 import { useMarksContext } from '../utils/marksContext'
 import MarkedText from './MarkedText'
 import { MarkWordsButton } from './MarkToolbar'
+import MarkMedia from './MarkMedia'
 import PostMarks, { RemovedPostMarks } from './PostMarks'
 import './MarkView.css'
 
-// Only marks that can be found in the text are drawn and tapped. A stale one shows in the marks list only.
-const drawn = (marks) => marks.filter((mark) => mark.status === 'ok' || mark.status === 'moved')
+// Only marks on words that can be found in the text are drawn and tapped. A stale one, and a mark on an image, the embedded post or the whole
+// post, show in the marks list only.
+const drawn = (marks) => marks.filter((mark) => (mark.target ?? 'text') === 'text' && (mark.status === 'ok' || mark.status === 'moved'))
 
 /**
  * Mark mode (docs/plans/draft-marks.md 3.2, 3.3, 3.5): the thread as read-only post cards, in place of the editor. Each card has the post
  * number, the text with its marks and the post's marks list; the marks of removed posts follow the last card. No textarea, drag handle, post
- * toolbar, image or embed: this mode is about the words.
+ * toolbar; the images and the embedded post show only with `media`.
  * One click handler reads the tapped word from `data-start` and `data-end` (event delegation): `tapOutcome` says what the tap does with the
  * chosen `kind`. The marks come from the marks context. A tap on a mark, or a new note, opens the mark dialog that the context draws.
  * With `brush` (the flag `mark_brush`, docs/plans/draft-marks-brush.md 3.2 to 3.5) a sideways stroke marks the words it crosses: `useBrush` follows the
  * finger, the post being stroked is drawn with the stroke's outcome already applied to its marks (so nothing changes when the finger lifts), and the
  * lift writes that outcome: a new mark, a join, or nothing.
+ * With `media` (the flag `mark_media`, docs/plans/mark-media.md 3.1) each card also shows the post's images and embedded post, each one a control
+ * that marks it, and "Add request" for what the post lacks.
  */
-export default function MarkView({ posts, kind, brush = false }) {
+export default function MarkView({ posts, kind, brush = false, media = false }) {
   const store = useMarksContext()
   const shown = drawn(store.marks)
   const root = useRef(null)
@@ -77,6 +81,7 @@ export default function MarkView({ posts, kind, brush = false }) {
                     {index + 1}/{posts.length}
                   </bdi>
                   <MarkedText text={post.text} marks={marksOf(post)} brush={brush} />
+                  {media && <MarkMedia post={post} index={index} />}
                   <PostMarks postId={post.id} />
                 </Stack>
               </Card>
@@ -95,7 +100,7 @@ export default function MarkView({ posts, kind, brush = false }) {
  * then the marks of removed posts (3.5). `mode` is what `useMarkMode` answers.
  */
 export function ModeBody({ mode, posts, swapping, conflict, lockButton, children }) {
-  if (mode.markMode) return <MarkView posts={posts} kind={mode.kind} brush={mode.brush} />
+  if (mode.markMode) return <MarkView posts={posts} kind={mode.kind} brush={mode.brush} media={mode.media} />
   return (
     <>
       <div className="editor-tools">

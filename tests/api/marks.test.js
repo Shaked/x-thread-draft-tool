@@ -22,11 +22,13 @@ describe('POST, GET, PATCH and resolve', () => {
       id: expect.stringMatching(/^[0-9a-f-]{36}$/),
       post_id: 'p1',
       post_index: 1,
+      target: 'text',
       kind: 'hebrew',
       quote: 'brave',
       note: 'why brave?',
       start: 6,
       end: 11,
+      options: null,
       status: 'ok',
       created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
       updated_at: expect.stringMatching(/Z$/)

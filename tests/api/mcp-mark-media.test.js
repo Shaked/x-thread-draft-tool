@@ -1,0 +1,133 @@
+// @vitest-environment node
+// docs/plans/mark-media.md section 6 (#1147): every AI app reads marks on an image, the embedded post and a whole post in the get_draft
+// result, as text (English and Hebrew) and as JSON, and clears them with update_post and resolve_marks. Real route(), real SQL (PGlite).
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { route } from '../../server/router.js'
+import { issuePair } from '../../server/oauth/tokens.js'
+import { isCleanServerText } from '../../server/mcp/language.js'
+import { markKindOf } from '../../src/utils/markKinds.js'
+import { APP_URL, setupTestDb } from './helpers/db.js'
+
+const MCP = `${APP_URL}/api/mcp`
+const IMAGE = 'https://img.test/one.png'
+const EMBED = 'https://x.com/someone/status/1234567890'
+const POSTS = () => [
+  { id: 'p1', text: 'שלום עולם', images: ['https://img.test/zero.png', IMAGE], embeddedTweet: EMBED },
+  { id: 'p2', text: 'Second post', images: [], embeddedTweet: null }
+]
+
+let db
+let alice
+let token
+let draft
+
+beforeAll(async () => {
+  db = await setupTestDb()
+})
+
+beforeEach(async () => {
+  await db.reset()
+  await db.pg.query("insert into oauth_clients (client_id, kind, client_name) values ('xtc_mcp_test', 'registered', 'Test') on conflict do nothing")
+  alice = await db.insertUser({ github_id: 1, login: 'alice' })
+  const { rows } = await db.pg.query("insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_mcp_test', 'drafts', $2) returning id", [alice.id, MCP])
+  token = (await issuePair(rows[0].id)).access_token
+  await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+  draft = await db.insertDraft(alice.id, { title: 'Media marks', posts: POSTS() })
+})
+
+async function call(name, args) {
+  const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${token}` }
+  const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }))
+  return (await res.json()).result
+}
+const texts = (result) => result.content.map((part) => part.text)
+
+/** Inserts a mark that is not on words, as the routes store it (the hidden range 0..1; plain: sealing is off here). Each mark is made a
+ * second after the one before: two inserts can share a clock tick, and marks on the same place are listed in the order they were made. */
+let made = 0
+async function addMark(postId, target, kind, { quote = '', note = '', options = null } = {}) {
+  const { rows } = await db.pg.query(
+    "insert into draft_marks (draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options, created_at) values ($1, $2, $3, $4, $5, 0, 1, $6, $7, $8::jsonb, now() + make_interval(secs => $9)) returning id",
+    [draft.id, alice.id, postId, target, kind, quote, note, options && JSON.stringify(options), ++made]
+  )
+  return rows[0].id
+}
+
+const meaning = (id) => `- ${markKindOf(id).en} ${markKindOf(id).he}`
+
+describe('get_draft with marks on media and whole posts', () => {
+  it('a text-only client reads where each mark is, what it asks, a diagram\'s choices and the note, in English and Hebrew', async () => {
+    const image = await addMark('p1', 'image', 'remove', { quote: IMAGE })
+    const embed = await addMark('p1', 'embed', 'note', { quote: EMBED, note: 'is this the right post?' })
+    const diagram = await addMark('p2', 'post', 'diagram', { note: 'idea → draft → post', options: { language: 'he', direction: 'rtl' } })
+    const mine = await addMark('p2', 'post', 'find_mine', { note: 'my post about drafts from last year' })
+    const result = await call('get_draft', { id: draft.id })
+    expect(result.isError).toBe(false)
+    const text = texts(result).find((part) => part.startsWith('Marks to fix: '))
+    expect(text).toBe(
+      [
+        "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.",
+        'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.',
+        'A mark on an image, an embedded post or a whole post asks you to change what the post shows: remove_image, add_image_from_url, or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.',
+        'סימון על תמונה, על פוסט מוטמע או על פוסט שלם מבקש לשנות את מה שהפוסט מראה: להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.',
+        '',
+        'What each mark means (מה כל סימון אומר):',
+        meaning('remove'),
+        `- My note: ${markKindOf('note').en} ${markKindOf('note').he}`,
+        meaning('diagram'),
+        meaning('find_mine'),
+        '',
+        `1. Post 1, image 2 (תמונה 2), Remove it (להסיר), mark ${image}`,
+        '   Image (תמונה):',
+        `   > ${IMAGE}`,
+        '',
+        `2. Post 1, the embedded post (הפוסט המוטמע), My note (הערה שלי), mark ${embed}`,
+        '   Embedded post (פוסט מוטמע):',
+        `   > ${EMBED}`,
+        '   Note (הערה):',
+        '   > is this the right post?',
+        '',
+        `3. Post 2, the whole post (כל הפוסט), Make a diagram (ליצור תרשים), mark ${diagram}`,
+        '   Diagram (תרשים): words in Hebrew, flow right to left (מילים בעברית, זרימה מימין לשמאל)',
+        '   Note (הערה):',
+        '   > idea → draft → post',
+        '',
+        `4. Post 2, the whole post (כל הפוסט), Find in my X posts (לחפש בפוסטים שלי), mark ${mine}`,
+        '   Note (הערה):',
+        '   > my post about drafts from last year'
+      ].join('\n')
+    )
+    const server = text.split('\n').filter((line) => !line.startsWith('   >')).join('\n')
+    expect(isCleanServerText(server)).toBe(true)
+  })
+
+  it('a JSON-only client finds the target, the image\'s place and address, and the options', async () => {
+    const image = await addMark('p1', 'image', 'diagram', { quote: IMAGE, options: { language: 'en', direction: 'ttb' } })
+    const whole = await addMark('p2', 'post', 'add_image', { note: 'the sea' })
+    const { structuredContent: body } = await call('get_draft', { id: draft.id })
+    expect(body.marks).toMatchObject([
+      { id: image, post_id: 'p1', post_index: 1, target: 'image', kind: 'diagram', quote: IMAGE, image_index: 2, start: null, end: null, options: { language: 'en', direction: 'ttb' }, status: 'ok' },
+      { id: whole, post_id: 'p2', post_index: 2, target: 'post', kind: 'add_image', quote: '', note: 'the sea', options: null, status: 'ok' }
+    ])
+    expect(Object.keys(body.mark_kinds).sort()).toEqual(['add_image', 'diagram'])
+  })
+
+  it('says when the marked image or embedded post is no longer in the post', async () => {
+    await addMark('p1', 'image', 'remove', { quote: 'https://img.test/gone.png' })
+    await addMark('p1', 'embed', 'remove', { quote: 'https://x.com/other/status/1' })
+    const text = texts(await call('get_draft', { id: draft.id })).find((part) => part.startsWith('Marks to fix: '))
+    expect(text).toContain(', an image (תמונה), Remove it (להסיר), mark ')
+    expect(text).toContain(', the image is no longer in the post (התמונה כבר לא בפוסט)')
+    expect(text).toContain(', the embedded post changed or was removed (הפוסט המוטמע השתנה או הוסר)')
+  })
+
+  it('remove_image with the mark\'s address, then update_post with only resolve_marks, clears the mark', async () => {
+    const image = await addMark('p1', 'image', 'remove', { quote: IMAGE })
+    const removed = await call('remove_image', { draftId: draft.id, url: IMAGE })
+    expect(removed.isError).toBe(false)
+    const cleared = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [image] })
+    expect(cleared.structuredContent).toEqual({ cleared: [image], not_found: [], open: 0 })
+    const { rows } = await db.pg.query('select posts from drafts where id = $1', [draft.id])
+    expect(rows[0].posts[0].images).toEqual(['https://img.test/zero.png'])
+  })
+})
