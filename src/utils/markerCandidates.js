@@ -73,5 +73,3 @@ export const MARKER_CANDIDATES = [
     question: 'Does this note ask to move text, reorder sentences or change the order of ideas?'
   }
 ]
-
-export const candidateOf = (key) => MARKER_CANDIDATES.find((one) => one.key === key)

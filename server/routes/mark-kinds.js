@@ -97,7 +97,7 @@ function rowIdOf(id) {
 }
 
 /** Opens the bodies of marker rows ({ id, body, targets, ... }): { id: 'custom:<id>', label, ask, targets, from, removed, ... }. */
-export async function openMarkers(session, rows, run = query) {
+async function openMarkers(session, rows, run = query) {
   const bodies = await readValues(session, rows.map((row) => [row.body, where(session, row.id)]), run)
   return rows.map((row, i) => {
     let body = {}
