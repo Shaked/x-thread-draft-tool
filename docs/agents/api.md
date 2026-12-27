@@ -265,7 +265,7 @@ The owner marks words of a draft (mostly in the browser) to say what an AI app s
 
 ```bash
 # Read the marks (owner only). Sorted by post order, then start. 403 {"code":"marks_off"} with marks off; 409 {"code":"locked"} on a locked draft.
-# The ETag is the version and a hash of the marks: send it as If-None-Match to get 304 with no body when nothing changed.
+# The ETag is the version and a hash of the marks and of the markers they use: send it as If-None-Match to get 304 with no body when nothing changed.
 curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
 # → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
 # Mark: { id, post_id, post_index, target, kind, quote, note, start, end, image_index?, options, status, created_at, updated_at }
@@ -311,6 +311,27 @@ The first five kinds mark words (`text`); `note` also fits every other target. `
 - On a write, `start`, `end` and `quote` that do not match the post text are moved to where the quote is found, and a quote that is not in the post is `409` with `{"code":"stale_text"}`. Other errors: `400` (shape, kind, lengths, a `note` mark with no note, a text that looks sealed), `404` (draft, post, mark), `409` for a locked draft (`locked`), a published draft, or a draft with 100 marks (`too_many`).
 - The quote and the note are draft text: sealed with the user's key when sealing is on, and plain in every answer. Locking a draft deletes its marks.
 - After a fix, send the ids of the marks you fixed to `resolve`. A mark whose text changed under it stays open until someone clears it.
+
+### Markers of the account
+
+A user can make markers of their own (behind the `mark_kinds` flag, on top of `marks`; 403 `{"code":"mark_kinds_off"}` with it off). A
+marker's id, `custom:<id>`, is a `kind` a mark can take on the targets the marker lists; `kinds` of `GET /api/drafts/:id/marks` has its
+label and ask (the user's words) with `custom: true`. Private to the user. With the flag off a mark cannot be given a marker (403
+`mark_kinds_off`); marks that have one are still read, changed and cleared.
+
+```bash
+curl -s $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN"
+# → { "markers": [{ id, label, ask, targets, from, removed, created_at, updated_at }], "candidates": [{ key, label, ask, targets }], "limit": 20 }
+curl -s -X POST $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"label":"Needs a source","ask":"Link the study this comes from.","targets":["text","post"]}'
+# 201 { marker }; 409 {"code":"marker_exists"} for a label in use, {"code":"too_many"} at 20.
+curl -s -X PATCH $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"label":"Source please"}'
+curl -s -X DELETE $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN"   # marks that use it keep its words
+# Suggest markers: Jev reads the newest 60 notes of marks (kept since the flag was on, and open; marks without a note do not count) and answers which candidates they ask for.
+# The notes are sent to TypeSafe. Counts toward the daily Jev limit; 503 {"code":"judge_off"} without the judge.
+curl -s -X POST $BASE/api/mark-kinds/suggest -H "Authorization: Bearer $TOKEN"
+# → { "marks", "scanned", "kinds_used": [{ kind, label, count }], "suggestions": [{ key, label, ask, targets, matches, examples }], "unmatched" }
+```
 
 ### Split text into posts (no auth)
 

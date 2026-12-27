@@ -1,7 +1,8 @@
 import { useId } from 'react'
 import Badge from '../ui/Badge'
 import Icon from '../ui/Icon'
-import { markKindOf } from '../utils/markKinds'
+import { kindClassOf, sampleOf } from '../utils/markKinds'
+import { useKinds } from '../utils/customKinds'
 import { useMarksContext } from '../utils/marksContext'
 import './PostMarks.css'
 
@@ -19,27 +20,32 @@ function placeOf(mark) {
   return mark.quote
 }
 
+// "<Short>, <UI label>", or the label alone where they are the same (a marker of the account).
+const nameOf = (kind, id) => (kind ? (kind.short === kind.label ? kind.label : `${kind.short}, ${kind.label}`) : id)
+
 function MarkRow({ mark, onOpen }) {
   const id = useId()
-  const kind = markKindOf(mark.kind)
+  const kind = useKinds().kindOf(mark.kind)
   const target = mark.target ?? 'text'
   const stale = mark.status === 'stale'
   const place = placeOf({ ...mark, target })
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
   return (
     <li>
-      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${kind?.short ?? mark.kind}, ${kind?.label ?? mark.kind}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
+      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
           {target === 'text' ? (
-            <span className={`post-marks__sample post-marks__sample--${mark.kind}`} aria-hidden="true">
-              Aa
+            <span className={`post-marks__sample post-marks__sample--${kindClassOf(mark.kind)}`} aria-hidden="true">
+              {sampleOf(kind)}
             </span>
           ) : (
             <span className="post-marks__sample post-marks__sample--media" aria-hidden="true">
               <Icon name={MEDIA_ICONS[target]} />
             </span>
           )}
-          <span className="post-marks__kind">{kind?.short ?? mark.kind}</span>
+          <span className="post-marks__kind" dir="auto">
+            {kind?.short ?? mark.kind}
+          </span>
           <span className="post-marks__quote" dir="auto">
             {place}
           </span>

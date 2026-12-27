@@ -65,6 +65,7 @@ describe('009_admin.sql', () => {
     expect(await tablesWithPathToUsers()).toEqual([
       'api_token_cap_backup',
       'api_tokens',
+      'custom_mark_kinds',
       'draft_marks',
       'draft_post_versions',
       'draft_revisions',
@@ -73,6 +74,7 @@ describe('009_admin.sql', () => {
       'image_files',
       'image_upload_links',
       'judge_calls',
+      'mark_history',
       'mcp_rate_limits',
       'oauth_codes',
       'oauth_grants',

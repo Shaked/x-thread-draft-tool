@@ -5,10 +5,29 @@ import { kindsFor } from '../../src/utils/markKinds.js'
 
 const TEXT_KINDS = kindsFor('text')
 import SwatchPicker from '../../src/ui/SwatchPicker.jsx'
+import { setMarkers } from '../../src/utils/customKinds.js'
 
 afterEach(cleanup)
 
 const mode = (over = {}) => ({ markMode: true, kind: 'hebrew', setKind: vi.fn(), leave: vi.fn(), ...over })
+
+describe('MarkToolbar with markers of the account (#1148)', () => {
+  afterEach(() => setMarkers([]))
+
+  it('adds a swatch per marker on words, after the five, with its initials, the markers colour and its label in the hint', () => {
+    setMarkers([
+      { id: 'custom:11111111-1111-4111-8111-111111111111', label: 'needs a source', ask: 'Link it.', targets: ['text'] },
+      { id: 'custom:22222222-2222-4222-8222-222222222222', label: 'Whole', ask: 'x', targets: ['post'] }
+    ])
+    const { container } = render(<MarkToolbar mode={mode({ kind: 'custom:11111111-1111-4111-8111-111111111111' })} />)
+    expect(screen.getAllByRole('radio')).toHaveLength(TEXT_KINDS.length + 1)
+    expect(screen.getByRole('radio', { name: 'needs a source' })).toBeChecked()
+    const sample = [...container.querySelectorAll('.ui-swatch__sample')].at(-1)
+    expect(sample).toHaveClass('ui-swatch__sample--custom')
+    expect(sample).toHaveTextContent('NA')
+    expect(screen.getByText('Tap words: needs a source')).toBeInTheDocument()
+  })
+})
 
 describe('MarkToolbar', () => {
   it('draws nothing outside mark mode', () => {

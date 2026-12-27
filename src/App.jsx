@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { authApi } from './utils/api'
-import { CurrentUserContext, hasWritingRules, isAdmin } from './utils/currentUser'
+import { CurrentUserContext, hasMarkers, hasWritingRules, isAdmin } from './utils/currentUser'
 import ViewAsBar from './components/ViewAsBar'
 import LinkedNotice from './components/LinkedNotice'
 import { ViewAsContext } from './utils/viewAs'
@@ -30,6 +30,7 @@ import Stack from './ui/Stack'
 // The admin area is its own chunk that only an admin's browser asks for (#285). Keep this the only import of it.
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
 const WritingRulesPage = lazy(() => import('./pages/WritingRulesPage'))
+const MarkersPage = lazy(() => import('./pages/MarkersPage'))
 
 // A page in its own file. A deploy since this tab loaded removes the old file (#551): the page loads the new version by itself.
 const lazyPage = (page) => (
@@ -152,6 +153,10 @@ function App() {
               <Route path="/settings/rules/preset/:preset" element={presetPage} />
               <Route path="/settings/rules/:id" element={rulesPage} />
             </>
+          )}
+          {/* Behind the flags `marks` and `mark_kinds` (#1148): with them off the path is unknown, so the catch-all below answers it. */}
+          {(!user || hasMarkers(user)) && (
+            <Route path="/settings/markers" element={user ? lazyPage(<MarkersPage />) : <LoginPage suspended={suspended} signInError={signInError} />} />
           )}
           <Route
             path="/about"

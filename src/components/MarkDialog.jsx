@@ -6,13 +6,13 @@ import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
-import { kindsFor, markKindOf } from '../utils/markKinds'
+import { swatchOptions } from '../utils/markKinds'
+import { useKinds } from '../utils/customKinds'
 import { quoteAround, withoutWord } from '../utils/markStroke'
 import { wordsOf } from '../utils/markWords'
 import MediaMarkDialog from './MediaMarkDialog'
 import './MarkDialog.css'
 
-const OPTIONS = kindsFor('text').map((kind) => ({ value: kind.id, label: kind.label }))
 const MAX_NOTE = 1000
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
 const MAX_LENGTH = 1000
@@ -99,8 +99,10 @@ function Quote({ pieces, quote }) {
  * a trim or a split, with what else the dialog holds, as Save does). `atLimit` says the draft has 100 marks, so a split cannot be saved.
  */
 export default function MarkDialog({ mark, saved, text, word, atLimit = false, onSave, onRemove, onRemoveWord, onClose }) {
+  const { kindOf, kindsFor } = useKinds()
   const [kind, setKind] = useState(mark.kind)
   const [note, setNote] = useState(mark.note ?? '')
+  const chosen = kindOf(kind)
   // What the word buttons made, with the mark's range it grew from. A live update that moves the mark (text added before it) makes it
   // count for nothing: the dialog then shows and sends the mark as it is now, and the buttons start again from there.
   const [growth, setGrowth] = useState(null)
@@ -151,8 +153,10 @@ export default function MarkDialog({ mark, saved, text, word, atLimit = false, o
         </Field>
       </form>
       <Stack gap={2}>
-        <SwatchPicker legend="Mark colour" value={kind} options={OPTIONS} onChange={setKind} />
-        <p className="mark-dialog__kind">{markKindOf(kind)?.label}</p>
+        <SwatchPicker legend="Mark colour" value={kind} options={swatchOptions(kindsFor('text'))} onChange={setKind} />
+        <p className="mark-dialog__kind" dir="auto">
+          {chosen?.custom && chosen.en ? `${chosen.label}: ${chosen.en}` : chosen?.label}
+        </p>
       </Stack>
       {growable && <WordButtons text={text} range={range} onGrow={grow} />}
     </Dialog>

@@ -10,6 +10,7 @@ import { draftEditRoutes } from './routes/draft-edits.js'
 import { revisionRoutes } from './routes/revisions.js'
 import { lockRoutes } from './routes/lock.js'
 import { markRoutes } from './routes/marks.js'
+import { markKindRoutes } from './routes/mark-kinds.js'
 import { writingRuleRoutes } from './routes/writing-rules.js'
 import { ruleCheckRoutes } from './routes/rule-check.js'
 import { shareViewRoutes } from './routes/share-views.js'
@@ -50,6 +51,7 @@ export const ROUTES = [
   ...revisionRoutes,
   ...lockRoutes,
   ...markRoutes,
+  ...markKindRoutes,
   ...writingRuleRoutes,
   ...ruleCheckRoutes,
   ...shareViewRoutes,

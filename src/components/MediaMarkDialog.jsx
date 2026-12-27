@@ -7,6 +7,7 @@ import Select from '../ui/Select'
 import Stack from '../ui/Stack'
 import { imageSrcOf } from '../utils/image-src'
 import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, kindsFor } from '../utils/markKinds'
+import { useKinds } from '../utils/customKinds'
 import './MarkMedia.css'
 
 const MAX_NOTE = 1000
@@ -21,12 +22,13 @@ const HELP = {
   add_embed: 'Optional: which post, or what it should say.',
   remove: 'Optional: why.'
 }
+const MARKER_HELP = 'Optional: more about what to do.'
 const LANGUAGES = DIAGRAM_LANGUAGES.map((one) => ({ value: one.id, label: one.label }))
 const DIRECTIONS = DIAGRAM_DIRECTIONS.map((one) => ({ value: one.id, label: one.label }))
 
-// The kinds a mark on `target` can take, as radio options. A request lists "My note" last: the requests come first.
-export function kindOptions(target) {
-  const kinds = kindsFor(target)
+// The kinds a mark on `target` can take, as radio options (`kinds`: with the account's markers, from useKinds). A request lists "My note"
+// last: the requests and the markers come first.
+export function kindOptions(target, kinds = kindsFor(target)) {
   const ordered = target === 'post' ? [...kinds.filter((kind) => kind.id !== 'note'), ...kinds.filter((kind) => kind.id === 'note')] : kinds
   return ordered.map((kind) => ({ value: kind.id, label: kind.label }))
 }
@@ -50,6 +52,7 @@ function Place({ mark }) {
  * `onSave({ kind, note, options })` (`options` null unless a diagram) and `onRemove()` answer when the server has.
  */
 export default function MediaMarkDialog({ mark, saved, onSave, onRemove, onClose }) {
+  const kinds = useKinds()
   const [kind, setKind] = useState(mark.kind)
   const [note, setNote] = useState(mark.note ?? '')
   const [options, setOptions] = useState({ ...DIAGRAM_DEFAULTS, ...mark.options })
@@ -79,7 +82,7 @@ export default function MediaMarkDialog({ mark, saved, onSave, onRemove, onClose
   return (
     <Dialog open onClose={onClose} title={TITLES[mark.target]} actions={actions}>
       <Place mark={mark} />
-      <SegmentedControl legend="What should the AI do?" orientation="column" value={kind} options={kindOptions(mark.target)} onChange={setKind} />
+      <SegmentedControl legend="What should the AI do?" orientation="column" value={kind} options={kindOptions(mark.target, kinds.kindsFor(mark.target))} onChange={setKind} />
       {kind === 'diagram' && (
         <Stack gap={3}>
           <SegmentedControl legend="Words in" value={options.language} options={LANGUAGES} onChange={(language) => setOptions({ ...options, language })} />
@@ -89,7 +92,7 @@ export default function MediaMarkDialog({ mark, saved, onSave, onRemove, onClose
         </Stack>
       )}
       <form onSubmit={submit}>
-        <Field label="Note" help={HELP[kind]}>
+        <Field label="Note" help={HELP[kind] ?? MARKER_HELP}>
           <Input value={note} onChange={setNote} maxLength={MAX_NOTE} />
         </Field>
       </form>

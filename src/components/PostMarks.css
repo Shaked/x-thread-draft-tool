@@ -142,6 +142,14 @@
   text-decoration-style: double;
 }
 
+/* Every marker of the account (#1148): one colour, and a line over the words as well as under them. */
+.post-marks__sample--custom {
+  background-color: var(--color-mark-custom);
+  text-decoration-color: var(--color-mark-custom-line);
+  text-decoration-line: underline overline;
+  text-decoration-style: solid;
+}
+
 /* A mark on an image, the embedded post or a whole post: the icon says where it points, with no colour of its own. */
 .post-marks__sample--media {
   padding-inline: var(--space-0);

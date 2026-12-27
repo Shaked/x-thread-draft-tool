@@ -481,7 +481,7 @@ Some components have a second implementation behind the Components feature flag 
 | `label` | string | required | The accessible name, with the object ("Use rule: No dashes"). |
 | `busy` | boolean | `false` | A change is being saved: half opacity, `aria-disabled`, clicks ignored, focus kept. |
 
-- States: a `role="switch"` button, 44 x 44. Off: an outline, the thumb at the inline start; on: filled with the accent colour, the thumb at the inline end, so colour is not the only signal. Hover, focus-visible, busy.
+- States: a `role="switch"` button, 44 x 44. Off: an outline, the thumb at the inline start; on: filled with the accent colour, the thumb at the inline end, so colour is not the only signal. Swatches that do not fit scroll sideways. Hover, focus-visible, busy.
 - Example: `<Switch label="Use rule: No dashes" checked={rule.enabled} onChange={turn} />`
 
 ## SegmentedControl
@@ -509,8 +509,8 @@ Some components have a second implementation behind the Components feature flag 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `legend` | string | required | The fieldset legend, visually hidden, read by screen readers. |
-| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. |
-| `options` | `[{ value, label }]` | required | One swatch each. The label names the radio and is not drawn. |
+| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. Every marker of the account (`custom:<id>`, #1148) has the one `custom` colour, with a line over and under the sample. |
+| `options` | `[{ value, label, sample? }]` | required | One swatch each. The label names the radio and is not drawn. `sample` is the cell's text, "Aa" by default (a marker's initials, `swatchOptions` of `markKinds.js`). |
 | `onChange` | function | required | Called with the new value. |
 
 - States: a radio group with native radios, so the arrow keys move between swatches. A swatch is a 44 x 44 cell with no gap to the next; inside it is "Aa" (`aria-hidden`) on the kind's background with the kind's underline style, so colour is not the only signal. Hover (inside `@media (hover: hover)`) draws a `--color-border` ring; checked draws a `--border-width-strong` `--color-accent` ring around the sample; focus-visible draws the base focus ring on the cell. No disabled or loading state: the picker is always usable.

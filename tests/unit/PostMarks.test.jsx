@@ -8,6 +8,7 @@ import PostMarks, { RemovedPostMarks } from '../../src/components/PostMarks.jsx'
 import { MarksContext, MarksProvider } from '../../src/utils/marksContext.js'
 import { ToastProvider, useToast } from '../../src/ui/Toast.jsx'
 import { marksApi } from '../../src/utils/api'
+import { setMarkers } from '../../src/utils/customKinds.js'
 
 vi.mock('../../src/utils/api', () => ({
   marksApi: { list: vi.fn(), create: vi.fn(), update: vi.fn(), resolve: vi.fn() }
@@ -52,6 +53,16 @@ describe('PostMarks', () => {
     expect(row).not.toHaveAttribute('aria-describedby')
     fireEvent.click(row)
     expect(openMark).toHaveBeenCalledWith('m1')
+  })
+
+  it('a mark of a marker of the account: its initials in the markers colour, named by its label once (#1148)', () => {
+    setMarkers([{ id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Needs a source', ask: 'Link it.', targets: ['text'] }])
+    withMarks([mark({ kind: 'custom:11111111-1111-4111-8111-111111111111' }), mark({ id: 'm2', kind: 'custom:99999999-9999-4999-8999-999999999999' })], <PostMarks postId="p1" />)
+    const row = screen.getByRole('button', { name: 'Needs a source: שלום' })
+    expect(row.querySelector('.post-marks__sample')).toHaveClass('post-marks__sample--custom')
+    expect(row.querySelector('.post-marks__sample')).toHaveTextContent('NA')
+    expect(screen.getByRole('button', { name: 'Removed marker: שלום' })).toBeInTheDocument()
+    setMarkers([])
   })
 
   it('a mark with a note has a second line with the note, which describes the row', () => {

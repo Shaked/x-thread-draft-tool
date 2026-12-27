@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { KIND_KEY, MODE_KEY, marksAvailable, useMarkMode } from '../../src/utils/useMarkMode.js'
+import { markersApi } from '../../src/utils/api.js'
+import { setMarkers } from '../../src/utils/customKinds.js'
 
 const on = { id: 'u1', flags: { marks: 'on' } }
 const draft = { id: 'd1', posts: [{ id: 'p1', text: 'hi' }] }
@@ -151,6 +153,41 @@ describe('useMarkMode', () => {
     cleanup()
     localStorage.setItem(KIND_KEY, 'bogus')
     expect(start().result.current.kind).toBe('hebrew')
+  })
+
+  it('loads the markers with the flag mark_kinds on, takes one on words as the colour, and falls back when it is gone (#1148)', async () => {
+    const SOURCE = { id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Source', ask: 'Link it.', targets: ['text'] }
+    const ON_POSTS = { id: 'custom:22222222-2222-4222-8222-222222222222', label: 'Whole', ask: 'x', targets: ['post'] }
+    const list = vi.spyOn(markersApi, 'list').mockResolvedValue({ markers: [SOURCE, ON_POSTS] })
+    start()
+    expect(list).not.toHaveBeenCalled()
+    cleanup()
+    const { result } = start({ user: { id: 'u1', flags: { marks: 'on', mark_kinds: 'on' } } })
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1))
+    await waitFor(() => {
+      act(() => result.current.setKind(SOURCE.id))
+      expect(result.current.kind).toBe(SOURCE.id)
+    })
+    act(() => result.current.setKind(ON_POSTS.id))
+    expect(result.current.kind).toBe(SOURCE.id)
+    act(() => setMarkers([]))
+    expect(result.current.kind).toBe('hebrew')
+    list.mockRestore()
+  })
+
+  it('drops the loaded markers when mark_kinds turns off without a reload, so none is offered (#1148)', async () => {
+    const SOURCE = { id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Source', ask: 'Link it.', targets: ['text'] }
+    const list = vi.spyOn(markersApi, 'list').mockResolvedValue({ markers: [SOURCE] })
+    const { result, rerender } = start({ user: { id: 'u1', flags: { marks: 'on', mark_kinds: 'on' } } })
+    await waitFor(() => {
+      act(() => result.current.setKind(SOURCE.id))
+      expect(result.current.kind).toBe(SOURCE.id)
+    })
+    rerender({ user: { id: 'u1', flags: { marks: 'on', mark_kinds: 'off' } } })
+    expect(result.current.kind).toBe('hebrew')
+    act(() => result.current.setKind(SOURCE.id))
+    expect(result.current.kind).toBe('hebrew')
+    list.mockRestore()
   })
 
   it('works when storage is blocked', async () => {

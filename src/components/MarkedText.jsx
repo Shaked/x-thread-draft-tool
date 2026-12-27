@@ -1,14 +1,15 @@
-import { markKindOf } from '../utils/markKinds'
+import { isCustomKind, kindClassOf, markKindOf } from '../utils/markKinds'
 import { onTop } from '../utils/markStroke'
 import { tokensOf } from '../utils/markWords'
 import { detectRTL } from '../utils/textDir'
 import './MarkedText.css'
 
-// Marks that can be drawn: a whole range inside the text, of a known kind. Stale ranges are not given here (the caller draws `ok` and `moved` only).
+// Marks that can be drawn: a whole range inside the text, of a known kind or a marker of the account. Stale ranges are not given here (the
+// caller draws `ok` and `moved` only).
 function usable(marks, length) {
   return marks
     .map((mark) => ({ ...mark, start: Math.max(0, mark.start), end: Math.min(length, mark.end) }))
-    .filter((mark) => Number.isInteger(mark.start) && Number.isInteger(mark.end) && mark.end > mark.start && markKindOf(mark.kind))
+    .filter((mark) => Number.isInteger(mark.start) && Number.isInteger(mark.end) && mark.end > mark.start && (markKindOf(mark.kind) || isCustomKind(mark.kind)))
 }
 
 // The mark a piece shows. Marks can overlap: `onTop` picks one (the one that starts later; the later in the list when nothing tells them apart),
@@ -71,7 +72,7 @@ export default function MarkedText({ text, marks = [], brush = false }) {
     <p className={brush ? 'marked-text marked-text--brush' : 'marked-text'} dir={detectRTL(body) ? 'rtl' : 'ltr'}>
       {groups.map(({ mark, pieces: run }) =>
         mark ? (
-          <mark key={run[0].from} className={`mark mark--${mark.kind}`} data-mark={mark.id}>
+          <mark key={run[0].from} className={`mark mark--${kindClassOf(mark.kind)}`} data-mark={mark.id}>
             <Run text={body} pieces={run} />
           </mark>
         ) : (

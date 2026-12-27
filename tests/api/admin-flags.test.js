@@ -68,6 +68,7 @@ describe('the admin over REST', () => {
       ['marks', 'off', ['off', 'on'], 'off'],
       ['mark_brush', 'off', ['off', 'on'], 'off'],
       ['mark_media', 'off', ['off', 'on'], 'off'], // #1147
+      ['mark_kinds', 'off', ['off', 'on'], 'off'], // #1148
       ['slim_header', 'off', ['off', 'on'], 'off'],
       ['writing_rules', 'off', ['off', 'on'], 'off'],
       ['mcp_write_card', 'get_draft_only', ['get_draft_only', 'every_write'], 'get_draft_only'] // #984

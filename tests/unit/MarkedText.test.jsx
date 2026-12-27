@@ -30,6 +30,11 @@ describe('MarkedText', () => {
     expect(p.textContent).toBe(text)
   })
 
+  it('draws a mark of a marker of the account in the one markers colour, and leaves an unknown kind undrawn (#1148)', () => {
+    const p = draw('aa bb cc', [{ id: 'm1', kind: 'custom:11111111-1111-4111-8111-111111111111', start: 0, end: 2 }, { id: 'm2', kind: 'bogus', start: 3, end: 5 }])
+    expect(marksIn(p)).toEqual([{ kind: 'custom', id: 'm1', text: 'aa' }])
+  })
+
   it('marks a range that covers several words and the spaces between them in one element', () => {
     const p = draw('one two three four', [{ id: 'a', kind: 'hebrew', start: 4, end: 13 }])
     expect(marksIn(p)).toEqual([{ kind: 'hebrew', id: 'a', text: 'two three' }])
