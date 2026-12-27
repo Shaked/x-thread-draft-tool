@@ -1,0 +1,1180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X Thread Draft Tool · Design preview · #1149</title>
+<style>
+html{color-scheme:light dark;background:light-dark(#f4f1fa,#090712)}
+body{max-width:1024px;margin:16px auto;padding:0 16px}
+button:not(:disabled),select,summary{cursor:pointer}
+@media(max-width:440px){body{padding:0;margin:0}}
+</style>
+</head>
+<body>
+<div id="mt-studio">
+  <div class="devices" aria-label="Preview settings"></div>
+  <div class="mt-app" aria-label="Thread editor">
+    <header></header>
+    <div class="workspace"></div>
+    <div class="audible" aria-live="polite"></div>
+  </div>
+</div>
+<style>
+#mt-studio{
+  --warning:light-dark(#955207,#f5b94a);--paper:light-dark(#fff,#100c1c);--lav:light-dark(#f8f6fd,#18132a);--wash:light-dark(#efeafb,#231c3a);
+  --ink:light-dark(#1d1730,#eeeaf7);--sub:light-dark(#5c5273,#aca3c4);--rule:light-dark(#e4ddf3,#2e2648);--line:light-dark(#8b80a6,#776c99);
+  --violet:light-dark(#6d28d9,#b69cff);--on:light-dark(#fff,#1b0f3d);--good:light-dark(#067647,#5ad69a);--bad:light-dark(#b42318,#ff8577);
+  --c0:light-dark(#fef08a,#4a3c00);--c1:light-dark(#bfdbfe,#13315c);--c2:light-dark(#bbf7d0,#0d3b24);--c3:light-dark(#fed7aa,#4a2508);--c4:light-dark(#fbcfe8,#4a1035);--c5:light-dark(#a5f3fc,#0b3a44);
+  --u0:light-dark(#a16207,#facc15);--u1:light-dark(#1d4ed8,#7cb3ff);--u2:light-dark(#15803d,#4ade80);--u3:light-dark(#c2410c,#fb923c);--u4:light-dark(#be185d,#f472b6);--u5:light-dark(#0e7490,#22d3ee);
+
+  --c6:light-dark(#e4d6ff,#3c2663);--u6:light-dark(#7035b6,#c6adff);
+  --c7:light-dark(#ffd4d3,#501e2d);--u7:light-dark(#be3643,#ff9289);
+  padding:10px 0 16px;font:400 14px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:normal;text-align:start;color:var(--ink);
+}
+#mt-studio *{box-sizing:border-box;min-width:0}
+#mt-studio :is(h1,h2,h3,p,blockquote){font:inherit;color:inherit;letter-spacing:inherit;padding:0;margin:0}
+#mt-studio h1{font-size:22px;font-weight:700;letter-spacing:-.6px;line-height:1.2}
+#mt-studio h2{font-size:16px;font-weight:650;letter-spacing:-.2px}
+#mt-studio :is(button,input,textarea,select){font:inherit;color:inherit;box-shadow:none;margin:0}
+#mt-studio button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:600;line-height:1.25;background:transparent;border:none;border-radius:10px;padding:0 9px;min-height:44px;min-width:44px;touch-action:manipulation}
+#mt-studio button:disabled{opacity:.46;cursor:default}
+#mt-studio button svg,#mt-studio .row svg{width:18px;height:18px;flex:none}
+#mt-studio .row,#mt-studio .devices,#mt-studio .group{display:flex;align-items:center;gap:8px}
+#mt-studio .between{justify-content:space-between}
+#mt-studio .grow{flex:1}
+#mt-studio .sub{color:var(--sub);font-weight:400}
+#mt-studio .sm{font-size:13px}
+#mt-studio .accent{color:var(--violet)}
+#mt-studio .red{color:var(--bad)}
+#mt-studio .green{color:var(--good)}
+#mt-studio .primary{background:var(--violet);color:var(--on);padding-inline:14px}
+#mt-studio .soft{background:var(--wash);color:var(--violet)}
+#mt-studio .devices{justify-content:center;flex-wrap:wrap;margin:0 auto 12px;gap:10px}
+#mt-studio .group{padding:3px;background:var(--lav);border:1px solid var(--rule);border-radius:13px;gap:2px}
+#mt-studio .group button{padding:0 12px;color:var(--sub);min-height:40px;font-weight:500}
+#mt-studio .group button[aria-pressed=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 4px light-dark(#21144022,#05011288);font-weight:650}
+#mt-studio .mt-app{width:min(100%,390px);height:664px;display:grid;grid-template-rows:54px minmax(0,1fr);background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:22px;overflow:hidden;position:relative;margin:auto;box-shadow:0 6px 18px light-dark(#2b184711,#0803134d);container-type:inline-size}
+#mt-studio .mt-app.wide{width:100%;max-width:1024px;height:678px;border-radius:16px;grid-template-rows:62px minmax(0,1fr)}
+#mt-studio header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-inline:14px;border-bottom:1px solid var(--rule)}
+#mt-studio nav{display:flex;gap:8px;flex:1;align-items:stretch;height:100%}
+#mt-studio nav button{flex:1;min-height:44px;color:var(--sub);position:relative;padding:0 4px;white-space:nowrap}
+#mt-studio nav button[aria-pressed=true]{color:var(--violet)}
+#mt-studio nav button[aria-pressed=true]:after{content:"";height:3px;position:absolute;bottom:0;inset-inline:6px;background:var(--violet);border-radius:5px}
+#mt-studio .wide nav{max-width:355px}
+#mt-studio .brand{font-size:16px;letter-spacing:-.4px;font-weight:700}
+#mt-studio .brand svg{color:var(--violet);width:24px;height:24px}
+#mt-studio .workspace{display:grid;min-height:0;position:relative;grid-template-rows:minmax(0,1fr) auto}
+#mt-studio .wide .workspace{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) minmax(260px,34%)}
+#mt-studio .scroller{min-height:0;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
+#mt-studio .feed{background:var(--lav);padding:0 12px 14px}
+#mt-studio .wide .feed{padding:6px 22px 20px}
+#mt-studio .title{min-height:53px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+#mt-studio .title h1{font-size:20px}
+#mt-studio .post{background:var(--paper);padding:10px 14px 12px;border-radius:16px;border:1px solid var(--rule);margin:0 auto 12px}
+#mt-studio .wide .post{padding:14px 18px}
+#mt-studio .meta{display:flex;align-items:center;justify-content:space-between;height:28px;color:var(--sub);font-size:13px;font-weight:550}
+#mt-studio .meta .status{display:inline-flex;align-items:center;gap:5px;color:var(--violet)}
+#mt-studio .meta .status svg{width:15px;height:15px}
+#mt-studio .text{font-size:18px;line-height:1.82;letter-spacing:-.2px;user-select:none;touch-action:pan-y;margin:3px 0 10px}
+#mt-studio .text button{display:inline;position:relative;vertical-align:baseline;font:inherit;min-width:0;min-height:0;padding:0;letter-spacing:inherit;border-radius:4px;touch-action:pan-y}
+#mt-studio .paint,#mt-studio .sw{background:var(--m);text-decoration:underline var(--style) var(--u) 2px;text-underline-offset:4px}
+#mt-studio .paint{box-shadow:0 0 0 2px var(--m)}
+#mt-studio .paint.run{border-start-start-radius:0;border-end-start-radius:0;box-shadow:0 0 0 2px var(--m),-4px 0 var(--m)}
+#mt-studio .paint.next{border-start-end-radius:0;border-end-end-radius:0}
+#mt-studio [dir=rtl] .paint.run{box-shadow:0 0 0 2px var(--m),4px 0 var(--m)}
+#mt-studio .art{position:relative;isolation:isolate}
+#mt-studio .art .land{display:block;width:100%;height:auto;border-radius:10px}
+#mt-studio .embedded{border:1px solid var(--rule);border-radius:10px;padding:12px;background:var(--lav);font-size:16px}
+#mt-studio .embedded p{margin-top:4px}
+#mt-studio .mediaActions{display:flex;align-items:center;justify-content:space-between;gap:2px;height:48px}
+#mt-studio .mediaActions button{font-weight:500;padding:0 4px;font-size:13px;gap:5px;white-space:nowrap}
+#mt-studio .mediaActions button svg{width:16px;height:16px}
+#mt-studio .mediaActions button[aria-pressed=true]{color:var(--violet);background:var(--wash)}
+#mt-studio .requestBox{border-top:1px solid var(--rule);padding-top:10px}
+#mt-studio .reqTitle{font-size:14px;font-weight:650;display:flex;align-items:center;gap:5px}
+#mt-studio .reqTitle svg{color:var(--violet);width:16px;height:16px}
+#mt-studio .reqs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+#mt-studio .reqs button{border:1px solid var(--rule);background:var(--lav);font-size:13px;position:relative;display:flex;flex-direction:column;padding:6px 0;min-height:59px;gap:4px;font-weight:550}
+#mt-studio button[aria-pressed=true].request{background:var(--wash);border-color:var(--violet);color:var(--violet);box-shadow:inset 0 0 0 .5px var(--violet)}
+#mt-studio .tick{display:grid;place-items:center;background:var(--violet);color:var(--on);width:15px;height:15px;position:absolute;right:4px;top:4px;border-radius:50%}
+#mt-studio .tick svg{width:11px;height:11px;stroke-width:3}
+#mt-studio .helper{font-size:13px;line-height:18px;color:var(--sub)}
+#mt-studio .sw{display:inline-grid;place-items:center;border-radius:9px;font-size:16px;line-height:1;width:36px;height:36px;font-weight:650;flex:none}
+#mt-studio .dock{padding:0 12px 10px;border-top:1px solid var(--rule);background:var(--paper);box-shadow:0 -4px 14px light-dark(#30215d09,#0002);z-index:1}
+#mt-studio .dock .row{gap:4px}
+#mt-studio .kindName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
+#mt-studio .dock .activeName{padding:0;justify-content:flex-start;min-width:0;flex:1}
+#mt-studio .tools{display:flex;align-items:center;justify-content:space-between;gap:1px}
+#mt-studio .tools button{width:44px;padding:0}
+#mt-studio .tools button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--violet)}
+#mt-studio .new{border:1px dashed var(--line);color:var(--violet)}
+#mt-studio .rail{background:var(--paper);border-inline-start:1px solid var(--rule);padding:14px 16px;overflow-wrap:anywhere}
+#mt-studio .rail .tool{width:100%;padding:6px 8px;text-align:start;justify-content:start;gap:10px;min-height:52px}
+#mt-studio .rail .tool[aria-pressed=true]{background:var(--wash);color:var(--violet)}
+#mt-studio .rail .sw{color:var(--ink)}
+#mt-studio .line{height:1px;background:var(--rule);margin:12px 0}
+#mt-studio .mt{margin-top:14px}
+#mt-studio .panel{padding:12px 16px 18px;overflow-wrap:anywhere;min-height:0}
+#mt-studio .wide .panel{padding:16px 24px}
+#mt-studio .item{display:flex;width:100%;min-height:64px;text-align:start;justify-content:start;gap:10px;padding:11px 0;border-radius:0;border-bottom:1px solid var(--rule)}
+#mt-studio .item .name{font-size:15px;display:block}
+#mt-studio .item .sub{display:block;line-height:1.35;margin-top:3px}
+#mt-studio .item svg{color:var(--sub)}
+#mt-studio .item.selected{background:var(--lav)}
+#mt-studio .form{display:grid;gap:12px;padding:8px 0}
+#mt-studio label{display:grid;gap:5px;font-size:14px;font-weight:550}
+#mt-studio :is(input,textarea,select){display:block;border:1px solid var(--line);background:var(--paper);width:100%;min-height:44px;border-radius:10px;padding:9px 10px;color:var(--ink);font-size:16px;font-weight:400;line-height:1.35}
+#mt-studio textarea{resize:vertical}
+#mt-studio .palette{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#mt-studio .palette button{padding:0;min-height:44px}
+#mt-studio .palette button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--violet)}
+#mt-studio .palette .sw{height:34px;width:calc(100% - 10px);border-radius:6px}
+#mt-studio .box{background:var(--lav);border:1px solid var(--rule);border-radius:12px;padding:12px}
+#mt-studio .preview{font-size:17px;line-height:1.7}
+#mt-studio .chartRow{padding:14px 0;border-bottom:1px solid var(--rule)}
+#mt-studio .chartRow .topic{display:block;text-align:left;padding:0;min-height:44px;font-size:15px}
+#mt-studio .bar{display:block;height:7px;width:100%;background:var(--wash);border-radius:8px;margin-top:8px}
+#mt-studio .bar i{display:block;height:100%;border-radius:8px;background:var(--violet)}
+#mt-studio blockquote{border-inline-start:3px solid var(--line);padding-inline-start:10px;line-height:1.5;margin:10px 0}
+#mt-studio .audible{position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px}
+#mt-studio .review{width:100%;margin:10px 0;text-align:start}
+#mt-studio .revBlock{display:grid;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+#mt-studio .revBlock .row{gap:4px}
+#mt-studio .revBlock .row button{padding-inline:4px}
+#mt-studio .revBlock input{border-color:var(--rule)}
+#mt-studio .wide .panel .title{min-height:52px}
+#mt-studio .wide .rail .title h1{font-size:18px}
+#mt-studio .right{justify-content:flex-end}
+#mt-studio .wrap{flex-wrap:wrap}
+#mt-studio .cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#mt-studio .wide .rail .revBlock select{font-size:14px}
+#mt-studio .wide .rail .revBlock .row{flex-wrap:wrap}
+#mt-studio .wide .rail .revBlock label{min-width:110px}
+#mt-studio .cta{width:100%;justify-content:space-between;gap:8px;text-align:left;margin-top:14px}
+@media (hover:hover){#mt-studio button:not(:disabled):not(.primary):not(.request):not([aria-pressed=true]):not([data-word]):hover{background:var(--lav);color:var(--violet)}#mt-studio .text button:not(.paint):hover{background:var(--wash)}}
+@container (max-width:350px){
+ #mt-studio header{padding-inline:5px}
+ #mt-studio nav{gap:1px}
+ #mt-studio nav button{font-size:13px}
+ #mt-studio .feed{padding-inline:7px}
+ #mt-studio .post{padding-inline:10px}
+ #mt-studio .dock{padding-inline:7px}
+ #mt-studio .reqs{gap:4px}
+ #mt-studio .reqs button{font-size:12px}
+ #mt-studio .mediaActions button{padding:0 2px;font-size:13px}
+ #mt-studio .mediaActions button svg{display:none}
+ #mt-studio .reqTitle{font-size:13px}
+ #mt-studio .helper{font-size:12px}
+ #mt-studio .panel{padding-inline:10px}
+ #mt-studio .title h1{font-size:18px}
+ #mt-studio .revBlock .row{flex-wrap:wrap}
+}
+@container (max-width:315px){
+ #mt-studio nav svg{display:none}
+ #mt-studio .tick{right:1px;top:1px}
+ #mt-studio .dock .row button{padding:0 4px}
+ #mt-studio .dock .row button:last-child svg{display:none}
+ #mt-studio .reqTitle svg{display:none}
+}
+@media(max-width:450px){
+ #mt-studio .group button{min-height:44px;padding:0 7px}
+ #mt-studio .devices{gap:6px}
+ #mt-studio .devices button svg{display:none}
+}
+@media(max-width:355px){
+ #mt-studio .group button{font-size:13px;padding-inline:5px}
+}
+#mt-studio .dock{height:119px}
+#mt-studio .dock .how{font-size:13px;line-height:19px;white-space:nowrap;color:var(--sub);overflow:hidden;text-overflow:ellipsis}
+#mt-studio .helper{height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mt-studio .sideColor{flex:none;width:14px;height:14px;background:var(--m);border:2px solid var(--u);border-radius:5px}
+#mt-studio .chooser .tool{display:flex;width:100%;text-align:left;padding:6px 0}
+#mt-studio .composer .row{gap:6px}
+#mt-studio .composer input{width:100%}
+#mt-studio .composer .row:first-child{height:44px}
+#mt-studio .composer .row .accept{padding:0 6px}
+#mt-studio .composer .row .excerpt{max-width:68%}
+#mt-studio .wide .helper{font-size:14px}
+#mt-studio .mediaActions button.red[aria-pressed=true]{color:var(--bad)}
+#mt-studio .customApply{display:flex;width:100%;padding:0;text-align:left;justify-content:flex-start}
+#mt-studio .customApply[aria-pressed=true]{color:var(--violet)}
+#mt-studio .customApply .sw{width:28px;height:28px;font-size:13px}
+@container(max-width:315px){#mt-studio .dock .how{font-size:12px}#mt-studio .mediaActions button{font-size:12px}}
+#mt-studio .wide nav{max-width:410px}
+#mt-studio .colours{background:var(--lav);border:1px solid var(--rule);padding:0 10px 5px;border-radius:12px}
+#mt-studio .form .colours button{padding:0 2px;font-size:13px}
+#mt-studio .colorRow{display:grid;align-items:center;gap:10px;grid-template-columns:44px minmax(60px,1fr) 89px}
+#mt-studio .colourInfo{height:40px;gap:10px}
+#mt-studio .colourInfo .sub{max-width:54%}
+#mt-studio .preview{padding-inline:3px;flex:1;font-size:15px;line-height:32px}
+#mt-studio [name=hex]{font:14px ui-monospace,SFMono-Regular,monospace;padding:6px 5px;text-align:center}
+#mt-studio .well{width:44px;height:44px;position:relative;display:block}
+#mt-studio .well input{appearance:none;padding:0;display:block;border-radius:10px;overflow:hidden;border:none;cursor:inherit}
+#mt-studio .well input::-webkit-color-swatch-wrapper{padding:0}
+#mt-studio .well input::-webkit-color-swatch{border:0;border-radius:10px}
+#mt-studio .well span{position:absolute;pointer-events:none;inset:0;display:grid;place-items:center;color:white;filter:drop-shadow(0 0 2px #241344)}
+#mt-studio .well span svg{width:20px;height:20px}
+#mt-studio .spectrum{height:44px;display:flex;align-items:center}
+#mt-studio .spectrum input{width:100%;appearance:none;border:0;padding:0;background:transparent;cursor:ew-resize}
+#mt-studio .spectrum input::-webkit-slider-runnable-track{height:19px;border-radius:10px;background:linear-gradient(90deg,#dc3838,#dbd82a,#32c345,#37cfcd,#3550e3,#d238d9,#dc3838)}
+#mt-studio .spectrum input::-moz-range-track{height:19px;border-radius:10px;background:linear-gradient(90deg,#dc3838,#dbd82a,#32c345,#37cfcd,#3550e3,#d238d9,#dc3838)}
+#mt-studio .spectrum input::-webkit-slider-thumb{appearance:none;width:17px;height:28px;background:transparent;border:3px solid white;box-shadow:0 0 0 1.5px #332751,0 1px 3px #34246299;border-radius:8px;margin-top:-4.5px}
+#mt-studio .inlineAdd{padding:4px 14px 8px;box-shadow:0 -4px 14px light-dark(#27145411,#0004);border-top:1px solid var(--rule);background:var(--paper);max-height:420px;z-index:1}
+#mt-studio .inlineAdd h1{font-size:18px}
+#mt-studio .inlineAdd .form{gap:8px;padding:0 0 6px}
+#mt-studio .form label{gap:3px}
+#mt-studio .form select{width:auto;max-width:100%;font-size:15px}
+#mt-studio .form .primary{white-space:nowrap}
+#mt-studio .writing .title input{display:block;min-width:0;background:transparent;font-size:20px;font-weight:700;border:0;letter-spacing:-.4px;padding-inline:0}
+#mt-studio .writing .title span{flex-shrink:0}
+#mt-studio .writing textarea{background:transparent;padding:5px 0;resize:none;border:0;min-height:75px;font-size:18px;line-height:1.55;margin:4px 0 10px;overflow:hidden}
+#mt-studio .editFoot{margin-top:5px;border-top:1px solid var(--rule);padding-top:2px}
+#mt-studio .editFoot button{padding:0}
+#mt-studio .writeBar{border-top:1px solid var(--rule);padding:10px 14px}
+#mt-studio .jump{display:flex;gap:10px;width:100%;text-align:start;padding:0 3px;line-height:44px;font-weight:500}
+#mt-studio .index{display:inline-grid;width:24px;height:24px;border-radius:7px;flex:none;place-items:center;line-height:1;background:var(--wash);color:var(--violet)}
+#mt-studio .rail .primary{padding-inline:10px}
+#mt-studio .writing .cta{justify-content:center}
+@container (max-width:510px){
+ #mt-studio header{padding-inline:6px}
+ #mt-studio nav{gap:0}
+ #mt-studio nav button{font-size:14px;gap:4px;flex:auto}
+ #mt-studio nav button svg{width:16px;height:16px}
+}
+@container (max-width:344px){
+ #mt-studio nav button svg{display:none}
+ #mt-studio .inlineAdd{padding-inline:10px}
+ #mt-studio .colorRow{gap:6px}
+ #mt-studio .form select{max-width:125px}
+ #mt-studio .form .primary{padding-inline:9px}
+ #mt-studio .colours{padding-inline:7px}
+ #mt-studio .editFoot{font-size:13px}
+}
+#mt-studio :is(h1,h2,.brand,.writing .title input){font-family:"Avenir Next",-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+#mt-studio .screen h1{font-size:24px}
+#mt-studio .wide .screen h1{font-size:28px}
+#mt-studio .screen h2{font-size:20px}
+#mt-studio .screen .sm{font-size:14px}
+#mt-studio .screen :is(input,select),#mt-studio .devices select{border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);min-height:44px;width:auto;max-width:100%;padding:0 12px;font-size:16px}
+#mt-studio .devices select{background:var(--lav);border-color:var(--rule);min-height:48px;font-weight:600}
+#mt-studio .wide .workspace.full{grid-template-columns:minmax(0,1fr)}
+#mt-studio .workspace.full{grid-template-rows:minmax(0,1fr)}
+#mt-studio .screen{padding:20px 16px 32px;overflow-wrap:anywhere}
+#mt-studio .wide .screen{padding:32px}
+#mt-studio .dual,#mt-studio .adminLayout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;max-width:940px;margin:auto}
+#mt-studio .wide .dual:not(.single){grid-template-columns:minmax(0,1fr) minmax(248px,34%);gap:32px}
+#mt-studio .wide .dual.single{max-width:640px}
+#mt-studio .heading{margin-bottom:16px;min-height:44px}
+#mt-studio .homeTabs{border-bottom:1px solid var(--rule);gap:18px}
+#mt-studio .homeTabs button{border-radius:0;padding:0 2px;color:var(--sub);border-bottom:3px solid transparent}
+#mt-studio .homeTabs button[aria-pressed=true]{border-color:var(--violet);color:var(--violet)}
+#mt-studio .homeTabs span{font-variant-numeric:tabular-nums;font-weight:400}
+#mt-studio .threadRow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--rule)}
+#mt-studio .threadRow.selected{background:var(--lav)}
+#mt-studio .browse{padding:16px 0;line-height:1.5;text-align:start;font-size:16px}
+#mt-studio .browse b{font-weight:600;display:block}
+#mt-studio .wide .browse{font-size:18px}
+#mt-studio .browse .sub{margin-top:2px;gap:4px}
+#mt-studio .browse .sub svg{width:14px;height:14px}
+#mt-studio .inkCount{display:flex;gap:4px;color:var(--violet);font-size:14px}
+#mt-studio .resume,#mt-studio .context,#mt-studio .wide .miniPanel{background:var(--lav);padding:20px;border-radius:14px;align-self:start}
+#mt-studio .resume>.row{color:var(--violet)}
+#mt-studio .resume>.row h2{font-size:16px}
+#mt-studio .snippet,#mt-studio .reader article p{margin:12px 0 20px;font-size:16px;line-height:1.6;white-space:pre-line}
+#mt-studio .snippet{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+#mt-studio .screen .art{overflow:hidden;border-radius:10px}
+#mt-studio .screen .art svg{width:100%;height:auto;display:block}
+#mt-studio .reader,#mt-studio .menuPage{max-width:640px;margin:auto}
+#mt-studio .reader article{padding:24px 0 12px;border-bottom:1px solid var(--rule)}
+#mt-studio .reader article p{font-size:18px}
+#mt-studio .screen details{border-bottom:1px solid var(--rule);padding:6px 0}
+#mt-studio .screen summary{font-weight:600;font-size:16px;line-height:44px}
+#mt-studio .screen details p{margin:4px 0 12px}
+#mt-studio .signin{background:var(--lav)}
+#mt-studio .login{max-width:396px;margin:24px auto;background:var(--paper);padding:24px;border-radius:20px}
+#mt-studio .login .needle{width:38px;height:38px}
+#mt-studio .intro{font-size:18px;margin:16px 0 24px}
+#mt-studio .benefit{min-height:40px}
+#mt-studio .benefit svg{color:var(--violet)}
+#mt-studio .auth{margin-top:12px;display:flex;width:100%;border:1px solid var(--line);gap:10px;font-size:16px}
+#mt-studio .auth svg{color:light-dark(#000,#fff)}
+#mt-studio .auth.github{margin-top:24px;background:var(--ink);color:var(--paper);border-color:transparent}
+#mt-studio .auth.github svg{color:light-dark(#fff,#000)}
+#mt-studio .singlePost textarea{width:100%;border:none;background:transparent;resize:none;overflow:hidden;padding:4px 0;margin:16px 0;font-size:18px;line-height:1.6}
+#mt-studio .context h2{margin-bottom:12px}
+#mt-studio .jump[aria-pressed=true]{color:var(--violet);font-weight:600}
+#mt-studio .wide .adminLayout{grid-template-columns:180px minmax(0,1fr);gap:32px}
+#mt-studio .admin aside{border-right:1px solid var(--rule);padding-right:16px}
+#mt-studio .admin aside h2{margin:4px 0 20px 12px}
+#mt-studio .admin .jump{justify-content:start;padding-inline:12px;font-size:16px}
+#mt-studio .admin .jump[aria-pressed=true]{background:var(--wash)}
+#mt-studio .admin select{width:100%}
+#mt-studio .stats,#mt-studio .signups{display:flex;align-items:end;gap:12px;padding:8px 0 20px;font-variant-numeric:tabular-nums}
+#mt-studio .stats{border-bottom:1px solid var(--rule);align-items:start}
+#mt-studio .stats div{flex:1}
+#mt-studio .stats strong{display:block;font-size:28px;letter-spacing:-.5px}
+#mt-studio .wide .stats strong{font-size:36px}
+#mt-studio .signups{padding-bottom:6px}
+#mt-studio .signups div{display:grid;justify-items:center;flex:1;gap:4px}
+#mt-studio .signups i{background:var(--violet);display:block;width:min(36px,85%);border-radius:4px 4px 0 0}
+#mt-studio dl>div{min-height:44px;padding:8px 0;border-bottom:1px solid var(--rule);font-size:16px}
+#mt-studio dd{margin:0;font-variant-numeric:tabular-nums;text-align:end;font-weight:600}
+#mt-studio .flag{display:grid;gap:6px;font-weight:600;margin:16px 0}
+#mt-studio .specimen .sampleText{font-size:18px;line-height:1.6;margin:12px 0}
+#mt-studio .specimen dd,#mt-studio .sampleMark code{font:14px Menlo,monospace;color:var(--sub)}
+#mt-studio .specimen dt i{display:block;width:24px;height:24px;border:1px solid var(--line);border-radius:6px}
+#mt-studio .sampleMark{padding-block:8px;border-bottom:1px solid var(--rule)}
+#mt-studio .box svg{width:18px;vertical-align:middle}
+#mt-studio .writing .title{gap:6px}
+#mt-studio .writing .title input{flex:1}
+#mt-studio .editFoot{flex-wrap:wrap}
+#mt-studio .editFoot .row{gap:12px}
+#mt-studio .adminLayout .heading{flex-wrap:wrap}
+#mt-studio .form :is(select,input:not([type=color],[type=range]),textarea){font-size:16px}
+#mt-studio button:focus-visible{outline:2px solid light-dark(#7c3aed,#c4b0ff);outline-offset:-2px}
+@media(hover:hover){
+ #mt-studio :is(.threadRow,.jump,.item):hover{background:var(--lav)}
+ #mt-studio .primary:hover{background:light-dark(#5b21b6,#cbb8ff)}
+}
+#mt-studio .primary:active{background:light-dark(#4c1d95,#ddd0ff)}
+@container(max-width:510px){
+ #mt-studio header{padding-inline:4px;gap:2px}
+ #mt-studio .homeTabs{gap:12px}
+ #mt-studio .login{padding:16px}
+ #mt-studio .home .heading .primary{padding-inline:10px}
+}
+@container(max-width:350px){
+ #mt-studio nav button{padding-inline:1px;font-size:13px}
+ #mt-studio .screen h1{font-size:22px}
+ #mt-studio .editFoot .row{gap:6px}
+ #mt-studio .home .heading .primary{padding-inline:6px}
+ #mt-studio .screen .homeTabs{gap:6px}
+ #mt-studio .screen .sm{font-size:13px}
+ #mt-studio .editFoot button svg{width:16px}
+ #mt-studio .home .heading{gap:4px}
+}
+#mt-studio .disclose summary{color:var(--violet);line-height:44px;font-weight:600}
+#mt-studio .disclose p{margin-bottom:12px}
+#mt-studio [data-inline]{padding-block:8px;border-bottom:1px solid var(--rule)}
+#mt-studio .writing .title input{text-overflow:ellipsis}
+#mt-studio .focusPost button[aria-pressed=true]{background:var(--wash)}
+@container(max-width:350px){
+ #mt-studio .writing .title input{font-size:18px}
+ #mt-studio .writing .title span{font-size:12px;gap:2px}
+}
+#mt-studio .sampleDrop{margin-top:24px;padding:48px 16px;border:1px dashed var(--line);border-radius:14px;text-align:center;background:var(--lav)}
+#mt-studio .mt-app.signinPage{grid-template-rows:0 minmax(0,1fr)}
+#mt-studio .signinPage header{visibility:hidden}
+#mt-studio .login .needle{width:48px;height:48px}
+#mt-studio .login>.row:first-child{justify-content:center}
+#mt-studio .login h1{font-size:24px}
+#mt-studio .colourInfo{height:auto;min-height:40px}
+#mt-studio .colourInfo .sub{white-space:normal;overflow-wrap:anywhere}
+#mt-studio .colourInfo .preview{padding:4px}
+@container(max-width:359px){
+ #mt-studio .brand span{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ #mt-studio .login h1{font-size:18px;white-space:nowrap}
+ #mt-studio .signin{padding-inline:8px}
+ #mt-studio .login{padding-inline:10px}
+}
+#mt-studio .warn{color:var(--warning);background:light-dark(#fdf3e2,#33250c)}
+#mt-studio .comparison{display:flex;flex-wrap:wrap;gap:16px;margin:8px 0}
+#mt-studio .comparison>div{flex:1;min-width:120px}
+#mt-studio .comparison b{font-size:20px}
+#mt-studio .comparison>div:first-child b{font-family:"Avenir Next",-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+</style>
+<template id="mt2-mountain">
+  <svg class="land" viewBox="0 0 680 228" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A winding trail across purple mountain ridges at sunset">
+    <defs>
+      <linearGradient id="mt2-sky" x2="0" y2="1"><stop stop-color="#9384ed"/><stop offset="1" stop-color="#ffb99e"/></linearGradient>
+      <linearGradient id="mt2-hill" x2="1" y2=".3"><stop stop-color="#463299"/><stop offset="1" stop-color="#6a4ed4"/></linearGradient>
+    </defs>
+    <rect width="680" height="228" fill="url(#mt2-sky)"/>
+    <circle cx="452" cy="87" r="56" fill="#ffe4ae"/>
+    <g fill="none" stroke="#ffe7cd" stroke-width="1.5" opacity=".66">
+      <path d="M0 50H132Q158 50 168 38Q180 24 213 24H315M0 60H131Q160 60 176 46T225 33H267M490 25H550Q570 25 583 16T617 7H680"/>
+      <path d="M280 69q7 1 11 8q3-8 12-10m26-25q6 0 9 6q5-6 10-6m-35 16q6 0 9 6q5-6 10-6" stroke-width="2.6"/>
+    </g>
+    <path fill="#9c78cf" d="M0 115L77 60L146 100L201 73L254 98L281 74L320 102L356 84L418 116L474 82L513 110L580 57L644 111L680 83V228H0Z"/>
+    <path fill="#7960cc" d="M0 112L86 81L176 125L255 93L328 126L380 109L435 137L519 96L550 108L608 74L680 89V228H0Z"/>
+    <path fill="url(#mt2-hill)" d="M0 60C113 94 120 120 260 141S476 135 550 123S637 128 680 141V228H0Z"/>
+    <path fill="#34236f" d="M0 158Q132 114 248 162T512 169Q595 140 680 121V228H0Z"/>
+    <path fill="#20194f" d="M0 175Q53 146 147 179T366 199Q520 206 680 145V228H0Z"/>
+    <path d="M136 240C159 197 399 218 350 187S188 158 302 147S426 144 450 123" fill="none" stroke="#ffd49b" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="9 10"/>
+    <g fill="#ffa778" stroke="#fff4cb" stroke-width="4"><circle cx="351" cy="188" r="6"/><circle cx="267" cy="151" r="6"/><circle cx="450" cy="123" r="6"/></g>
+    <path d="M451 116V76" stroke="#341e66" stroke-width="4"/><path d="M453 76L486 86L453 96Z" fill="#ff7049"/>
+    <g fill="#20194f"><defs><path id="mt2-pine" d="M0 0L-12 30H-7L-19 51H-11L-25 74H25L11 51H19L7 30H12Z"/></defs><use href="#mt2-pine" x="61" y="97"/><use href="#mt2-pine" transform="translate(95 131) scale(.7)"/><use href="#mt2-pine" transform="translate(31 120) scale(.85)"/><use href="#mt2-pine" transform="translate(643 69) scale(1.2)"/><use href="#mt2-pine" x="596" y="110"/><use href="#mt2-pine" transform="translate(554 148) scale(.6)"/></g>
+  </svg>
+</template>
+<script>
+(()=>{
+const root=document.getElementById('mt-studio')
+const one=(q,where=root)=>where.querySelector(q), all=(q,where=root)=>[...where.querySelectorAll(q)]
+const app=one('.mt-app'), work=one('.workspace'), devices=one('.devices'),header=one('header'),live=one('.audible')
+const art=document.getElementById('mt2-mountain').innerHTML
+const base=[
+ ['Fix the Hebrew','Fix grammar, spelling and word order.'],
+ ['Rephrase like me','Rewrite the marked words in my voice.'],
+ ['Make it shorter','Use fewer words for the same idea.'],
+ ['Make it clearer','Make the point clear on the first read.'],
+ ['My note','Follow the note I leave on the draft.']
+].map(([name,ask],id)=>({id,name,ask,color:id,target:'Words'}))
+
+const ideas=[
+ {id:'opening',name:'Keep my opening',ask:'Leave the first sentence exactly as I wrote it.',n:12,examples:['Use my voice, but keep the first sentence.','Leave the opening and the line breaks alone.']},
+ {id:'breaks',name:'Keep line breaks',ask:'Preserve my line breaks when you rewrite this.',n:8,examples:['Leave the opening and the line breaks alone.','Keep my line breaks where they are.']},
+ {id:'terms',name:'Keep English terms',ask:'Keep technical terms in English when writing in Hebrew.',n:5,examples:['להשאיר את המונחים הטכניים באנגלית.','Keep the API names in English.']}
+]
+
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const paths={"x":"M6 6l12 12M18 6L6 18","share":"M12 3v12M8 7l4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7","agent":"M12 4v3M6 7h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 12v2M15 12v2","export":"M12 4v11M8 11l4 4 4-4M5 20h14","signout":"M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9","menu":"M4 7h16M4 12h16M4 17h16","close":"M6 6l12 12M18 6L6 18","chevron":"M6 9l6 6 6-6","publish":"M4 12l16-8-6 16-3-7z","drag":"M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01","image":"M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17","link":"M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1","emoji":"M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM8.5 14a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01","plus":"M12 5v14M5 12h14","prev":"M15 6l-6 6 6 6","next":"M9 6l6 6-6 6","compose":"M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4","lock":"M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z","history":"M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2","copy":"M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM16 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3","eye":"M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z","check":"M5 12l5 5L20 7","marker":"M15 4l5 5-8 8-5-5zM7 12l-3 6 2 2 6-3M4 21h7","rules":"M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7","trash":"M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3","more":"M5 12h.01M12 12h.01M19 12h.01","back":"M19 12H5M11 6l-6 6 6 6","duplicate":"M8 8V5a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-3M5 8h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM10 11.5v5M7.5 14h5","sync":"M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4","smartphone":"M7 2h10a2 2 0 012 2v16a2 2 0 01-2 2H7a2 2 0 01-2-2V4a2 2 0 012-2M11 18h2","monitor":"M3 4h18v13H3zM12 17v3M8 21h8","sun":"M17 12a5 5 0 11-10 0 5 5 0 0110 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1","moon":"M20 15A9 9 0 019 3a9 9 0 1011 12","sparkles":"M10 3l2.5 7L20 13l-7.5 2L10 22l-2.5-7L1 13l6.5-3zM19 2v6m-3-3h6","workflow":"M3 3h7v7H3zM14 14h7v7h-7zM6 10v7h8","search":"M17 10a7 7 0 11-14 0 7 7 0 0114 0M15 15l6 6","circle-minus":"M21 12a9 9 0 11-18 0 9 9 0 0118 0M8 12h8","message-square":"M4 4h16v13H9l-5 4z","sliders-horizontal":"M3 6h6m5 0h7M3 18h9m5 0h4M9 4h5v4H9zM12 16h5v4h-5z","bookmark-plus":"M5 3h14v18l-7-4-7 4zM12 6v7M8.5 9.5h7","shuffle":"M3 6h4l10 12h4m-4-4 4 4-4 4M3 18h4l3-4M14 9l3-3h4m-4-4 4 4-4 4","pipette":"M16 3l5 5-4 4-5-5zM13 9L4 18l-1 3 3-1 9-9","chart-no-axes-column":"M5 20V9M12 20V4M19 20V13","undo-2":"M4 11h10a6 6 0 010 12M10 5l-6 6 6 6","chevron-down":"M6 9l6 6 6-6","chevron-up":"M6 15l6-6 6 6","pen-line":"M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4","pencil":"M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4","image-plus":"M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 17","replace":"M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4","refresh-cw":"M20 12a8 8 0 0 1-14.9 4M4 12a8 8 0 0 1 14.9-4M20 4v4h-4M4 20v-4h4","list-checks":"M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7","check-check":"M5 12l5 5L20 7","highlighter":"M15 4l5 5-8 8-5-5zM7 12l-3 6 2 2 6-3M4 21h7"}
+const providers={"github":"M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12","x":"M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"}
+const logo=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" class="needle" aria-hidden="true">
+  <rect width="1024" height="1024" rx="230" fill="#6D28D9"/>
+  <g fill="#fff">
+    <polygon points="230,794 681,425 599,343"/>
+    <circle cx="640" cy="384" r="58"/>
+  </g>
+  <circle cx="643" cy="381" r="24" fill="#6D28D9"/>
+  <path d="M668.7 338.9C760 230 890 340 800 520C730 690 520 640 600 800C640 880 760 860 830 800" fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`
+const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.more}"/></svg>`
+const btn=(act,label,body,cls='',extra='')=>`<button type="button" class="cursor-interaction ${cls}" data-act="${esc(act)}" aria-label="${esc(label)}" ${extra}>${body}</button>`
+
+let posts=[
+ {text:'I map the thread before I start. It helps me see where the story gets lost.',media:'Image'},
+ {text:'לפני שאני מתחיל לכתוב, אני מצייר את הדרך שהקורא יעבור.',media:'Embedded post'},
+ {text:'I start with the last line. Then I work backwards until I know what the first one needs to promise.'},
+ {text:'Sometimes the map is just three words on a sticky note. The important part is knowing where to stop.'}
+]
+const hues=['Yellow','Blue','Green','Orange','Pink','Turquoise','Purple','Coral']
+const presetCSS=c=>`--m:var(--c${c});--u:var(--u${c});--style:${['solid','wavy','dashed','dotted','double','solid','dashed','wavy'][c]}`
+const codes=['#eab308','#3478ef','#16a34a','#f97316','#db2777','#0891b2','#904eea','#f05254']
+const hex=c=>codes[c]||(/^#[\da-f]{6}$/i.test(c)?c.toLowerCase():codes[6])
+function css(c){
+ if(codes[c])return presetCSS(c)
+ const h=hex(c)
+ return `--m:color-mix(in srgb,${h} 28%,var(--paper));--u:color-mix(in srgb,${h} 44%,var(--ink));--style:solid`
+}
+function hueHex(angle){
+ const v=k=>{const n=(k+angle/30)%12;return Math.round(255*(.5-.34*Math.max(-1,Math.min(n-3,9-n,1)))).toString(16).padStart(2,'0')}
+ return '#'+v(0)+v(8)+v(4)
+}
+const rgb=h=>hex(h).slice(1).match(/../g).map(x=>parseInt(x,16))
+const usedColors=ignore=>state.markers.filter(m=>m.id!==ignore).map(m=>hex(m.color))
+function nextColor(skip=[],ignore){
+ const busy=new Set([...usedColors(ignore),...skip.map(hex)])
+ const first=codes.findIndex(h=>!busy.has(h))
+ if(first>=0)return first
+ const taken=[...busy].map(rgb)
+ let best=-1,choice
+ for(let hue=0;hue<360;hue++){
+  const h=hueHex(hue)
+  if(busy.has(h))continue
+  const [r,g,b]=rgb(h)
+  const d=Math.min(...taken.map(([x,y,z])=>2*(x-r)**2+4*(y-g)**2+3*(z-b)**2))
+  if(d>best){best=d;choice=h}
+ }
+ return choice??nextColor([],ignore)
+}
+const sw=m=>`<span aria-hidden="true" class="sw" style="${css(m.color)}">${m.id<5?'Aa':esc(m.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase())}</span>`
+const actions={
+ image:['Image','image-plus','Add an image'],embed:['Embed','link','Embed a post'],mine:['My posts','search','Find one of my X posts'],diagram:['Diagram','workflow','Make a diagram'],
+ remove:['Remove','circle-minus','Request removal'],redraw:['Redraw','replace','Replace with a diagram'],note:['Note','message-square','Comment']
+}
+let state={v:9,tab:0,selected:0,focus:0,section:0,title:'Mapping a thread',posts,wide:root.clientWidth>=730,dark:matchMedia('(prefers-color-scheme:dark)').matches,page:4,kind:1,id:20,markers:[...base,{id:5,name:'Add a source',color:5,target:'Words',ask:'Link to the source of this claim.'}],
+ marks:[{post:0,id:1,kind:1,name:base[1].name,ask:base[1].ask,color:1,a:7,b:15,note:'',target:'Words'},{post:0,id:2,action:'embed',name:actions.embed[2],note:'',target:'Whole posts'},{post:0,id:3,action:'mine',name:actions.mine[2],note:'',target:'Whole posts'}],
+ usage:false,theme:'opening',used:[]}
+const screens=['Mark mode','Markers','Jev','Draft','Your threads','Post','Admin','Shared thread','Sign in','Settings','Design system','Upload','Private drafts','About']
+const opts={size:18,showExamples:true}
+let mode='',draft=null,notice='',undo=[],scan=false,anchor=null,activeDrag=null,moved=false,fromReview=false
+const offsets={}
+const freeNote={...base[4],id:999999,name:'Write a note'}
+const marker=id=>id===freeNote.id?freeNote:state.markers.find(m=>m.id===id)
+const mark=id=>state.marks.find(m=>m.id===id)
+const forPost=p=>state.marks.filter(m=>m.post===p)
+const action=(p,a)=>state.marks.find(m=>m.post===p&&m.action===a)
+const parts=p=>posts[p].text.trim()?posts[p].text.trim().split(/\s+/):[]
+const quote=m=>m.original|| (m.a!=null?parts(m.post).slice(m.a,m.b+1).join(' '):m.target==='Whole posts'?'Whole post':posts[m.post].media)
+const eq=m=>m.id<5&&base[m.id].name===m.name&&base[m.id].ask===m.ask&&base[m.id].color===m.color
+const matchesMarker=(mark,tool)=>mark.kind===tool.id&&mark.name===tool.name&&mark.ask===tool.ask&&mark.color===tool.color&&mark.target===tool.target
+const pressed=v=>`aria-pressed="${!!v}"`
+
+
+function remember(){
+ const feed=one('.feed')
+ if(feed){
+  const top=feed.getBoundingClientRect().top
+  const current=all('[data-post]',feed).find(el=>el.getBoundingClientRect().bottom>top+10)
+  if(current)anchor={id:current.dataset.post,distance:current.offsetTop-feed.scrollTop}
+ }
+ all('[data-scroll]').forEach(el=>{offsets[el.dataset.scroll]=el.scrollTop})
+}
+function scale(){
+ const z=state.wide?Math.min(1,root.clientWidth/768):1
+ app.style.zoom=z
+ app.style.width=state.wide?(z<1?'768px':'100%'):''
+}
+function chrome(){
+ app.classList.toggle('wide',state.wide);app.classList.toggle('signinPage',state.page===8)
+ app.style.colorScheme=state.dark?'dark':'light'
+ scale()
+ devices.innerHTML=[['Device',['smartphone','Phone','monitor','Laptop'],state.wide],['Appearance',['sun','Light','moon','Dark'],state.dark]].map(([title,x,v],k)=>`<div role="group" class="group" aria-label="${title}">${[0,1].map(j=>btn((k?'theme:':'size:')+j,x[j*2+1],icon(x[j*2])+x[j*2+1],'',pressed(+v===j))).join('')}</div>`).join('')
+ const order=[4,3,5,0,1,2,6,7,8,9,11,12,13,10]
+ devices.insertAdjacentHTML('afterbegin',`<select name="screen" aria-label="Preview screen">${order.map(n=>`<option value="${n}" ${n===state.page?'selected':''}>${screens[n]}</option>`).join('')}</select>`)
+ const onMain=[4,7,8,11].includes(state.page)
+ const back=btn('page:4','Back to drafts',icon('back')+(state.wide?'Your threads':''),'sub')
+ const home=`<div class="row brand">${logo}<span>X Thread Draft Tool</span></div>`
+ const menu=btn('menu','Menu',icon(mode==='menu'?'close':'menu'),'','aria-expanded="'+(mode==='menu')+'"')
+ const tabs=`<nav aria-label="Editor">${[['Write',3],['Mark',0],['Markers',1],['Jev',2]].map(([label,k])=>btn('page:'+k,label,label,'',pressed(state.page===k))).join('')}</nav>`
+ header.innerHTML=state.page===8?'':onMain?home:back
+ if(state.page<=3)header.innerHTML+=tabs
+ else if(!onMain)header.innerHTML+=`<strong class="grow cut">${state.page===5?esc(state.title):screens[state.page]}</strong>`
+ if(![7,8,11].includes(state.page))header.innerHTML+=menu
+ work.classList.toggle('full',state.page>=4||mode==='menu'||mode==='actions')
+}
+function status(p){
+ const n=forPost(p).length
+ return `<span>Post ${p+1} of ${posts.length}</span><span class="status">${n?icon('check')+n+(n===1?' mark':' marks'):''}</span>`
+}
+function wordClass(m,k){return m?'paint'+(k>m.a?' run':'')+(k<m.b?' next':''):''}
+const at=(p,k)=>forPost(p).findLast(m=>!m.stale&&m.a!=null&&m.a<=k&&m.b>=k)
+function words(p){
+ return parts(p).map((word,k)=>{
+ const m=at(p,k)
+ return btn('word:'+p+':'+k,word+(m?', '+m.name:''),esc(word),wordClass(m,k),`data-word="${k}" data-p="${p}" style="${m?css(m.color):''}"`)
+ }).join(' ')
+}
+function media(p){
+ if(!posts[p]?.media)return ''
+ const image=posts[p].media==='Image'
+ const content=image?`<div class="art">${art}</div>`:`<div class="embedded"><strong>Shaked</strong> <span class="sub">· Dec 18</span><p dir="rtl">המשפט הראשון הוא הבטחה. שאר השרשור צריך לקיים אותה.</p></div>`
+ return content+`<div class="mediaActions">${(image?['note','redraw','remove']:['note','remove']).map(a=>{
+ const item=action(p,a),[label,i]=actions[a]
+ return btn('act:'+p+':'+a,actions[a][2]+' · '+posts[p].media,icon(item?'check':i)+(a==='remove'?(item?'Undo removal':'Remove'):a==='redraw'?'Redraw':item?'Edit note':'Note'),a==='remove'?'red':'',pressed(item))
+ }).join('')}</div>`
+}
+function choices(p){
+ return ['image','embed','mine','diagram'].map(a=>{
+ const [name,i,full]=actions[a],selected=!!action(p,a)
+ return btn('act:'+p+':'+a,full+' on post '+(p+1),icon(i)+name+(selected?`<span class="tick">${icon('check')}</span>`:''),'request',pressed(selected))
+ }).join('')
+}
+function hint(p){
+ const has=a=>action(p,a)
+ const n=['image','embed','mine','diagram'].filter(has).length
+ if(!n)return 'AI will use this post for context.'
+ if(n===2&&has('embed')&&has('mine'))return 'AI will find and embed one of my posts.'
+ if(n===2&&has('image')&&has('diagram'))return 'AI will add an image and a diagram.'
+ if(n===1)return has('image')?'AI will choose an image for this post.':has('embed')?'AI will find a relevant post to embed.':has('mine')?'AI will search my past X posts.':'AI will choose the flow and language.'
+ return n+' selected. AI will use the post for context.'
+}
+function specific(p){
+ return state.markers.filter(m=>m.target==='Whole posts'||m.target==='Images'&&posts[p].media==='Image'||m.target==='Embedded posts'&&posts[p].media==='Embedded post').map(m=>{
+ const set=forPost(p).some(x=>matchesMarker(x,m))
+ return btn('extra:'+p+':'+m.id,m.name,sw(m)+`<span class="grow">${esc(m.name)} · ${m.target==='Whole posts'?'Post':posts[p].media}</span>`+icon(set?'check':'plus'),'customApply',pressed(set))
+ }).join('')
+}
+function post(p){
+ return `<article class="post" data-post="${p}">
+ <div class="meta">${status(p)}</div>
+ <div class="text" style="font-size:${opts.size}px" dir="auto">${words(p)}</div>
+ <div class="asset">${media(p)}</div>
+ <div class="requestBox">
+ <div class="row between"><span class="reqTitle">${icon('sparkles')}Ask AI</span><span class="sub sm">Pick any · Notes optional</span></div>
+ <div class="reqs">${choices(p)}</div>
+ <div class="helper">${hint(p)}</div><div class="extras">${specific(p)}</div>
+ </div></article>`
+}
+function thread(){
+ return `<div class="feed scroller" data-scroll="draft"><div class="title"><h1 class="cut">${esc(state.title)||"Untitled"}</h1><span class="row green sm">${icon('check-check')}Saved</span></div>${posts.map((_,p)=>post(p)).join('')}</div>`
+}
+function toolList(){
+ return state.markers.filter(m=>m.target==='Words').concat(eq(marker(4))?[]:[freeNote]).map(m=>btn('pick:'+m.id,m.name,sw(m)+`<span class="grow">${esc(m.name)}</span>`+(m.id===state.kind?icon('check'):''),'tool',pressed(m.id===state.kind))).join('')
+}
+let writing=null
+function composer(){
+ const m=mark(writing)
+ return `<div class="composer"><div class="row between"><strong>Post ${m.post+1}</strong><span dir="auto" class="excerpt cut sub">${esc(quote(m))}</span>${btn('finish','Finish note',icon('check'),'accent')}</div>
+ <div class="row"><input class="grow" aria-label="Your note" data-note="${m.id}" dir="auto" placeholder="Write a note…" value="${esc(m.note)}" maxlength="320">${btn('reuse:'+m.id,'Reuse as marker',icon('bookmark-plus'),'accent accept')}</div></div>`
+}
+function dock(){
+ if(writing!=null&&mark(writing))return composer()
+ const sel=marker(state.kind)||base[1],n=state.marks.length
+ const undoBtn=btn('undo','Undo last mark',icon('undo-2'),'sub',undo.length?'':'disabled')
+ const review=btn('review','Review marks and add optional notes',icon('list-checks')+n+(n===1?' mark':' marks'),'accent')
+ if(state.wide)return `<div class="row between"><h2>Mark words</h2>${undoBtn}</div><p class="sub sm">Tap or drag across words to apply.</p><div class="mt">${toolList()}</div>${btn('new','New marker',icon('plus')+'New marker','accent')}<div class="line"></div><div class="row between"><h2>Review</h2>${review}</div><p class="sub">Marks work without notes. Add details only when needed.</p>`
+ const first=state.markers.slice(0,5)
+ const helper=sel.id===freeNote.id?'Tap or swipe, then write a note.':eq(sel)?['Tap or swipe to correct Hebrew.','Tap or swipe to rewrite in my voice.','Tap or swipe to shorten the wording.','Tap or swipe to clarify the wording.','Tap or swipe, then write a note.'][sel.id]:'Tap or swipe to apply this marker.'
+ return `<div class="row">${btn('choose','Choose marker',`${sel.id>=5?`<span class="sideColor" style="${css(sel.color)}"></span>`:''}<span class="kindName">${esc(sel.name)}</span>`+icon('chevron-up'),'activeName accent')}${undoBtn}${review}</div>
+ <div class="tools">${first.map(m=>btn('pick:'+m.id,m.name,sw(m),'',pressed(state.kind===m.id)+` title="${esc(m.name)}"`)).join('')}${btn('new','New marker',icon('plus'),'new','data-tooltip="New marker"')}</div><div class="how">${helper}</div>`
+}
+function reviewList(){
+ const list=state.marks.slice().reverse()
+ const pick=(m,key,values)=>`<label class="grow">${key==='language'?'Language':'Direction'}<select data-id="${m.id}" data-key="${key}">${values.map(v=>`<option ${m[key]===v?'selected':''}>${v}</option>`).join('')}</select></label>`
+ return `<div class="row between"><h2>Marks · ${list.length}</h2>${btn('back','Back to marking','Done','accent')}</div><p class="sub">AI uses the post unless you add details.</p>${list.map(m=>`<section class="revBlock mt">
+ <div class="row">${m.kind!=null?sw({id:m.kind,name:m.name,color:m.color}):icon(actions[m.action]?.[1]||'bookmark')}<strong class="grow">${esc(m.name)}</strong>${btn('clear:'+m.id,'Remove '+m.name,icon('x'),'sub')}</div>
+ <div class="sub sm">Post ${m.post+1} · ${m.stale?'Text changed · ':''}<bdi>${esc(quote(m))}</bdi></div>
+ ${m.ask?`<div>${esc(m.ask)}</div>`:''}
+ ${['diagram','redraw'].includes(m.action)?`<div class="row">${pick(m,'language',['Post language','Hebrew','English'])}${pick(m,'direction',['Automatic','Right to left','Left to right','Top to bottom'])}</div>`:''}
+ <div class="row"><input dir="auto" class="grow" maxlength="320" aria-label="Note for ${esc(m.name)}" data-note="${m.id}" placeholder="Optional note" value="${esc(m.note)}">${btn('reuse:'+m.id,'Turn note into marker',icon('bookmark-plus'),'accent','data-tooltip="Make a marker"')}</div>
+ ${m.action==='image'?btn('another:'+m.post,'Request another image',icon('plus')+'Another image','accent'):''}
+ </section>`).join('')}`
+}
+let tried=[]
+function preview(){
+ return `<span class="paint" style="${css(draft.color)}" dir="auto">${esc(draft.name||'Sample text')}</span>`
+}
+function colorStatus(){
+ const match=state.markers.find(m=>m.id!==draft.id&&hex(m.color)===hex(draft.color))
+ return match?'Used by '+match.name:draft.id!=null&&hex(marker(draft.id)?.color)===hex(draft.color)?'Current colour':'Unused colour'
+}
+function hueOf(c){
+ const [r,g,b]=rgb(c),v=Math.max(r,g,b),d=v-Math.min(r,g,b)
+ return d?Math.round((360+60*(v===r?(g-b)/d:v===g?(b-r)/d+2:(r-g)/d+4))%360):0
+}
+function colorLine(){
+ return `<div class="row between"><strong>Marker colour</strong>${btn('unused','Next unused colour',icon('shuffle')+'Next unused','accent')}</div>
+ <div class="colorRow">
+ <label class="well" aria-label="Open colour picker"><input aria-label="Pick a custom colour" type="color" value="${hex(draft.color)}" name="picker"><span aria-hidden="true">${icon('pipette')}</span></label>
+ <label class="spectrum"><span class="audible">Colour hue</span><input type="range" min="0" max="359" name="hue" value="${hueOf(draft.color)}" aria-label="Colour hue"></label>
+ <input name="hex" value="${hex(draft.color).toUpperCase()}" aria-label="Hex colour" spellcheck="false" maxlength="7">
+ </div>
+ <div class="row between colourInfo"><div class="preview cut">${preview()}</div><span class="sub sm cut" data-hue>${esc(colorStatus())}</span></div>`
+}
+function setColor(c,source){
+ draft.color=c
+ const h=hex(c)
+ if(source!=='hex')one('[name=hex]').value=h.toUpperCase()
+ if(source!=='picker')one('[name=picker]').value=h
+ if(source!=='hue')one('[name=hue]').value=hueOf(c)
+ one('[data-hue]').textContent=colorStatus()
+ one('.preview').innerHTML=preview()
+ one('[role=alert]').hidden=true
+}
+function form(){
+ const m=draft,isEdit=m.id!=null,def=m.id<5&&isEdit
+ const title=def?'Edit default':isEdit?'Edit marker':m.idea?'Edit suggestion':'New marker'
+ const quick=state.page===0
+ return `<div class="row between"><h1>${title}</h1>${btn('cancel','Cancel','Cancel','sub')}</div>
+ <div class="form">
+ <div class="colours">${colorLine()}</div>
+ <label>Name<input dir="auto" name="name" maxlength="40" value="${esc(m.name)}" placeholder="Keep my opening"></label>
+ <label>What should AI do?<textarea name="ask" dir="auto" maxlength="500" rows="${quick?1:2}" placeholder="Keep my first sentence.">${esc(m.ask)}</textarea></label>
+ <div class="red" role="alert" hidden></div>
+ <div class="row between wrap">${def?(eq(marker(m.id))?'<span></span>':btn('restore','Restore default','Restore default','accent')):m.ref!=null?`<span class="sub">${esc(m.target)}</span>`:`<select aria-label="Use marker on" class="grow" name="target">${['Words','Images','Embedded posts','Whole posts'].map(t=>`<option ${m.target===t?'selected':''}>${t}</option>`).join('')}</select>`}${btn('commit','Save marker',isEdit?'Save changes':m.ref!=null?'Apply marker':'Add marker','primary')}</div>
+ ${isEdit&&!def?btn('delete','Remove marker','Remove marker','red'):''}</div>`
+}
+function writeView(){
+ return `<div class="feed writing scroller" data-scroll="draft">
+ <div class="title"><input aria-label="Draft title" name="draftTitle" value="${esc(state.title)}" placeholder="Untitled" dir="auto"><span class="row green sm">${icon('check-check')}Saved</span>${btn('actions','Draft actions',icon('more'),'sub')}</div>
+ ${posts.map((o,p)=>`<article class="post" data-post="${p}"><div class="meta">${status(p)}</div>
+ <textarea class="composeText" dir="auto" data-compose="${p}" aria-label="Post ${p+1}" placeholder="Start your post…" rows="2">${esc(o.text)}</textarea>
+ ${o.media?media(p).split('<div class="mediaActions">')[0]:''}
+ <div class="row between editFoot"><div class="row">${btn('focus:'+p,'Focus post '+(p+1),icon('compose')+'Focus','accent')}${btn('markHere:'+p,'Mark post '+(p+1),icon('highlighter')+'Mark words','accent')}</div><span class="sub sm" data-count>${[...o.text].length} characters</span></div></article>`).join('')}
+ ${btn('append','Add another post',icon('plus')+'Add post','cta soft')}
+ </div>`
+}
+function writerTools(){
+ const add=btn('append','Add post',icon('plus')+'Add post','soft')
+ const markBtn=btn('page:0','Mark this thread',icon('highlighter')+'Mark thread','primary')
+ if(!state.wide)return `<div class="row between writeBar">${add}${markBtn}</div>`
+ return `<div class="title"><h2>Thread</h2><span class="sub">${posts.length} posts</span></div>
+ <div class="miniPosts">${posts.map((p,k)=>btn('go:'+k,'Go to post '+(k+1),`<span class="index">${k+1}</span><bdi class="cut grow">${esc(p.text)||'New post'}</bdi>`,'jump')).join('')}</div>
+ <div class="line"></div><div class="row wrap">${add}${markBtn}</div>
+ <div class="line"></div><h2>Review</h2>${btn('reviewDraft','Review marks',icon('list-checks')+state.marks.length+' marks','accent cta')}`
+}
+function fit(t){
+ t.style.height='auto'
+ t.style.height=t.scrollHeight+2+'px'
+}
+function editPost(p,el){
+ const active=forPost(p).filter(x=>x.a!=null)
+ active.forEach(m=>{if(!m.original)m.original=quote(m)})
+ posts[p].text=el.value
+ active.forEach(m=>{
+  const tokens=parts(p),text=m.original.split(' ')
+  const start=tokens.findIndex((w,k)=>w===text[0]&&text.every((t,j)=>tokens[k+j]===t))
+  m.stale=start<0
+  if(!m.stale){m.a=start;m.b=start+text.length-1}
+ })
+ fit(el)
+ const count=el.closest('article').querySelector('[data-count]')
+ count.textContent=[...el.value].length+' characters'
+ const item=one(`[data-act="go:${p}"] bdi, [data-act="focus:${p}"] bdi`)
+ if(item)item.textContent=el.value||'New post'
+ undo=[]
+
+}
+function rows(list){
+ return list.map(m=>!state.wide&&draft?.id===m.id?`<div data-inline>${form()}</div>`:btn('edit:'+m.id,'Edit '+m.name,sw(m)+`<span class="grow"><span class="name" dir="auto">${esc(m.name)}</span><span class="sub" dir="auto">${esc(m.ask)}${m.id>=5?' · '+esc(m.target):eq(m)?'':' · Customised'}</span></span>`+icon('pencil'),'item'+(draft?.id===m.id?' selected':''))).join('')
+}
+function library(){
+ return `<div class="title"><h1>Markers</h1>${btn('new','New marker',icon('plus')+'New marker','accent')}</div><h2 class="mt">Five defaults</h2>${rows(state.markers.slice(0,5))}<h2 class="mt">Your markers</h2>${rows(state.markers.slice(5))||'<p class="sub">No custom markers yet.</p>'}${btn('page:2','View Jev suggestions',icon('sparkles')+'<span class="grow">Jev suggestions</span>'+icon('next'),'soft cta')}`
+}
+function available(){
+ return ideas.filter(i=>!state.markers.some(m=>m.name.toLowerCase()===i.name.toLowerCase()||m.target==='Words'&&(m.idea===i.id||m.ask===i.ask||i.id==='opening'&&/keep my first sentence/i.test(m.ask))))
+}
+function examples(i){
+ return `<div class="box mt"><div class="row between"><strong>${i.n} notes · Words</strong>${btn('adjust:'+i.id,'Edit suggestion',icon('pencil')+'Edit','accent')}</div><p>${i.ask}</p>${opts.showExamples?i.examples.map(t=>`<blockquote dir="auto">${esc(t)}</blockquote>`).join(''):''}</div>`
+}
+function chart(){
+ return `<div class="title"><h1>Jev suggestions</h1>${btn('scan','Scan notes',icon('refresh-cw')+(scan?'Scanning':'Scan again'),'accent',scan?'disabled':'')}</div>
+ <p class="sub">${scan?'Reviewing sample notes…':'84 notes scanned · Sample data'}</p>
+ <details class="disclose"><summary>What does Jev see?</summary><p class="sub">A scan compares your written notes with your markers. Locked drafts stay private. This preview uses sample notes only.</p></details>
+ ${notice?`<p class="green mt">${esc(notice)}</p>`:''}
+ <div class="row between mt"><h2>New markers</h2><span class="sub sm">Matching notes</span></div>
+ ${available().map(i=>`<div class="chartRow">
+ <div class="row">${btn('show:'+i.id,'Examples for '+i.name,`<span class="row"><span class="grow">${i.name}</span>${i.n}${icon(state.theme===i.id?'chevron-up':'chevron-down')}</span><span class="bar"><i style="width:${100*i.n/12}%"></i></span>`,'topic grow',`aria-expanded="${state.theme===i.id}"`)}${btn('add:'+i.id,'Add '+i.name,icon('plus')+'Add','soft')}</div>
+ ${state.theme===i.id?examples(i):''}</div>`).join('')||'<p class="mt">All suggestions added.</p>'}
+ ${state.wide?'':btn('usage','Marker usage',icon('chart-no-axes-column')+'<span class="grow">Marker usage</span>'+icon(state.usage?'chevron-up':'chevron-down'),'cta soft')+(state.usage?usage():'')}`
+}
+function usage(){
+ const list=state.markers.map(m=>[m,(eq(m)||m.id===5?[9,36,23,12,8,17][m.id]:0)+state.marks.filter(x=>matchesMarker(x,m)&&x.id!==1).length]).sort((a,b)=>b[1]-a[1])
+ return `${state.wide?'<h2 class="mt">Marker usage</h2>':''}${list.map(([m,n])=>`<div class="row mt">${sw(m)}<div class="grow"><strong>${esc(m.name)}</strong><div class="sub sm">${m.id>=5?'Custom':eq(m)?'Default':'Override'}</div></div><strong>${n} ${n===1?'use':'uses'}</strong></div>`).join('')}`
+}
+function picker(){
+ return `<div class="row between"><h2>Choose a marker</h2>${btn('back','Return to marking','Done','accent')}</div>${toolList()}${btn('new','New marker',icon('plus')+'New marker','accent')}`
+}
+function mainArea(){
+ if(state.page===3)return writeView()
+ if(state.page===0)return thread()
+ return `<div class="panel scroller" data-scroll="page${state.page}">${state.page===1?library():chart()}</div>`
+}
+function side(){
+ const content=draft?form():state.page===3?writerTools():mode==='review'?reviewList():mode==='choose'?picker():state.page===0?dock():usage()
+ return `<div class="rail scroller" data-scroll="${draft?'form':mode||'tools'+state.page}">${content}</div>`
+}
+function render(){
+ remember()
+ chrome()
+ if(state.page>=4||mode==='menu'||mode==='actions')work.innerHTML=other()
+ else if(state.wide)work.innerHTML=mainArea()+side()
+ else if(draft?.id!=null&&state.page===1)work.innerHTML=mainArea()
+ else if(draft&&state.page===0)work.innerHTML=thread()+`<div class="inlineAdd scroller" data-scroll="form">${form()}</div>`
+ else if(draft||mode)work.innerHTML=`<div class="panel scroller ${mode==='choose'?'chooser':''}" data-scroll="${draft?'form':mode}">${draft?form():mode==='review'?reviewList():picker()}</div>`
+ else work.innerHTML=mainArea()+(state.page===0?`<div class="dock">${dock()}</div>`:state.page===3?writerTools():'')
+
+ all('.composeText').forEach(fit)
+ all('[data-scroll]').forEach(el=>{el.scrollTop=offsets[el.dataset.scroll]||0})
+ const feed=one('.feed')
+ if(feed&&anchor){
+ const same=one(`[data-post="${anchor.id}"]`,feed)
+ if(same)feed.scrollTop=same.offsetTop-anchor.distance
+ }
+}
+function refresh(){
+ const focused=document.activeElement?.dataset?.act
+ const feed=one('.feed')
+ if(!feed){render();return}
+ const y=feed.scrollTop
+ all('[data-post]').forEach(el=>{
+ const p=+el.dataset.post
+ one('.meta',el).innerHTML=status(p)
+ one('.asset',el).innerHTML=media(p)
+ one('.reqs',el).innerHTML=choices(p)
+ one('.helper',el).textContent=hint(p)
+ one('.extras',el).innerHTML=specific(p)
+ paint(el,p)
+ })
+ if(!draft&&!mode){
+ const docked=one('.dock')||one('.rail')
+ if(docked){const sy=docked.scrollTop;docked.innerHTML=dock();docked.scrollTop=sy}
+ }
+
+ feed.scrollTop=y
+ if(focused)all('[data-act]').find(el=>el.dataset.act===focused)?.focus({preventScroll:true})
+}
+function paint(el,p,drag){
+ all('[data-word]',el).forEach(w=>{
+ const k=+w.dataset.word
+ const m=drag&&k>=drag.a&&k<=drag.b?drag:at(p,k)
+ w.className='cursor-interaction '+wordClass(m,k)
+ w.style.cssText=m?css(m.color):''
+ w.setAttribute('aria-label',w.textContent+(m?', '+m.name:''))
+ })
+}
+function snapshot(){
+ undo.push(state.marks.map(m=>({...m})))
+ if(undo.length>60)undo.shift()
+}
+function change(message){
+ live.textContent=message
+ refresh()
+
+}
+function apply(p,a,b=a){
+ const m=marker(state.kind)
+ if(!m||m.target!=='Words')return
+ const old=at(p,a)
+ if(old&&a===b&&matchesMarker(old,m)){
+ snapshot()
+ const more=[]
+ if(old.a<a)more.push({...old,id:state.id++,b:a-1})
+ if(old.b>a)more.push({...old,id:state.id++,a:a+1})
+ state.marks=state.marks.filter(x=>x.id!==old.id).concat(more)
+ change('Word unmarked')
+ return
+ }
+ snapshot()
+ const item={post:p,id:state.id++,a:Math.min(a,b),b:Math.max(a,b),kind:m.id,color:m.color,name:m.name,ask:m.ask,target:'Words',note:''}
+ const oldMarks=state.marks.slice()
+ oldMarks.forEach(x=>{
+ if(x.stale||x.post!==p||x.a==null||!matchesMarker(x,m)||x.a>item.b+1||x.b<item.a-1||x.note&&item.note)return
+ item.a=Math.min(item.a,x.a);item.b=Math.max(item.b,x.b);item.note=item.note||x.note
+ state.marks=state.marks.filter(y=>y.id!==x.id)
+ })
+ state.marks.push(item)
+ if(m.id===freeNote.id||m.id===4&&eq(m)){openNote(item.id);return}
+ change(m.name+' applied')
+}
+function toggle(p,a,another=false){
+ const old=action(p,a)
+ if(old&&a==='note'){openNote(old.id);return}
+ snapshot()
+ if(old&&!another){
+ state.marks=state.marks.filter(x=>x.id!==old.id)
+ change(actions[a][2]+' cleared')
+ return
+ }
+ const item={post:p,id:state.id++,action:a,name:actions[a][2],target:['note','redraw','remove'].includes(a)?posts[p].media==='Image'?'Images':'Embedded posts':'Whole posts',note:''}
+ state.marks.push(item)
+ if(a==='note'){openNote(item.id);return}
+ if(another){render();return}
+ change(item.name+' selected')
+}
+function openNote(id){
+ writing=id;mode='';draft=null;refresh()
+ one('.composer input')?.focus({preventScroll:true})
+}
+function finish(){
+ const m=mark(writing)
+ if(m&&!m.note.trim()&&(m.action==='note'||m.kind===4||m.kind===freeNote.id))state.marks=state.marks.filter(x=>x.id!==writing)
+ writing=null
+}
+function custom(p,id){
+ const m=marker(id),old=forPost(p).find(x=>matchesMarker(x,m))
+ snapshot()
+ if(old)state.marks=state.marks.filter(x=>x!==old)
+ else state.marks.push({id:state.id++,post:p,kind:id,name:m.name,color:m.color,ask:m.ask,target:m.target,note:''})
+ change(old?'Mark cleared':m.name+' added')
+}
+function editor(data){
+ tried=[]
+ draft={name:'',ask:'',color:nextColor(),target:'Words',...data}
+ fromReview=mode==='review'
+ render()
+ const formBox=one('[data-scroll="form"]');if(formBox)formBox.scrollTop=0;else if(one('[data-inline]'))one('.panel').scrollTop=one('[data-inline]').offsetTop-one('.panel').offsetTop-6
+}
+function newIdea(i){
+ return {name:i.name,ask:i.ask,idea:i.id,color:nextColor(),target:'Words'}
+}
+function commit(){
+ const m={...draft,name:draft.name.trim(),ask:draft.ask.trim()}
+ const err=one('[role="alert"]')
+ if(err&&one('[name=hex]')&&!/^#?[0-9a-f]{6}$/i.test(one('[name=hex]').value)){err.hidden=false;err.textContent='Use six hex digits, such as #6351C6.';return}
+ if(m.id==null&&state.markers.length>=25){if(err){err.hidden=false;err.textContent='You have 20 custom markers. Remove one to add another.'}else{draft=null;notice='You have 20 custom markers.';render()}return}
+ if(!m.name||!m.ask||state.markers.some(x=>x.id!==m.id&&x.name.toLowerCase()===m.name.toLowerCase())){
+ err.hidden=false;err.textContent=!m.name||!m.ask?'Enter a name and instruction.':'That name is in use.';return
+ }
+ const source=m.ref==null?null:mark(m.ref)
+ delete m.ref
+ if(state.kind===m.id&&m.target!=='Words')state.kind=1
+ if(m.id!=null)state.markers=state.markers.map(x=>x.id===m.id?m:x)
+ else{m.id=state.id++;state.markers.push(m)}
+ if(source){snapshot();Object.assign(source,{kind:m.id,name:m.name,ask:m.ask,color:m.color})}
+ if(state.page===0&&m.target==='Words')state.kind=m.id
+ if(m.idea){notice=m.name+' added to Markers';if(!state.used.includes(m.idea))state.used.push(m.idea)}
+ if(!available().some(i=>i.id===state.theme))state.theme=available()[0]?.id||''
+ draft=null;mode=fromReview?'review':''
+ fromReview=false;render()
+}
+const seed=JSON.parse(JSON.stringify({posts,marks:state.marks,title:state.title}))
+const example=(title,lines,time,extra={})=>({title,posts:lines.map(text=>({text})),marks:[],time,...extra})
+const libraryDrafts=[
+ {...seed,time:'Just now'},
+ example('לכתוב בשתי שפות',['לפעמים אני כותב את המשפט הראשון בעברית ורק אחר כך מתרגם אותו.','The meaning stays. The rhythm changes.','איפה עוצרים כדי לנשום?'],'2 hours ago'),
+ example('What a pilot taught me about checklists',['A checklist is a memory aid. The hard part is choosing what belongs on it.','I started by removing the steps nobody missed.'],'Yesterday'),
+ example('Locked draft',[],'Dec 22',{locked:true}),
+ example('A week without notifications',['By Wednesday, I had stopped picking up my phone between paragraphs.'],'Dec 19')
+]
+const published=[example('The cost of one more setting',['Every setting is a question someone has to answer.','The simplest version of our editor had a dozen settings. We kept three.'],'Dec 14'),example('Notes from a train',['There is a good reason I get more writing done between stations.'],'Dec 8')]
+let detail=-1,view=0,adminUser=-1,filter='All users',flag='Admins',flagDraft='Admins',message='',busyDraft=null
+const adminLabels=['Statistics','Metrics','Feature flags','Encryption keys','Changelog','Users','Audit log']
+function persistDraft(){
+ libraryDrafts[state.selected]={...libraryDrafts[state.selected],posts,marks:state.marks,title:state.title}
+}
+function openDraft(k,n=3){
+ persistDraft()
+ const d=libraryDrafts[k]
+ if(d.locked){detail=k;render();return}
+ if(state.selected!==k){undo=[];anchor=null;offsets.draft=0}
+ state.selected=k;state.title=d.title;posts=d.posts;state.posts=posts;state.marks=d.marks;state.focus=0;state.page=n;draft=null;mode='';detail=-1
+ render()
+}
+function linkRow(act,label,sub,im='next'){
+ return btn(act,label,`<span class="grow"><b>${esc(label)}</b>${sub?`<span class="sub">${esc(sub)}</span>`:''}</span>${icon(im)}`,'item')
+}
+function sheet(body,cls='',id='screen'+state.page){return `<div class="scroller screen ${cls}" data-scroll="${id}">${body}</div>`}
+function listHome(){
+ persistDraft()
+ const list=state.tab?published:libraryDrafts
+ const current=list[detail]
+ const tabs=`<div class="row homeTabs">${['Drafts','Published'].map((t,k)=>btn('tab:'+k,t,t+` <span>${k?published.length:libraryDrafts.length}</span>`,'',pressed(state.tab===k))).join('')}</div>`
+ const rows=list.map((d,k)=>{
+ const count=d.marks.length
+ const tag=count?`<span class="inkCount">${icon('marker')}${count}</span>`:''
+ const title=d.title||'Untitled draft'
+ const label=d.locked?'Locked draft':title
+ const meta=(d.locked?'Private':d.posts.length+(d.posts.length===1?' post':' posts'))+' · '+d.time
+ return `<div class="threadRow ${detail===k?'selected':''}">${btn('open:'+k,label,`<span class="grow"><span class="row"><b class="grow cut" dir="auto">${esc(label)}</b>${tag}</span><span class="row sub sm">${d.locked?icon('lock'):''}${meta}</span></span>`,'browse grow')}${btn('details:'+k,'Options for '+label,icon('more'),'sub')}</div>`
+ }).join('')
+ const panel=current?`<div class="miniPanel"><div class="row between"><h2 dir="auto">${esc(current.title||'Untitled draft')}</h2>${btn('dismiss','Close options',icon('x'))}</div>${current.locked?`<div class="box mt">${icon('lock')} Unlock this draft in the app to read it. This preview contains no private text.</div>`:`<p class="snippet" dir="auto">${esc(current.posts[0]?.text)}</p>${btn('open:'+detail,state.tab?'Read thread':'Open draft',state.tab?'Read thread':'Open draft','primary')}${linkRow('duplicate:'+detail,'Duplicate draft','','duplicate')}`}${linkRow('deleteDraft:'+detail,'Delete draft','','trash')}${busyDraft===detail?`<div class="box">Remove this example from the preview?<div class="row right">${btn('dismiss','Cancel','Cancel')}${btn('removeDraft:'+detail,'Delete draft','Delete','red')}</div></div>`:''}</div>`:''
+ if(!state.wide&&current)return sheet(panel,'','options')
+ const d=libraryDrafts[state.selected]
+ const beside=state.tab?'':`<div class="resume"><div class="row between"><h2>Continue writing</h2>${icon('compose')}</div>${d?.posts[0]?.media==='Image'?`<div class="art mt">${art}</div>`:''}<h2 dir="auto" class="mt">${esc(d?.title||'Untitled draft')}</h2><p class="snippet" dir="auto">${esc(d?.posts[0]?.text||'Start your thread…')}</p>${btn('open:'+state.selected,'Open draft','Open draft'+icon('next'),'soft')}</div>`
+ return sheet(`<div class="dual ${!state.wide||state.tab&&!current?'single':''}"><div><div class="row between heading"><h1>Your threads</h1>${btn('create','New draft',icon('plus')+'New draft','primary')}</div>${tabs}${rows||'<p class="mt sub">No threads here yet.</p>'}</div>${state.wide?(panel||beside):''}</div>`,'home')
+}
+function signIn(){
+ const provider=(key,title)=>btn('page:4',title,`<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="${providers[key]}"/></svg>${title}`,'auth '+key)
+ return sheet(`<div class="login"><div class="row">${logo}<h1>X Thread Draft Tool</h1></div><p class="intro">Draft X threads. Nothing is posted to X.</p>
+ ${[['agent','Write here or with your AI app'],['lock','Lock a private draft in your browser'],['share','Share a link that expires']].map(([i,t])=>`<div class="row benefit">${icon(i)}${t}</div>`).join('')}
+ ${provider('github','Sign in with GitHub')}${provider('x','Sign in with X')}<p class="sub sm mt">Preview only. Both buttons open sample drafts.</p></div>`,'signin')
+}
+function reader(){
+ const d=view?published[view-1]:{title:state.title,posts}
+ return sheet(`<div class="reader"><p class="sub">${view?'Published':'Shared preview'} · ${d.posts.length} posts</p><h1 class="mt" dir="auto">${esc(d.title||'Untitled draft')}</h1>${d.posts.map((o,p)=>`<article><div class="sub sm">${p+1} / ${d.posts.length}</div><p dir="auto">${esc(o.text)}</p>${o.media==='Image'?`<div class="art">${art}</div>`:o.media?media(p).split('<div class="mediaActions">')[0]:''}</article>`).join('')}${view?btn('page:4','Back to threads',icon('back')+'Your threads','accent'):''}</div>`,'read')
+}
+function focusPost(){
+ const k=Math.min(state.focus||0,posts.length-1),o=posts[k]
+ const steps=`<div class="row between"><h1>Post ${k+1} of ${posts.length}</h1><div class="row">${btn('focus:'+(k-1),'Previous post',icon('prev'),'sub',k?'':'disabled')}${btn('focus:'+(k+1),'Next post',icon('next'),'sub',k+1<posts.length?'':'disabled')}</div></div>`
+ const panel=`<div class="singlePost"><textarea aria-label="Post text" class="composeText" data-compose="${k}" dir="auto" rows="3" placeholder="Start your thread…">${esc(o.text)}</textarea>
+ <div class="row between editFoot"><div class="row">${btn('photo:'+k,'Toggle sample image',icon('image'),'accent',pressed(o.media==='Image'))}${btn('embed:'+k,'Toggle sample embed',icon('link'),'accent',pressed(o.media==='Embedded post'))}${btn('markHere:'+k,'Mark words',icon('marker')+'Mark','accent')}</div><span data-count class="sub sm">${[...o.text].length} characters</span></div>
+ ${o.media?media(k).split('<div class="mediaActions">')[0]:''}</div>`
+ const beside=`<div class="context"><h2>In this thread</h2>${posts.map((post,i)=>btn('focus:'+i,'Focus post '+(i+1),`<span class="index">${i+1}</span><bdi class="cut grow">${esc(post.text||'New post')}</bdi>`,'jump',pressed(k===i))).join('')}<div class="line"></div>${btn('page:3','Return to draft','Return to draft','soft')}</div>`
+ return sheet(`<div class="dual"><div class="focusPost">${steps}<article>${panel}</article><div class="row between mt">${btn('page:3','Return to draft',icon('back')+'Draft','sub')}${btn('focusAdd','Add post',icon('plus')+'Add post','primary')}</div></div>${state.wide?beside:''}</div>`,'','focused'+k)
+}
+function navigation(){
+ const links=[['Your threads',4],['Draft',3],['Focus post',5],['Mark mode',0],['Markers',1],['Jev suggestions',2],['Shared preview',7],['Settings',9],['Admin',6],['About',13],['Sign out',8]]
+ return sheet(`<div class="menuPage"><h1>Menu</h1>${links.map(([t,i])=>linkRow('page:'+i,t,'')).join('')}</div>`,'','navigation')
+}
+function draftActions(){
+ const items=[['History','Compare saved versions'],['Check rules','Review the draft against your writing rules'],['Share','Create an expiring read-only link'],['Viewers','Review access to shared links'],['Export','Choose a format for this thread'],['Lock this draft','Encrypt this draft in the browser'],['Publish','Move the thread to Published and delete its uploaded images. Nothing is posted to X.']]
+ return sheet(`<div class="menuPage"><div class="row between"><h1>Draft actions</h1>${btn('doneActions','Back to draft','Done','accent')}</div>${items.map(([t,s],i)=>`<details><summary>${t}</summary><p class="sub">${s}</p>${i===2?btn('page:7','Open shared preview','Preview thread','soft'):''}</details>`).join('')}<p class="sub mt">Design preview only. Actions have no external effects.</p></div>`,'','draftActions')
+}
+const users=[['Maya Levi','Active','18 drafts','Today'],['Alex Yu','Active','7 drafts','Yesterday'],['Nora Lane','Suspended','3 drafts','Dec 12'],['Ido Cohen','Active','12 drafts','Dec 24']]
+const tableRows=rows=>`<dl>${rows.map(([k,v])=>`<div class="row between"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`
+function admin(){
+ const section=state.section
+ const sidebar=state.wide?`<aside>${adminLabels.map((v,i)=>btn('section:'+i,v,v,'jump',pressed(i===section))).join('')}</aside>`:`<select name="section" aria-label="Admin section">${adminLabels.map((v,i)=>`<option value="${i}" ${i===section?'selected':''}>${v}</option>`).join('')}</select>`
+ const header=`<div class="row between heading"><h1>${adminLabels[section]}</h1><span class="sub sm">Sample data</span></div>`
+ let page=''
+ if(!section)page=`<p class="sub">Active users</p><div class="stats">${[['38','Last 24 hours'],['112','Last 7 days'],['236','All users']].map(([n,t])=>`<div><strong>${n}</strong><p class="sub">${t}</p></div>`).join('')}</div>
+ <h2 class="mt">Signups by day <span class="sub sm">UTC</span></h2><div class="signups">${[3,5,2,6,4,8,5].map((n,i)=>`<div><b>${n}</b><i style="height:${n*9}px"></i><span class="sub sm">${21+i}</span></div>`).join('')}</div><p class="sub sm">December 2026</p>
+ ${tableRows([['Drafts','1,042'],['Published drafts','341'],['Posts','6,276'],['Images','518'],['Active shares','29'],['Active tokens','57'],['Apps','38'],['Suspended users','3']])}`
+ if(section===5){
+ const member=users[adminUser]
+ page=member?`${btn('user:-1','All users',icon('back')+'Users','accent')}<h2>${member[0]}</h2>${tableRows([['Status',member[1]],['Threads',member[2]],['Last active',member[3]]])}`:`<div class="row homeTabs">${['All users','Active','Suspended'].map(t=>btn('filter:'+t,t,t,'',pressed(t===filter))).join('')}</div>${users.map(([n,s,d,t],k)=>filter==='All users'||s===filter?linkRow('user:'+k,n,s+' · '+d+' · '+t):'').join('')}`
+ }
+ if(section===2)page=`<h2>Draft markers</h2><p class="sub">Current audience · ${flag}</p><label class="flag">Preview audience<select name="audience">${['Off','Admins','Everyone'].map(t=>`<option ${flagDraft===t?'selected':''}>${t}</option>`).join('')}</select></label>${btn('applyFlag','Apply to sample','Apply to sample','primary',flagDraft===flag?'disabled':'')}<p class="green mt" role="status">${message}</p>`
+ if(section===1)page=tableRows([['App calls · 24 hours','218'],['App calls · 7 days','1,367']])
+ if(section===3)page=tableRows([['Key version','3'],['Status','Active']])
+ if(section===4)page=tableRows([['Dec 24','Draft history'],['Dec 19','Share links']])
+ if(section===6)page=tableRows([['14:28 UTC','Feature flag updated'],['11:12 UTC','User suspended']])
+ return sheet(`<div class="adminLayout">${sidebar}<div>${header}${page}</div></div>`,'admin','admin'+section)
+}
+function settingsView(){
+ const options=[['Personal tokens','Manage API access','No personal tokens in this example.'],['Connected apps','Review which apps have access','No apps connected.'],['Writing rules','What to check before publishing','Use short sentences. Keep names in their original language.']]
+ return sheet(`<div class="menuPage"><h1>Settings</h1>${options.map(([name,sub,s])=>`<details><summary>${name}</summary><p>${sub}</p><p class="sub">${s}</p></details>`).join('')}${linkRow('page:1','Markers','Five defaults and your own instructions')}</div>`)
+}
+function systemView(){
+ const pairs=[['Paper','paper','ffffff','100c1c'],['Surface','lav','f8f6fd','18132a'],['Text','ink','1d1730','eeeaf7'],['Secondary','sub','5c5273','aca3c4'],['Action','violet','6d28d9','b69cff'],['Success','good','067647','5ad69a'],['Warning','warning','955207','f5b94a'],['Danger','bad','b42318','ff8577']]
+ return sheet(`<div class="dual specimen"><div><h1>Keep the draft in place</h1><p class="sub">Avenir Next or local fallback · 24 / 28</p><p class="sampleText">The first sentence makes a promise.</p><p dir="rtl" class="sampleText">המשפט הראשון הוא הבטחה.</p><p class="sub">Editor · 18 &nbsp; Body · 16 &nbsp; Metadata · 14</p><h2 class="mt">Page title</h2><div class="comparison"><div><b>Mapping a thread</b><p class="sub">Avenir Next</p></div><div><b>Mapping a thread</b><p class="sub">System</p></div></div><h2 class="mt">Theme</h2>${tableRows(pairs.map(([t,v,l,d])=>[`<span class="row"><i style="background:var(--${v})"></i>${t}</span>`,'#'+(state.dark?d:l)]))}<h2>Text on paper</h2>${tableRows([['Body',state.dark?'16.3∶1':'17.2∶1'],['Secondary',state.dark?'8.1∶1':'7.2∶1'],['Button text on action',state.dark?'7.8∶1':'7.1∶1']])}</div>
+ <div><h2>Default markers</h2>${base.map(m=>`<div class="row sampleMark">${sw(m)}<span class="grow">${m.name}</span><code>${hex(m.color)}</code></div>`).join('')}<h2 class="mt">Controls</h2><div class="row mt wrap">${btn('page:0','Mark thread','Mark thread','primary')}${btn('page:1','Markers','Markers','soft')}${btn('page:4','Back to drafts','Back','accent')}<button disabled>Save</button></div><label class="flag">Draft title<input value="Mapping a thread" readonly></label><div class="box green">${icon('check')} Saved</div><div class="box mt">Shared preview · Read only</div><div class="box mt warn">Text changed. Check this mark.</div><div class="box red mt">Couldn’t save. Your edits are still here.</div></div></div>`)
+}
+let sampleUploaded=false,exampleLocked=false
+function uploadView(){
+ return sheet(`<div class="menuPage"><h1>Add up to 1 image to post 2</h1><p class="sub mt">One-time link · Sample image only</p>${sampleUploaded?`<div class="box mt green" role="status">Done. You can go back to the chat.</div><div class="art mt">${art}</div>`:`<div class="sampleDrop">${btn('simulate','Add sample image',icon('image-plus')+'Add sample image','primary')}<p class="sub mt">Images under 5 MB</p></div>`}</div>`,'','upload')
+}
+function privacyView(){
+ return sheet(`<div class="menuPage"><h1>Private drafts</h1><h2 class="mt">Your key</h2><p class="snippet">Your browser makes the key. You can open it with your passphrase or recovery code.</p><div class="box"><div class="row">${icon('lock')}<strong>${exampleLocked?'Locked':'Unlocked in this tab'}</strong></div><p class="sub mt">This example uses no credentials.</p></div>${btn('lockSample',exampleLocked?'Unlock sample':'Lock sample',exampleLocked?'Unlock sample':'Lock sample','soft mt')}</div>`)
+}
+function aboutView(){
+ return sheet(`<div class="menuPage"><h1>About</h1><h2 class="mt">This app</h2>${tableRows([['Version','Design preview'],['Reference','1149']])}<h2>Server</h2>${tableRows([['Status','Offline preview']])}<h2>Credits</h2><p class="snippet">X Thread Draft Tool</p><p class="snippet" dir="rtl" lang="he">כלי לכתיבת שרשורים</p></div>`)
+}
+function other(){
+ if(mode==='menu')return navigation()
+ if(mode==='actions')return draftActions()
+ return ({4:listHome,5:focusPost,6:admin,7:reader,8:signIn,9:settingsView,10:systemView,11:uploadView,12:privacyView,13:aboutView})[state.page]()
+}
+function navigate(id){
+ if(writing!=null)finish()
+ state.page=id;mode='';draft=null;detail=-1;busyDraft=null;view=0;notice='';if(id===11)sampleUploaded=false
+ render()
+}
+
+root.addEventListener('keydown',e=>{if(e.key==='Enter'&&writing!=null&&e.target.matches('[data-note]')){finish();change('Note saved')}})
+root.addEventListener('input',e=>{
+ const t=e.target
+ if(t.name==='draftTitle'){state.title=t.value;return}
+ if(t.dataset.compose!==undefined){editPost(+t.dataset.compose,t);return}
+ if(draft&&t.name==='picker'){setColor(t.value,'picker');return}
+ if(draft&&t.name==='hue'){setColor(hueHex(+t.value),'hue');return}
+ if(draft&&t.name==='hex'){
+  const h=t.value.replace(/^#/,'')
+  if(/^[0-9a-f]{6}$/i.test(h))setColor('#'+h.toLowerCase(),'hex')
+  return
+ }
+ if(t.dataset.note){mark(+t.dataset.note).note=t.value;return}
+ if(draft&&['name','ask'].includes(t.name)){draft[t.name]=t.value;if(t.name==='name')one('.preview').innerHTML=preview()}
+})
+root.addEventListener('change',e=>{
+ const t=e.target
+ if(t.name==='screen'){navigate(+t.value);return}
+ if(t.name==='section'){state.section=+t.value;adminUser=-1;message='';render();return}
+ if(t.name==='audience'){flagDraft=t.value;message='';render();return}
+ if(t.dataset.key){mark(+t.dataset.id)[t.dataset.key]=t.value}
+ if(draft&&t.name==='target')draft.target=t.value
+})
+root.addEventListener('pointerdown',e=>{
+ moved=false
+ if(e.button!==0||!e.isPrimary)return
+ const word=draft?null:e.target.closest('[data-word]')
+ activeDrag={word,x:e.clientX,y:e.clientY,pid:e.pointerId,b:word?+word.dataset.word:null,horizontal:false,vertical:false}
+})
+root.addEventListener('pointermove',e=>{
+ const g=activeDrag
+ if(!g||g.pid!==e.pointerId||g.vertical)return
+ const dx=Math.abs(e.clientX-g.x),dy=Math.abs(e.clientY-g.y)
+ if(Math.max(dx,dy)<8&&!g.horizontal)return
+ moved=true
+ if(!g.horizontal&&(!g.word||dx<1.6*dy)){g.vertical=true;return}
+ g.horizontal=true
+ const el=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-word]')
+ const p=+g.word.dataset.p
+ if(el&&+el.dataset.p===p)g.b=+el.dataset.word
+ const a=+g.word.dataset.word
+ paint(g.word.closest('[data-post]'),p,{...marker(state.kind),a:Math.min(a,g.b),b:Math.max(a,g.b)})
+})
+function release(e,cancel){
+ const g=activeDrag
+ if(!g||g.pid!==e.pointerId)return
+ activeDrag=null
+ if(cancel||g.vertical){moved=true;if(g.word)paint(g.word.closest('[data-post]'),+g.word.dataset.p);return}
+ if(g.horizontal){moved=true;apply(+g.word.dataset.p,+g.word.dataset.word,g.b)}
+}
+root.addEventListener('pointerup',e=>release(e,false))
+root.addEventListener('pointercancel',e=>release(e,true))
+root.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]')
+ if(!b||moved&&e.detail>0)return
+ const [act,key,val]=b.dataset.act.split(':'),id=Number(key)
+ const idea=ideas.find(i=>i.id===key)
+ notice=''
+ if(act==='theme'){state.dark=!!id;chrome();return}
+ if(draft&&['act','word','extra'].includes(act))return
+ if(act==='extra'){custom(id,+val);return}
+ if(act==='finish'){finish();change('Note saved');return}
+ if(writing!=null&&act!=='size'&&act!=='reuse')finish()
+ if(act==='size'){state.wide=!!id}
+ if(act==='page'){navigate(id);return}
+ if(act==='simulate')sampleUploaded=true
+ if(act==='lockSample')exampleLocked=!exampleLocked
+ if(act==='menu'){mode=mode==='menu'?'':'menu';draft=null}
+ if(act==='actions')mode='actions'
+ if(act==='doneActions')mode=''
+ if(act==='tab'){state.tab=id;detail=-1;busyDraft=null}
+ if(act==='details'){detail=detail===id?-1:id;busyDraft=null}
+ if(act==='dismiss'){detail=-1;busyDraft=null}
+ if(act==='open'){
+ if(state.tab){view=id+1;state.page=7;detail=-1}
+ else{openDraft(id);return}
+ }
+ if(act==='duplicate'||act==='create'){
+ const original=(state.tab?published:libraryDrafts)[id]
+ const d=act==='create'?example('',[''],'Just now'):{...JSON.parse(JSON.stringify(original)),title:(original.title||'Untitled draft')+' (copy)',time:'Just now'}
+ libraryDrafts.push(d);state.tab=0;openDraft(libraryDrafts.length-1);return
+ }
+ if(act==='deleteDraft')busyDraft=id
+ if(act==='removeDraft'){
+ const list=state.tab?published:libraryDrafts
+ list.splice(id,1);busyDraft=null;detail=-1
+ if(!state.tab){
+ if(!list.length)list.push(example('',[''],'Just now'))
+ if(id===state.selected){
+ const i=list.findIndex(d=>!d.locked)
+ if(i<0)list.push(example('',[''],'Just now'))
+ state.selected=i<0?list.length-1:i
+ const d=list[state.selected];state.title=d.title;posts=d.posts;state.posts=posts;state.marks=d.marks;state.focus=0;undo=[];anchor=null
+ }else if(id<state.selected)state.selected--
+ }
+ }
+ if(act==='focus'){state.focus=id;navigate(5);return}
+ if(act==='focusAdd'){state.focus=posts.length;posts.push({text:''});render();one('.composeText').focus();return}
+ if(act==='photo'||act==='embed'){
+ const m=act==='photo'?'Image':'Embedded post'
+ posts[id].media=posts[id].media===m?'':m
+ }
+ if(act==='section'){state.section=id;adminUser=-1;message=''}
+ if(act==='user')adminUser=id
+ if(act==='filter')filter=key
+ if(act==='applyFlag'){flag=flagDraft;message='Sample updated'}
+
+ if(act==='pick'){state.kind=id;mode='';draft=null;if(one('.feed')){change(marker(id).name+' selected');return}}
+ if(act==='word'){apply(id,+val);return}
+ if(act==='act'){toggle(id,val);return}
+ if(act==='another'){toggle(id,'image',true);return}
+ if(act==='undo'&&undo.length){state.marks=undo.pop();change('Last mark undone');return}
+ if(act==='review'){mode='review';draft=null}
+ if(act==='back'){mode='';draft=null}
+ if(act==='choose'){mode='choose'}
+ if(act==='new'){editor({});return}
+ if(act==='edit'){editor({...marker(id)});return}
+ if(act==='reuse'){const item=mark(id);writing=null;editor({ref:id,ask:item.note||item.ask||'',target:item.target});return}
+ if(act==='unused'){
+  tried.push(draft.color)
+  setColor(nextColor(tried,draft.id),'unused')
+  return
+ }
+ if(act==='append'||act==='go'){
+  const p=act==='go'?id:posts.length
+  if(act==='append'){posts.push({text:''});render()}
+  const el=one(`[data-compose="${p}"]`)
+  const feed=one('.feed')
+  feed.scrollTop=el.closest('article').offsetTop-feed.offsetTop-8
+  el.focus({preventScroll:true})
+  return
+ }
+ if(act==='markHere'){
+  state.focus=id;  state.page=0;draft=null;mode='';render()
+  const feed=one('.feed')
+  feed.scrollTop=one(`[data-post="${id}"]`).offsetTop-feed.offsetTop-8
+  return
+ }
+ if(act==='reviewDraft'){state.page=0;mode='review';render();return}
+ if(act==='commit'){commit();return}
+ if(act==='cancel'){draft=null;fromReview=false}
+ if(act==='restore'){if(draft.id===4&&state.kind===freeNote.id)state.kind=4;state.markers[draft.id]={...base[draft.id]};draft=null}
+ if(act==='delete'){
+ if(state.kind===draft.id)state.kind=1
+ state.markers=state.markers.filter(m=>m.id!==draft.id)
+ draft=null
+ }
+ if(act==='clear'){snapshot();state.marks=state.marks.filter(m=>m.id!==id)}
+ if(act==='usage')state.usage=!state.usage
+ if(act==='show'){state.theme=state.theme===key?'':key}
+ if(act==='adjust'){editor(newIdea(idea));return}
+ if(act==='add'){draft=newIdea(idea);fromReview=false;commit();return}
+ if(act==='scan'){scan=true;setTimeout(()=>{scan=false;if(state.page===2){notice='Sample scan complete';render()}},650)}
+ render()
+
+})
+
+render()
+new ResizeObserver(scale).observe(root)
+
+})()
+</script>
+</body>
+</html>
