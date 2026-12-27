@@ -32,10 +32,13 @@ export function useKinds() {
   }
 }
 
-/** Loads the markers while `enabled`; a failed load leaves the fixed kinds only. */
+/** Loads the markers while `enabled`, and drops them when it turns off; a failed load leaves the fixed kinds only. */
 export function useLoadMarkers(enabled) {
   useEffect(() => {
-    if (!enabled) return undefined
+    if (!enabled) {
+      if (custom.length > 0) setMarkers([])
+      return undefined
+    }
     let gone = false
     markersApi.list().then(
       (data) => {

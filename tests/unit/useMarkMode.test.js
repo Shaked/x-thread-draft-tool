@@ -175,6 +175,21 @@ describe('useMarkMode', () => {
     list.mockRestore()
   })
 
+  it('drops the loaded markers when mark_kinds turns off without a reload, so none is offered (#1148)', async () => {
+    const SOURCE = { id: 'custom:11111111-1111-4111-8111-111111111111', label: 'Source', ask: 'Link it.', targets: ['text'] }
+    const list = vi.spyOn(markersApi, 'list').mockResolvedValue({ markers: [SOURCE] })
+    const { result, rerender } = start({ user: { id: 'u1', flags: { marks: 'on', mark_kinds: 'on' } } })
+    await waitFor(() => {
+      act(() => result.current.setKind(SOURCE.id))
+      expect(result.current.kind).toBe(SOURCE.id)
+    })
+    rerender({ user: { id: 'u1', flags: { marks: 'on', mark_kinds: 'off' } } })
+    expect(result.current.kind).toBe('hebrew')
+    act(() => result.current.setKind(SOURCE.id))
+    expect(result.current.kind).toBe('hebrew')
+    list.mockRestore()
+  })
+
   it('works when storage is blocked', async () => {
     const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
     const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
