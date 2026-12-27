@@ -312,6 +312,26 @@ The first five kinds mark words (`text`); `note` also fits every other target. `
 - The quote and the note are draft text: sealed with the user's key when sealing is on, and plain in every answer. Locking a draft deletes its marks.
 - After a fix, send the ids of the marks you fixed to `resolve`. A mark whose text changed under it stays open until someone clears it.
 
+### Markers of the account
+
+A user can make markers of their own (behind the `mark_kinds` flag, on top of `marks`; 403 `{"code":"mark_kinds_off"}` with it off). A
+marker's id, `custom:<id>`, is a `kind` a mark can take on the targets the marker lists; `kinds` of `GET /api/drafts/:id/marks` has its
+label and ask (the user's words) with `custom: true`. Private to the user.
+
+```bash
+curl -s $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN"
+# → { "markers": [{ id, label, ask, targets, from, removed, created_at, updated_at }], "candidates": [{ key, label, ask, targets }], "limit": 20 }
+curl -s -X POST $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"label":"Needs a source","ask":"Link the study this comes from.","targets":["text","post"]}'
+# 201 { marker }; 409 {"code":"marker_exists"} for a label in use, {"code":"too_many"} at 20.
+curl -s -X PATCH $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"label":"Source please"}'
+curl -s -X DELETE $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN"   # marks that use it keep its words
+# Suggest markers: Jev reads the notes of the newest 60 marks (kept since the flag was on, and open) and answers which candidates they ask for.
+# The notes are sent to TypeSafe. Counts toward the daily Jev limit; 503 {"code":"judge_off"} without the judge.
+curl -s -X POST $BASE/api/mark-kinds/suggest -H "Authorization: Bearer $TOKEN"
+# → { "marks", "scanned", "kinds_used": [{ kind, label, count }], "suggestions": [{ key, label, ask, targets, matches, examples }], "unmatched" }
+```
+
 ### Split text into posts (no auth)
 
 ```bash
