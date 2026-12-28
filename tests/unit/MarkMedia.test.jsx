@@ -1,9 +1,7 @@
-// Mark mode's images, embedded post and requests (docs/plans/mark-media.md 3.1 to 3.3, #1147), with the real marks store and toasts: what shows,
-// what each dialog sends, and how the marks list shows a mark on an image, the embedded post or a whole post.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import MarkView from '../../src/components/MarkView.jsx'
-import { kindOptions } from '../../src/components/MediaMarkDialog.jsx'
+import { setMarkers } from '../../src/utils/customKinds.js'
 import { MarksProvider } from '../../src/utils/marksContext.js'
 import { ToastProvider, useToast } from '../../src/ui/Toast.jsx'
 import { marksApi } from '../../src/utils/api'
@@ -15,6 +13,7 @@ vi.mock('../../src/components/TweetEmbed', () => ({ default: ({ url }) => <p>Emb
 
 afterEach(() => {
   cleanup()
+  setMarkers([])
   vi.clearAllMocks()
 })
 
@@ -35,154 +34,241 @@ function Screen({ media = true, shown = posts }) {
     </MarksProvider>
   )
 }
+let saved
+const create = async (draft, spec) => {
+  const fresh = row({
+    post_id: spec.post_id,
+    id: spec.request_id ?? 'text-id',
+    target: spec.target ?? 'text',
+    quote: spec.image ?? spec.embed ?? spec.quote ?? '',
+    kind: spec.kind,
+    note: spec.note ?? '',
+    options: spec.options ?? null
+  })
+  saved.push(fresh)
+  return fresh
+}
+
+beforeEach(() => {
+  saved = []
+  marksApi.list.mockImplementation(async () => ({ changed: true, marks: [...saved], etag: '"1.a"' }))
+  marksApi.create.mockImplementation(create)
+  marksApi.update.mockImplementation(async (draft, id, patch) => {
+    const next = { ...saved.find((mark) => mark.id === id), ...patch }
+    saved = saved.map((mark) => mark.id === id ? next : mark)
+    return next
+  })
+  marksApi.resolve.mockImplementation(async (draft, ids) => {
+    saved = saved.filter((mark) => !ids.includes(mark.id))
+    return { cleared: ids }
+  })
+})
 
 async function show(marks = [], props = {}) {
-  marksApi.list.mockResolvedValue({ changed: true, marks, etag: '"1.a"' })
-  render(
-    <ToastProvider>
-      <Screen {...props} />
-    </ToastProvider>
-  )
+  saved = [...marks]
+  render(<ToastProvider><Screen {...props} /></ToastProvider>)
   await waitFor(() => expect(marksApi.list).toHaveBeenCalled())
 }
-const dialog = (name) => screen.findByRole('dialog', { name })
-const click = (name) => fireEvent.click(screen.getByRole('button', { name }))
+const button = (name) => screen.getByRole('button', { name })
+const click = (name) => fireEvent.click(button(name))
+const enter = (input, value) => {
+  fireEvent.change(input, { target: { value } })
+  fireEvent.blur(input)
+}
+const review = (count, post = 1) => click(`Review ${count} ${count === 1 ? 'request' : 'requests'} on post ${post}`)
+const options = (label) => [...screen.getByLabelText(label).options].map((item) => item.value)
+const noDialog = () => {
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+}
 
-describe('mark mode with media (the mark_media flag)', () => {
-  beforeEach(() => {
-    marksApi.list.mockReset()
-  })
-
-  it('shows nothing of the media without the flag', async () => {
+describe('inline marking', () => {
+  it('leaves media and its actions out without the flag', async () => {
     await show([], { media: false })
-    expect(screen.queryByRole('button', { name: /Mark image/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Add request/ })).toBeNull()
+    expect(screen.queryByRole('img')).toBeNull()
+    expect(screen.queryByRole('group', { name: /Ask AI/ })).toBeNull()
     expect(screen.queryByText(`Embedded ${EMBED}`)).toBeNull()
   })
 
-  it('shows each image as a button, the embedded post, "Mark embedded post", and "Add request" on every post', async () => {
+  it('keeps one set of controls with the selected full image, embed identity and post actions on either post', async () => {
     await show()
-    expect(screen.getByRole('list', { name: 'Images of post 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mark image 1 of post 1' })).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(screen.getByRole('button', { name: 'Mark image 2 of post 1' }).querySelector('img')).toHaveAttribute('src', B)
+    expect(within(screen.getByRole('list', { name: 'Images of post 1' })).getAllByRole('button')).toHaveLength(2)
+    expect(screen.getByRole('img', { name: 'Image 1 of post 1' })).toHaveAttribute('src', A)
+    expect(button('View image 2 of post 1').querySelector('img')).toHaveAttribute('src', B)
+    expect(screen.getAllByRole('group', { name: /Mark image/ })).toHaveLength(1)
     expect(await screen.findByText(`Embedded ${EMBED}`)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Mark embedded post of post 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add request to post 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Add request to post 2' })).toBeInTheDocument()
+    expect(screen.getByText(EMBED)).toHaveAttribute('dir', 'ltr')
+    expect(button('Note on embedded post of post 1')).toBeInTheDocument()
+    expect(button('Add an image on post 1')).toBeInTheDocument()
+    expect(button('Add an image on post 2')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Images of post 2' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Mark embedded post of post 2' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Mark embedded post of post 2' })).toBeNull()
+    noDialog()
   })
 
-  it('an image: the dialog offers a note, removal or a diagram, and Save sends the image by its address', async () => {
-    marksApi.create.mockImplementation(async (draftId, spec) => row({ id: 'm2', target: 'image', quote: spec.image, kind: spec.kind, note: spec.note }))
+  it('checks a removal before its POST finishes and queues undo without changing the image or text', async () => {
+    let send
+    marksApi.create.mockImplementationOnce((...args) => new Promise((resolve) => { send = () => resolve(create(...args)) }))
     await show()
-    click('Mark image 2 of post 1')
-    const box = await dialog('Mark image')
-    expect(within(box).getByRole('img', { name: 'The image' })).toHaveAttribute('src', B)
-    const group = within(box).getByRole('group', { name: 'What should the AI do?' })
-    expect(within(group).getAllByRole('radio').map((radio) => radio.closest('label').textContent)).toEqual(['My note', 'Remove it', 'Make a diagram'])
-    expect(within(group).getByRole('radio', { name: 'My note' }).checked).toBe(true)
-    fireEvent.click(within(group).getByRole('radio', { name: 'Remove it' }))
-    fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p1', target: 'image', image: B, kind: 'remove', note: '' })
-    expect(screen.getByRole('button', { name: 'Image 2 of post 1, marked: Remove it' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Remove, Remove it: Image 2' })).toBeInTheDocument()
+    click('View image 2 of post 1')
+    click('Remove it · image 2 of post 1')
+    expect(button('Undo removal of image 2 of post 1')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('img', { name: 'Image 2 of post 1' })).toHaveAttribute('src', B)
+    noDialog()
+    await waitFor(() => expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p1', target: 'image', image: B, kind: 'remove', note: '', request_id: expect.any(String) }))
+    review(1)
+    expect(options('1 · Image 2')).toEqual(['remove', 'diagram', 'note'])
+    click('Undo removal of image 2 of post 1')
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    await act(async () => send())
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', [marksApi.create.mock.calls[0][1].request_id])
+    expect(button('Remove it · image 2 of post 1')).toHaveAttribute('aria-pressed', 'false')
     expect(document.querySelector('mark')).toBeNull()
   })
 
-  it('a note on an image waits for the note, as on words', async () => {
+  it('waits for a nonempty comment, preserves existing marks and lets a second note coexist', async () => {
     await show()
-    click('Mark image 1 of post 1')
-    const box = await dialog('Mark image')
-    expect(within(box).getByRole('button', { name: 'Save' })).toHaveAttribute('aria-disabled', 'true')
-    fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+    const name = 'Note on image 1 of post 1'
+    click(name)
+    expect(screen.getByRole('textbox', { name })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    click(name)
+    enter(screen.getByRole('textbox'), '   ')
     expect(marksApi.create).not.toHaveBeenCalled()
-    fireEvent.click(within(box).getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(marksApi.create).not.toHaveBeenCalled()
+    click('Remove it · image 1 of post 1')
+    for (const note of ['Check contrast', 'טקסט קטן']) {
+      click(name)
+      enter(screen.getByRole('textbox'), note)
+    }
+    await waitFor(() => expect(saved.map((mark) => [mark.kind, mark.note])).toEqual([['remove', ''], ['note', 'Check contrast'], ['note', 'טקסט קטן']]))
+    expect(marksApi.update).not.toHaveBeenCalled()
+    noDialog()
   })
 
-  it('a request: the requests come first and "My note" last; a diagram takes its words\' language and its direction', async () => {
-    marksApi.create.mockImplementation(async (draftId, spec) => row({ id: 'm3', target: 'post', quote: '', kind: spec.kind, note: spec.note, options: spec.options ?? null }))
+  it('lets AI choose the steps and defaults, limiting language and direction to that request', async () => {
     await show()
-    click('Add request to post 2')
-    const box = await dialog('Request')
-    const group = within(box).getByRole('group', { name: 'What should the AI do?' })
-    expect(within(group).getAllByRole('radio').map((radio) => radio.closest('label').textContent)).toEqual(['Add an image', 'Embed a post', 'Find in my X posts', 'Make a diagram', 'My note'])
-    expect(within(group).getByRole('radio', { name: 'Add an image' }).checked).toBe(true)
-    expect(within(box).queryByRole('group', { name: 'Words in' })).toBeNull()
-    fireEvent.click(within(group).getByRole('radio', { name: 'Make a diagram' }))
-    const words = within(box).getByRole('group', { name: 'Words in' })
-    expect(within(words).getByRole('radio', { name: "The post's" }).checked).toBe(true)
-    fireEvent.click(within(words).getByRole('radio', { name: 'Hebrew' }))
-    const direction = within(box).getByLabelText('Flow direction')
-    expect(direction.value).toBe('reading')
-    fireEvent.change(direction, { target: { value: 'rtl' } })
-    fireEvent.change(within(box).getByLabelText('Note'), { target: { value: 'שלב אחרי שלב' } })
-    fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p2', target: 'post', kind: 'diagram', note: 'שלב אחרי שלב', options: { language: 'he', direction: 'rtl' } })
-    expect(screen.getByRole('button', { name: 'Diagram, Make a diagram: Whole post' })).toHaveAccessibleDescription('שלב אחרי שלב')
+    click('Add an image on post 2')
+    click('Make a diagram on post 2')
+    review(2, 2)
+    expect(options('1 · Whole post')).toEqual(['add_image', 'add_embed', 'find_mine', 'diagram', 'note'])
+    expect(screen.getByLabelText('Language')).toHaveValue('post')
+    expect(screen.getByLabelText('Flow direction')).toHaveValue('reading')
+    await waitFor(() => expect(saved[1]).toMatchObject({ target: 'post', kind: 'diagram', note: '', options: { language: 'post', direction: 'reading' } }))
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'he' } })
+    fireEvent.change(screen.getByLabelText('Flow direction'), { target: { value: 'rtl' } })
+    enter(screen.getByRole('textbox', { name: /Note for Make a diagram/ }), 'שלב אחרי שלב')
+    await waitFor(() => expect(saved[1]).toMatchObject({ note: 'שלב אחרי שלב', options: { language: 'he', direction: 'rtl' } }))
+    expect(saved[0]).toMatchObject({ note: '', kind: 'add_image', options: null })
+    noDialog()
   })
 
-  it('the embedded post: "Mark embedded post" opens its mark; Save sends only what changed, and Remove mark clears it', async () => {
-    const embedMark = row({ id: 'm9', target: 'embed', quote: EMBED, kind: 'note', note: 'old' })
-    marksApi.update.mockImplementation(async (draftId, id, body) => ({ ...embedMark, ...body }))
-    marksApi.resolve.mockResolvedValue({ resolved: ['m9'] })
-    await show([embedMark])
-    expect(screen.getByRole('button', { name: 'Note, My note: Embedded post' })).toBeInTheDocument()
-    click('Mark embedded post of post 1')
-    let box = await dialog('Mark embedded post')
-    expect(within(box).getByText(EMBED)).toHaveAttribute('dir', 'ltr')
-    expect(within(box).getByRole('group', { name: 'What should the AI do?' }).querySelectorAll('input')).toHaveLength(2)
-    fireEvent.click(within(box).getByRole('radio', { name: 'Remove it' }))
-    fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+  it('drops pending diagram options when the first note text changes its type during creation', async () => {
+    let send
+    marksApi.create.mockImplementationOnce((...args) => new Promise((resolve) => { send = () => resolve(create(...args)) }))
+    await show()
+    click('Make a diagram on post 2')
+    review(1, 2)
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'he' } })
+    fireEvent.change(screen.getByLabelText('1 · Whole post'), { target: { value: 'note' } })
+    enter(screen.getByRole('textbox', { name: /Note for My note/ }), 'Only the text')
+    await waitFor(() => expect(marksApi.create).toHaveBeenCalledOnce())
+    expect(marksApi.update).not.toHaveBeenCalled()
+    await act(async () => send())
+    await waitFor(() => expect(saved[0]).toMatchObject({ kind: 'note', note: 'Only the text', options: null }))
+    expect(marksApi.update).toHaveBeenCalledOnce()
+  })
+
+  it('sends just the changed kind of an existing embed mark and clears only it', async () => {
+    const embed = row({ id: 'm9', target: 'embed', quote: EMBED, kind: 'note', note: 'old' })
+    await show([embed])
+    review(1)
+    expect(options('1 · Embedded post')).toEqual(['remove', 'note'])
+    fireEvent.change(screen.getByLabelText('1 · Embedded post'), { target: { value: 'remove' } })
     await waitFor(() => expect(marksApi.update).toHaveBeenCalledWith('d1', 'm9', { kind: 'remove' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-    click('Remove, Remove it: Embedded post')
-    box = await dialog('Mark embedded post')
-    fireEvent.click(within(box).getByRole('button', { name: 'Remove mark' }))
+    click('Clear Remove it · Embedded post · request 1')
     await waitFor(() => expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m9']))
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Embedded post$/ })).toBeNull())
+    noDialog()
   })
 
-  it('a diagram mark keeps its options until they change, and sends them when they do', async () => {
-    const diagram = row({ id: 'm5', target: 'image', quote: A, kind: 'diagram', options: { language: 'en', direction: 'ttb' } })
-    marksApi.update.mockImplementation(async (draftId, id, body) => ({ ...diagram, ...body }))
-    await show([diagram])
-    click('Image 1 of post 1, marked: Make a diagram')
-    const box = await dialog('Mark image')
-    expect(within(box).getByRole('radio', { name: 'English' }).checked).toBe(true)
-    expect(within(box).getByLabelText('Flow direction').value).toBe('ttb')
-    fireEvent.change(within(box).getByLabelText('Flow direction'), { target: { value: 'ltr' } })
-    fireEvent.click(within(box).getByRole('button', { name: 'Save' }))
+  it('edits only the direction of a saved image diagram', async () => {
+    await show([row({ id: 'm5', target: 'image', quote: A, kind: 'diagram', options: { language: 'en', direction: 'ttb' } })])
+    review(1)
+    expect(screen.getByLabelText('Language')).toHaveValue('en')
+    expect(screen.getByLabelText('Flow direction')).toHaveValue('ttb')
+    fireEvent.change(screen.getByLabelText('Flow direction'), { target: { value: 'ltr' } })
     await waitFor(() => expect(marksApi.update).toHaveBeenCalledWith('d1', 'm5', { options: { language: 'en', direction: 'ltr' } }))
   })
 
-  it('a mark on an image the post no longer holds: "Image removed" in the list, and the dialog says the image is gone', async () => {
-    await show([row({ id: 'm7', target: 'image', quote: 'https://example.com/old.png', kind: 'remove' })])
-    const listed = screen.getByRole('button', { name: 'Remove, Remove it: Image' })
+  it('names stale targets without marking a replacement or loading a missing image', async () => {
+    await show([row({ id: 'm7', target: 'image', quote: 'https://example.com/old.png', kind: 'remove' }), row({ id: 'm8', target: 'embed', quote: EMBED + '1', kind: 'remove' })])
+    expect(screen.getByText('Image removed')).toBeVisible()
+    expect(button('Remove it · image 1 of post 1')).toHaveAttribute('aria-pressed', 'false')
+    expect(button('Remove it · embedded post of post 1')).toHaveAttribute('aria-pressed', 'false')
+    review(2)
+    const listed = screen.getByRole('listitem', { name: /Remove it · Image/ })
     expect(within(listed).getByText('Image removed')).toHaveClass('ui-badge--warning')
-    fireEvent.click(listed)
-    const box = await dialog('Mark image')
-    expect(within(box).getByText('This image is no longer in the post.')).toBeInTheDocument()
-    expect(within(box).queryByRole('img')).toBeNull()
+    expect(within(listed).queryByRole('img')).toBeNull()
+    expect(screen.getByText('Embed changed')).toHaveClass('ui-badge--warning')
+  })
+
+  it('adds a custom request only on a target it supports', async () => {
+    const id = 'custom:11111111-1111-4111-8111-111111111111'
+    setMarkers([{ id, label: 'Check chart', ask: 'Verify the units', targets: ['image'] }])
+    await show()
+    click('Check chart on image 1 of post 1')
+    expect(screen.queryByRole('button', { name: /Check chart on post/ })).toBeNull()
+    await waitFor(() => expect(saved[0]).toMatchObject({ target: 'image', quote: A, kind: id }))
+    noDialog()
+  })
+
+  it('reuses a failed creation id, keeps edits typed during the first POST and retries only that row', async () => {
+    let fail
+    marksApi.create.mockImplementationOnce(() => new Promise((resolve, reject) => { fail = reject }))
+    await show()
+    click('Add an image on post 2')
+    review(1, 2)
+    enter(screen.getByRole('textbox'), 'my first request')
+    await waitFor(() => expect(fail).toBeDefined())
+    await act(async () => fail(new Error('connection lost')))
+    expect(screen.getByDisplayValue('my first request')).toBeInTheDocument()
+    click('Retry saving')
+    await waitFor(() => expect(saved[0]).toMatchObject({ kind: 'add_image', note: 'my first request' }))
+    expect(marksApi.create.mock.calls[1]).toEqual(marksApi.create.mock.calls[0])
+    expect(saved).toHaveLength(1)
+  })
+
+  it('reconciles an uncertain create with the same ID before clearing it', async () => {
+    let deliver
+    marksApi.create.mockRejectedValueOnce(new Error('connection lost'))
+    marksApi.create.mockImplementationOnce((...args) => new Promise(resolve => { deliver = () => resolve(create(...args)) }))
+    await show()
+    click('Embed a post on post 2')
+    await screen.findByRole('button', { name: 'Retry saving' })
+    click('Embed a post on post 2')
+    await waitFor(() => expect(deliver).toBeDefined())
+    expect(marksApi.create.mock.calls[1]).toEqual(marksApi.create.mock.calls[0])
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    await act(async () => deliver())
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', [marksApi.create.mock.calls[0][1].request_id])
+    expect(saved).toEqual([])
+    expect(button('Embed a post on post 2')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('keeps a failed update in view and posts no new marks on retry', async () => {
+    marksApi.update.mockRejectedValueOnce(new Error('offline'))
+    await show([row({ id: 'm1', target: 'post', quote: '', kind: 'add_image' })])
+    review(1)
+    enter(screen.getByRole('textbox'), 'remember this')
+    click((await screen.findByRole('button', { name: 'Retry saving' })).textContent)
+    await waitFor(() => expect(saved[0].note).toBe('remember this'))
+    expect(marksApi.update).toHaveBeenCalledTimes(2)
+    expect(marksApi.create).not.toHaveBeenCalled()
   })
 
   it('a tap on a word still marks the words', async () => {
-    marksApi.create.mockImplementation(async (draftId, spec) => row({ id: 'm8', target: 'text', ...spec }))
     await show()
     const word = [...document.querySelectorAll('.marked-text [data-start]')].find((span) => span.textContent === 'שתיים')
     fireEvent.click(word)
     await waitFor(() => expect(marksApi.create).toHaveBeenCalledWith('d1', { post_id: 'p1', start: 4, end: 9, quote: 'שתיים', kind: 'hebrew' }))
-  })
-})
-
-describe('kindOptions', () => {
-  it('lists the kinds of each target', () => {
-    expect(kindOptions('image').map((option) => option.value)).toEqual(['note', 'remove', 'diagram'])
-    expect(kindOptions('embed').map((option) => option.value)).toEqual(['note', 'remove'])
-    expect(kindOptions('post').map((option) => option.value)).toEqual(['add_image', 'add_embed', 'find_mine', 'diagram', 'note'])
   })
 })

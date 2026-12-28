@@ -35,7 +35,7 @@ Some components have a second implementation behind the Components feature flag 
 | `width` | `form` \| `narrow` \| `default` \| `wide` | `default` | 480 (`--dialog-w`, the sign-in column), 640, 880 or 1200 px (`--page-w-narrow`, `--page-w`, `--page-w-wide`). |
 | `children` | node | | One `Page` per route. |
 
-- States: centred; gutter 16 px, 24 px from 768 px; top padding 24 px.
+- States: centred with a 16 px gutter, 24 px from 768 px, and 24 px top padding. The sign-in column uses a single soft surface from 600 px and keeps every action at least 44 px tall.
 - Example: `<Page width="narrow"><PageHeader title="About" /></Page>`
 
 ## Logo
@@ -401,7 +401,7 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `children` | `ListItem` elements | required | Rows with 1 px dividers. Put the list in a `Card` with `padding="none"`. |
+| `children` | `ListItem` elements | required | Rows with 1 px dividers. Use a `Card` with `padding="none"` or put them directly in `ThreadLibrary`. |
 
 - Props (`ListItem`):
 
@@ -409,6 +409,8 @@ Some components have a second implementation behind the Components feature flag 
 |---|---|---|---|
 | `title` | string | required | 18 px semibold; `dir="auto"` for user text. |
 | `to` | string | | A route. The title becomes a link and the whole row is clickable; the actions keep their own buttons (stretched link). |
+| `onOpen` | function | | Receives the title link's click or keyboard activation before navigation. |
+| `linkRef` | ref | | A reference to the title link for returning focus to the same row. |
 | `meta` | node[] | `[]` | Soft 14 px text items with 12 px gaps (no separators). |
 | `badge` | node | | A `Badge`, shown beside the title. |
 | `actions` | node | | Buttons at the end of the row; under them on phones. |
@@ -418,6 +420,19 @@ Some components have a second implementation behind the Components feature flag 
 - States: a row with `to` gets a hover background and a focus ring around the row when its link has keyboard focus. Under 600 px the actions take their own row, end-aligned.
 - Example: `<List><ListItem title={token.name} meta={['Created Nov 1']} badge={<Badge>Active</Badge>} /></List>`
 - Link row example: `<ListItem title={draft.title} to={`/draft/${draft.id}`} actions={<Button variant="ghost" size="sm">Duplicate</Button>} />`
+
+## ThreadLibrary
+- File: `src/ui/ThreadLibrary.jsx` (+ `ThreadLibrary.css`)
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `children` | node | required | Tabs and a list, loading rows, a retry banner or an empty state. |
+| `continuation` | `{ title, excerpt, image?, to, onOpen }` | | An authorized draft from the current list. The optional image is a local owner path. |
+
+- States: one list with independent row actions. Titles can wrap beside a mark count. From 768 px a side panel can resume the last opened draft. The newest unlocked draft is the fallback. Published, locked-only and view-as lists omit the panel.
+- Example: `<ThreadLibrary continuation={recent}><Tabs {...tabs} /><List>{rows}</List></ThreadLibrary>`
 
 ## Badge
 - File: `src/ui/Badge.jsx`

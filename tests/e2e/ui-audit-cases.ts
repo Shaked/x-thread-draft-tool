@@ -524,9 +524,6 @@ export function registerComponentAudit() {
     test.setTimeout(180_000)
     mkdirSync(OUT, { recursive: true })
 
-  // The confirm dialog (plan task U5): delete asks on the draft list. Checks the dialog on its own (the list behind it is
-  // not migrated yet): scale and colours, axe, 44 px buttons on phones, then the keyboard (focus on Cancel, Tab stays inside,
-  // Escape closes, focus returns to the opener). The draft title is Hebrew, so the RTL pass shows real Hebrew text.
   for (const c of CASES) {
     test(`delete dialog at ${c.name}`, async ({ browser, request }) => {
       const { context, page } = await openPage(browser, request, '/', c, { heading: 'Your threads', drafts: [{ title: 'שרשור לדוגמה', posts: [{ id: 'h1', text: 'טקסט בעברית', images: [], embeddedTweet: null }] }] })
@@ -551,7 +548,6 @@ export function registerComponentAudit() {
         expect(serious, 'axe serious or critical in the dialog').toEqual([])
         await page.screenshot({ path: path.join(OUT, `dialog-delete-${c.name}.png`) })
 
-        // Tab stays inside the dialog, both ways.
         for (let i = 0; i < 3; i++) {
           await page.keyboard.press('Tab')
           expect(await page.evaluate(() => !!document.activeElement?.closest('.ui-dialog')), 'focus inside the dialog').toBe(true)
@@ -559,20 +555,17 @@ export function registerComponentAudit() {
         await page.keyboard.press('Shift+Tab')
         expect(await page.evaluate(() => !!document.activeElement?.closest('.ui-dialog')), 'focus inside after Shift+Tab').toBe(true)
 
-        // Escape closes it, deletes nothing and gives focus back to the button that opened it.
         await page.keyboard.press('Escape')
         await expect(dialog).toHaveCount(0)
         await expect(page.locator('#root')).not.toHaveAttribute('inert', '')
         await expect(opener).toBeFocused()
-        await expect(page.getByText('שרשור לדוגמה')).toBeVisible()
+        await expect(page.getByRole('listitem').getByRole('link', { name: 'שרשור לדוגמה', exact: true })).toBeVisible()
       } finally {
         await context.close()
       }
     })
   }
 
-  // Rare UI's delete button (feature flag "Components", #406): the open panel on its own. Cancel has focus, both
-  // choices are 44 px on phones, scale and colours, axe, then Escape keeps the draft and gives focus back.
   for (const c of CASES) {
     test(`rare delete button at ${c.name}`, async ({ browser, request }) => {
       const { context, page } = await openPage(browser, request, '/', c, { kit: 'rare', drafts: [{ title: 'שרשור לדוגמה', posts: [{ id: 'h1', text: 'טקסט בעברית', images: [], embeddedTweet: null }] }] })
@@ -594,7 +587,7 @@ export function registerComponentAudit() {
         await page.keyboard.press('Escape')
         await expect(panel).toHaveCount(0)
         await expect(opener).toBeFocused()
-        await expect(page.getByText('שרשור לדוגמה')).toBeVisible()
+        await expect(page.getByRole('listitem').getByRole('link', { name: 'שרשור לדוגמה', exact: true })).toBeVisible()
       } finally {
         await context.close()
       }

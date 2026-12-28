@@ -5,7 +5,6 @@ import { beforeAll, afterAll, describe, expect, inject, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { applyMigrations, MIGRATIONS_DIR } from '../../scripts/migrate.mjs'
 
-// Same destructive patterns as the "Lint database migrations" step in .github/workflows/tests.yml.
 const DESTRUCTIVE = [
   /drop\s+table/i,
   /drop\s+schema/i,
@@ -18,12 +17,8 @@ const DESTRUCTIVE = [
   /delete\s+from/i
 ]
 
-// The only statements allowed past DESTRUCTIVE, each matched as a whole line. Shaked approved exactly this one on
-// 2026-12-06 (#830, sign in with X): it lifts the "must be filled" rule on users.github_id and deletes no data.
-// The same line is in the "Lint database migrations" step of .github/workflows/tests.yml.
 const ALLOWED_LINES = [/^\s*alter\s+table\s+users\s+alter\s+column\s+github_id\s+drop\s+not\s+null\s*;\s*$/i]
 
-/** The destructive patterns a migration's text matches, after removing the allowed whole lines. */
 function destructiveMatches(sql) {
   const kept = sql
     .split('\n')
@@ -41,6 +36,42 @@ function pgliteQuery(pg) {
     return pg.query(text, params)
   }
 }
+
+const EXPECTED_MIGRATIONS = Object.freeze([
+  '001_init.sql',
+  '002_api_tokens.sql',
+  '003_oauth.sql',
+  '004_mcp_rate.sql',
+  '005_draft_version.sql',
+  '006_token_cap.sql',
+  '007_share_expiry.sql',
+  '008_revoked_sessions.sql',
+  '009_admin.sql',
+  '010_metrics.sql',
+  '011_ops_events.sql',
+  '012_admin_flags.sql',
+  '013_image_files.sql',
+  '014_image_upload_links.sql',
+  '015_draft_revisions.sql',
+  '016_share_link_views.sql',
+  '017_data_seal.sql',
+  '018_private_drafts_wraps.sql',
+  '019_locked_drafts.sql',
+  '020_locked_share.sql',
+  '021_data_seal_writes.sql',
+  '022_plain_backup.sql',
+  '023_x_sign_in.sql',
+  '024_refresh_retry.sql',
+  '025_feature_flag_audience.sql',
+  '026_draft_marks.sql',
+  '027_mcp_sizes.sql',
+  '028_writing_rules.sql',
+  '029_judge_calls.sql',
+  '030_draft_rules_preset.sql',
+  '031_mark_targets.sql',
+  '032_mark_kinds.sql',
+  '033_mark_requests.sql'
+])
 
 const OAUTH_TABLES = ['oauth_clients', 'oauth_grants', 'oauth_codes', 'oauth_tokens']
 
@@ -98,8 +129,6 @@ async function foreignKeysOf(query, table) {
 }
 
 describe('003_oauth.sql', () => {
-  // One PGlite instance for the whole file, started from an empty database (globalSetup) so the migrations run
-  // on a fresh one: applyMigrations in beforeAll is the run this file checks.
   let pg
   let query
   let firstRun
@@ -114,7 +143,7 @@ describe('003_oauth.sql', () => {
 
   it('is additive and passes the destructive-statement lint', async () => {
     const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort()
-    expect(files).toEqual(['001_init.sql', '002_api_tokens.sql', '003_oauth.sql', '004_mcp_rate.sql', '005_draft_version.sql', '006_token_cap.sql', '007_share_expiry.sql', '008_revoked_sessions.sql', '009_admin.sql', '010_metrics.sql', '011_ops_events.sql', '012_admin_flags.sql', '013_image_files.sql', '014_image_upload_links.sql', '015_draft_revisions.sql', '016_share_link_views.sql', '017_data_seal.sql', '018_private_drafts_wraps.sql', '019_locked_drafts.sql', '020_locked_share.sql', '021_data_seal_writes.sql', '022_plain_backup.sql', '023_x_sign_in.sql', '024_refresh_retry.sql', '025_feature_flag_audience.sql', '026_draft_marks.sql', '027_mcp_sizes.sql', '028_writing_rules.sql', '029_judge_calls.sql', '030_draft_rules_preset.sql', '031_mark_targets.sql', '032_mark_kinds.sql'])
+    expect(files).toEqual(EXPECTED_MIGRATIONS)
 
     for (const file of files) {
       const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf8')
@@ -139,7 +168,7 @@ describe('003_oauth.sql', () => {
   })
 
   it('applies cleanly on PGlite, is idempotent, and creates the OAuth tables', async () => {
-    expect(firstRun.applied).toEqual(['001_init.sql', '002_api_tokens.sql', '003_oauth.sql', '004_mcp_rate.sql', '005_draft_version.sql', '006_token_cap.sql', '007_share_expiry.sql', '008_revoked_sessions.sql', '009_admin.sql', '010_metrics.sql', '011_ops_events.sql', '012_admin_flags.sql', '013_image_files.sql', '014_image_upload_links.sql', '015_draft_revisions.sql', '016_share_link_views.sql', '017_data_seal.sql', '018_private_drafts_wraps.sql', '019_locked_drafts.sql', '020_locked_share.sql', '021_data_seal_writes.sql', '022_plain_backup.sql', '023_x_sign_in.sql', '024_refresh_retry.sql', '025_feature_flag_audience.sql', '026_draft_marks.sql', '027_mcp_sizes.sql', '028_writing_rules.sql', '029_judge_calls.sql', '030_draft_rules_preset.sql', '031_mark_targets.sql', '032_mark_kinds.sql'])
+    expect(firstRun.applied).toEqual(EXPECTED_MIGRATIONS)
 
     const second = await applyMigrations(query)
     expect(second.applied).toEqual([])

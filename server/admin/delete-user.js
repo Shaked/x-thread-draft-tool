@@ -29,6 +29,7 @@ const COUNTS_SQL = `select
     (select count(*)::int from user_data_keys where user_id = $1) as user_data_keys,
     (select count(*)::int from user_keys where user_id = $1) as user_keys,
     (select count(*)::int from draft_marks where user_id = $1) as marks,
+    (select count(*)::int from mark_requests r join drafts d on d.id = r.draft_id where d.user_id = $1) as mark_requests,
     (select count(*)::int from custom_mark_kinds where user_id = $1) as markers,
     (select count(*)::int from mark_history where user_id = $1) as kept_marks,
     (select count(*)::int from writing_rules where user_id = $1 and default_key is distinct from '@presets') as writing_rules,

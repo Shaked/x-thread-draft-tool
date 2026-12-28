@@ -1,7 +1,3 @@
-// The marks of a draft as text for an AI app (docs/plans/draft-marks.md section 6.1), in English and Hebrew in one text: the part after the
-// JSON of a get_draft result, and the line after an edit that clears marks. Every app that reads tool results reads it, view or not.
-// The sentences are server-written (language.js rules; the Hebrew names no tool). The quote and the note are the user's own words: each
-// line goes in as a quoted ("> ") line, byte for byte, never as raw markdown (the rule of render/markdown.js and thread-text.js).
 import { MARKDOWN_LIMIT } from './render/markdown.js'
 import { diagramText, isCustomKind, markKindOf } from '../../src/utils/markKinds.js'
 
@@ -11,7 +7,6 @@ const INTRO_EN =
 const INTRO_HE =
   'סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. ' +
   'לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.'
-// Said only when a mark is on an image, an embedded post or a whole post (docs/plans/mark-media.md 6.1).
 const MEDIA_EN =
   'A mark on an image, an embedded post or a whole post asks you to change what the post shows: remove_image, add_image_from_url, ' +
   'or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.'
@@ -25,26 +20,20 @@ const EMBED_GONE = ', the embedded post changed or was removed (הפוסט המ�
 const IMAGE_LABEL = 'Image (תמונה):'
 const EMBED_LABEL = 'Embedded post (פוסט מוטמע):'
 const DIAGRAM_LABEL = 'Diagram (תרשים):'
-// A marker of the user's own (#1148, docs/plans/mark-kinds.md 6.1): numbered here, its name and its ask quoted as the user's words.
 const CUSTOM_MEANS = (n) => `- Custom marker ${n} (סימון אישי ${n}): the user's own marker; its name and what it asks for are the user's words (סימון של המשתמש עצמו; השם והבקשה במילים שלו).`
 const CUSTOM_NAME = 'Name (שם):'
 const CUSTOM_ASK = 'Asks for (מבקש):'
 const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: fix and clear these, then call get_draft again.`
 const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
 
-/** The text of a get_draft result when the marks route failed (not 403 or 409): said, so a failed read is not read as "no marks". */
 export const MARKS_ERROR =
   'The marks of this draft could not be read now: call get_draft again.\n' + 'לא ניתן היה לקרוא עכשיו את הסימונים של הטיוטה: לקרוא שוב את הטיוטה.'
 
-/** The resolve line after a failed clear: the write worked, the marks are still open. */
 export const RESOLVE_FAILED =
   'Saved, but the marks are still open: call update_post with only resolve_marks.\n' + 'נשמר, אבל הסימונים עדיין פתוחים: לסגור אותם שוב בלי לשנות טקסט.'
 
-/** The user's text as quoted lines under a 3-space indent: every line of it starts with "> " (a line break of any kind starts a new one). */
 const quoted = (text) => String(text).split(/\r\n|\r|\n/).map((line) => (line ? `   > ${line}` : '   >'))
 
-/** The kind's UI label, its Hebrew label and what it asks for; a kind this build does not know is shown by its id. A marker of the user
- * (`custom` of the route's `kinds`) is "Custom marker <n>", with its name and ask as `own`, quoted where they are shown. */
 function kindOf(id, kinds = {}, numbers = new Map()) {
   const kind = markKindOf(id)
   const own = !kind && isCustomKind(id) && kinds[id]?.custom ? kinds[id] : null
@@ -52,7 +41,6 @@ function kindOf(id, kinds = {}, numbers = new Map()) {
   return { id, label: kind?.label ?? id, labelHe: kind?.labelHe ?? id, en: kind?.en, he: kind?.he }
 }
 
-/** What a kind means, under MEANS: what a fixed kind asks for, or a marker's number with its name and ask as quoted lines. */
 function meansLines({ label, en, he, own }, numbers, id) {
   if (own) return [CUSTOM_MEANS(numbers.get(id)), `   ${CUSTOM_NAME}`, ...quoted(own.name), `   ${CUSTOM_ASK}`, ...quoted(own.ask)]
   return [`- ${en?.startsWith(`${label}: `) ? '' : `${label}: `}${[en, he].filter(Boolean).join(' ')}`]
@@ -60,7 +48,6 @@ function meansLines({ label, en, he, own }, numbers, id) {
 
 const STALE = { text: CHANGED, image: IMAGE_GONE, embed: EMBED_GONE, post: '' }
 
-/** Where in the post a mark is, after the post number: nothing for words, else the image, the embedded post or the whole post. */
 function placeWords(mark) {
   if (mark.target === 'image') return mark.image_index ? `, image ${mark.image_index} (תמונה ${mark.image_index})` : ', an image (תמונה)'
   if (mark.target === 'embed') return ', the embedded post (הפוסט המוטמע)'
@@ -68,7 +55,6 @@ function placeWords(mark) {
   return ''
 }
 
-/** What a mark is on, as quoted lines: the words, the image's or the embedded post's address under its label, and nothing for a whole post. */
 function placeLines(mark) {
   if (mark.target === 'post') return []
   if (mark.target === 'image') return [`   ${IMAGE_LABEL}`, ...quoted(mark.quote)]
@@ -76,12 +62,15 @@ function placeLines(mark) {
   return quoted(mark.quote)
 }
 
-/** One mark: the numbered line, what it is on, a diagram's language and direction, and (when there is one) its note. */
 function markLines(mark, number, kinds, numbers) {
   const { label, labelHe } = kindOf(mark.kind, kinds, numbers)
   const target = mark.target ?? 'text'
   const flags = `${mark.status === 'stale' ? STALE[target] ?? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
   const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...placeLines(mark)]
+  if (mark.kind === 'find_mine' && mark.linked_mark_id) {
+    lines.push(`   Find one of the author's X posts and embed that result for mark ${mark.linked_mark_id}. If you cannot search, leave both marks open.`)
+    lines.push('   לחפש פוסט קודם של הכותב באקס ולהטמיע את הפוסט שנמצא. אם אין אפשרות לחפש, להשאיר את שני הסימונים פתוחים.')
+  }
   if (mark.kind === 'diagram') {
     const { en, he } = diagramText(mark.options)
     lines.push(`   ${DIAGRAM_LABEL} ${en} (${he})`)
@@ -90,10 +79,6 @@ function markLines(mark, number, kinds, numbers) {
   return lines
 }
 
-/**
- * The marks text for the marks of one draft (the `marks` of GET /drafts/:id/marks, in its order, and its `kinds`). At most MARKDOWN_LIMIT
- * characters: it shows the most marks that fit and then says how many are left; the JSON of the result always holds every mark.
- */
 export function marksText(marks, kinds = {}) {
   const total = marks.length
   const numbers = new Map([...new Set(marks.map((mark) => mark.kind).filter((id) => !markKindOf(id) && kinds[id]?.custom))].map((id, i) => [id, i + 1]))
@@ -114,7 +99,6 @@ export function marksText(marks, kinds = {}) {
   }
 }
 
-/** The line after an edit that clears marks: from the answer of POST /drafts/:id/marks/resolve ({ cleared, not_found, open }). */
 export function resolveText({ cleared, not_found: notFound, open }) {
   const gone = notFound.length
   const k = cleared.length
