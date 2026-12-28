@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { draftsApi } from '../utils/api'
+import { imageSrcOf } from '../utils/image-src'
 import { useToast } from '../ui/Toast'
 import { useViewAs, useViewAsReason } from '../utils/viewAs'
 import ViewAsLock from './ViewAsLock'
 import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
-import Card from '../ui/Card'
 import DeleteButton from '../ui/DeleteButton'
 import EmptyState from '../ui/EmptyState'
 import IconButton from '../ui/IconButton'
@@ -17,168 +17,212 @@ import PageHeader from '../ui/PageHeader'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import Tabs from '../ui/Tabs'
+import ThreadLibrary from '../ui/ThreadLibrary'
 
 const DELETE_CONFIRM = { title: 'Delete this draft?', body: 'Are you sure you want to delete this draft?', confirmLabel: 'Delete draft' }
-
-// The open marks of a draft (docs/plans/draft-marks.md Task 8): `mark_count` is in the list only while the marks flag is on; 0 shows nothing.
 const marksBadge = (count) => (Number.isInteger(count) && count > 0 ? <Badge>{count === 1 ? '1 mark' : `${count} marks`}</Badge> : null)
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const clockFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+const places = new WeakMap()
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+function metadata(draft, published) {
+  const posts = draft.post_count ?? draft.posts?.length ?? 0
+  const stamp = published ? draft.published_at ?? draft.updated_at : draft.updated_at
+  const date = new Date(stamp)
+  const day = dateFormat.format(date)
+  return [
+    <bdi key="posts">{draft.locked ? 'Private' : `${posts} ${posts === 1 ? 'post' : 'posts'}`}</bdi>,
+    <time key="timestamp" dateTime={stamp} title={timeFormat.format(date)} dir="auto">
+      {published ? 'Published' : 'Updated'} {day === dateFormat.format() ? clockFormat.format(date) : day}
+    </time>
+  ]
+}
+
+function previewImage(image, ownerId) {
+  const url = typeof image === 'string' ? image : image?.url
+  if (typeof url !== 'string') return
+  const path = url.startsWith(window.location.origin) ? url.slice(window.location.origin.length) : url
+  const file = imageSrcOf(path)?.split('?')[0]
+  if (file?.startsWith(`/api/images/${ownerId}/`) && /^\/api\/images\/[0-9a-f-]+\/[0-9a-f-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*$/.test(file)) return file
+}
+
+function resumeDraft(drafts, lastDraft, ownerId, remember) {
+  const unlocked = drafts.filter((draft) => !draft.locked)
+  const recent = unlocked.find((draft) => draft.id === lastDraft) ?? unlocked[0]
+  if (!recent) return
+  const first = recent.posts?.[0]
+  return {
+    title: recent.title || 'Untitled draft',
+    excerpt: first?.text?.trim() || 'Start your thread…',
+    image: previewImage(first?.images?.[0], ownerId),
+    to: `/draft/${recent.id}`,
+    onOpen: () => remember(recent.id)
+  }
+}
+
+function useLibrary(user) {
+  const [request, setRequest] = useState(0)
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    let live = true
+    const owned = (rows) => (rows ?? []).filter((draft) => !draft.user_id || draft.user_id === user.id)
+    Promise.all([draftsApi.list(false), draftsApi.list(true)])
+      .then(([drafts, published]) => {
+        if (live) setResult({ drafts: owned(drafts), published: owned(published) })
+      })
+      .catch((error) => {
+        if (live) setResult({ error: error.message || 'Try again.' })
+      })
+    return () => { live = false }
+  }, [user, request])
+
+  const reload = () => {
+    if (result?.error) setResult(null)
+    setRequest((value) => value + 1)
+  }
+  return { drafts: [], published: [], loading: !result, ...result, reload }
+}
+
+function useLibraryPlace(user, ready) {
+  const [place] = useState(() => places.get(user))
+  const [tab, setTab] = useState(place?.tab ?? 'drafts')
+  const target = useRef(null)
+  const restored = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!place || !ready || restored.current) return
+    restored.current = true
+    if (place.tab !== tab) return
+    const link = target.current
+    if (link && Number.isFinite(place.top)) {
+      link.focus({ preventScroll: true })
+      window.scrollBy(0, link.getBoundingClientRect().top - place.top)
+    } else {
+      window.scrollTo(0, place.scrollY)
+    }
+  }, [place, ready, tab])
+
+  const remember = (id, event) => {
+    if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented)) return
+    places.set(user, {
+      tab, id, scrollY: window.scrollY, top: event?.currentTarget.getBoundingClientRect().top,
+      lastDraft: tab === 'drafts' ? id : place?.lastDraft
+    })
+  }
+  return { place, tab, setTab, target, remember }
+}
 
 export default function DraftList({ user }) {
-  const [activeTab, setActiveTab] = useState('drafts') // 'drafts' or 'published'
-  const [drafts, setDrafts] = useState([])
-  const [published, setPublished] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
+  const viewAs = useViewAs()
+  return user && <Library key={`${user.id}/${viewAs?.user_id ?? ''}`} user={user} viewing={Boolean(viewAs)} />
+}
+
+function Library({ user, viewing }) {
+  const { drafts, published, loading, error, reload } = useLibrary(user)
+  const { tab, setTab, place, target, remember } = useLibraryPlace(user, !loading && !error)
+  const [opening, setOpening] = useState(null)
   const navigate = useNavigate()
   const toast = useToast()
   const reason = useViewAsReason()
-  const viewing = Boolean(useViewAs())
+  const isPublished = tab === 'published'
+  const currentList = isPublished ? published : drafts
+  const showNewDraft = isPublished || loading || error || drafts.length > 0
+  const continuation = isPublished || viewing ? undefined : resumeDraft(drafts, place?.lastDraft, user.id, remember)
 
-  const loadDrafts = async () => {
-    if (!user) return
-
+  const createDraft = async (source) => {
+    if (opening) return
+    setOpening(source?.id ?? 'new')
     try {
-      setLoading(true)
-      setError(null)
-
-      const [draftsData, publishedData] = await Promise.all([
-        draftsApi.list(false),
-        draftsApi.list(true)
-      ])
-
-      setDrafts(draftsData || [])
-      setPublished(publishedData || [])
-    } catch (err) {
-      console.error('Error loading drafts:', err)
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the spinner resets when the signed-in user changes
-    loadDrafts()
-  }, [user])
-
-  const createNewDraft = async () => {
-    try {
-      const draft = await draftsApi.create({
-        title: `Draft ${new Date().toLocaleDateString()}`,
-        posts: [{ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null }]
-      })
-
+      const draft = source
+        ? await draftsApi.duplicate(source.id)
+        : await draftsApi.create({
+            title: `Draft ${new Date().toLocaleDateString()}`,
+            posts: [{ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null }]
+          })
+      remember(draft.id)
       navigate(`/draft/${draft.id}`)
     } catch (err) {
-      console.error('Error creating draft:', err)
-      toast({ message: 'Failed to create draft: ' + err.message, tone: 'danger' })
+      setOpening(null)
+      toast({ message: `Failed to ${source ? 'duplicate' : 'create'} draft: ${err.message}`, tone: 'danger' })
     }
   }
 
-  const duplicateDraft = async (draft) => {
-    try {
-      // The server copies the draft: the list shows signed image links, which a copy must not store (#786).
-      const copy = await draftsApi.duplicate(draft.id)
-
-      navigate(`/draft/${copy.id}`)
-    } catch (err) {
-      console.error('Error duplicating draft:', err)
-      toast({ message: 'Failed to duplicate draft: ' + err.message, tone: 'danger' })
-    }
-  }
-
-
-  // Runs after the user said yes (DeleteButton asks first). True when the draft was deleted.
-  // It sends the version shown in the list as If-Match: a draft changed in another app is not deleted, and the list reloads.
   const deleteDraft = async (draft) => {
     try {
       const answer = await draftsApi.remove(draft.id, draft.version)
       if (answer?.images_not_deleted) toast({ message: 'Draft deleted. Some image files could not be deleted and may stay in storage.' })
-
-      // Refresh lists
-      loadDrafts()
+      reload()
       return true
     } catch (err) {
       if (err.status === 412) {
-        loadDrafts()
+        reload()
         toast({ message: 'Not deleted: the draft changed in another app. The list shows its latest version.' })
         return false
       }
-      console.error('Error deleting draft:', err)
       toast({ message: 'Failed to delete draft: ' + err.message, tone: 'danger' })
       return false
     }
   }
 
-  const formatDate = (dateString) => dateFormat.format(new Date(dateString))
-
-  const getPostCount = (draft) => {
-    return Array.isArray(draft.posts) ? draft.posts.length : 0
-  }
-
-  const currentList = activeTab === 'drafts' ? drafts : published
-  const loaded = !loading && !error
-  const showNewDraft = !(activeTab === 'drafts' && loaded && drafts.length === 0)
+  const newDraft = (
+    <Button variant="primary" icon={showNewDraft ? 'plus' : undefined} ariaLabel="New draft" loading={opening === 'new'} onClick={() => createDraft()} disabledReason={reason}>
+      New draft
+    </Button>
+  )
 
   return (
     <Page width="default">
-      <PageHeader
-        title="Your threads"
-        actions={showNewDraft ? <Button variant="primary" onClick={createNewDraft} disabledReason={reason}>New draft</Button> : null}
-      />
+      <PageHeader title="Your threads" actions={showNewDraft ? newDraft : null} />
       <Stack gap={4}>
         {viewing && <ViewAsLock />}
-        <Tabs
-          label="Threads"
-          tabs={[
-            { id: 'drafts', label: 'Drafts', count: drafts.length },
-            { id: 'published', label: 'Published', count: published.length }
-          ]}
-          value={activeTab}
-          onChange={setActiveTab}
-        />
-
-        {loading ? (
-          <Skeleton variant="row" lines={3} />
-        ) : error ? (
-          <Banner tone="danger" role="alert">Could not load your threads: {error}</Banner>
-        ) : currentList.length === 0 ? (
-          activeTab === 'drafts' ? (
-            <EmptyState
-              title="No drafts yet"
-              action={<Button variant="primary" onClick={createNewDraft} disabledReason={reason}>New draft</Button>}
-            />
+        <ThreadLibrary continuation={continuation}>
+          <Tabs
+            label="Threads"
+            tabs={[
+              { id: 'drafts', label: 'Drafts', count: drafts.length },
+              { id: 'published', label: 'Published', count: published.length }
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+          {loading ? (
+            <Skeleton variant="row" lines={3} />
+          ) : error ? (
+            <Banner tone="danger" role="alert" actions={<Button icon="sync" onClick={reload}>Retry</Button>}>
+              Could not load your threads: {error}
+            </Banner>
+          ) : currentList.length === 0 ? (
+            isPublished ? <EmptyState title="No published threads yet" /> : <EmptyState title="No drafts yet" action={newDraft} />
           ) : (
-            <EmptyState title="No published threads yet" />
-          )
-        ) : (
-          <Card padding="none">
             <List>
               {currentList.map((draft) => (
                 <ListItem
                   key={draft.id}
-                  title={draft.locked ? 'Locked draft' : draft.title}
-                  to={`/draft/${draft.id}`}
-                  badge={marksBadge(draft.mark_count)}
-                  meta={[
-                    `${getPostCount(draft)} ${getPostCount(draft) === 1 ? 'post' : 'posts'}`,
-                    activeTab === 'published'
-                      ? `Published ${formatDate(draft.published_at)}`
-                      : `Updated ${formatDate(draft.updated_at)}`
-                  ]}
+                  title={viewing ? 'Private draft' : draft.locked ? 'Locked draft' : draft.title || 'Untitled draft'}
+                  to={viewing ? undefined : `/draft/${draft.id}`}
+                  linkRef={draft.id === place?.id ? target : undefined}
+                  onOpen={(event) => remember(draft.id, event)}
+                  badge={!draft.locked && marksBadge(draft.mark_count)}
+                  meta={metadata(draft, isPublished)}
                   actions={
                     <>
-                      <IconButton icon="duplicate" label="Duplicate draft" onClick={() => duplicateDraft(draft)} disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)} />
+                      <IconButton
+                        icon="duplicate"
+                        label="Duplicate draft"
+                        loading={opening === draft.id}
+                        onClick={() => createDraft(draft)}
+                        disabledReason={reason || (draft.locked ? 'Not available for locked drafts yet' : undefined)}
+                      />
                       <DeleteButton label="Delete draft" disabledReason={reason} confirm={DELETE_CONFIRM} onConfirm={() => deleteDraft(draft)} />
                     </>
                   }
                 />
               ))}
             </List>
-          </Card>
-        )}
+          )}
+        </ThreadLibrary>
       </Stack>
     </Page>
   )
