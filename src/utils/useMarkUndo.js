@@ -11,14 +11,14 @@ function undoable(action, mark) {
 
 export default function useMarkUndo(store, draftId, enabled) {
   const [last, setLast] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState([])
   const generation = useRef({ value: 0 })
   const key = enabled ? draftId : null
   const [previous, setPrevious] = useState(key)
   if (previous !== key) {
     setPrevious(key)
     setLast(null)
-    setBusy(false)
+    setPending([])
   }
 
   useLayoutEffect(() => {
@@ -29,13 +29,11 @@ export default function useMarkUndo(store, draftId, enabled) {
   const clear = () => {
     generation.current.value++
     setLast(null)
-    setBusy(false)
   }
 
   function record(action) {
     generation.current.value++
     setLast(action)
-    setBusy(false)
   }
 
   function remember(id, range, absorbed = []) {
@@ -51,30 +49,30 @@ export default function useMarkUndo(store, draftId, enabled) {
 
   const current = last && store.marks.find(mark => mark.id === store.resolveId(last.id))
   const canUndo = Boolean(last && undoable(last, current))
+  const undoPending = postId => pending.some(mark => mark.post_id === postId)
+  const undoing = current && undoPending(current.post_id)
 
   async function undo() {
-    if (!canUndo || busy) return
+    if (!canUndo || undoing) return
     const operation = generation.current.value
     if (last.media) {
       store.media.clear(current)
       clear()
       return
     }
-    setBusy(true)
+    setPending(active => [...active, current])
     const result = last.before
       ? await store.restoreRange(current.id, last)
       : await store.remove(current.id, { inline: true })
+    setPending(active => active.filter(mark => mark !== current))
     if (operation !== generation.current.value) return
     if (result.ok) clear()
-    else {
-      setBusy(false)
-      store.notify(result.message || 'Could not undo the mark. Try again.', 'danger')
-    }
+    else store.notify(result.message || 'Could not undo the mark. Try again.', 'danger')
   }
 
   return {
     ...store,
-    undo, canUndo, undoing: busy,
+    undo, canUndo, undoing, undoPending,
     create(spec) {
       const id = store.create(spec)
       record({ id, kind: spec.kind, note: '', range: rangeOf(spec) })

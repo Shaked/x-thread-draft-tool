@@ -11,13 +11,14 @@ const nameOf = (kind, id) => (kind ? (kind.short === kind.label ? kind.label : `
 
 export function MarkRow({ mark, onOpen }) {
   const id = useId()
+  const pending = useMarksContext().undoPending?.(mark.post_id)
   const kind = useKinds().kindOf(mark.kind, mark.marker)
   const stale = mark.status === 'stale'
   const place = mark.quote
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
   return (
     <li>
-      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
+      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} disabled={pending} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
           <span {...markerInk(kind?.color, kind?.underline)} className={`post-marks__sample post-marks__sample--${kindClassOf(mark.kind)}`} aria-hidden="true">
             {sampleOf(kind)}

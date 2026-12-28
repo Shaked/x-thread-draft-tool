@@ -34,13 +34,13 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
 
   function marksOf(post) {
     const marks = shown.filter((mark) => mark.post_id === post.id)
-    if (stroke?.postId !== post.id) return marks
+    if (stroke?.postId !== post.id || store.undoPending?.(post.id)) return marks
     return applyOutcome(marks, strokeOutcome({ text: post.text, marks, range: stroke.range, kind }), kind)
   }
 
   function lift({ postId, range }) {
     const post = posts.find((candidate) => candidate.id === postId)
-    if (!post) return
+    if (!post || store.undoPending?.(postId)) return
     setActive(postId)
     const outcome = strokeOutcome({ text: post.text, marks: shown.filter((mark) => mark.post_id === postId), range, kind })
     if (outcome.type === 'merge') {
@@ -59,7 +59,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
   function onTap(event) {
     const spot = event.target.closest?.('[data-start]')
     const post = posts.find((candidate) => candidate.id === spot?.closest('[data-post]')?.dataset.post)
-    if (!post) return
+    if (!post || store.undoPending?.(post.id)) return
     setActive(post.id)
     const word = { start: Number(spot.dataset.start), end: Number(spot.dataset.end) }
     const outcome = tapOutcome({ text: post.text, marks: shown.filter((mark) => mark.post_id === post.id), word, kind })
@@ -73,7 +73,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
           <Stack gap={4}>
             <Stack gap={4} as="ol">
               {posts.map((post, index) => (
-                <li key={post.id} className="mark-view__post" data-post={post.id} tabIndex={-1}>
+                <li key={post.id} className="mark-view__post" data-post={post.id} aria-busy={store.undoPending?.(post.id)} tabIndex={-1}>
                   <Card>
                     <Stack gap={2}>
                       <MarkSummary postId={post.id} number={index + 1} total={posts.length} />

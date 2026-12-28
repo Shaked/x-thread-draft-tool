@@ -221,8 +221,12 @@ test('a stroke that bridges two marks of the chosen kind makes one mark and clea
     try {
       await undo.tap()
       await expect.poll(brushSummary).toEqual(original)
+      await brushSpan(page, 1, 'אני').tap()
+      await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
       await brushSpan(page, 2, 'שרשורים').tap()
       await expect.poll(brushSummary).toHaveLength(3)
+      await strokeWords(page, 1, 'היום', 'אני')
+      await expect(page.locator('.marked-text').first().locator('mark')).toHaveText(run.quote)
     } finally {
       resume()
     }
@@ -231,6 +235,10 @@ test('a stroke that bridges two marks of the chosen kind makes one mark and clea
     await undo.tap()
     await expect.poll(brushSummary).toEqual(original)
     await expect(page.locator('mark.mark--hebrew')).toHaveCount(2)
+    await brushSpan(page, 1, 'אני').tap()
+    const grown = runOf(1, 'היום', 'אני')
+    await expect.poll(brushSummary).toEqual([original[0], ['hebrew', grown.quote, grown.start, grown.end, '']])
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(['שלום', grown.quote])
   } finally {
     await context.close()
   }
