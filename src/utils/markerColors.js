@@ -1,7 +1,7 @@
 import { MARKER_SEEDS, TEXT_KIND_IDS, markKindOf } from './markKinds'
 
 const PRESETS = { ...MARKER_SEEDS, iris: '#904eea', coral: '#f05254' }
-export const palette = Object.values(PRESETS)
+const palette = Object.values(PRESETS)
 const tokens = new Map(Object.entries(PRESETS).map(([name, seed]) => [seed, name]))
 const lines = ['solid', 'wavy', 'dashed', 'dotted', 'double', 'solid', 'dashed', 'wavy']
 
