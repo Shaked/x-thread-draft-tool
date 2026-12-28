@@ -516,6 +516,20 @@ Some components have a second implementation behind the Components feature flag 
 - States: a radio group with native radios, so the arrow keys move between segments; each segment is at least 44 px high; the focus ring shows on the segment; the checked segment has the accent soft background.
 - Example: `<SegmentedControl legend="Theme" orientation="column" value={value} onChange={setValue} options={[{ value: 'light', label: 'Light' }]} />`
 
+## MarkerColor
+- File: `src/ui/MarkerColor.jsx` (+ `MarkerColor.css`)
+- Status: built
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `value`, `onChange` | string, function | required | Editable hex value and change handler. |
+| `markers` | array | required | Active markers and replacements used for local colour suggestions. |
+| `editing`, `slot` | string | optional | Exclude the marker itself from reuse messages. |
+| `sample`, `underline` | string | optional | Live text and underline. `MarkerSample` renders the same treatment for a saved marker. |
+
+- Example: `<MarkerColor value={color} onChange={setColor} markers={markers} sample={name} />`
+
 ## SwatchPicker
 - File: `src/ui/SwatchPicker.jsx` (+ `SwatchPicker.css`)
 - Status: built (the mark mode toolbar)
@@ -524,8 +538,8 @@ Some components have a second implementation behind the Components feature flag 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `legend` | string | required | The fieldset legend, visually hidden, read by screen readers. |
-| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. Every marker of the account (`custom:<id>`, #1148) has the one `custom` colour, with a line over and under the sample. |
-| `options` | `[{ value, label, sample? }]` | required | One swatch each. The label names the radio and is not drawn. `sample` is the cell's text, "Aa" by default (a marker's initials, `swatchOptions` of `markKinds.js`). |
+| `value` | string | required | The checked option's value: a mark kind id from `src/utils/markKinds.js`, which picks the colour and underline of the sample. A saved account marker carries its own colour and its slot's underline. |
+| `options` | `[{ value, label, sample?, color?, underline? }]` | required | One swatch each. The label names the radio and is not drawn. `sample` is the cell's text, "Aa" by default (a marker's initials, `swatchOptions` of `markKinds.js`). |
 | `onChange` | function | required | Called with the new value. |
 
 - States: a radio group with native radios, so the arrow keys move between swatches. A swatch is a 44 x 44 cell with no gap to the next; inside it is "Aa" (`aria-hidden`) on the kind's background with the kind's underline style, so colour is not the only signal. Hover (inside `@media (hover: hover)`) draws a `--color-border` ring; checked draws a `--border-width-strong` `--color-accent` ring around the sample; focus-visible draws the base focus ring on the cell. No disabled or loading state: the picker is always usable.

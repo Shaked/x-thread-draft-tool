@@ -689,7 +689,7 @@ function DraftEditorBody({ user }) {
 
   const published = Boolean(draft) && publishedOf(draft, refusedMessage)
   const screen = screenStateOf({ loading, error, sealedDraft, draft, conflict, published, signedOut })
-  const marks = useMarkMode({ user, draft, published, fromCache, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
+  const marks = useMarkMode({ user, viewAs, draft, published, fromCache, conflict, flush: flushForSwap, onFail: () => toast({ message: 'Your edits could not be saved. Try again.', tone: 'danger' }) })
 
   if (screen === 'loading') {
     return (
@@ -766,7 +766,7 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <MarksProvider draftId={id} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
+            <MarksProvider draftId={id} markerMode={marks} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
               <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
                 lockButton={
                   <>

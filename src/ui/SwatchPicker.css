@@ -1,4 +1,3 @@
-/* Swatch picker: a radio group of 44 px cells with no gap. Each holds a sample of marked text; the checked one has an accent ring. */
 .ui-swatch {
   min-inline-size: var(--space-0);
   margin: var(--space-0);
@@ -33,7 +32,6 @@
   cursor: pointer;
 }
 
-/* The radio stays in the tab order and the arrow keys work, but it is drawn by its sample. */
 .ui-swatch__input {
   position: absolute;
   appearance: none;
@@ -49,11 +47,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: calc(var(--hit-min) - var(--space-3));
-  block-size: calc(var(--hit-min) - var(--space-3));
+  inline-size: calc(var(--hit-min) - var(--icon-size-lg) / 2);
+  block-size: calc(var(--hit-min) - var(--icon-size-lg) / 2);
   border-radius: var(--radius-sm);
   color: var(--color-text);
-  font-size: var(--font-size-md);
+  font-size: min(var(--font-size-md), calc(var(--hit-min) * 0.4));
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-tight);
   text-decoration-line: underline;
@@ -71,6 +69,21 @@
 .ui-swatch__input:checked + .ui-swatch__sample {
   outline: var(--border-width-strong) solid var(--color-accent);
   outline-offset: var(--border-width-strong);
+}
+
+.ui-swatch__input:checked + .ui-swatch__sample::after {
+  content: '✓';
+  position: absolute;
+  inset-block-start: var(--space-0);
+  inset-inline-end: var(--space-0);
+  display: grid;
+  place-items: center;
+  inline-size: min(var(--space-4), var(--icon-size));
+  block-size: min(var(--space-4), var(--icon-size));
+  font-size: min(var(--font-size-xs), calc(var(--hit-min) / 3));
+  border-radius: var(--radius-full);
+  color: var(--color-text-on-accent);
+  background: var(--color-accent);
 }
 
 .ui-swatch__option:has(.ui-swatch__input:focus-visible) {
@@ -109,7 +122,6 @@
   text-decoration-style: double;
 }
 
-/* Every marker of the account (#1148): one colour, and a line over the words as well as under them. */
 .ui-swatch__sample--custom {
   background-color: var(--color-mark-custom);
   text-decoration-color: var(--color-mark-custom-line);

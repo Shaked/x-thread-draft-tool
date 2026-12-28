@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import MarkerPanel, { QuickMarker } from './MarkerPanel'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Field from '../ui/Field'
@@ -43,20 +44,40 @@ function targetOf(mark) {
   return 'Whole post'
 }
 
+function RequestMarker({ description, mark, note, media, setNeedNote }) {
+  const [adding, setAdding] = useState(false)
+  return (
+    <>
+        <Button size="sm" icon="plus" disabled={mark.clearing || mark.saving} ariaLabel={`New marker for ${description}`} onClick={() => setAdding(true)}>
+          {note.trim() ? 'Save note as marker' : 'New marker'}
+        </Button>
+      {adding && (
+        <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
+          <QuickMarker target={mark.target} note={note} onCancel={() => setAdding(false)} onApply={marker => {
+            media.change(mark, { ...requestType(mark, marker.kind ?? marker.id), note: note.trim() })
+            setAdding(false)
+            setNeedNote(false)
+          }} />
+        </MarkerPanel>
+      )}
+    </>
+  )
+}
+
 function requestType(mark, kind) {
   if (kind === 'diagram') return { kind, options: DIAGRAM_DEFAULTS }
   return mark.options ? { kind, options: null } : { kind }
 }
 
 function RequestRow({ mark, number }) {
-  const { media } = useMarksContext()
+  const { media, markerMode } = useMarksContext()
   const { kindsFor, kindOf } = useKinds()
   const [writing, setWriting] = useState(null)
   const [needNote, setNeedNote] = useState(false)
   const timer = useRef(null)
   useEffect(() => () => clearTimeout(timer.current), [])
   const kind = needNote ? 'note' : mark.kind
-  const label = kindOf(kind)?.label ?? kind
+  const label = kindOf(kind, mark.marker)?.label ?? kind
   const allowed = kindsFor(mark.target)
   const choices = [...allowed.filter((one) => one.id !== 'note'), ...allowed.filter((one) => one.id === 'note')].map(option)
   if (!choices.some((choice) => choice.value === kind)) choices.push({ value: kind, label })
@@ -120,6 +141,7 @@ function RequestRow({ mark, number }) {
         <Input value={note} onChange={write} disabled={mark.clearing} maxLength={1000} placeholder={HELP[kind] ?? 'Optional note'} ariaLabel={`Note for ${description}`} />
         {missing && <p className="mark-media__muted" role="status">Write a note or clear the request.</p>}
       </form>
+      {markerMode?.catalog?.ready && <RequestMarker {...{ description, mark, note, media, setNeedNote }} />}
       {mark.failed && (
         <>
           <p className="mark-media__muted" role="alert">{mark.failed}</p>

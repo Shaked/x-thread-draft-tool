@@ -1,0 +1,61 @@
+.marker-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-soft);
+}
+
+.marker-count meter {
+  inline-size: 100%;
+  block-size: var(--space-3);
+  border: var(--space-0);
+  background: var(--color-surface-2);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  appearance: none;
+}
+
+.marker-count meter::-webkit-meter-bar {
+  background: var(--color-surface-2);
+  border: var(--space-0);
+  block-size: var(--space-3);
+}
+
+.marker-count meter::-webkit-meter-optimum-value {
+  background: var(--color-accent);
+}
+
+.marker-count meter::-moz-meter-bar {
+  background: var(--color-accent);
+}
+
+.marker-suggestion,
+.marker-usage {
+  overflow-wrap: anywhere;
+}
+
+.marker-suggestion__label {
+  font-size: var(--font-size-lg);
+  margin: var(--space-0);
+}
+
+.marker-suggestion__examples {
+  color: var(--color-text-soft);
+  white-space: pre-wrap;
+}
+
+.marker-suggestion__examples summary {
+  cursor: pointer;
+  min-block-size: var(--hit-min);
+  align-content: center;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
+.marker-suggestion__examples summary:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--border-width-strong);
+}

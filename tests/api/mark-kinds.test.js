@@ -1,40 +1,18 @@
 // @vitest-environment node
-// docs/plans/mark-kinds.md (#1148): markers of one's own, marks that use them, the kept history of cleared marks and Suggest markers,
-// through the real routes and SQL (PGlite), with sealing on. Jev is a stand-in for fetch: no test calls the network.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
 vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
 import { SEALED_RE } from '../../server/data-crypto.js'
-import { resetSealingGate } from '../../server/data-keys.js'
-import { call, db } from './helpers/lock-draft.js'
-import { body, draft, list, made, patch, post, resolve, useMarksSetup } from './helpers/marks.js'
+import { MARKER_SEEDS, TEXT_KIND_IDS } from '../../src/utils/markKinds.js'
+import { db } from './helpers/lock-draft.js'
+import { add, history, send, setKinds, useMarkersSetup } from './helpers/marker-kinds.js'
+import { body, draft, list, made, patch, post, resolve } from './helpers/marks.js'
 
-useMarksSetup()
+useMarkersSetup()
 
-const setKinds = (value) =>
-  db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', $1) on conflict (name) do update set audience = 'all', value = excluded.value", [value])
-const send = async (path, options) => {
-  const res = await call(path, options)
-  return { status: res.status, ...(await res.json()) }
-}
-const add = (marker, options) => send('/mark-kinds', { method: 'POST', body: marker, ...options })
 const SOURCE = { label: 'Needs a source', ask: 'Link the study this number comes from.', targets: ['text', 'post'] }
-const history = async () => (await db.pg.query('select * from mark_history order by created_at, id')).rows
-
-beforeEach(async () => {
-  process.env.DRAFT_MASTER_KEY_1 = Buffer.alloc(32, 7).toString('base64')
-  resetSealingGate()
-  await setKinds('on')
-})
-afterEach(async () => {
-  delete process.env.DRAFT_MASTER_KEY_1
-  delete process.env.TYPESAFE_API_KEY
-  resetSealingGate()
-  vi.unstubAllGlobals()
-  await db.pg.query('delete from judge_calls')
-})
 
 describe('markers', () => {
   it('are refused with the flag off, and cleared marks are then not kept', async () => {
@@ -87,6 +65,15 @@ describe('markers', () => {
     expect((await send(`/mark-kinds/${first.id}`, { method: 'PATCH', body: { label: 'Hacked' }, cookie })).status).toBe(404)
     expect((await send(`/mark-kinds/${first.id}`, { method: 'DELETE', cookie })).status).toBe(404)
     expect((await send('/mark-kinds')).markers[0].label).toBe('Marker 0')
+    for (const slot of TEXT_KIND_IDS) {
+      const override = await add({ slot, label: 'Replace ' + slot, ask: 'Find and remove repetition.' })
+      expect(override).toMatchObject({ status: 201, marker: { slot, targets: ['text'], color: MARKER_SEEDS[slot] } })
+    }
+    const full = await send('/mark-kinds')
+    expect(full.markers).toHaveLength(25)
+    expect(full.limit).toBe(20)
+    expect((await add({ label: 'Over the limit', ask: 'Do it.' })).code).toBe('too_many')
+    expect((await send('/mark-kinds', { cookie })).markers).toEqual([])
   })
 })
 
@@ -122,81 +109,82 @@ describe('marks that use a marker', () => {
     expect((await resolve([mark.id])).status).toBe(200)
   })
 
-  it('change the ETag of the marks when their label or ask changes', async () => {
+  it('changes the ETag on edits, keeps the old instruction and rejects new marks with a stale version', async () => {
     const { marker } = await add(SOURCE)
     await made(body('p1', 'brave', { kind: marker.id }))
     const tag = (await list()).headers.get('etag')
     expect((await list({ headers: { 'if-none-match': tag } })).status).toBe(304)
-    await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { ask: 'Link the paper.' } })
+    const changed = await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { ask: 'Link the paper.', color: '#3344ff' } })
+    expect(changed.marker).toMatchObject({ id: marker.id, version: 2, color: '#3344ff' })
+    expect(changed.marker.kind).not.toBe(marker.kind)
     const fresh = await list({ headers: { 'if-none-match': tag } })
     expect(fresh.status).toBe(200)
-    expect((await fresh.json()).kinds[marker.id].en).toBe('Link the paper.')
+    expect((await fresh.json()).kinds[marker.kind].en).toBe(SOURCE.ask)
+    expect((await post(body('p1', 'new', { kind: marker.kind }))).status).toBe(400)
+    const newMark = await made(body('p1', 'new', { kind: changed.marker.kind }))
+    expect(newMark.marker).toEqual(changed.marker)
+    const both = await (await list()).json()
+    expect(both.kinds[marker.kind]).toMatchObject({ en: SOURCE.ask, he: SOURCE.ask })
+    expect(both.kinds[changed.marker.kind]).toMatchObject({ en: 'Link the paper.', he: 'Link the paper.' })
+    expect(both.marks[0].marker).toMatchObject({ label: SOURCE.label, ask: SOURCE.ask, version: 1, removed: true, color: MARKER_SEEDS.custom })
+    expect(both.marks[1].marker).toEqual(changed.marker)
+    const changedBack = await patch(newMark.id, { kind: 'voice' })
+    expect((await changedBack.json()).mark).not.toHaveProperty('marker')
     expect(fresh.headers.get('etag')).not.toBe(tag)
   })
 })
 
-describe('Suggest markers', () => {
-  // The stand-in answers yes when the note (the state) holds the candidate's key in brackets, such as [source].
-  const KEYS = { source: 'source, a link', example: 'add an example', facts: 'true, correct', cut: 'delete, drop', hook: 'stronger hook' }
-  let asked
-  const jev = vi.fn(async (url, init) => {
-    const sent = JSON.parse(init.body)
-    asked.push(sent)
-    const answers = Object.fromEntries(Object.entries(sent.questions).map(([name, { instructions }]) => {
-      const post = instructions.match(/Judge only (post_\d+_\d+)/)[1]
-      const key = Object.keys(KEYS).find((one) => instructions.includes(KEYS[one]))
-      return [name, { type: 'noul', noul: key && sent.state[post].text.includes(`[${key}]`) ? 0.9 : 0.1 }]
-    }))
-    return Response.json({ model: sent.model, answers, usage: { input_tokens: 1, output_tokens: 1 } })
-  })
-  beforeEach(() => {
-    asked = []
-    process.env.TYPESAFE_API_KEY = 'fake-key-for-tests'
-    vi.stubGlobal('fetch', jev)
+describe('replacing and restoring text markers', () => {
+  it('rejects invalid slots, colors, targets and duplicate names without reserving anything', async () => {
+    const input = { label: 'Cut repetition', ask: 'Remove repeated ideas. Keep examples and numbers.' }
+    for (const extra of [{ slot: 'remove' }, { color: 'gold' }, { color: '#90fa' }, { color: '#ff0000ff' }, { request_id: 'old' }, { slot: 'shorter', targets: ['text', 'post'] }]) {
+      expect((await add({ ...input, ...extra })).status).toBe(400)
+    }
+    expect((await add({ ...input, label: 'make it SHORTER' })).code).toBe('marker_exists')
+    const { marker } = await add({ ...input, slot: 'shorter', label: 'Make it shorter' })
+    expect(marker.color).toBe(MARKER_SEEDS.shorter)
+    expect((await add({ ...input, slot: 'shorter' })).code).toBe('slot_taken')
+    for (const fields of [{ slot: 'hebrew', label: 'Hebrew' }, { targets: ['post'] }, { color: 'bad' }]) {
+      expect((await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: fields })).status).toBe(400)
+    }
+    const other = await add({ ...input, color: MARKER_SEEDS.shorter })
+    expect(other.marker.color).toBe(marker.color)
+    expect((await send('/mark-kinds')).markers).toEqual([marker, other.marker])
   })
 
-  it('reads the kept notes of cleared marks and of open ones, counts the kinds and suggests what two notes ask for', async () => {
-    const notes = ['where is this from? [source]', 'לינק למחקר [source]', 'add an example here [example]', 'is this right? [facts]']
-    const marks = []
-    for (const note of notes) marks.push(await made(body('p1', 'brave', { kind: 'note', note })))
-    marks.push(await made(body('p1', 'world', { kind: 'shorter' })))
-    expect((await resolve(marks.slice(0, 3).map((mark) => mark.id))).status).toBe(200)
-    const kept = await history()
-    expect(kept).toHaveLength(3)
-    for (const row of kept) expect(row.note).toMatch(SEALED_RE)
-    const answer = await send('/mark-kinds/suggest', { method: 'POST' })
-    expect(answer).toMatchObject({ status: 200, marks: 5, scanned: 4, unmatched: 0 })
-    expect(answer.kinds_used).toEqual([{ kind: 'note', label: 'My note', count: 4 }, { kind: 'shorter', label: 'Make it shorter', count: 1 }])
-    expect(answer.suggestions).toEqual([{ key: 'source', label: 'Add a source', ask: expect.any(String), targets: ['text'], matches: 2, examples: expect.arrayContaining(notes.slice(0, 2)) }])
-    expect(JSON.stringify(asked.map((one) => one.state))).toContain('לינק למחקר')
-    expect((await db.pg.query('select count(*)::int as n from judge_calls')).rows[0].n).toBeGreaterThan(0)
+  it('keeps plain notes available, including after replacing My note', async () => {
+    const original = await made(body('p1', 'brave', { kind: 'note', note: 'שמור את הפתיחה' }))
+    const { marker } = await add({ slot: 'note', color: '#987AFC', label: 'Keep names', ask: 'Keep proper names in their original script.' })
+    expect(marker.color).toBe('#987afc')
+    const override = await made(body('p1', 'new', { kind: marker.kind }))
+    expect(override.marker).toEqual(marker)
+    const written = await made(body('p1', 'world', { kind: 'note', note: 'A free note.' }))
+    expect(written).not.toHaveProperty('marker')
+    expect((await send(`/mark-kinds/${marker.id}`, { method: 'DELETE' })).status).toBe(200)
+    const { marks, kinds } = await (await list()).json()
+    expect(marks.map((one) => one.id)).toEqual([original.id, override.id, written.id])
+    expect(marks[1].marker).toMatchObject({ ask: marker.ask, slot: 'note', removed: true, color: marker.color })
+    expect(kinds.note.en).toContain("user's note")
+    expect(kinds[marker.kind].en).toBe(marker.ask)
   })
 
-  it('still reads older notes when the newest 500 cleared marks have none', async () => {
-    const marks = []
-    for (const note of ['where is this from? [source]', 'link the study [source]']) marks.push(await made(body('p1', 'brave', { kind: 'note', note })))
-    expect((await resolve(marks.map((mark) => mark.id))).status).toBe(200)
-    const [kept] = await history()
-    await db.pg.query(
-      `insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, resolved_at)
-        select gen_random_uuid(), $1, $2, 'shorter', 'text', '', now(), now() + interval '1 hour' from generate_series(1, 500)`,
-      [kept.user_id, kept.draft_id]
-    )
-    const answer = await send('/mark-kinds/suggest', { method: 'POST' })
-    expect(answer).toMatchObject({ status: 200, marks: 500, scanned: 2, unmatched: 0 })
-    expect(answer.kinds_used).toEqual([{ kind: 'shorter', label: 'Make it shorter', count: 500 }])
-    expect(answer.suggestions.map((one) => one.key)).toEqual(['source'])
-  })
-
-  it('stops suggesting a candidate once it is a marker, and needs no judge when there is no note', async () => {
-    expect(await send('/mark-kinds/suggest', { method: 'POST' })).toMatchObject({ status: 200, scanned: 0, suggestions: [] })
-    expect(asked).toEqual([])
-    for (const note of ['a link? [source]', 'source [source]']) await made(body('p1', 'brave', { kind: 'note', note }))
-    await add({ label: 'Add a source', ask: 'Link it.', from: 'source' })
-    const answer = await send('/mark-kinds/suggest', { method: 'POST' })
-    expect(answer.suggestions).toEqual([])
-    expect(asked.flatMap((one) => Object.values(one.questions)).some(({ instructions }) => instructions.includes(KEYS.source))).toBe(false)
-    delete process.env.TYPESAFE_API_KEY
-    expect((await send('/mark-kinds/suggest', { method: 'POST' })).code).toBe('judge_off')
+  it('replays an identical creation only for its account, even after other writes', async () => {
+    const request_id = crypto.randomUUID()
+    const created = await add({ ...SOURCE, request_id, color: '#AA9922' })
+    const again = await add({ ...SOURCE, request_id, color: '#aa9922' })
+    expect(again).toEqual(created)
+    expect((await send('/mark-kinds')).markers).toEqual([created.marker])
+    expect((await add({ ...SOURCE, request_id, ask: 'Changed.' })).code).toBe('request_conflict')
+    const stranger = await db.insertUser({ github_id: 81, login: 'stranger5' })
+    const copy = await add({ ...SOURCE, request_id }, { cookie: await db.cookieFor(stranger) })
+    expect(copy.status).toBe(201)
+    expect(copy.marker.id).not.toBe(created.marker.id)
+    const edited = await send(`/mark-kinds/${created.marker.id}`, { method: 'PATCH', body: { version: 1, ask: 'Changed.' } })
+    expect(edited.marker.version).toBe(2)
+    expect((await send(`/mark-kinds/${created.marker.id}`, { method: 'PATCH', body: { version: 1, ask: 'Changed.' } })).marker).toEqual(edited.marker)
+    expect((await send(`/mark-kinds/${created.marker.id}`, { method: 'PATCH', body: { version: 1, ask: 'Failed.' } })).code).toBe('request_conflict')
+    expect((await send(`/mark-kinds/${created.marker.id}`, { method: 'DELETE' })).status).toBe(200)
+    expect((await add({ ...SOURCE, request_id, color: '#aa9922' })).code).toBe('request_conflict')
+    expect((await send('/mark-kinds')).markers).toEqual([])
   })
 })

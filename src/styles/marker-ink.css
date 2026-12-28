@@ -1,0 +1,9 @@
+.marker-sample[data-ink],
+.ui-swatch__sample[data-ink],
+.mark[data-ink],
+.post-marks__sample[data-ink] {
+  background-color: var(--marker-fill);
+  text-decoration-line: underline;
+  text-decoration-color: var(--marker-line);
+  text-decoration-style: var(--marker-pattern);
+}

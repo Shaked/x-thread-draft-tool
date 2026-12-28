@@ -1,5 +1,3 @@
-/* The marks list under a post (PostMarks.jsx, docs/plans/draft-marks.md 3.5): one row button per mark, at least 44 px high. Line 1 is the
-   colour sample, the short label and the quote cut with an ellipsis; line 2 is the note, one soft line. Tokens only. */
 .post-marks {
   display: flex;
   flex-direction: column;
@@ -51,7 +49,6 @@
   min-inline-size: 0;
 }
 
-/* The sample of marked text, as in the swatches: the kind's background and its own underline, so colour is not the only signal. */
 .post-marks__sample {
   display: inline-flex;
   flex: none;
@@ -69,7 +66,12 @@
 }
 
 .post-marks__kind {
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 55%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
 }
@@ -82,14 +84,15 @@
   white-space: nowrap;
 }
 
-/* The quote sits right after the label, whatever its direction; the note sits at the row's start. */
 .post-marks__quote {
   flex: 0 1 auto;
 }
 
 .post-marks__badge {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .post-marks__note {
@@ -99,7 +102,6 @@
   font-size: var(--font-size-sm);
 }
 
-/* The list of marks whose post was removed, after the last post. */
 .post-marks__removed {
   display: flex;
   flex-direction: column;
@@ -142,7 +144,6 @@
   text-decoration-style: double;
 }
 
-/* Every marker of the account (#1148): one colour, and a line over the words as well as under them. */
 .post-marks__sample--custom {
   background-color: var(--color-mark-custom);
   text-decoration-color: var(--color-mark-custom-line);
@@ -150,7 +151,6 @@
   text-decoration-style: solid;
 }
 
-/* A mark on an image, the embedded post or a whole post: the icon says where it points, with no colour of its own. */
 .post-marks__sample--media {
   padding-inline: var(--space-0);
   background-color: var(--color-surface-2);

@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import MarkerPanel, { QuickMarker } from './MarkerPanel'
+import IconButton from '../ui/IconButton'
 import Button from '../ui/Button'
 import Inline from '../ui/Inline'
 import Stack from '../ui/Stack'
@@ -6,7 +9,6 @@ import { swatchOptions } from '../utils/markKinds'
 import { useKinds } from '../utils/customKinds'
 import './MarkToolbar.css'
 
-/** The button that enters mark mode (docs/plans/draft-marks.md 3.1), beside the Lock button. `loading` while the pending save runs. */
 export function MarkWordsButton({ onClick, loading = false, disabled = false, conflict = false }) {
   return (
     <Button size="sm" icon="marker" loading={loading} disabled={disabled} disabledReason={conflict ? 'Resolve the conflict first' : undefined} onClick={onClick}>
@@ -15,18 +17,28 @@ export function MarkWordsButton({ onClick, loading = false, disabled = false, co
   )
 }
 
-/**
- * The mark mode toolbar, passed to PageHeader as `below` so it sticks with the header (3.2). `mode` is what `useMarkMode` answers; nothing is
- * drawn outside mark mode. Line 1: the five colours and, at the inline end, the button back to edit mode: "Edit" with `slim` (the flag `slim_header`), else "Done". Line 2: what a tap does with the chosen colour, and with the finger brush
- * (`mode.brush`, brush plan 3.8) a swipe too.
- */
 export default function MarkToolbar({ mode, slim = false }) {
   const { kindOf, kindsFor } = useKinds()
+  const [adding, setAdding] = useState(false)
   if (!mode.markMode) return null
+  if (mode.catalog?.loading || mode.catalog?.failed) {
+    return (
+      <Inline gap={2} align="between">
+        {mode.catalog.loading ? <span role="status">Loading markers…</span> : <Button size="sm" onClick={mode.catalog.retry}>Retry loading markers</Button>}
+        <Button size="sm" onClick={mode.leave}>{slim ? 'Edit' : 'Done'}</Button>
+      </Inline>
+    )
+  }
+  const text = kindsFor('text')
+  const choose = marker => {
+    mode.setKind(marker.kind ?? marker.id, marker)
+    setAdding(false)
+  }
   return (
     <Stack gap={2}>
       <Inline gap={2} align="between" wrap={false}>
-        <SwatchPicker legend="Mark colour" value={mode.kind} options={swatchOptions(kindsFor('text'))} onChange={mode.setKind} />
+        <SwatchPicker legend="Mark colour" value={mode.kind} options={swatchOptions(text)} onChange={mode.setKind} />
+        {mode.catalog?.ready && <IconButton label="New marker" icon="plus" onClick={() => setAdding(true)} />}
         <Button size="sm" onClick={mode.leave}>
           {slim ? 'Edit' : 'Done'}
         </Button>
@@ -34,6 +46,12 @@ export default function MarkToolbar({ mode, slim = false }) {
       <p className="mark-toolbar__hint">
         {mode.brush ? 'Swipe or tap words' : 'Tap words'}: {kindOf(mode.kind)?.label}
       </p>
+      {mode.catalog?.ready && !text.some(kind => kind.id === 'note') && <Button size="sm" onClick={() => mode.setKind('note')}>Free note</Button>}
+      {mode.catalog?.ready && adding && (
+        <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
+          <QuickMarker onApply={choose} onCancel={() => setAdding(false)} />
+        </MarkerPanel>
+      )}
     </Stack>
   )
 }

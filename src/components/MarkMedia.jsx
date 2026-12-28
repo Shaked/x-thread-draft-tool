@@ -1,4 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
+import MarkerPanel, { QuickMarker } from './MarkerPanel'
+import { MarkerSample } from '../ui/MarkerColor'
+import Button from '../ui/Button'
 import Icon from '../ui/Icon'
 import IconButton from '../ui/IconButton'
 import Input from '../ui/Input'
@@ -19,17 +22,44 @@ const actions = [
   ['diagram', 'Diagram', 'diagram', 'Make a diagram']
 ]
 
-function Comment({ name, onFinish }) {
+function MediaMarker({ name, place, note = '', onApplied }) {
+  const { createNow } = useMarksContext()
+  const [request, setRequest] = useState(null)
+  const cancel = () => setRequest(null)
+  const apply = async marker => {
+    const { post_id, target, quote } = place
+    const spec = { post_id, target, kind: marker.kind ?? marker.id, request_id: request }
+    if (target !== 'post') spec[target] = quote
+    if (note.trim() !== marker.ask) spec.note = note.trim()
+    const result = await createNow(spec, { inline: true })
+    if (!result.ok) throw new Error(result.message ?? 'Marker saved. Try applying it again.')
+    cancel()
+    onApplied?.()
+  }
+  return (
+    <>
+      <Button size="sm" icon="plus" ariaLabel={`New marker for ${name}`} onClick={() => setRequest(crypto.randomUUID())}>{note.trim() ? 'Save as marker' : 'New marker'}</Button>
+      {request && (
+        <MarkerPanel title={`New marker for ${name}`} onClose={cancel}>
+          <QuickMarker target={place.target} note={note} onApply={apply} onCancel={cancel} />
+        </MarkerPanel>
+      )}
+    </>
+  )
+}
+
+function Comment({ name, place, canAdd, onFinish }) {
   const [note, setNote] = useState('')
   const finish = () => onFinish(note.trim())
   return (
     <form
       className="mark-media__comment"
       onSubmit={(event) => { event.preventDefault(); finish() }}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) finish() }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !event.relatedTarget?.closest?.('.marker-panel') && !event.target.closest('.marker-panel')) finish() }}
       onKeyDown={(event) => { if (event.key === 'Escape') onFinish('') }}
     >
       <Input autoFocus ariaLabel={`Note on ${name}`} placeholder="Write a note…" value={note} onChange={setNote} maxLength={1000} />
+      {canAdd && <MediaMarker name={name} place={place} note={note} onApplied={() => onFinish('')} />}
       <IconButton icon="check" label="Finish note" onClick={finish} />
     </form>
   )
@@ -56,7 +86,8 @@ function Action({ icon, label, name, count, onClick, repeat = false, danger = fa
 }
 
 function Actions({ place, name }) {
-  const { marks, media } = useMarksContext()
+  const { marks, media, markerMode } = useMarksContext()
+  const canAdd = markerMode?.catalog?.ready
   const [writing, setWriting] = useState(false)
   const custom = useKinds().kindsFor(place.target).filter((kind) => kind.custom)
   const here = marks.filter((mark) => mark.post_id === place.post_id && mark.target === place.target && mark.quote === place.quote && mark.status === 'ok')
@@ -67,7 +98,7 @@ function Actions({ place, name }) {
     if (previous && kind !== 'add_image') media.clear(previous)
     else media.add(place, kind)
   }
-  const comment = <Comment name={name} onFinish={(note) => { setWriting(false); if (note) media.add(place, 'note', note) }} />
+  const comment = <Comment name={name} place={place} canAdd={canAdd} onFinish={(note) => { setWriting(false); if (note) media.add(place, 'note', note) }} />
   const note = <Action label="Note" icon="compose" name={`Note on ${name}`} count={count('note')} onClick={() => setWriting(true)} repeat />
   const removal = count('remove') > 0
   return (
@@ -98,9 +129,14 @@ function Actions({ place, name }) {
           <Action icon={removal ? 'back' : 'trash'} danger label={removal ? 'Undo' : 'Remove'} name={removal ? `Undo removal of ${name}` : `Remove it · ${name}`} count={count('remove')} onClick={() => choose('remove')} />
         </div>
       )}
-      {custom.map((kind) => (
-        <Action key={kind.id} icon="marker" label={kind.label} name={`${kind.label} on ${name}`} count={count(kind.id)} onClick={() => choose(kind.id)} />
-      ))}
+      {(canAdd || custom.length > 0) && (
+        <div className="mark-media__markers">
+          {canAdd && !writing && <MediaMarker name={name} place={place} />}
+          {custom.map(kind => (
+            <Action key={kind.id} icon="marker" label={<MarkerSample color={kind.color}>{kind.label}</MarkerSample>} name={`${kind.label} on ${name}`} count={count(kind.id)} onClick={() => choose(kind.id)} />
+          ))}
+        </div>
+      )}
     </Stack>
   )
 }

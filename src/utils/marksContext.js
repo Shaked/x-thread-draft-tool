@@ -24,7 +24,7 @@ const NONE = {
 }
 export const MarksContext = createContext(NONE)
 
-export function MarksProvider({ draftId, enabled, posts, flush, toast, children }) {
+export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toast, children }) {
   const notify = (message, tone) => toast({ message, tone })
   const marks = useMarks(draftId, { enabled, posts, notify, flush })
   const requests = useMediaRequests(marks, posts, draftId, enabled)
@@ -36,7 +36,7 @@ export function MarksProvider({ draftId, enabled, posts, flush, toast, children 
     })
   const openNew = (fresh) => setDialog((open) => ({ fresh, seq: (open?.seq ?? 0) + 1 }))
   if (!enabled && dialog) setDialog(null)
-  const store = { ...marks, ...requests, enabled, flush, openMark, openNew, notify }
+  const store = { ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify }
   return createElement(
     MarksContext.Provider,
     { value: store },

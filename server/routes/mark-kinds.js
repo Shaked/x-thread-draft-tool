@@ -1,55 +1,46 @@
-// The markers of an account (#1148, docs/plans/mark-kinds.md): mark kinds of the user's own, next to the fixed ones of src/utils/markKinds.js.
-// Private to the user: every statement filters by the session's user id, and another user's marker is 404. A marker's label and ask are
-// user text, sealed together as one JSON body bound to the row's id. A removed marker keeps its row (removed_at), so the marks that still
-// use it keep their label and ask. "Suggest markers" asks Jev which markers the notes of the user's past marks ask for.
+import { createHash } from 'node:crypto'
 import { query, transaction } from '../db.js'
-import { HttpError, json, readJson } from '../http.js'
+import { HttpError, json, readJson, readOptionalJson } from '../http.js'
 import { requireUser } from '../session.js'
 import { readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
-import { judge } from '../judge/jev.js'
-import { countJudgeCalls } from '../judge/limits.js'
-import { MARK_TARGETS, customKindId, isCustomKind, markKindOf, markerIdOf } from '../../src/utils/markKinds.js'
+import { MARKER_SEEDS, MARK_KINDS, MARK_TARGETS, TEXT_KIND_IDS, customKindId, isCustomKind, markKindOf, markerIdOf } from '../../src/utils/markKinds.js'
 import { MARKER_CANDIDATES } from '../../src/utils/markerCandidates.js'
+import { scanMarkers } from '../judge/marker-scan.js'
 import { isUuid } from './drafts.js'
 
 const MAX_MARKERS = 20
 const MAX_LABEL = 40
 const MAX_ASK = 500
-const MAX_NOTES = 60 // the newest notes a scan reads
-const MIN_MATCHES = 2 // notes that ask for a candidate before it is suggested
-const MAX_EXAMPLES = 3
-const KINDS_OFF = 'Markers are not turned on for this account.'
 const NO_MARKER = 'This marker does not exist.'
-const NOTE_IS = 'This post is a note that a writer left on a part of their own draft, for an AI app to act on.'
-
-// `$1` is the user's id in every statement.
 const FLAG = `(select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = $1)`
-const MARKER_COLUMNS = `jsonb_build_object('id', k.id, 'body', k.body, 'targets', k.targets, 'removed_at', k.removed_at, 'created_at', k.created_at, 'updated_at', k.updated_at)`
-const READ_MARKERS = `select ${FLAG} as flag,
-  coalesce((select jsonb_agg(${MARKER_COLUMNS} order by k.position, k.created_at, k.id) from custom_mark_kinds k where k.user_id = $1 and k.removed_at is null), '[]'::jsonb) as markers`
-// Held for the whole change, so two adds sent together cannot pass the limit or take one label twice.
 const LOCK_USER = `select ${FLAG} as flag from users o where o.id = $1 for no key update`
-// What a scan reads: the kinds of the newest cleared marks (mark_history), the newest notes of cleared marks apart from them, so marks
-// without a note do not hide older notes, and the open marks, with the markers they may use.
-const READ_NOTES = `select ${FLAG} as flag,
-  coalesce((select jsonb_agg(h.kind) from (select kind from mark_history where user_id = $1 order by resolved_at desc, id limit 500) h), '[]'::jsonb) as history,
-  coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'draft_id', h.draft_id, 'note', h.note, 'at', h.resolved_at))
-    from (select * from mark_history where user_id = $1 and note <> '' order by resolved_at desc, id limit ${MAX_NOTES}) h), '[]'::jsonb) as history_notes,
-  coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'draft_id', m.draft_id, 'kind', m.kind, 'note', m.note, 'at', m.updated_at))
-    from draft_marks m where m.user_id = $1), '[]'::jsonb) as open,
-  coalesce((select jsonb_agg(${MARKER_COLUMNS}) from custom_mark_kinds k where k.user_id = $1), '[]'::jsonb) as markers`
+const FIELDS = 'id, body, targets, removed_at, created_at, updated_at'
+const READ_ACTIVE = `select ${FIELDS} from custom_mark_kinds where user_id = $1 and removed_at is null order by position, created_at, id`
+const readCatalog = (notes) => {
+  const fields = notes ? ', id, target, note, created_at' : ''
+  return `with eligible as (
+    select m.* from (
+      select draft_id, kind${fields} from draft_marks where user_id = $1
+      union all
+      select draft_id, kind${fields} from mark_history where user_id = $1
+    ) m join drafts d on d.id = m.draft_id where d.user_id = $1 and not d.locked
+  ), usage as (select kind, count(*)::int as count from eligible group by kind)
+  select ${FLAG} as flag,
+    coalesce((select jsonb_agg(u) from usage u), '[]'::jsonb) as counts,
+    coalesce((select jsonb_agg(k order by k.position, k.created_at, k.id) from custom_mark_kinds k
+      where k.user_id = $1 and (k.removed_at is null or 'custom:' || k.id::text in (select kind from usage))), '[]'::jsonb) as markers
+    ${notes ? ", coalesce((select jsonb_agg(m order by m.created_at, m.id) from eligible m where m.note <> ''), '[]'::jsonb) as notes" : ''}`
+}
 
 const bad = (message) => new HttpError(400, message)
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-const where = (session, markerId) => ({ userId: session.uid, draftId: '', postId: markerId, field: 'markKind' })
-const noteWhere = (session, mark) => ({ userId: session.uid, draftId: String(mark.draft_id).toLowerCase(), postId: mark.id, field: 'markNote' })
+const where = (session, id) => ({ userId: session.uid, draftId: '', postId: id, field: 'markKind' })
+const noteWhere = (session, mark) => ({ userId: session.uid, draftId: mark.draft_id, postId: mark.id, field: 'markNote' })
 const isoOf = (time) => (time ? new Date(time).toISOString() : null)
-/** A candidate as the API shows it: without the question Jev is asked. */
-const shownCandidate = (one) => ({ key: one.key, label: one.label, ask: one.ask, targets: one.targets })
+const conflict = () => new HttpError(409, 'This request already saved a different marker. Reload markers before trying again.', 'request_conflict')
 
-/** The caller of a markers route: view-as is 403, because markers are the user's own text. */
 async function markersSession(request) {
   const session = await requireUser(request)
   if (session.viewAs) throw new HttpError(403, 'Viewing as cannot open markers.')
@@ -57,7 +48,7 @@ async function markersSession(request) {
 }
 
 function refuseUnlessOn(row) {
-  if (row?.flag !== 'on') throw new HttpError(403, KINDS_OFF, 'mark_kinds_off')
+  if (row?.flag !== 'on') throw new HttpError(403, 'Markers are not turned on for this account.', 'mark_kinds_off')
 }
 
 function checkedText(value, name, max) {
@@ -66,196 +57,224 @@ function checkedText(value, name, max) {
 }
 
 function checkedTargets(targets) {
-  if (targets === undefined) return ['text']
   const valid = Array.isArray(targets) && targets.length >= 1 && targets.every((one) => MARK_TARGETS.includes(one))
   if (!valid) throw bad(`targets must be a list of one or more of ${MARK_TARGETS.join(', ')}`)
   return MARK_TARGETS.filter((one) => targets.includes(one))
 }
 
-/** What a POST adds: { label, ask, targets, from }. `from` is the key of the suggestion it came from, or null. */
+function checkedFields(body, create) {
+  if (!isObject(body)) throw bad('Body must be a JSON object')
+  const fields = {}
+  if (create || body.label !== undefined) fields.label = checkedText(body.label, 'label', MAX_LABEL)
+  if (create || body.ask !== undefined) fields.ask = checkedText(body.ask, 'ask', MAX_ASK)
+  if (body.targets !== undefined) fields.targets = checkedTargets(body.targets)
+  if (body.color !== undefined) {
+    if (typeof body.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(body.color)) throw bad('color must use #rrggbb.')
+    fields.color = body.color.toLowerCase()
+  }
+  if (Object.keys(fields).length === 0) throw bad('Send label, ask, color or targets.')
+  return fields
+}
+
 function checkedMarker(body) {
-  if (!isObject(body)) throw bad('Body must be a JSON object')
-  const from = body.from === undefined || body.from === null ? null : body.from
-  if (from !== null && !MARKER_CANDIDATES.some((one) => one.key === from)) throw bad(`from must be one of ${MARKER_CANDIDATES.map((one) => one.key).join(', ')}`)
-  return { label: checkedText(body.label, 'label', MAX_LABEL), ask: checkedText(body.ask, 'ask', MAX_ASK), targets: checkedTargets(body.targets), from }
+  const fields = checkedFields(body, true)
+  const { slot = null, from = null } = body
+  if (slot !== null && !TEXT_KIND_IDS.includes(slot)) throw bad('slot must name one of the five text markers.')
+  if (from !== null && !(typeof from === 'string' && (/^note:[0-9a-f]{24}$/.test(from) || MARKER_CANDIDATES.some((one) => one.key === from)))) throw bad('from must be the key of a marker suggestion.')
+  return { targets: ['text'], color: MARKER_SEEDS[slot ?? 'custom'], ...fields, slot, from }
 }
 
-/** What a PATCH changes: { label?, ask?, targets? }. */
-function checkedChange(body) {
-  if (!isObject(body)) throw bad('Body must be a JSON object')
-  const change = {}
-  if (body.label !== undefined) change.label = checkedText(body.label, 'label', MAX_LABEL)
-  if (body.ask !== undefined) change.ask = checkedText(body.ask, 'ask', MAX_ASK)
-  if (body.targets !== undefined) change.targets = checkedTargets(body.targets)
-  if (Object.keys(change).length === 0) throw bad('Send label, ask or targets.')
-  return change
+function newId(session, requestId) {
+  if (requestId === undefined) return crypto.randomUUID()
+  if (!isUuid(requestId)) throw bad('request_id must be a UUID.')
+  const hex = createHash('sha256').update(`marker/${session.uid}/${requestId.toLowerCase()}`).digest('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
-/** The row id of a marker in a path: `custom:<id>` or the bare id. */
-function rowIdOf(id) {
-  const rowId = isCustomKind(id) ? markerIdOf(id) : String(id).toLowerCase()
-  if (!isUuid(rowId)) throw new HttpError(404, NO_MARKER)
-  return rowId
+function markerForPath(markers, id) {
+  const bare = isCustomKind(id) ? markerIdOf(id) : String(id).toLowerCase()
+  const wanted = customKindId(bare)
+  const current = markers.find((one) => one.id === wanted || one.kind === wanted)
+  if (!current) throw new HttpError(404, NO_MARKER)
+  return current
 }
 
-/** Opens the bodies of marker rows ({ id, body, targets, ... }): { id: 'custom:<id>', label, ask, targets, from, removed, ... }. */
+function shown(row, body) {
+  const slot = body.slot ?? null
+  const kind = customKindId(row.id)
+  return {
+    id: body.id ?? kind,
+    kind,
+    version: body.version ?? 1,
+    slot,
+    color: body.color ?? MARKER_SEEDS[slot ?? 'custom'],
+    label: body.label,
+    ask: body.ask,
+    targets: row.targets,
+    from: body.from ?? null,
+    removed: Boolean(row.removed_at),
+    created_at: isoOf(row.created_at),
+    updated_at: isoOf(row.updated_at)
+  }
+}
+
 async function openMarkers(session, rows, run = query) {
   const bodies = await readValues(session, rows.map((row) => [row.body, where(session, row.id)]), run)
   return rows.map((row, i) => {
-    let body = {}
     try {
-      body = JSON.parse(bodies[i])
-    } catch {
-      // A body that is not JSON shows as an empty marker rather than failing the whole list.
+      const body = JSON.parse(bodies[i])
+      if (typeof body?.label === 'string' && typeof body?.ask === 'string') return shown(row, body)
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
     }
-    return {
-      id: customKindId(row.id),
-      label: typeof body.label === 'string' ? body.label : '',
-      ask: typeof body.ask === 'string' ? body.ask : '',
-      targets: row.targets,
-      from: typeof body.from === 'string' ? body.from : null,
-      removed: Boolean(row.removed_at),
-      created_at: isoOf(row.created_at),
-      updated_at: isoOf(row.updated_at)
-    }
+    return shown(row, { label: '', ask: '' })
   })
 }
 
-/** The markers of the user among `kinds` (mark kind ids), removed ones too, by kind id: for the marks list and the MCP text. */
 export async function markersOf(session, kinds, run = query) {
   const ids = [...new Set(kinds.filter(isCustomKind).map(markerIdOf))]
   if (ids.length === 0) return new Map()
-  const { rows } = await run(`select k.id, k.body, k.targets, k.removed_at, k.created_at, k.updated_at from custom_mark_kinds k where k.user_id = $1 and k.id = any($2::uuid[])`, [session.uid, ids])
-  return new Map((await openMarkers(session, rows, run)).map((marker) => [marker.id, marker]))
+  const { rows } = await run(`select ${FIELDS} from custom_mark_kinds where user_id = $1 and id = any($2::uuid[])`, [session.uid, ids])
+  return new Map((await openMarkers(session, rows, run)).map((marker) => [marker.kind, marker]))
 }
 
-/** 403 with `mark_kinds` off; 400 unless `kind` is a marker of the user that is not removed and is for `target`. Runs inside the mark's
- * transaction. Only a write that gives a mark a marker comes here: marks that have one stay readable, editable and clearable with the flag off. */
 export async function checkMarkerKind(q, session, kind, target) {
   const { rows } = await q(
-    `select ${FLAG} as flag, (select k.targets from custom_mark_kinds k where k.id = $2 and k.user_id = $1 and k.removed_at is null) as targets`,
+    `select ${FLAG} as flag, (select to_jsonb(k) from custom_mark_kinds k where k.id = $2 and k.user_id = $1 and k.removed_at is null for share) as marker`,
     [session.uid, markerIdOf(kind)]
   )
-  if (rows[0]?.flag !== 'on') throw new HttpError(403, KINDS_OFF, 'mark_kinds_off')
-  if (!rows[0].targets) throw bad('kind is not a marker of this account.')
-  if (!rows[0].targets.includes(target)) throw bad(`This marker is not for marks on ${target === 'text' ? 'words' : `the ${target}`}.`)
-}
-
-const sealedBody = async (sealer, session, id, marker) => {
-  const plain = JSON.stringify({ label: marker.label, ask: marker.ask, ...(marker.from ? { from: marker.from } : {}) })
-  return sealer ? await seal(sealer, where(session, id), plain) : plain
-}
-
-function refuseTaken(markers, label, except) {
-  if (markers.some((one) => one.id !== except && one.label.toLowerCase() === label.toLowerCase())) throw new HttpError(409, `A marker named "${label}" already exists.`, 'marker_exists')
-}
-
-/** GET /api/mark-kinds */
-async function listMarkers({ request }) {
-  const session = await markersSession(request)
-  const { rows } = await query(READ_MARKERS, [session.uid])
   refuseUnlessOn(rows[0])
-  return json({ markers: await openMarkers(session, rows[0].markers), candidates: MARKER_CANDIDATES.map(shownCandidate), limit: MAX_MARKERS })
+  const row = rows[0].marker
+  if (!row) throw bad('kind is not an active marker of this account. Reload markers and try again.')
+  if (!row.targets.includes(target)) throw bad(`This marker is not for marks on ${target === 'text' ? 'words' : `the ${target}`}.`)
+  return (await openMarkers(session, [row], q))[0]
 }
 
-/** POST /api/mark-kinds */
+function checkAvailable(markers, marker) {
+  const others = markers.filter((one) => one.id !== marker.id)
+  if (marker.slot) {
+    if (marker.targets.length !== 1 || marker.targets[0] !== 'text') throw bad('A replacement for a text marker can only mark words.')
+    if (others.some((one) => one.slot === marker.slot)) throw new HttpError(409, 'This marker already has a replacement. Edit it or restore the default.', 'slot_taken')
+  } else if (others.filter((one) => !one.slot).length >= MAX_MARKERS) {
+    throw new HttpError(409, `This account has ${MAX_MARKERS} custom markers. Remove one first.`, 'too_many')
+  }
+  const sameName = (one) => one.label.toLowerCase() === marker.label.toLowerCase()
+  if (others.some(sameName) || MARK_KINDS.some((one) => one.id !== marker.slot && sameName(one))) throw new HttpError(409, `A marker named "${marker.label}" already exists.`, 'marker_exists')
+}
+
+const sameFields = (current, fields) => Object.entries(fields).every(([key, value]) => JSON.stringify(current[key]) === JSON.stringify(value))
+
+async function saveRevision(q, session, sealer, rowId, marker, retired) {
+  const { id, version, label, ask, slot, color, from } = marker
+  const plain = JSON.stringify({ id, version, label, ask, slot, color, from })
+  const sealed = sealer ? await seal(sealer, where(session, rowId), plain) : plain
+  const { rows } = await q(
+    `insert into custom_mark_kinds (id, user_id, body, targets, position, created_at)
+     values ($1, $2, $3, $4::text[], coalesce($5::int, (select max(position) + 1 from custom_mark_kinds where user_id = $2), 0), coalesce($6::timestamptz, now()))
+     on conflict (id) do nothing returning ${FIELDS}`,
+    [rowId, session.uid, sealed, marker.targets, retired?.position ?? null, retired?.created_at ?? null]
+  )
+  if (!rows[0]) throw conflict()
+  return shown(rows[0], marker)
+}
+
+async function retire(q, session, current) {
+  const { rows } = await q(
+    'update custom_mark_kinds set removed_at = now(), updated_at = now() where id = $1 and user_id = $2 and removed_at is null returning position, created_at',
+    [markerIdOf(current.kind), session.uid]
+  )
+  if (!rows[0]) throw new HttpError(404, NO_MARKER)
+  return rows[0]
+}
+
+function writeMarkers(session, change) {
+  return transaction(async (q) => {
+    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
+    const { rows } = await q(READ_ACTIVE, [session.uid])
+    return change(q, await openMarkers(session, rows, q))
+  })
+}
+
 async function addMarker({ request }) {
   const session = await markersSession(request)
-  const marker = checkedMarker(await readJson(request))
+  const body = await readJson(request)
+  const marker = checkedMarker(body)
+  const rowId = newId(session, body.request_id)
   const sealer = await sealerFor(session)
-  const id = crypto.randomUUID()
-  return json({ marker: await transaction(async (q) => {
-    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
-    const { rows } = await q(READ_MARKERS, [session.uid])
-    const markers = await openMarkers(session, rows[0].markers, q)
-    if (markers.length >= MAX_MARKERS) throw new HttpError(409, `This account has ${MAX_MARKERS} markers. Remove one first.`, 'too_many')
-    refuseTaken(markers, marker.label)
-    const { rows: made } = await q(
-      `insert into custom_mark_kinds (id, user_id, body, targets, position) values ($1, $2, $3, $4::text[], coalesce((select max(position) + 1 from custom_mark_kinds where user_id = $2), 0))
-       returning id, body, targets, removed_at, created_at, updated_at`,
-      [id, session.uid, await sealedBody(sealer, session, id, marker), marker.targets]
-    )
-    return { ...(await openMarkers(session, [{ ...made[0], body: JSON.stringify(marker) }], q))[0] }
-  }) }, 201)
+  const made = await writeMarkers(session, async (q, markers) => {
+    const prior = markers.find((one) => one.id === customKindId(rowId))
+    if (prior) {
+      if (!sameFields(prior, marker)) throw conflict()
+      return prior
+    }
+    checkAvailable(markers, marker)
+    return saveRevision(q, session, sealer, rowId, marker)
+  })
+  return json({ marker: made }, 201)
 }
 
-/** PATCH /api/mark-kinds/:id */
 async function changeMarker({ request, params }) {
   const session = await markersSession(request)
-  const rowId = rowIdOf(params.id)
-  const change = checkedChange(await readJson(request))
+  const body = await readJson(request)
+  const fields = checkedFields(body, false)
+  if (body.version !== undefined && (!Number.isInteger(body.version) || body.version < 1)) throw bad('version must be a positive integer.')
   const sealer = await sealerFor(session)
-  return json({ marker: await transaction(async (q) => {
-    refuseUnlessOn((await q(LOCK_USER, [session.uid])).rows[0])
-    const { rows } = await q(READ_MARKERS, [session.uid])
-    const markers = await openMarkers(session, rows[0].markers, q)
-    const current = markers.find((one) => one.id === customKindId(rowId))
-    if (!current) throw new HttpError(404, NO_MARKER)
-    const next = { ...current, ...change }
-    refuseTaken(markers, next.label, current.id)
-    const { rows: changed } = await q(
-      `update custom_mark_kinds set body = $3, targets = $4::text[], updated_at = now() where id = $1 and user_id = $2 returning id, body, targets, removed_at, created_at, updated_at`,
-      [rowId, session.uid, await sealedBody(sealer, session, rowId, next), next.targets]
-    )
-    return (await openMarkers(session, [{ ...changed[0], body: JSON.stringify(next) }], q))[0]
-  }) })
+  const marker = await writeMarkers(session, async (q, markers) => {
+    const current = markerForPath(markers, params.id)
+    if (body.slot !== undefined && body.slot !== current.slot) throw bad('A marker cannot move to another slot.')
+    if (sameFields(current, fields)) return current
+    if (body.version !== undefined && body.version !== current.version) throw conflict()
+    const next = { ...current, ...fields, version: current.version + 1 }
+    checkAvailable(markers, next)
+    return saveRevision(q, session, sealer, crypto.randomUUID(), next, await retire(q, session, current))
+  })
+  return json({ marker })
 }
 
-/** DELETE /api/mark-kinds/:id: the marker leaves the list and no new mark can use it; marks that use it keep their label and ask. */
 async function removeMarker({ request, params }) {
   const session = await markersSession(request)
-  const rowId = rowIdOf(params.id)
-  const { rows } = await query(
-    `with flag as (select ${FLAG} as flag),
-       gone as (update custom_mark_kinds set removed_at = now() where id = $2 and user_id = $1 and removed_at is null and (select flag from flag) = 'on' returning id)
-     select (select flag from flag) as flag, (select count(*)::int from gone) as removed`,
-    [session.uid, rowId]
-  )
-  refuseUnlessOn(rows[0])
-  if (rows[0].removed !== 1) throw new HttpError(404, NO_MARKER)
-  return json({ removed: customKindId(rowId) })
+  const removed = await writeMarkers(session, async (q, markers) => {
+    const current = markerForPath(markers, params.id)
+    await retire(q, session, current)
+    return current.id
+  })
+  return json({ removed })
 }
 
-/** The label of a kind for the scan's counts: a fixed kind's, a marker's, or the id. */
-const labelOf = (kind, markers) => markKindOf(kind)?.label ?? markers.get(kind)?.label ?? kind
+function ranked(counts, markers) {
+  const byKind = new Map(markers.map((marker) => [marker.kind, marker]))
+  return counts.map(({ kind, count }) => {
+    const marker = byKind.get(kind)
+    if (!marker) return { kind, count, label: markKindOf(kind)?.label ?? kind, source: 'default' }
+    return { kind, count, marker_id: marker.id, label: marker.label, color: marker.color, source: marker.slot ? 'override' : 'custom', slot: marker.slot }
+  }).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label) || a.kind.localeCompare(b.kind))
+}
 
-/**
- * POST /api/mark-kinds/suggest: reads the newest notes of the user's marks (cleared ones from mark_history, then open ones) and asks Jev,
- * for each note and each candidate that is not a marker yet, whether the note asks for it. Answers what was used and what to add.
- */
+async function catalog(session, scan) {
+  const { rows } = await query(readCatalog(scan), [session.uid])
+  refuseUnlessOn(rows[0])
+  const markers = await openMarkers(session, rows[0].markers)
+  const counts = rows[0].counts
+  const marks = counts.reduce((total, one) => total + one.count, 0)
+  const result = { markers: markers.filter((one) => !one.removed), marks, kinds_used: ranked(counts, markers) }
+  if (!scan) return result
+  const stored = rows[0].notes
+  const notes = await readValues(session, stored.map((mark) => [mark.note, noteWhere(session, mark)]))
+  return { ...result, notes: stored.map(({ id, kind, target }, i) => ({ id, kind, target, text: notes[i] })).filter((note) => note.text.trim()) }
+}
+
+async function listMarkers({ request }) {
+  const session = await markersSession(request)
+  const candidates = MARKER_CANDIDATES.map(({ key, label, ask, targets }) => ({ key, label, ask, targets }))
+  return json({ ...await catalog(session, false), candidates, limit: MAX_MARKERS })
+}
+
 async function suggestMarkers({ request }) {
   const session = await markersSession(request)
-  const { rows } = await query(READ_NOTES, [session.uid])
-  refuseUnlessOn(rows[0])
-  const kinds = [...rows[0].history, ...rows[0].open.map((mark) => mark.kind)]
-  const markers = new Map((await openMarkers(session, rows[0].markers)).map((one) => [one.id, one]))
-  const counts = new Map()
-  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1)
-  const kindsUsed = [...counts].map(([kind, count]) => ({ kind, label: labelOf(kind, markers), count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
-  const newest = [...rows[0].history_notes, ...rows[0].open].filter((mark) => mark.note !== '').sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, MAX_NOTES)
-  const notes = (await readValues(session, newest.map((mark) => [mark.note, noteWhere(session, mark)]))).filter((note) => note.trim() !== '')
-  const taken = new Set([...markers.values()].filter((one) => !one.removed).map((one) => one.from))
-  const candidates = MARKER_CANDIDATES.filter((one) => !taken.has(one.key))
-  const result = { marks: kinds.length, scanned: notes.length, kinds_used: kindsUsed, suggestions: [], unmatched: notes.length }
-  if (notes.length === 0 || candidates.length === 0) return json(result)
-  const answers = await judge({
-    threads: notes.map((text) => [{ text }]),
-    questions: notes.flatMap((_, thread) => candidates.map((one) => ({ id: `${one.key}#${thread}`, question: `${NOTE_IS} ${one.question}`, thread, posts: [0] }))),
-    count: (calls) => countJudgeCalls(session.uid, calls)
-  })
-  const matched = new Map(candidates.map((one) => [one.key, new Set()]))
-  for (const answer of answers) {
-    if (answer.result !== 'pass') continue
-    const [key, thread] = String(answer.id).split('#')
-    matched.get(key)?.add(Number(thread))
-  }
-  const anyMatch = new Set([...matched.values()].flatMap((threads) => [...threads]))
-  result.unmatched = notes.length - anyMatch.size
-  result.suggestions = candidates
-    .map((one) => ({ ...shownCandidate(one), matches: matched.get(one.key).size, examples: [...matched.get(one.key)].sort((a, b) => a - b).slice(0, MAX_EXAMPLES).map((thread) => notes[thread]) }))
-    .filter((one) => one.matches >= MIN_MATCHES)
-    .sort((a, b) => b.matches - a.matches)
-  return json(result)
+  const body = await readOptionalJson(request)
+  if (body !== undefined && !isObject(body)) throw bad('Body must be a JSON object')
+  const { marks, kinds_used, markers, notes } = await catalog(session, true)
+  return json({ marks, kinds_used, ...await scanMarkers(session.uid, notes, markers, kinds_used, body?.cursor) })
 }
 
 export const markKindRoutes = [

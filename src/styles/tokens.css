@@ -59,6 +59,11 @@
   --color-mark-note-line: light-dark(#be185d, #f472b6);
   --color-mark-custom: light-dark(#a5f3fc, #0b3a44);
   --color-mark-custom-line: light-dark(#0e7490, #22d3ee);
+  --color-mark-iris: light-dark(#e4d6ff, #3c2663);
+  --color-mark-iris-line: light-dark(#7035b6, #c6adff);
+  --color-mark-coral: light-dark(#ffd4d3, #501e2d);
+  --color-mark-coral-line: light-dark(#be3643, #ff9289);
+  --marker-spectrum: linear-gradient(90deg, #d62929, #d6d629, #29d629, #29d6d6, #2929d6, #d629d6, #d62929);
 
   /* Colour: on dark photo overlays (image carousel). Same in both themes. */
   --color-overlay: #000000b3;

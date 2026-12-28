@@ -214,7 +214,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
         Object.assign(queue, { id: saved.id })
         queues.current.set(saved.id, queue)
         confirmed.current.set(saved.id, saved)
-        setList((marks) => marks.map((mark) => (mark.id === id ? { ...mark, id: saved.id, created_at: saved.created_at, updated_at: saved.updated_at } : mark)))
+        setList((marks) => marks.map((mark) => (mark.id === id ? { ...mark, id: saved.id, marker: saved.marker, created_at: saved.created_at, updated_at: saved.updated_at } : mark)))
         return { ok: true }
       } catch (error) {
         rollback(queue, error)

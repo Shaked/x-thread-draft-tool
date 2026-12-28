@@ -322,24 +322,36 @@ The first five kinds mark words (`text`); `note` also fits every other target. `
 
 ### Markers of the account
 
-A user can make markers of their own (behind the `mark_kinds` flag, on top of `marks`; 403 `{"code":"mark_kinds_off"}` with it off). A
-marker's id, `custom:<id>`, is a `kind` a mark can take on the targets the marker lists; `kinds` of `GET /api/drafts/:id/marks` has its
-label and ask (the user's words) with `custom: true`. Private to the user. With the flag off a mark cannot be given a marker (403
-`mark_kinds_off`); marks that have one are still read, changed and cleared.
+Markers belong to one account. With `mark_kinds` off, creating or applying a marker returns 403 `mark_kinds_off`. Existing marks remain readable, editable and clearable. A user viewing as someone else cannot access markers.
+
+`GET /api/mark-kinds` returns the active `markers`, the account's `limit` of 20 custom markers, legacy `candidates`, total `marks` and `kinds_used` ranked by saved applications. The ranking includes marks without notes and the original names of previous versions. It requires no scan.
 
 ```bash
-curl -s $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN"
-# → { "markers": [{ id, label, ask, targets, from, removed, created_at, updated_at }], "candidates": [{ key, label, ask, targets }], "limit": 20 }
-curl -s -X POST $BASE/api/mark-kinds -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"label":"Needs a source","ask":"Link the study this comes from.","targets":["text","post"]}'
-# 201 { marker }; 409 {"code":"marker_exists"} for a label in use, {"code":"too_many"} at 20.
-curl -s -X PATCH $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"label":"Source please"}'
-curl -s -X DELETE $BASE/api/mark-kinds/MARKER_ID -H "Authorization: Bearer $TOKEN"   # marks that use it keep its words
-# Suggest markers: Jev reads the newest 60 notes of marks (kept since the flag was on, and open; marks without a note do not count) and answers which candidates they ask for.
-# The notes are sent to TypeSafe. Counts toward the daily Jev limit; 503 {"code":"judge_off"} without the judge.
-curl -s -X POST $BASE/api/mark-kinds/suggest -H "Authorization: Bearer $TOKEN"
-# → { "marks", "scanned", "kinds_used": [{ kind, label, count }], "suggestions": [{ key, label, ask, targets, matches, examples }], "unmatched" }
+curl -s "$BASE/api/mark-kinds" -H "Authorization: Bearer $TOKEN"
+curl -s -X POST "$BASE/api/mark-kinds" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"label":"Needs a source","ask":"Link the study this comes from.","targets":["text","post"],"color":"#0891b2","request_id":"844c31ff-152c-4db3-96bb-53ea1949bc5e"}'
+curl -s -X POST "$BASE/api/mark-kinds" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"slot":"shorter","label":"Cut repetition","ask":"Remove repeated ideas. Keep examples and numbers."}'
+curl -s -X PATCH "$BASE/api/mark-kinds/$MARKER_ID" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"label":"Source please","version":1}'
+curl -s -X DELETE "$BASE/api/mark-kinds/$MARKER_ID" -H "Authorization: Bearer $TOKEN"
 ```
+
+A successful creation returns 201 with `marker`. A caller can supply one fresh UUID per creation and reuse it on retry. `marker_exists` means the name is taken, `too_many` means all 20 custom positions are used, and `slot_taken` means the default already has an override. A conflicting retry or a stale edit returns 409 `request_conflict`.
+
+A `slot` of `hebrew`, `voice`, `shorter`, `clearer` or `note` replaces that text action for the account. These five replacements are separate from the custom limit. A replacement inherits the slot color unless you pass `color`. Deleting it restores the original kind. A native `note` always accepts a free-text instruction.
+
+Use `marker.id` to edit or delete a marker. Use `marker.kind` to apply the current revision. Editing changes `kind` and increments `version`. A stale kind is rejected on new marks. A mark you already made includes the original `marker` even after editing or removal. `GET /api/drafts/:id/marks` also gives the original name and instruction in `kinds[mark.kind]` with `custom: true`.
+
+Run a scan only when requested. TypeSafe receives nonblank notes from open and retained marks across unlocked drafts, their targets, active marker instructions, usage counts and questions about requests from the notes. Jev checks whether each request adds something new and whether other notes support it. A suggestion needs at least two distinct notes.
+
+```bash
+curl -s -X POST "$BASE/api/mark-kinds/suggest" -H "Authorization: Bearer $TOKEN"
+curl -s -X POST "$BASE/api/mark-kinds/suggest" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"cursor\":\"$CURSOR\"}"
+```
+
+The response gives `scanned`, `total`, `partial`, `cursor`, `unmatched`, `suggestions`, `marks` and `kinds_used`. Each suggestion has `key`, `label`, `ask`, `targets`, `matches` and up to three original `examples`. Use `key` as `from` when saving a suggestion. Continue while `partial` is true. Each result replaces the previous one. On failure retry from the last successful cursor. A changed or expired scan returns 409 `scan_changed`. The existing daily limits apply, with 429 `judge_limit` when exhausted and 503 `judge_off` when Jev is unavailable.
 
 ### Split text into posts (no auth)
 

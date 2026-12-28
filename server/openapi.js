@@ -1,4 +1,4 @@
-import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KINDS, MARK_KIND_IDS, MARK_TARGETS } from '../src/utils/markKinds.js'
+import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KINDS, MARK_KIND_IDS, MARK_TARGETS, TEXT_KIND_IDS } from '../src/utils/markKinds.js'
 import { ASSERTS, CATEGORIES, CHECK_TYPES, RULE_LIMITS, SCOPES, SEVERITIES } from '../src/utils/writingRules/format.js'
 
 const ID = { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }
@@ -36,25 +36,45 @@ const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this acco
 const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has a missing or changed embed (code stale_media); the request ID was used for another mark (code request_conflict); or the draft already has 100 marks (code too_many).', content: errorContent() }
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
-const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} custom:<id>: a marker of the account (GET /mark-kinds), with the user's own label and ask in the kinds of GET /drafts/{id}/marks.`
+const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} For an account marker or override use the current marker.kind from GET /mark-kinds. Its immutable definition is attached to each mark.`
 const MARK_KIND = { type: 'string', pattern: `^(${MARK_KIND_IDS.join('|')}|custom:[0-9a-f-]{36})$`, description: MARK_KIND_TEXT }
 const MARK_KINDS_OFF_RESPONSE = { description: 'Markers are not turned on for this account (code mark_kinds_off), or the caller is viewing as another user.', content: errorContent() }
+const MARKER_KEY = { type: 'string', pattern: '^custom:[0-9a-f-]{36}$' }
+const MARKER_COLOR = { type: 'string', pattern: '^#[0-9A-Fa-f]{6}$', description: 'The saved color seed in #rrggbb form. Colors may be reused.' }
+const MARKER_SLOT = { type: ['string', 'null'], enum: [...TEXT_KIND_IDS, null], description: 'A replacement for one of the five text defaults, or null for an additional custom marker.' }
+const MARKER_TEXT = {
+  label: { type: 'string', minLength: 1, maxLength: 40 },
+  ask: { type: 'string', minLength: 1, maxLength: 500, description: 'What the AI app should do with a mark of this marker.' },
+  targets: { type: 'array', items: MARK_TARGET, minItems: 1, description: 'Defaults to [text]. A replacement always targets text only.' }
+}
+const MARKER_INPUT = { ...MARKER_TEXT, color: MARKER_COLOR }
+const MARKER_FROM = { type: ['string', 'null'], description: 'The suggestion key if this marker was created from a suggestion.' }
 const MARKER = {
   type: 'object',
-  description: 'A marker of the account: a mark kind with the user\'s own label and ask. Its id is the kind a mark takes.',
+  description: 'A saved marker revision with its original label, instruction, targets and color. Use id for settings and kind to apply it.',
   properties: {
-    id: { type: 'string', pattern: '^custom:[0-9a-f-]{36}$' },
-    label: { type: 'string', minLength: 1, maxLength: 40 },
-    ask: { type: 'string', minLength: 1, maxLength: 500, description: 'What the AI app should do with a mark of this marker.' },
-    targets: { type: 'array', items: MARK_TARGET, minItems: 1 },
-    from: { type: ['string', 'null'], description: 'The key of the suggestion it was added from, or null.' },
+    ...MARKER_INPUT,
+    id: MARKER_KEY,
+    kind: MARKER_KEY,
+    version: { type: 'integer', minimum: 1 },
+    slot: MARKER_SLOT,
+    from: MARKER_FROM,
     removed: { type: 'boolean' },
     created_at: { type: 'string', format: 'date-time' },
     updated_at: { type: 'string', format: 'date-time' }
   }
 }
-const MARKER_INPUT = { label: { type: 'string', minLength: 1, maxLength: 40 }, ask: { type: 'string', minLength: 1, maxLength: 500 }, targets: { type: 'array', items: MARK_TARGET, minItems: 1, description: 'What a mark of this marker can be on. Default: [text].' } }
-const MARKER_ID = { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'custom:<id>, or the bare id.' }
+const MARKER_USAGE = {
+  marks: { type: 'integer', minimum: 0 },
+  kinds_used: {
+    type: 'array',
+    description: 'Ranked by the number of saved applications of each revision, including marks without notes. No Jev call is needed.',
+    items: { type: 'object', properties: { kind: MARK_KIND, source: { type: 'string', enum: ['default', 'override', 'custom'] }, marker_id: MARKER_KEY, label: MARKER_TEXT.label, count: { type: 'integer', minimum: 1 }, color: MARKER_COLOR, slot: MARKER_SLOT } }
+  }
+}
+const MARKER_SUGGESTION = { key: { type: 'string' }, ...MARKER_TEXT }
+const MARKER_CURSOR = { type: ['string', 'null'], description: 'Opaque continuation for this account and scan, valid for seven days. A completed scan returns null.' }
+const MARKER_ID = { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'The stable marker.id, with or without the custom: prefix.' }
 
 const RULE_INPUT = {
   title: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.title },
@@ -224,6 +244,7 @@ export const OPENAPI = {
           post_index: { type: ['integer', 'null'], minimum: 1, description: 'The 1-based place of the post in the draft; null when status is gone.' },
           target: MARK_TARGET,
           kind: MARK_KIND,
+          marker: MARKER,
           quote: { type: 'string', maxLength: 1000, description: 'target text: the marked text. image: the image\'s address as the post holds it (remove_image and replace take it). embed: the embedded post\'s address. post: empty.' },
           note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
           start: { type: ['integer', 'null'], minimum: 0 },
@@ -751,42 +772,55 @@ export const OPENAPI = {
     },
     '/mark-kinds': {
       get: {
-        summary: 'The markers of the account (#1148): mark kinds of the user\'s own, each with a label, an ask and the targets it is for, and the candidates that Suggest markers looks for. Private to the user; removed markers are not listed.',
+        summary: 'Read the active markers, overrides and usage of the signed-in account. The candidates field retains the legacy templates.',
         security: BEARER,
-        responses: { ...json({ type: 'object', properties: { markers: { type: 'array', items: MARKER }, candidates: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, ...MARKER_INPUT } } }, limit: { type: 'integer' } } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE }
+        responses: { ...json({ type: 'object', properties: { markers: { type: 'array', items: MARKER }, ...MARKER_USAGE, candidates: { type: 'array', items: { type: 'object', properties: MARKER_SUGGESTION } }, limit: { type: 'integer' } } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE }
       },
       post: {
-        summary: 'Add a marker (at most 20). The label is unique in the account, any case. A mark takes it as kind custom:<id>.',
+        summary: 'Add a marker or replace a default. The five replacements are separate from the 20 custom markers. Names must be unique regardless of case.',
         security: BEARER,
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['label', 'ask'], properties: { ...MARKER_INPUT, from: { type: ['string', 'null'], description: 'The key of a candidate this marker comes from: Suggest markers stops suggesting it.' } } } } } },
-        responses: { 201: { description: 'Added', content: { 'application/json': { schema: { type: 'object', properties: { marker: MARKER } } } } }, 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 409: { description: 'The label is taken (code marker_exists), or the account has 20 markers (code too_many).', content: errorContent() } }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['label', 'ask'], properties: {
+          ...MARKER_INPUT, slot: MARKER_SLOT, from: MARKER_FROM, request_id: { type: 'string', format: 'uuid', description: 'Reuse the same request ID on a retry with the same fields to receive the original marker.' }
+        } } } } },
+        responses: { ...json({ type: 'object', properties: { marker: MARKER } }, '201'), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 409: { description: 'A name, slot or request ID is taken (marker_exists, slot_taken or request_conflict), or the 20 custom slots are full (too_many).', content: errorContent() } }
       }
     },
     '/mark-kinds/suggest': {
       post: {
-        summary: 'Suggest markers: jev reads the newest 60 notes of the user\'s marks (cleared ones, kept while the flag is on, and open ones) and answers, for each note and each candidate that is not a marker yet, whether the note asks for it. A candidate at least 2 notes ask for is suggested, with up to 3 of those notes. kinds_used counts every kept and open mark by kind. The notes are sent to TypeSafe. Counts toward the daily jev limit.',
+        summary: 'On explicit request, send the nonblank notes of open and retained marks on unlocked drafts, their targets, active marker instructions and usage counts to TypeSafe. Jev checks new requests and groups equivalent wording. At least two distinct notes must support a suggestion. The daily Jev limits apply.',
         security: BEARER,
+        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', properties: { cursor: MARKER_CURSOR } } } } },
         responses: {
-          ...json({ type: 'object', properties: { marks: { type: 'integer' }, scanned: { type: 'integer', description: 'The notes jev read.' }, kinds_used: { type: 'array', items: { type: 'object', properties: { kind: { type: 'string' }, label: { type: 'string' }, count: { type: 'integer' } } } }, suggestions: { type: 'array', items: { type: 'object', properties: { key: { type: 'string' }, ...MARKER_INPUT, matches: { type: 'integer' }, examples: { type: 'array', items: { type: 'string' } } } } }, unmatched: { type: 'integer', description: 'Notes that asked for no candidate.' } } }),
+          ...json({ type: 'object', properties: {
+            ...MARKER_USAGE,
+            scanned: { type: 'integer', description: 'Number of notes processed so far.' },
+            total: { type: 'integer', description: 'Eligible notes when this scan began.' },
+            partial: { type: 'boolean', description: 'When true, send cursor in another POST. Results are cumulative and replace the previous page.' },
+            cursor: MARKER_CURSOR,
+            suggestions: { type: 'array', items: { type: 'object', properties: { ...MARKER_SUGGESTION, matches: { type: 'integer', minimum: 2 }, examples: { type: 'array', maxItems: 3, items: { type: 'string' } } } } },
+            unmatched: { type: 'integer', description: 'Processed notes with no new actionable request.' }
+          } }),
+          400: BAD_REQUEST,
           401: UNAUTHORIZED,
           403: MARK_KINDS_OFF_RESPONSE,
+          409: { description: 'The original notes or active markers changed, or this cursor is invalid or expired (scan_changed). Start a fresh scan.', content: errorContent() },
           ...JUDGE_FAILS
         }
       }
     },
     '/mark-kinds/{id}': {
       patch: {
-        summary: 'Change a marker\'s label, ask or targets. Marks that use it show the new words.',
+        summary: 'Save a new marker revision. Existing marks keep the meaning and color of the revision they used.',
         security: BEARER,
         parameters: [MARKER_ID],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: MARKER_INPUT } } } },
-        responses: { ...json({ type: 'object', properties: { marker: MARKER } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND, 409: { description: 'The label is taken (code marker_exists).', content: errorContent() } }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { ...MARKER_INPUT, version: { type: 'integer', minimum: 1, description: 'Optional current revision number for detecting a concurrent edit.' } } } } } },
+        responses: { ...json({ type: 'object', properties: { marker: MARKER } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND, 409: { description: 'The label is taken (marker_exists) or the version changed (request_conflict).', content: errorContent() } }
       },
       delete: {
-        summary: 'Remove a marker: it leaves the list and no new mark can take it. Marks that use it keep its label and ask.',
+        summary: 'Remove a custom marker or restore its default. Old marks remain readable.',
         security: BEARER,
         parameters: [MARKER_ID],
-        responses: { ...json({ type: 'object', properties: { removed: { type: 'string' } } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND }
+        responses: { ...json({ type: 'object', properties: { removed: MARKER_KEY } }), 401: UNAUTHORIZED, 403: MARK_KINDS_OFF_RESPONSE, 404: NOT_FOUND }
       }
     },
     '/writing-rules': {

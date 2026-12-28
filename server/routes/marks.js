@@ -165,12 +165,13 @@ function refuseUnlessOn(stored) {
   if (stored.marks_flag !== 'on') throw new HttpError(403, MARKS_OFF, 'marks_off')
 }
 
-const shown = (mark) => ({
+const shown = (mark, marker) => ({
   id: mark.id,
   post_id: mark.post_id,
   post_index: mark.post_index,
   target: mark.target ?? 'text',
   kind: mark.kind,
+  ...(marker ? { marker } : {}),
   quote: mark.quote,
   note: mark.note,
   start: mark.start ?? null,
@@ -230,8 +231,13 @@ function tagOf(version, marks, markersAt) {
 
 const matchesTag = (request, tag) => (request.headers.get('if-none-match') ?? '').split(',').some((one) => one.trim().replace(/^W\//, '') === tag)
 
-async function kindsOf(session, marks) {
-  const markers = await markersOf(session, marks.map((mark) => mark.kind))
+async function shownWithMarker(session, mark, q, marker) {
+  if (!isCustomKind(mark.kind)) return shown(mark)
+  const snapshot = marker ?? (await markersOf(session, [mark.kind], q)).get(mark.kind)
+  return shown(mark, snapshot)
+}
+
+function kindsOf(marks, markers) {
   const kinds = {}
   for (const { kind } of marks) {
     const one = markKindOf(kind)
@@ -260,7 +266,9 @@ async function listMarks({ request, params }) {
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))
-  return json({ draft_id: stored.id, version: stored.version, marks: linkSearches(marks.map(shown)), kinds: await kindsOf(session, marks) }, 200, { etag: tag })
+  const markers = await markersOf(session, marks.map((mark) => mark.kind))
+  const visible = marks.map((mark) => shown(mark, markers.get(mark.kind)))
+  return json({ draft_id: stored.id, version: stored.version, marks: linkSearches(visible), kinds: kindsOf(marks, markers) }, 200, { etag: tag })
 }
 
 function linkSearches(marks) {
@@ -316,9 +324,9 @@ async function createMark({ request, params }) {
     const draft = await openDraft(session, stored, q)
     if (mark.requestId) {
       const prior = await previousRequest(q, session, draft, mark)
-      if (prior) return shown(prior)
+      if (prior) return shownWithMarker(session, prior, q)
     }
-    if (isCustomKind(mark.kind)) await checkMarkerKind(q, session, mark.kind, mark.target)
+    const marker = isCustomKind(mark.kind) ? await checkMarkerKind(q, session, mark.kind, mark.target) : null
     const { rows: counted } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [params.id])
     if (Number(counted[0].mark_count) >= MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
     const post = postOf(draft, mark.postId)
@@ -330,7 +338,7 @@ async function createMark({ request, params }) {
     )
     if (!rows.length) throw requestConflict()
     const [made] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: range.quote, note: mark.note }])
-    return shown(made)
+    return shownWithMarker(session, made, q, marker)
   }) }, 201)
 }
 
@@ -345,7 +353,7 @@ async function updateMark({ request, params }) {
     const draft = await openDraft(session, stored, q)
     const [current] = await openMarks(session, params.id, [rowMark(found)], q)
     const { kind, options } = checkedAgainst(change, found.target, current)
-    if (change.kind !== undefined && kind !== current.kind && isCustomKind(kind)) await checkMarkerKind(q, session, kind, found.target)
+    const marker = kind !== current.kind && isCustomKind(kind) ? await checkMarkerKind(q, session, kind, found.target) : null
     const range = change.range ? anchoredRange(postOf(draft, found.post_id), change.range) : null
     const next = { ...current, kind, options, note: change.note ?? current.note, ...(range ?? {}) }
     if (needsNote(next.kind, next.note)) throw bad(NOTE_NEEDED)
@@ -358,7 +366,7 @@ async function updateMark({ request, params }) {
     )
     if (!rows[0]) throw new HttpError(404, MARK_GONE)
     const [updated] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: next.quote, note: next.note }])
-    return shown(updated)
+    return shownWithMarker(session, updated, q, marker)
   }) })
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KIND_IDS, MARK_KINDS, MARK_TARGETS, TEXT_KIND_IDS, diagramText, kindsFor, markKindOf, targetOf } from '../../src/utils/markKinds.js'
+import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARKER_SEEDS, MARK_KIND_IDS, MARK_KINDS, MARK_TARGETS, TEXT_KIND_IDS, diagramText, kindOfMarker, kindsFor, markKindOf, swatchOptions, targetOf } from '../../src/utils/markKinds.js'
 import { isCleanServerText } from '../../server/mcp/language.js'
 
 const HEBREW = /[\u0590-\u05FF]/
@@ -56,6 +56,19 @@ describe('mark kinds (docs/plans/draft-marks.md section 2, docs/plans/mark-media
       }
       expect(isCleanServerText(kind.en), `${kind.id}.en`).toBe(true)
     }
+  })
+
+  it('replaces all five positions without removing the native note kind or adding extra swatches', () => {
+    const replacements = TEXT_KIND_IDS.map((slot, index) => kindOfMarker({ id: 'marker' + index, kind: 'revision' + index, slot, version: 2, label: 'My choice ' + index, targets: ['text'], ask: 'A specific instruction.' }))
+    const custom = kindOfMarker({ id: 'extra', color: '#3456de', targets: ['image', 'text'], ask: 'Add this.', label: 'Add it' })
+    const all = [custom, ...replacements.toReversed()]
+    expect(kindsFor('text', all)).toEqual([...replacements, custom])
+    expect(kindsFor('image', all)).toEqual([...kindsFor('image'), custom])
+    expect(markKindOf('note', all)).toBe(markKindOf('note'))
+    expect(replacements.map((one) => one.underline)).toEqual(UNDERLINES)
+    expect(replacements.map((one) => one.color)).toEqual(TEXT_KIND_IDS.map((slot) => MARKER_SEEDS[slot]))
+    expect(markKindOf('revision2', all)).toMatchObject({ marker_id: 'marker2', version: 2, slot: 'shorter' })
+    expect(swatchOptions([custom])).toEqual([{ value: 'extra', label: 'Add it', sample: 'AI', color: '#3456de', underline: 'custom' }])
   })
 
   it('finds a kind by id', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Button from '../ui/Button'
 import Dialog from '../ui/Dialog'
+import MarkerPanel, { QuickMarker } from './MarkerPanel'
 import Field from '../ui/Field'
 import Inline from '../ui/Inline'
 import Input from '../ui/Input'
@@ -74,11 +75,36 @@ function Quote({ pieces, quote }) {
   )
 }
 
-export default function MarkDialog({ mark, saved, text, word, atLimit = false, onSave, onRemove, onRemoveWord, onClose }) {
+function EditorView({ onApply, onClose, actions, fields, quote, note, range }) {
+  const [adding, setAdding] = useState(false)
+  if (!onApply) return <Dialog open onClose={onClose} title="Mark" actions={actions}>{fields}</Dialog>
+  if (adding) return (
+    <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
+      <Quote quote={quote} />
+      <QuickMarker note={note} onApply={marker => onApply(marker, { ...range, quote }, note.trim())} onCancel={() => setAdding(false)} />
+    </MarkerPanel>
+  )
+  return (
+    <MarkerPanel title="Mark" onClose={onClose}>
+      {fields}
+      <Inline gap={2}>
+        <span data-add-marker=""><Button size="sm" icon="plus" onClick={() => setAdding(true)}>{note.trim() ? 'Save note as marker' : 'New marker'}</Button></span>
+        {actions.map(({ label, autoFocus: _focus, ...action }) => <Button key={label} size="sm" {...action}>{label}</Button>)}
+      </Inline>
+    </MarkerPanel>
+  )
+}
+
+function swatches(kinds, chosen) {
+  if (chosen && !kinds.some(one => one.id === chosen.id)) kinds.push(chosen)
+  return swatchOptions(kinds)
+}
+
+export default function MarkDialog({ mark, saved, text, word, atLimit = false, onApply, onSave, onRemove, onRemoveWord, onClose }) {
   const { kindOf, kindsFor } = useKinds()
   const [kind, setKind] = useState(mark.kind)
   const [note, setNote] = useState(mark.note ?? '')
-  const chosen = kindOf(kind)
+  const chosen = kindOf(kind, mark.marker)
   const [growth, setGrowth] = useState(null)
   const [busy, setBusy] = useState(null)
   const needsNote = kind === 'note' && note.trim() === ''
@@ -118,8 +144,8 @@ export default function MarkDialog({ mark, saved, text, word, atLimit = false, o
     { label: 'Save', variant: 'primary', autoFocus: saved, loading: busy === 'save', disabledReason: needsNote ? 'Write a note first' : undefined, onClick: save }
   ]
 
-  return (
-    <Dialog open onClose={onClose} title="Mark" actions={actions}>
+  const fields = (
+    <>
       <Quote pieces={shown?.pieces} quote={quote} />
       <form onSubmit={submit}>
         <Field label="Note" help="What should change here?">
@@ -127,20 +153,22 @@ export default function MarkDialog({ mark, saved, text, word, atLimit = false, o
         </Field>
       </form>
       <Stack gap={2}>
-        <SwatchPicker legend="Mark colour" value={kind} options={swatchOptions(kindsFor('text'))} onChange={setKind} />
+        <SwatchPicker legend="Mark colour" value={kind} options={swatches(kindsFor('text'), chosen)} onChange={setKind} />
         <p className="mark-dialog__kind" dir="auto">
           {chosen?.custom && chosen.en ? `${chosen.label}: ${chosen.en}` : chosen?.label}
         </p>
       </Stack>
       {growable && <WordButtons text={text} range={range} onGrow={grow} />}
-    </Dialog>
+    </>
   )
+  return <EditorView {...{ onApply, onClose, actions, fields, quote, note, range }} />
 }
 
 const textFor = (mark, posts) => (['ok', 'moved', undefined].includes(mark.status) ? posts.find((post) => post.id === mark.post_id)?.text : undefined)
 
 export function MarkDialogHost({ store, dialog, posts, onClose }) {
   const open = useRef(true)
+  const [requestId] = useState(() => crypto.randomUUID())
   useEffect(() => {
     open.current = true
     return () => {
@@ -162,6 +190,19 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
     if (Object.keys(patch).length === 0) return onClose()
     if ('start' in range) await store.flush()
     done(await store.update(dialog.id, patch))
+  }
+
+  async function apply(marker, range, note) {
+    const kind = marker.kind ?? marker.id
+    const text = note === marker.ask && !saved ? '' : note
+    const result = saved
+      ? await store.update(dialog.id, { kind, note: text, ...(range.start === current.start && range.end === current.end ? {} : range) }, { inline: true })
+      : await store.createNow({ ...dialog.fresh, ...range, kind, note: text, request_id: requestId }, { inline: true, cancelled: () => !open.current })
+    if (!result.ok) throw new Error(result.message ?? 'Marker saved. Try applying it to these words again.')
+    if (open.current) {
+      store.markerMode.setKind(kind, marker)
+      onClose()
+    }
   }
 
   async function remove() {
@@ -192,6 +233,7 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
     <MarkDialog
       key={dialog.id ?? 'fresh'}
       {...props}
+      onApply={store.markerMode?.catalog.ready ? apply : undefined}
       word={moved ? undefined : dialog.word}
       atLimit={store.marks.length >= MAX_MARKS}
       onRemoveWord={removeWord}

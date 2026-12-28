@@ -1,10 +1,12 @@
-// The mark kinds (docs/plans/draft-marks.md section 2, docs/plans/mark-media.md section 2). One table for the server (the marks routes and the
-// MCP marks text) and the browser (the swatches, the dialogs and the lists). The labels are fixed: "My note" covers anything the presets do not.
-// A new kind is a code change only, because the database has no check on `kind`.
-// label: the UI label (toolbar hint, dialog, accessible names). short: the label in the marks list rows. underline: the CSS text-decoration
-// style of a kind drawn on words, so colour is never the only signal (null for a kind that is never drawn on words). en and he: what an AI
-// app reads. labelHe: the Hebrew name an AI app reads. targets: what a mark of the kind can be on (MARK_TARGETS).
 export const MARK_TARGETS = ['text', 'image', 'embed', 'post']
+export const MARKER_SEEDS = {
+  hebrew: '#eab308',
+  voice: '#3478ef',
+  shorter: '#16a34a',
+  clearer: '#f97316',
+  note: '#db2777',
+  custom: '#0891b2'
+}
 const TEXT = ['text']
 
 export const MARK_KINDS = [
@@ -112,8 +114,6 @@ export const MARK_KINDS = [
 
 export const MARK_KIND_IDS = MARK_KINDS.map((kind) => kind.id)
 
-// A marker of the account (#1148, docs/plans/mark-kinds.md section 2) is a kind too: its id is `custom:<marker id>`, the server checks it
-// against the account's markers, and the browser reads them from GET /api/mark-kinds. `custom` is a list of kindOfMarker results.
 const CUSTOM_PREFIX = 'custom:'
 const CUSTOM_ID = /^custom:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -121,31 +121,41 @@ export const isCustomKind = (id) => typeof id === 'string' && CUSTOM_ID.test(id)
 export const customKindId = (markerId) => `${CUSTOM_PREFIX}${markerId}`
 export const markerIdOf = (kind) => kind.slice(CUSTOM_PREFIX.length).toLowerCase()
 
-/** A marker ({ id, label, ask, targets }) as a kind of this table: every marker has the one colour and underline of `custom`. */
-export const kindOfMarker = (marker) => ({ id: marker.id, label: marker.label, short: marker.label, underline: 'custom', targets: marker.targets, en: marker.ask, he: marker.ask, labelHe: marker.label, custom: true })
+export const kindOfMarker = (marker) => ({
+  id: marker.kind ?? marker.id,
+  marker_id: marker.id,
+  slot: marker.slot ?? null,
+  version: marker.version ?? 1,
+  color: marker.color ?? MARKER_SEEDS[marker.slot ?? 'custom'],
+  label: marker.label,
+  short: marker.label,
+  underline: markKindOf(marker.slot)?.underline ?? 'custom',
+  targets: marker.targets,
+  en: marker.ask,
+  he: marker.ask,
+  labelHe: marker.label,
+  custom: true
+})
 
-/** The CSS name of a kind's colour: its id, or `custom` for a marker. */
 export const kindClassOf = (id) => (isCustomKind(id) ? 'custom' : id)
 
-/** The sample a swatch or a list row draws: "Aa", or for a marker the first letters of its first two words, so markers differ by more than the label. */
 export const sampleOf = (kind) => (kind?.custom ? kind.label.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => [...word][0]).join('').toUpperCase() || 'Aa' : 'Aa')
 
-/** SwatchPicker options for kinds: `{ value, label, sample }`. */
-export const swatchOptions = (kinds) => kinds.map((kind) => ({ value: kind.id, label: kind.label, sample: sampleOf(kind) }))
+export const swatchOptions = (kinds) => kinds.map((kind) => ({ value: kind.id, label: kind.label, sample: sampleOf(kind), color: kind.color, underline: kind.underline }))
 
-/** The kind with this id, or undefined. */
 export const markKindOf = (id, custom = []) => MARK_KINDS.find((kind) => kind.id === id) ?? custom.find((kind) => kind.id === id)
 
-/** The kinds a mark on `target` can have, in table order, then the account's markers for it. */
-export const kindsFor = (target, custom = []) => [...MARK_KINDS, ...custom].filter((kind) => kind.targets.includes(target))
+export function kindsFor(target, custom = []) {
+  const active = custom.filter((kind) => kind.targets.includes(target))
+  const defaults = MARK_KINDS.filter((kind) => kind.targets.includes(target))
+  const slots = defaults.map((kind) => active.find((marker) => marker.slot === kind.id) ?? kind)
+  return [...slots, ...active.filter((kind) => !kind.slot)]
+}
 
-/** The kinds drawn on words: the swatches of mark mode and of the mark dialog. */
 export const TEXT_KIND_IDS = kindsFor('text').map((kind) => kind.id)
 
-/** The target of a mark: `text` for a mark stored before targets existed. */
 export const targetOf = (mark) => mark?.target ?? 'text'
 
-// What a diagram mark asks for (docs/plans/mark-media.md 2.2): the language of its words and the direction of its flow. `label` is the UI text.
 export const DIAGRAM_LANGUAGES = [
   { id: 'post', label: "The post's", en: "the post's language", he: 'בשפת הפוסט' },
   { id: 'he', label: 'Hebrew', en: 'Hebrew', he: 'בעברית' },
@@ -159,7 +169,6 @@ export const DIAGRAM_DIRECTIONS = [
 ]
 export const DIAGRAM_DEFAULTS = { language: 'post', direction: 'reading' }
 
-/** The options of a diagram mark in words, English and Hebrew: `{ en, he }`. Unknown values read as the defaults. */
 export function diagramText(options) {
   const language = DIAGRAM_LANGUAGES.find((one) => one.id === options?.language) ?? DIAGRAM_LANGUAGES[0]
   const direction = DIAGRAM_DIRECTIONS.find((one) => one.id === options?.direction) ?? DIAGRAM_DIRECTIONS[0]
