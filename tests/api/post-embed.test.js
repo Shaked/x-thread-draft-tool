@@ -80,6 +80,15 @@ describe('embed links in full draft writes', () => {
     }
   })
 
+  it('preserves an omitted legacy embed while editing the same post and allows explicit removal', async () => {
+    const legacy = 'https://x.com/alice/status/123?s=20'
+    const draft = await db.insertDraft(alice.id, { posts: [{ id: 'p', text: 'old', images: [], embeddedTweet: legacy }] })
+    expect((await save([{ id: 'p', text: 'edited' }], draft.id)).status).toBe(200)
+    expect((await rowOf(draft.id)).posts[0]).toMatchObject({ text: 'edited', embeddedTweet: legacy })
+    expect((await save([{ id: 'p', embeddedTweet: null }], draft.id)).status).toBe(200)
+    expect((await rowOf(draft.id)).posts[0]).toMatchObject({ text: 'edited', embeddedTweet: null })
+  })
+
   it('enforces the same rule for a draft created through MCP', async () => {
     const answer = await call('create_draft', { posts: [{ text: 'hello', embeddedTweet: 'https://unrelated.test/a/status/1' }] })
     expect(answer.isError).toBe(true)

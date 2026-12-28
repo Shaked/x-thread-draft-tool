@@ -41,6 +41,7 @@ import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from 
 import { forgetOpenedImages } from '../utils/lockedImages'
 import { screenStateOf } from '../utils/editorScreen'
 import { restoreSwapText } from '../utils/restoreText'
+import { isTweetUrl } from '../../server/tweet-url.js'
 
 // A post saved before ids were required has none. An object without a string id gets a new one, so
 // the next save is accepted. Anything else is returned as it is, so the server still refuses it.
@@ -57,6 +58,13 @@ const normalizeDraft = data => ({
     images: normalizeImages(post.images || [])
   })) || []
 })
+
+function postsForSave(posts) {
+  return posts.map(post => {
+    const { embeddedTweet, ...fields } = post
+    return embeddedTweet === null || embeddedTweet === undefined || isTweetUrl(embeddedTweet) ? post : fields
+  })
+}
 
 // My text from a conflict, kept in this browser until I copy it or keep mine. The `draft-` prefix means sign-out clears it.
 const mineKeyOf = id => `draft-${id}-mine`
@@ -349,7 +357,7 @@ function DraftEditorBody({ user }) {
             : null
           const saved = await draftsApi.update(
             id,
-            sealedSave ? sealedSave.body : { title: draftToSave.title, posts: draftToSave.posts },
+            sealedSave ? sealedSave.body : { title: draftToSave.title, posts: postsForSave(draftToSave.posts) },
             versionRef.current,
             { keepalive }
           )

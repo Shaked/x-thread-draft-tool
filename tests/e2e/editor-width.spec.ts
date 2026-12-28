@@ -34,7 +34,7 @@ test.afterAll(async () => {
   await api.dispose()
 })
 
-async function openEditor(browser: Browser, viewport: { width: number; height: number }, id = draftId) {
+async function openEditor(browser: Browser, viewport: { width: number; height: number }, id = draftId, legacy?: string) {
   const context: BrowserContext = await browser.newContext({ viewport, deviceScaleFactor: 2, serviceWorkers: 'block' })
   const bearer = `Bearer ${token}`
   await context.route(`${ORIGIN}/**`, (route) => {
@@ -47,6 +47,16 @@ async function openEditor(browser: Browser, viewport: { width: number; height: n
     route.fulfill({ status: 200, contentType: 'application/javascript', body: WIDGET_STUB })
   )
   const page: Page = await context.newPage()
+  if (legacy) {
+    await page.route(`${BASE}/api/drafts/${id}`, async route => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const res = await route.fetch({ headers: { authorization: bearer } })
+      if (res.status() !== 200) return route.fulfill({ response: res })
+      const data = await res.json()
+      data.draft.posts[0].embeddedTweet = legacy
+      return route.fulfill({ response: res, json: data })
+    })
+  }
   await page.goto(`${BASE}/draft/${id}`)
   await page.getByLabel('Draft title').waitFor()
   return { context, page }
@@ -92,6 +102,30 @@ test('a bad link stays out of autosave and a corrected link can be saved and cle
     await page.reload()
     await page.getByLabel('Draft title').waitFor()
     await expect(page.locator('.embedded-tweet-container')).toHaveCount(0)
+  } finally {
+    await context.close()
+  }
+})
+
+test('a legacy embed stays inert without blocking unrelated draft edits', async ({ browser }) => {
+  const headers = { authorization: `Bearer ${token}` }
+  const created = await api.post('/api/drafts', {
+    headers,
+    data: { title: 'Legacy link', posts: [{ id: 'legacy', text: 'Post one' }, { id: 'other', text: 'Post two' }] }
+  })
+  expect(created.ok()).toBeTruthy()
+  const id = (await created.json()).draft.id as string
+  const { context, page } = await openEditor(browser, PHONE, id, 'https://x.com/alice/status/123?s=20')
+  try {
+    await expect(page.getByText('Invalid tweet URL')).toBeVisible()
+    await expect(page.locator('.tweet-embed-error a')).toHaveCount(0)
+    const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/drafts/' + id))
+    await page.getByLabel('Draft title').fill('Title saved')
+    const response = await saved
+    expect(response.ok()).toBeTruthy()
+    expect(response.request().postDataJSON().posts[0]).not.toHaveProperty('embeddedTweet')
+    const stored = await api.get(`/api/drafts/${id}`, { headers })
+    expect((await stored.json()).draft.title).toBe('Title saved')
   } finally {
     await context.close()
   }
