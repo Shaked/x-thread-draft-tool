@@ -61,7 +61,8 @@ export default function PostLength({ postId, number, text }) {
         icon={mark ? 'check' : 'compose'}
         ariaLabel={label}
         title={mark?.note || label}
-        disabled={!loaded || mark?.clearing || undoPending?.(postId)}
+        disabled={!loaded || undoPending?.(postId) || (mark?.clearing && !mark.saving)}
+        loading={mark?.clearing && mark.saving}
         expanded={open}
         onClick={() => setPanel(open ? null : key)}
       >

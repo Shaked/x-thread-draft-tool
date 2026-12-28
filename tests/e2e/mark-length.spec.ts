@@ -36,6 +36,7 @@ for (const width of [390, 1280]) {
     await edit.click()
     await expect(request).toHaveValue(/Show more/)
     await button('Clear').click()
+    await expect(first).toBeFocused()
     await expect.poll(() => marksOn(id)).toEqual([])
     await button('Mark length of post 2, 280/280').click()
     await expect(page.getByRole('heading', { name: 'Post 2 · 0 left' })).toBeVisible()
