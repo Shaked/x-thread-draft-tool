@@ -9,6 +9,7 @@ Which check goes the whole way a user goes, for each feature. The method is the 
 
 | Feature | Stand-in | Real | Not verified |
 |---|---|---|---|
+| Combine media requests in a draft | `tests/e2e/mark-media.spec.ts` uses Chromium, the built app and the local API. Only image delivery, the X widget and deliberate network failures are simulated. `tests/api/mark-targets.test.js` and `tests/api/mcp-mark-media.test.js` verify REST and bilingual MCP output on PGlite. | The browser sends the actual creation, edit, retry and clear requests. | Physical phones, X search, generated artwork and execution by an external AI client. |
 | Drafts: create, edit, duplicate, export, share links | `tests/e2e/*.spec.ts` and `tests/api/` | `scripts/smoke.mjs` on the deployed API after every deployment (`smoke-deployed.yml`), as the CI account | The editor in a browser on the deployed app |
 | Thread library and return position | `tests/e2e/thread-library.spec.ts` uses local sessions, Drafts and Published, opening by touch and keyboard, a stale delete and server duplication. It simulates the failed list response, a newly locked row and mark count. `tests/e2e/draft-marks.spec.ts` checks real counts at 320 and 390 px. | `tests/e2e/draft-list.spec.ts` uses the local app and API for publishing and deletion. | A browser on the deployed app and physical devices. |
 | Images | `tests/e2e/image-upload.spec.ts` skips without a deployment; `tests/api/` with a mocked store | `ui-image-upload.yml`: a browser on each preview deployment uploads one image | The same on production |

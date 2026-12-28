@@ -1,6 +1,4 @@
 // @vitest-environment node
-// docs/plans/mark-media.md section 6 (#1147): every AI app reads marks on an image, the embedded post and a whole post in the get_draft
-// result, as text (English and Hebrew) and as JSON, and clears them with update_post and resolve_marks. Real route(), real SQL (PGlite).
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { route } from '../../server/router.js'
 import { issuePair } from '../../server/oauth/tokens.js'
@@ -42,8 +40,6 @@ async function call(name, args) {
 }
 const texts = (result) => result.content.map((part) => part.text)
 
-/** Inserts a mark that is not on words, as the routes store it (the hidden range 0..1; plain: sealing is off here). Each mark is made a
- * second after the one before: two inserts can share a clock tick, and marks on the same place are listed in the order they were made. */
 let made = 0
 async function addMark(postId, target, kind, { quote = '', note = '', options = null } = {}) {
   const { rows } = await db.pg.query(
@@ -56,6 +52,33 @@ async function addMark(postId, target, kind, { quote = '', note = '', options = 
 const meaning = (id) => `- ${markKindOf(id).en} ${markKindOf(id).he}`
 
 describe('get_draft with marks on media and whole posts', () => {
+  it('links search and embed in both languages and JSON while keeping two descriptions and a removal separate', async () => {
+    const remove = await addMark('p1', 'image', 'remove', { quote: IMAGE })
+    const first = await addMark('p1', 'post', 'add_image', { note: 'Launch photo' })
+    const second = await addMark('p1', 'post', 'add_image', { note: 'תמונה של הצוות' })
+    const mine = await addMark('p1', 'post', 'find_mine', { note: 'My launch post' })
+    const embed = await addMark('p1', 'post', 'add_embed')
+    const both = await call('get_draft', { id: draft.id })
+    const text = texts(both).find((part) => part.startsWith('Marks to fix: '))
+    expect(text).toContain(`embed that result for mark ${embed}`)
+    expect(text).toContain('להטמיע את הפוסט שנמצא')
+    expect(text).toContain('   > My launch post')
+    expect(text).toContain('   > Launch photo')
+    expect(text).toContain('   > תמונה של הצוות')
+    expect(isCleanServerText(text.split('\n').filter((line) => !line.startsWith('   >')).join('\n'))).toBe(true)
+    expect(both.structuredContent.marks).toMatchObject([
+      { id: remove, target: 'image', quote: IMAGE, image_index: 2 },
+      { id: first, note: 'Launch photo' },
+      { id: second, note: 'תמונה של הצוות' },
+      { id: mine, linked_mark_id: embed, note: 'My launch post' },
+      { id: embed, linked_mark_id: mine, note: '' }
+    ])
+    const cleared = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [first] })
+    expect(cleared.structuredContent).toEqual({ cleared: [first], not_found: [], open: 4 })
+    const after = await call('get_draft', { id: draft.id })
+    expect(after.structuredContent.marks.map((mark) => mark.id)).toEqual([remove, second, mine, embed])
+  })
+
   it('a text-only client reads where each mark is, what it asks, a diagram\'s choices and the note, in English and Hebrew', async () => {
     const image = await addMark('p1', 'image', 'remove', { quote: IMAGE })
     const embed = await addMark('p1', 'embed', 'note', { quote: EMBED, note: 'is this the right post?' })

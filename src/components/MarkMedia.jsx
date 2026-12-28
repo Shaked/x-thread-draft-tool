@@ -1,86 +1,157 @@
-import { lazy, Suspense } from 'react'
-import Button from '../ui/Button'
-import Inline from '../ui/Inline'
+import { lazy, Suspense, useState } from 'react'
+import Icon from '../ui/Icon'
+import IconButton from '../ui/IconButton'
+import Input from '../ui/Input'
 import LoadBoundary from '../ui/LoadBoundary'
 import Stack from '../ui/Stack'
 import { imageUrlOf } from '../utils/clipboard'
 import { imageSrcOf } from '../utils/image-src'
-import { kindsFor } from '../utils/markKinds'
 import { useKinds } from '../utils/customKinds'
 import { useMarksContext } from '../utils/marksContext'
 import './MarkMedia.css'
 
 const TweetEmbed = lazy(() => import('./TweetEmbed'))
 
-// The kind a new mark starts with: a note on an image or the embedded post (the least it can ask), an image for a request.
-const FIRST_KIND = { image: 'note', embed: 'note', post: 'add_image' }
+const actions = [
+  ['add_image', 'Image', 'image', 'Add an image'],
+  ['add_embed', 'Embed', 'link', 'Embed a post'],
+  ['find_mine', 'My posts', 'search', 'My posts · Find in my X posts'],
+  ['diagram', 'Diagram', 'diagram', 'Make a diagram']
+]
 
-const firstKindFor = (target) => FIRST_KIND[target] ?? kindsFor(target)[0]?.id
-
-// The open marks on one image or on the embedded post of a post, as the server's `quote` holds the image's address or the embed's link.
-const marksOn = (marks, postId, target, quote) => marks.filter((mark) => mark.post_id === postId && mark.target === target && mark.quote === quote && mark.status === 'ok')
-
-// One image as a button: a tap opens its mark (the newest one) or a new one. The kind's short label shows on a marked image.
-function ImageButton({ url, number, postNumber, marks, onOpen }) {
-  const { kindOf } = useKinds()
-  const latest = marks.at(-1)
-  const label = latest ? `Image ${number} of post ${postNumber}, marked: ${kindOf(latest.kind)?.label ?? latest.kind}` : `Mark image ${number} of post ${postNumber}`
+function Comment({ name, onFinish }) {
+  const [note, setNote] = useState('')
+  const finish = () => onFinish(note.trim())
   return (
-    <button type="button" className={`mark-media__image${latest ? ' mark-media__image--marked' : ''}`} aria-haspopup="dialog" aria-label={label} onClick={() => onOpen(latest)}>
-      <img className="mark-media__picture" src={imageSrcOf(url)} alt="" loading="lazy" decoding="async" />
-      {latest && (
-        <span className="mark-media__tag" aria-hidden="true">
-          {kindOf(latest.kind)?.short ?? latest.kind}
-        </span>
-      )}
+    <form
+      className="mark-media__comment"
+      onSubmit={(event) => { event.preventDefault(); finish() }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) finish() }}
+      onKeyDown={(event) => { if (event.key === 'Escape') onFinish('') }}
+    >
+      <Input autoFocus ariaLabel={`Note on ${name}`} placeholder="Write a note…" value={note} onChange={setNote} maxLength={1000} />
+      <IconButton icon="check" label="Finish note" onClick={finish} />
+    </form>
+  )
+}
+
+function Action({ icon, label, name, count, onClick, repeat = false, danger = false }) {
+  const active = count > 0
+  const description = repeat && active && icon === 'image' ? `Add another image · ${name} · ${count} requested` : name
+  return (
+    <button
+      type="button"
+      className={`mark-media__action${danger ? ' mark-media__action--danger' : ''}`}
+      aria-pressed={repeat ? undefined : active}
+      aria-label={description}
+      title={description}
+      data-active={active}
+      onClick={onClick}
+    >
+      <Icon name={icon} />
+      <span dir="auto">{label}</span>
+      {active && <span className="mark-media__check" aria-hidden="true">{count > 1 ? count : <Icon name="check" />}</span>}
     </button>
   )
 }
 
-/**
- * The images, the embedded post and the request button of one post in mark mode (docs/plans/mark-media.md 3.1), under its text. Each image
- * is a button that marks it (a note, remove it, or make it a diagram); "Mark embedded post" marks the embedded post (a note, or remove it);
- * "Add request" asks the AI for what the post lacks (an image, an embedded post, one of the owner's X posts, a diagram). A tap on a marked image
- * opens its mark. Every mark shows in the post's marks list, which opens it too. `index` is the post's place in the thread (from 0).
- */
+function Actions({ place, name }) {
+  const { marks, media } = useMarksContext()
+  const [writing, setWriting] = useState(false)
+  const custom = useKinds().kindsFor(place.target).filter((kind) => kind.custom)
+  const here = marks.filter((mark) => mark.post_id === place.post_id && mark.target === place.target && mark.quote === place.quote && mark.status === 'ok')
+  const matching = (kind) => here.filter((mark) => mark.kind === kind)
+  const count = (kind) => matching(kind).length
+  const choose = (kind) => {
+    const previous = matching(kind).at(-1)
+    if (previous && kind !== 'add_image') media.clear(previous)
+    else media.add(place, kind)
+  }
+  const comment = <Comment name={name} onFinish={(note) => { setWriting(false); if (note) media.add(place, 'note', note) }} />
+  const note = <Action label="Note" icon="compose" name={`Note on ${name}`} count={count('note')} onClick={() => setWriting(true)} repeat />
+  const removal = count('remove') > 0
+  return (
+    <Stack gap={2}>
+      {place.target === 'post' ? (
+        <>
+          <div className="mark-media__title">
+            {writing ? comment : (
+              <>
+                <strong>Ask AI</strong>
+                <span>Pick any · Notes optional</span>
+                {note}
+              </>
+            )}
+          </div>
+          <div className="mark-media__choices" role="group" aria-label={`Ask AI about ${name}`}>
+            {actions.map(([kind, label, icon, full]) => (
+              <Action key={kind} label={label} icon={icon} name={`${full} on ${name}`} count={count(kind)} onClick={() => choose(kind)} repeat={kind === 'add_image'} />
+            ))}
+          </div>
+        </>
+      ) : writing ? comment : (
+        <div className="mark-media__actions" role="group" aria-label={`Mark ${name}`}>
+          {note}
+          {place.target === 'image' && (
+            <Action icon="diagram" label="Redraw" name={`Redraw ${name} as a diagram`} count={count('diagram')} onClick={() => choose('diagram')} />
+          )}
+          <Action icon={removal ? 'back' : 'trash'} danger label={removal ? 'Undo' : 'Remove'} name={removal ? `Undo removal of ${name}` : `Remove it · ${name}`} count={count('remove')} onClick={() => choose('remove')} />
+        </div>
+      )}
+      {custom.map((kind) => (
+        <Action key={kind.id} icon="marker" label={kind.label} name={`${kind.label} on ${name}`} count={count(kind.id)} onClick={() => choose(kind.id)} />
+      ))}
+    </Stack>
+  )
+}
+
+function Images({ images, postId, number }) {
+  const { marks } = useMarksContext()
+  const [selected, setSelected] = useState(null)
+  const url = images.includes(selected) ? selected : images[0]
+  const name = `image ${images.indexOf(url) + 1} of post ${number}`
+  return (
+    <Stack gap={2}>
+      <img className="mark-media__preview" src={imageSrcOf(url)} alt={`Image ${images.indexOf(url) + 1} of post ${number}`} loading="lazy" decoding="async" />
+      {images.length > 1 && (
+        <ul className="mark-media__images" aria-label={`Images of post ${number}`}>
+          {images.map((image, index) => {
+            const count = marks.filter((mark) => mark.post_id === postId && mark.target === 'image' && mark.quote === image && mark.status === 'ok').length
+            return (
+              <li key={`${index}-${image}`}>
+                <button type="button" className="mark-media__image" aria-pressed={image === url} aria-label={`View image ${index + 1} of post ${number}${count ? ` · ${count} marked` : ''}`} onClick={() => setSelected(image)}>
+                  <img src={imageSrcOf(image)} alt="" loading="lazy" decoding="async" />
+                  {count > 0 && <span className="mark-media__check" aria-hidden="true">{count}</span>}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <Actions key={url} place={{ post_id: postId, target: 'image', quote: url }} name={name} />
+    </Stack>
+  )
+}
+
 export default function MarkMedia({ post, index }) {
-  const store = useMarksContext()
   const images = (post.images ?? []).map(imageUrlOf).filter((url) => typeof url === 'string' && url !== '')
   const embed = typeof post.embeddedTweet === 'string' && post.embeddedTweet !== '' ? post.embeddedTweet : null
   const number = index + 1
-  const open = (existing, fresh) => (existing ? store.openMark(existing.id) : store.openNew({ post_id: post.id, kind: firstKindFor(fresh.target), note: '', options: null, ...fresh }))
-  const embedMarks = embed ? marksOn(store.marks, post.id, 'embed', embed) : []
-
   return (
-    <Stack gap={2}>
-      {images.length > 0 && (
-        <ul className="mark-media__images" aria-label={`Images of post ${number}`}>
-          {images.map((url, at) => (
-            <li key={`${at}-${url}`}>
-              <ImageButton url={url} number={at + 1} postNumber={number} marks={marksOn(store.marks, post.id, 'image', url)} onOpen={(mark) => open(mark, { target: 'image', image: url, quote: url })} />
-            </li>
-          ))}
-        </ul>
-      )}
+    <Stack gap={3}>
+      {images.length > 0 && <Images images={images} postId={post.id} number={number} />}
       {embed && (
-        <div className="mark-media__embed">
+        <Stack gap={2}>
           <LoadBoundary>
-            <Suspense fallback={<p className="mark-media__loading">Loading post…</p>}>
-              <TweetEmbed url={embed} />
+            <Suspense fallback={<p className="mark-media__muted">Loading post…</p>}>
+              <TweetEmbed key={embed} url={embed} />
             </Suspense>
           </LoadBoundary>
-        </div>
+          <p className="mark-media__muted" dir="ltr">{embed}</p>
+          <Actions key={embed} place={{ post_id: post.id, target: 'embed', quote: embed }} name={`embedded post of post ${number}`} />
+        </Stack>
       )}
-      <Inline gap={2}>
-        {embed && (
-          <Button size="sm" icon="link" haspopup="dialog" ariaLabel={`Mark embedded post of post ${number}`} onClick={() => open(embedMarks.at(-1), { target: 'embed', quote: embed })}>
-            Mark embedded post
-          </Button>
-        )}
-        <Button size="sm" icon="plus" haspopup="dialog" ariaLabel={`Add request to post ${number}`} onClick={() => open(null, { target: 'post', quote: '' })}>
-          Add request
-        </Button>
-      </Inline>
+      <Actions place={{ post_id: post.id, target: 'post', quote: '' }} name={`post ${number}`} />
     </Stack>
   )
 }
