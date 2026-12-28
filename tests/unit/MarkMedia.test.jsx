@@ -150,7 +150,7 @@ describe('inline marking', () => {
     click('Add an image on post 2')
     click('Make a diagram on post 2')
     review(2, 2)
-    expect(options('1 · Whole post')).toEqual(['add_image', 'add_embed', 'find_mine', 'diagram', 'note'])
+    expect(options('1 · Whole post')).toEqual(['add_image', 'add_embed', 'find_mine', 'diagram', 'post_length', 'note'])
     expect(screen.getByLabelText('Language')).toHaveValue('post')
     expect(screen.getByLabelText('Flow direction')).toHaveValue('reading')
     await waitFor(() => expect(saved[1]).toMatchObject({ target: 'post', kind: 'diagram', note: '', options: { language: 'post', direction: 'reading' } }))

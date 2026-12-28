@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import Badge from '../ui/Badge'
+import PostLength from './PostLength'
 import MediaReview from './MediaReview'
 import { kindClassOf, sampleOf } from '../utils/markKinds'
 import { markerInk } from '../utils/markerColors'
@@ -45,7 +46,7 @@ export function MarkRow({ mark, onOpen }) {
   )
 }
 
-export function MarkSummary({ postId, number, total }) {
+export function MarkSummary({ postId, text, number, total }) {
   const store = useMarksContext()
   const words = store.marks.filter(mark => mark.post_id === postId && (mark.target ?? 'text') === 'text' && mark.status !== 'gone')
   return (
@@ -54,9 +55,12 @@ export function MarkSummary({ postId, number, total }) {
       {words.length > 0 && (
         <ul className="post-marks">
           {words.slice(0, 3).map(mark => <MarkRow key={mark.id} mark={mark} onOpen={store.openMark} />)}
+          {words.length > 3 && (
+            <li><button type="button" className="mark-summary__more" onClick={() => store.setPanel('review')} aria-label="Review all marks">+{words.length - 3}</button></li>
+          )}
         </ul>
       )}
-      {words.length > 3 && <button type="button" className="mark-summary__more" onClick={() => store.setPanel('review')} aria-label="Review all marks">+{words.length - 3}</button>}
+      <PostLength postId={postId} text={text} number={number} />
     </div>
   )
 }
@@ -79,7 +83,8 @@ function MarkRows({ marks, onOpen, media, number }) {
 export default function PostMarks({ postId, media = false, number, requestsOnly = false }) {
   const store = useMarksContext()
   const marks = store.marks.filter((mark) => mark.post_id === postId && mark.status !== 'gone' && (!requestsOnly || (mark.target ?? 'text') !== 'text'))
-  if (!media && marks.length === 0) return null
+  if (!media && !marks.length) return null
+  if (requestsOnly && !media && marks.every(mark => mark.kind === 'post_length' && !mark.failed)) return null
   return <MarkRows marks={marks} onOpen={store.openMark} media={media} number={number} />
 }
 

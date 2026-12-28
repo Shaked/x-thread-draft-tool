@@ -76,7 +76,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
                 <li key={post.id} className="mark-view__post" data-post={post.id} aria-busy={store.undoPending?.(post.id)} tabIndex={-1}>
                   <Card>
                     <Stack gap={2}>
-                      <MarkSummary postId={post.id} number={index + 1} total={posts.length} />
+                      <MarkSummary postId={post.id} text={post.text} number={index + 1} total={posts.length} />
                       <MarkedText text={post.text} marks={marksOf(post)} brush={brush} />
                       {media && <MarkMedia post={post} index={index} />}
                       <PostMarks requestsOnly postId={post.id} media={media} number={index + 1} />

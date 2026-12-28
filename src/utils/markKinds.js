@@ -109,6 +109,16 @@ export const MARK_KINDS = [
     en: 'Make a diagram: draw a flow diagram of the steps the note gives (with no note, invent the flow from what the post says), with its words in the language and its flow in the direction given, and add it to the post as an image. On a marked image, the diagram takes its place.',
     he: 'ליצור תרשים: לצייר תרשים זרימה של השלבים שההערה נותנת (בלי הערה, להמציא את הזרימה ממה שהפוסט אומר), עם המילים בשפה ועם הזרימה בכיוון שנבחרו, ולהוסיף אותו לפוסט כתמונה. על תמונה מסומנת, התרשים בא במקומה.',
     labelHe: 'ליצור תרשים'
+  },
+  {
+    id: 'post_length',
+    label: 'Post length',
+    short: 'Length',
+    underline: null,
+    targets: ['post'],
+    en: 'Post length: adjust the text as requested, keeping the meaning. Without a note, fit within 280 characters as X counts them. For Show more, lead with the hook. Ask before saving a longer post.',
+    he: 'לשנות את אורך הטקסט לפי הבקשה ולשמור על המשמעות. בלי הערה, להישאר עד 280 תווים לפי הספירה של אקס. בתצוגה מקוצרת, להקדים את המשפט המושך. לבקש אישור לפני שמירת פוסט ארוך יותר.',
+    labelHe: 'אורך הפוסט'
   }
 ]
 

@@ -13,6 +13,7 @@ import './MarkMedia.css'
 
 const HELP = {
   note: 'What should change?',
+  post_length: 'Fit in 280 unless specified',
   diagram: 'Steps (optional)',
   find_mine: 'What to look for (optional)',
   add_image: 'Describe the image (optional)',
@@ -35,6 +36,7 @@ function hint(marks) {
   if (requests.includes('add_embed')) return 'AI will find a post to embed.'
   if (count('add_image') > 1) return `AI will add ${count('add_image')} images.`
   if (count('add_image')) return 'Tap Image again for another.'
+  if (requests.includes('post_length')) return 'AI will adjust the post length.'
   return 'AI will use this post for context.'
 }
 
