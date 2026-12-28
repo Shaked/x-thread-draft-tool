@@ -13,18 +13,13 @@ import Checkbox from '../ui/Checkbox'
 import CodeBlock from '../ui/CodeBlock'
 import Field from '../ui/Field'
 import Input from '../ui/Input'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from '../components/ReadingPage'
 import Section from '../ui/Section'
 import SegmentedControl from '../ui/SegmentedControl'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
 import { unlockMessage } from '../components/UnlockDraft'
 import EncryptionStatsSection from '../components/EncryptionStatsSection'
-
-// Private drafts, step 1 (#393). Everything secret happens here in the browser (src/utils/privateKeys.js); the server gets
-// the public key and two wraps it cannot open. Turning this on locks nothing yet: locking drafts comes with #394.
-// Messages are fixed strings chosen from an error code. No exception text and no server text is ever shown.
 
 const WEAK = {
   too_short: 'Use at least 16 characters.',
@@ -41,7 +36,6 @@ const saveMessage = (err) =>
       ? 'Our server could not check that you opened your key. Nothing was changed. Try again.'
       : 'Could not save to the server. Nothing was changed. Try again.'
 
-// #394: replacing the wraps needs proof that this browser opened the key: the server's challenge, opened with it.
 async function saveWithProof(record, privateKey, userId) {
   const { challenge } = await keysApi.challenge()
   return keysApi.put(record, await keyProof({ privateKey, challenge, userId }))
@@ -49,7 +43,6 @@ async function saveWithProof(record, privateKey, userId) {
 
 const sameKey = (a, b) => a?.x === b?.x && a?.y === b?.y
 
-// A passphrase and its repeat: the error text, or null when both are fine.
 async function passphraseProblem(passphrase, repeat) {
   const checked = await checkPassphrase(passphrase)
   if (!checked.ok) return WEAK[checked.reason]
@@ -61,19 +54,19 @@ export default function PrivacySettingsPage() {
   const viewing = useViewAs()
   const reason = useViewAsReason()
   const unlocked = useSyncExternalStore(subscribe, getUnlocked)
-  const [record, setRecord] = useState(null) // the server's record, or null for "off"
+  const [record, setRecord] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [notice, setNotice] = useState(null)
-  const [mode, setMode] = useState('generated') // turn on: a suggested passphrase or a typed one
+  const [mode, setMode] = useState('generated')
   const [suggestion, setSuggestion] = useState(() => generatePassphrase())
   const [typed, setTyped] = useState('')
   const [typedRepeat, setTypedRepeat] = useState('')
-  const [pending, setPending] = useState(null) // { record, recoveryCode, privateKey, publicJwk }: made, not yet saved
+  const [pending, setPending] = useState(null)
   const [saved, setSaved] = useState(false)
-  const [conflict, setConflict] = useState(false) // Continue got a 409: another tab or device turned this on first
+  const [conflict, setConflict] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
   const [passphrase, setPassphrase] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -83,11 +76,7 @@ export default function PrivacySettingsPage() {
   const [current, setCurrent] = useState('')
 
   useEffect(() => {
-    if (viewing) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- viewing as a user: no request, the server refuses it anyway
-      setLoading(false)
-      return
-    }
+    if (viewing) return
     let live = true
     keysApi.get().then(
       (found) => { if (live) { setRecord(found); setLoading(false) } },
@@ -99,7 +88,6 @@ export default function PrivacySettingsPage() {
   const isUnlocked = Boolean(record && unlocked && sameKey(unlocked.publicJwk, record.public_key))
   const userId = user?.id
 
-  // One place for the busy flag and the error line, so no flow forgets to clear either.
   const run = async (task) => {
     if (busy) return
     setBusy(true)
@@ -133,14 +121,13 @@ export default function PrivacySettingsPage() {
     })
   }
 
-  // The record reaches the server only after the person has ticked "I saved it".
   const finishTurnOn = () => run(async () => {
     try {
       const stored = await keysApi.put(pending.record)
       setRecord(stored)
       setUnlocked({ privateKey: pending.privateKey, publicJwk: pending.publicJwk })
       setPending(null)
-      setSuggestion('') // the passphrase is not kept in this page once it is set
+      setSuggestion('')
       clearSecrets()
       setNotice('Private drafts are on. Your key is unlocked in this tab.')
     } catch (err) {
@@ -149,11 +136,10 @@ export default function PrivacySettingsPage() {
     }
   })
 
-  // After a 409 on Continue: drop the key made here and load the one the server has.
   const startOver = () => run(async () => {
     setPending(null)
     setConflict(false)
-    setSuggestion(generatePassphrase()) // #787: the dropped key's suggested passphrase is not kept either
+    setSuggestion(generatePassphrase())
     clearSecrets()
     try {
       setRecord(await keysApi.get())
@@ -331,8 +317,7 @@ export default function PrivacySettingsPage() {
   const status = !record || viewing || loading ? null : isUnlocked ? <Badge tone="success">Unlocked</Badge> : <Badge tone="neutral">Locked</Badge>
 
   return (
-    <Page width="narrow">
-      <PageHeader title="Private drafts" back={{ to: '/', label: 'Back to drafts' }} />
+    <ReadingPage title="Private drafts">
       <Stack gap={8}>
         <Section
           title="Your key"
@@ -356,6 +341,6 @@ export default function PrivacySettingsPage() {
           </Stack>
         </Section>
       </Stack>
-    </Page>
+    </ReadingPage>
   )
 }

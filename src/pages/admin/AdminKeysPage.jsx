@@ -10,7 +10,6 @@ import { adminApi } from '../../utils/api'
 import EncryptionOverview from './EncryptionOverview'
 import EncryptJobSection from './EncryptJobSection'
 
-// "user keys under master 1: 3, master 2: 9", or "none" when no user key exists yet.
 const byMaster = (counts) => {
   const entries = Object.entries(counts ?? {}).sort(([a], [b]) => Number(a) - Number(b))
   return entries.length ? entries.map(([no, n]) => `master ${no}: ${n}`).join(', ') : 'none'
@@ -23,13 +22,11 @@ const lastRun = (run) => {
   return `${new Date(run.created_at).toISOString().replace('T', ' ').slice(0, 16)} UTC: ${what}`
 }
 
-// Master key rotation (#756, design note #389 section 6.1): the same as GET /api/admin/status (data_keys),
-// POST /api/admin/data-keys/rewrap and the admin_rewrap_user_keys tool. Counts and master numbers only; never a key.
 export default function AdminKeysPage() {
   const [status, setStatus] = useState({ state: 'loading' })
-  const [check, setCheck] = useState(null) // the dry run answer
+  const [check, setCheck] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState(null) // { tone, text }
+  const [message, setMessage] = useState(null)
 
   const load = () =>
     adminApi
@@ -52,12 +49,10 @@ export default function AdminKeysPage() {
           setCheck(null)
           setMessage({ tone: 'success', text: `Re-wrapped ${answer.rewrapped} user keys. No draft was changed.` })
         }
+        return load()
       })
       .catch((err) => setMessage({ tone: 'danger', text: err.message || 'The re-wrap did not answer.' }))
-      .finally(() => {
-        setBusy(false)
-        load()
-      })
+      .finally(() => setBusy(false))
   }
 
   if (status.state === 'loading') return <Skeleton variant="card" lines={4} />
@@ -68,7 +63,6 @@ export default function AdminKeysPage() {
   const active = set.length ? Math.max(...set.map((m) => m.master_no)) : null
   return (
     <Stack gap={8}>
-      {message && <Banner tone={message.tone} role={message.tone === 'danger' ? 'alert' : 'status'}>{message.text}</Banner>}
       <Section title="Status" headingLevel={2} description="Draft text is sealed with one key per user; each user key is wrapped by a master key from the server settings.">
         <DescriptionList
           items={[
@@ -87,6 +81,7 @@ export default function AdminKeysPage() {
       )}
       <Section title="Re-wrap user keys" headingLevel={2} description="After you add a new master key and deploy, this wraps every user key under the newest master. Draft text is not touched. Check first, then re-wrap.">
         <Stack gap={4}>
+          {message && <Banner tone={message.tone} role={message.tone === 'danger' ? 'alert' : 'status'}>{message.text}</Banner>}
           {check && (
             <Banner tone="info" role="status">
               {check.to_rewrap} user keys would move to master {check.active_master}.

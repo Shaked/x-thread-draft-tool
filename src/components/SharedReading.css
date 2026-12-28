@@ -1,0 +1,125 @@
+html,
+body {
+  color: var(--color-text);
+  background-color: var(--color-bg);
+  font: var(--font-size-md) / var(--line-height-normal) var(--font-sans);
+}
+
+.x-app {
+  box-sizing: border-box;
+  max-inline-size: var(--page-w-narrow);
+  padding-inline: var(--page-gutter);
+  padding-block-end: calc(var(--space-12) + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  border: none;
+}
+
+.x-header {
+  position: static;
+  display: block;
+  padding: var(--space-6) 0;
+  backdrop-filter: none;
+  background: transparent;
+  border: none;
+}
+
+.x-header p,
+.x-post-head,
+.x-post-head .x-name,
+.x-post-head .x-meta,
+.reading-position,
+.x-view-notice {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}
+
+.x-header-title {
+  margin-block: var(--space-2) 0;
+  line-height: var(--line-height-tight);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+}
+
+.x-post {
+  display: block;
+  border: none;
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+  padding: var(--space-5) 0;
+}
+
+.x-post-left,
+.x-actions,
+.x-verified,
+.x-post:not(:first-child) .x-post-head {
+  display: none;
+}
+
+.x-post-body {
+  direction: ltr;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  gap: var(--space-2);
+}
+
+.x-post-head .x-name {
+  unicode-bidi: isolate;
+}
+
+.x-post-head {
+  order: -1;
+  padding: 0;
+}
+
+.reading-position {
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+
+.x-text {
+  color: var(--color-text);
+  font-size: var(--font-size-lg);
+  line-height: var(--line-height-relaxed);
+  padding: 0;
+  text-align: start;
+}
+
+.x-app a {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+.x-embed a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit-min);
+  max-inline-size: 100%;
+}
+
+.x-app a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+
+.x-media,
+.x-embed-fallback {
+  margin: 0;
+  border-radius: var(--radius-lg);
+  border-color: var(--color-border-soft);
+  background: var(--color-surface);
+}
+
+.x-media-item {
+  background: var(--color-surface);
+}
+
+.x-media-one .x-media-item {
+  aspect-ratio: 16 / 9;
+}
+
+@media (width >= 768px) {
+  .x-header-title {
+    font-size: var(--font-size-3xl);
+  }
+}

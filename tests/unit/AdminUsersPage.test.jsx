@@ -60,4 +60,44 @@ describe('admin users list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Search' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url === '/api/admin/users?q=ad&status=suspended')).toBe(true))
   })
+
+  it('restores a second-page account using fresh cursors and retries a failed page without losing earlier rows', async () => {
+    const first = user({ id: '22222222-2222-4222-8222-222222222222', login: 'amy' })
+    let count = 0
+    let failed = false
+    vi.stubGlobal('scrollBy', vi.fn())
+    const requests = mount('/admin/users', (url) => {
+      if (url === `/api/admin/users/${ID}`) return ok({ user: user({ api_tokens: [], connected_apps: [], protected: true }) })
+      if (url.endsWith('cursor=FIRST') || url.endsWith('cursor=FRESH')) {
+        if (!failed) {
+          failed = true
+          return { ok: false, status: 500, json: async () => ({ error: 'Unavailable' }) }
+        }
+        return ok({ users: [user({ name: count > 1 ? 'Ada now' : 'Ada then' })], next_cursor: null })
+      }
+      if (url.endsWith('?q=a&status=active')) return ok({ users: [first], next_cursor: ++count === 1 ? 'FIRST' : 'FRESH' })
+      return ok({ users: [], next_cursor: null })
+    })
+    const input = userEvent.setup()
+    await input.type(screen.getByLabelText('Login starts with'), 'a')
+    await input.selectOptions(screen.getByLabelText('Status'), 'active')
+    await input.click(screen.getByRole('button', { name: 'Search' }))
+    await input.click(await screen.findByRole('button', { name: 'Load more' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the users.')
+    expect(screen.getByRole('link', { name: 'amy' })).toBeVisible()
+    await input.click(screen.getByRole('button', { name: 'Try again' }))
+    await input.click(await screen.findByRole('link', { name: 'ada' }))
+    await screen.findByRole('heading', { name: 'API tokens' })
+    await input.click(screen.getByRole('link', { name: 'Back to users' }))
+    await screen.findByText('Ada now')
+    expect(screen.getByLabelText('Status')).toHaveValue('active')
+    expect(screen.getByLabelText('Login starts with')).toHaveValue('a')
+    expect(screen.getByRole('link', { name: 'ada' })).toHaveFocus()
+    expect(screen.getAllByRole('link', { name: 'amy' })).toHaveLength(1)
+    expect(requests.mock.calls.filter(([url]) => url.includes('cursor=')).map(([url]) => url)).toEqual([
+      '/api/admin/users?q=a&status=active&cursor=FIRST',
+      '/api/admin/users?q=a&status=active&cursor=FIRST',
+      '/api/admin/users?q=a&status=active&cursor=FRESH'
+    ])
+  })
 })

@@ -1,42 +1,169 @@
-/* SideLayout: stacked on phones; a 14 rem side column and the content from 768 px. */
 .ui-side-layout {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--space-6);
   min-inline-size: 0;
+  container-type: inline-size;
 }
 
-.ui-side-layout__main {
+.ui-side-layout__side {
+  flex: 0 0 100%;
   min-inline-size: 0;
 }
 
-/* A menu in the side column (a nav of Buttons, #551): rows start at the inline start edge, as in the app menu. Phones:
-   two columns above the content, so six entries take three rows. From 768 px: one column at the side. */
 .ui-side-layout__side > nav {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 
+.ui-side-layout__side > nav .ui-select {
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-soft-text);
+  border-color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
 .ui-side-layout__side > nav .ui-button {
+  display: none;
   justify-content: flex-start;
 }
 
+.ui-side-layout__main {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ui-side-layout__main form[role="search"] {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+
+.ui-side-layout__main form[role="search"] .ui-field:first-child {
+  grid-column: 1 / -1;
+}
+
+.ui-side-layout__main form[role="search"] .ui-button {
+  align-self: end;
+}
+
+.ui-side-layout__main .ui-button {
+  min-block-size: var(--hit-min);
+}
+
+.ui-side-layout__main .ui-segmented__option {
+  min-inline-size: 0;
+  text-align: center;
+  padding-inline: var(--space-2);
+}
+
+.ui-side-layout__main .ui-segmented:disabled .ui-segmented__option {
+  cursor: wait;
+}
+
+.ui-side-layout__main .ui-description-list {
+  gap: var(--space-0) var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ui-side-layout__main .ui-description-list__item {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding-block: var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border-soft);
+}
+
+.ui-side-layout__main .ui-description-list__value {
+  text-align: end;
+  font-weight: var(--font-weight-semibold);
+}
+
+.ui-side-layout__main a.ui-button {
+  white-space: normal;
+  block-size: auto;
+  padding-inline: var(--space-1);
+}
+
+.ui-side-layout__main .ui-description-list--cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.ui-side-layout__main .ui-description-list--cols-3 .ui-description-list__item {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  padding-block: var(--space-0) var(--space-4);
+}
+
+.ui-side-layout__main .ui-description-list--cols-3 .ui-description-list__term {
+  font-size: var(--font-size-sm);
+}
+
+.ui-side-layout__main .ui-description-list--cols-3 .ui-description-list__value {
+  font-size: var(--font-size-3xl);
+  line-height: var(--line-height-tight);
+  font-weight: var(--font-weight-bold);
+  text-align: start;
+}
+
 @media (width >= 768px) {
-  .ui-side-layout__side > nav {
+  @container (inline-size >= 36em) {
+    .ui-side-layout__side {
+      flex: 0 0 calc(var(--flex-min) - var(--space-6));
+      padding-inline-end: var(--space-4);
+      border-inline-end: var(--border-width) solid var(--color-border-soft);
+      position: sticky;
+      inset-block-start: var(--space-4);
+    }
+
+    .ui-side-layout__side > nav .ui-select {
+      display: none;
+    }
+
+    .ui-side-layout__side > nav .ui-button {
+      display: inline-flex;
+    }
+  }
+}
+
+@container (inline-size >= 38em) {
+  .ui-side-layout__main form[role="search"] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto;
+  }
+
+  .ui-side-layout__main form[role="search"] .ui-field:first-child {
+    grid-column: auto;
+  }
+
+  .ui-side-layout__main .ui-description-list--cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (inline-size < 18em) {
+  .ui-side-layout__main form[role="search"],
+  .ui-side-layout__main .ui-description-list--cols-3,
+  .ui-side-layout__main .ui-description-list__item {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .ui-side-layout {
-    flex-direction: row;
-    align-items: flex-start;
+  .ui-side-layout__main .ui-description-list__value {
+    text-align: start;
   }
 
-  .ui-side-layout__side {
-    flex: 0 0 var(--flex-min);
+  .ui-side-layout__main .ui-segmented__options {
+    flex-direction: column;
   }
 
-  .ui-side-layout__main {
-    flex: 1 1 0;
+  .ui-side-layout__main .ui-segmented__option + .ui-segmented__option {
+    border-inline-start: 0;
+    border-block-start: var(--border-width) solid var(--color-border-soft);
   }
 }

@@ -12,17 +12,11 @@ import { decryptSnapshot, shareKeyFromHash } from '../utils/lockedShare'
 
 const NEEDS_KEY =
   'This draft is private. This link is missing its key (the part after #). Open the whole link in a browser. הטיוטה הזאת פרטית. בקישור הזה חסר המפתח (החלק אחרי #). פתחו את כל הקישור בדפדפן.'
-// Signed image links in the share HTML last 10 minutes (LINK_SECONDS in server/image-links.js). A page that stays open asks
-// for the HTML again, while the tab is hidden or when it is shown again after 8 minutes, so the links stay fresh. A failed
-// refresh keeps the page as it is.
 const REFRESH_MS = 8 * 60 * 1000
 const WRONG_KEY = 'The key in this link does not open the draft. Ask for a new link. המפתח שבקישור הזה לא פותח את הטיוטה. בקשו קישור חדש.'
 
 export default function XThreadPreviewPage() {
   const { token } = useParams()
-  // The key is in the part after #. A recipient may paste the whole link into this tab after the first try: that is only a
-  // change of the fragment. One value, read from the address bar, feeds the load: both events only set it, and the same value
-  // twice is no change, so one navigation starts one load (a second sealed read would find a one-time link used up).
   const [hash, setHash] = useState(() => window.location.hash)
   useEffect(() => {
     const onHash = () => setHash(window.location.hash)
@@ -33,7 +27,6 @@ export default function XThreadPreviewPage() {
       window.removeEventListener('popstate', onHash)
     }
   }, [])
-  // The answer belongs to one load (token and fragment); an answer of an earlier load is not shown.
   const loadId = `${token}${hash}`
   const [result, setResult] = useState({ id: null, error: null, html: null })
   const error = result.id === loadId ? result.error : null
@@ -46,9 +39,6 @@ export default function XThreadPreviewPage() {
     let lastGood = Date.now()
     let busy = false
 
-    // A refresh swaps the frame's document, so the reader's scroll position is lost: it runs only while the tab is hidden, and
-    // once when the tab is shown again after a long time away. The frame is a sandbox (no allow-same-origin), so its position
-    // cannot be read or restored from here. A 410 (expired, used or revoked link) stops it for good and keeps the shown page.
     const refresh = async () => {
       if (busy || stopped) return
       busy = true
@@ -68,7 +58,7 @@ export default function XThreadPreviewPage() {
         lastGood = Date.now()
         setResult({ id: loadId, error: null, html: text })
       } catch {
-        // keep the page that is shown
+        return
       } finally {
         busy = false
       }
@@ -84,8 +74,6 @@ export default function XThreadPreviewPage() {
       try {
         if (!token) throw new Error('Missing token')
 
-        // A link of a locked draft (#397) ends in #k=<key>. The key never leaves this page: only the token goes to the server, which
-        // answers the encrypted snapshot, and this page decrypts it. Without a key the HTML answer is 410 "This draft is private".
         const key = shareKeyFromHash(window.location.hash)
         const res = await fetch(`/api/share/${encodeURIComponent(token)}?format=${key ? 'sealed' : 'html'}`, {
           method: 'GET',
@@ -96,6 +84,7 @@ export default function XThreadPreviewPage() {
         const text = await res.text()
         if (!res.ok) {
           if (res.status === 410 && text.includes('This draft is private')) throw new Error(NEEDS_KEY)
+          if (res.status === 410) throw new Error('This link expired, was already used or was revoked. Ask for a new link.')
           throw new Error(`Preview link failed (${res.status})`)
         }
 
@@ -121,7 +110,6 @@ export default function XThreadPreviewPage() {
 
         if (cancelled) return
         setResult({ id: loadId, error: null, html: text })
-        // Only a page with signed links needs it: a refresh reloads the frame, so a page without them is left alone.
         if (/&(amp;)?sig=/.test(text)) {
           lastGood = Date.now()
           timer = setInterval(onTick, REFRESH_MS)
@@ -154,7 +142,6 @@ export default function XThreadPreviewPage() {
 
   if (html !== null) return <PreviewFrame html={html} />
 
-  // The loading state is announced to screen readers (it was a status line before the Skeleton).
   return (
     <Page width="narrow">
       <Stack gap={4}>

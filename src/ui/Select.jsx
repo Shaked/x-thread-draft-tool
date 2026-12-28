@@ -2,13 +2,13 @@ import { useContext } from 'react'
 import { FieldContext } from './Field'
 import './Select.css'
 
-// A native select, so phones keep their own pickers. `onChange` gets the chosen value as text.
-export default function Select({ value, onChange, options, disabled = false }) {
+export default function Select({ value, onChange, options, disabled = false, ariaLabel }) {
   const field = useContext(FieldContext)
   return (
     <select
       className="ui-select"
       id={field?.id}
+      aria-label={ariaLabel}
       value={value}
       disabled={disabled}
       aria-describedby={field?.describedBy}

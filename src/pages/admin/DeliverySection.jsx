@@ -10,7 +10,6 @@ import Stack from '../../ui/Stack'
 import Table from '../../ui/Table'
 import { adminApi } from '../../utils/api'
 
-// The "Delivery and CI" section of /admin/metrics (#452): the summary lines and the events of /api/admin/metrics.
 const WINDOWS = [
   { value: '24h', label: '24 hours' },
   { value: '7d', label: '7 days' }
@@ -22,12 +21,11 @@ const time = (ms) => {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 60)} min`
 }
-// "now, last week X": the second value is the same measure for the 7 days before the window.
 const pair = (now, before, show = String) => `${now === null ? '–' : show(now)} (last week ${before === null || before === undefined ? '–' : show(before)})`
 const seconds = (value) => (value === null ? null : value * 1000)
 
-export default function DeliverySection() {
-  const [span, setSpan] = useState('24h')
+export default function DeliverySection({ timeWindow }) {
+  const [span, setSpan] = timeWindow
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ status: 'loading' })
 

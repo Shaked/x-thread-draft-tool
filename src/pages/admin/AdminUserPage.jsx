@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Badge from '../../ui/Badge'
 import Banner from '../../ui/Banner'
@@ -21,7 +21,6 @@ const LOGIN = /^[A-Za-z0-9-]{1,39}$/
 const show = (value) => (value === null || value === undefined ? 'unknown' : value)
 const when = (value) => (value ? String(value).replace('T', ' ').slice(0, 16) + ' UTC' : 'unknown')
 
-// A token that is revoked or past its expiry cannot sign in, so it is not shown as active.
 const tokenBadge = (token) =>
   token.revoked_at ? <Badge tone="danger">Revoked</Badge>
     : token.expires_at && new Date(token.expires_at) <= new Date() ? <Badge>Expired</Badge>
@@ -37,30 +36,27 @@ const COUNT_TERMS = [
   ['mcp_rate_rows', 'Rate rows']
 ]
 
-// The server's own message, or a plain one when the server did not answer.
 const messageOf = (err) => err?.message || 'The server did not answer. Try again.'
 
 const bytes = (n) => (n === null || n === undefined ? 'unknown' : `${n} bytes`)
 
-// One user of GET /api/admin/users/:id, the same fields as the admin_get_user tool (#286). User text is shown as text only.
 export default function AdminUserPage() {
   const { id } = useParams()
-  // A new id starts a fresh page, so the loading state is the initial state.
   return <UserDetails key={id} id={id} />
 }
 
 function UserDetails({ id }) {
   const [state, setState] = useState({ status: 'loading', user: null })
 
-  const load = () =>
+  const load = useCallback(() =>
     adminApi
       .user(id)
       .then((user) => setState({ status: 'ready', user }))
-      .catch((err) => setState({ status: err.status === 404 ? 'missing' : 'error', user: null }))
+      .catch((err) => setState({ status: err.status === 404 ? 'missing' : 'error', user: null })), [id])
 
   useEffect(() => {
     load()
-  }, [])
+  }, [load])
 
   const reload = () => {
     setState({ status: 'loading', user: null })
@@ -75,7 +71,6 @@ function UserDetails({ id }) {
   const imageSize = user.image_files_truncated ? `${bytes(user.image_bytes)} (list cut short)` : bytes(user.image_bytes)
   return (
     <Stack gap={8}>
-      {!user.protected && <UserActions user={user} onChanged={reload} />}
       <Section title={<span dir="auto">{user.name ?? user.login}</span>} headingLevel={2}>
         <Stack gap={4}>
           <div>{user.suspended_at ? <Badge tone="danger">Suspended</Badge> : <Badge tone="success">Active</Badge>}</div>
@@ -139,13 +134,12 @@ function UserDetails({ id }) {
           </List>
         )}
       </Section>
+      {!user.protected && <UserActions user={user} onChanged={reload} />}
     </Stack>
   )
 }
 
-// Suspend, unsuspend and delete (#287). Every real call goes out from a dialog's confirm button, with the typed login.
 function UserActions({ user, onChanged }) {
-  // The open confirmation: { kind: 'suspend' | 'unsuspend' | 'delete', dry? }. The delete confirm token lives only here.
   const [dialog, setDialog] = useState(null)
   const [viewing, setViewing] = useState(false)
   const [reason, setReason] = useState('')
@@ -157,7 +151,6 @@ function UserActions({ user, onChanged }) {
 
   const suspendedMs = user.suspended_at ? new Date(user.suspended_at).getTime() : null
   const deleteReadyAt = suspendedMs === null ? null : new Date(suspendedMs + DELETE_WAIT_MS)
-  // The page can stay open across the 10-minute wait, so a timer re-renders it at the deadline.
   const [now, setNow] = useState(() => Date.now())
   const readyMs = deleteReadyAt === null ? null : deleteReadyAt.getTime()
   useEffect(() => {
@@ -173,7 +166,6 @@ function UserActions({ user, onChanged }) {
     setReason('')
   }
 
-  // Step 1 of delete: the dry run. Nothing is deleted. The dialog opens with the counts and the token.
   const startDelete = async () => {
     setNotice(null)
     setBusy(true)
@@ -187,7 +179,6 @@ function UserActions({ user, onChanged }) {
     }
   }
 
-  // Every real call goes out only from the dialog's confirm button, with the typed login.
   const confirm = async (typed) => {
     setBusy(true)
     setError(null)
@@ -287,8 +278,6 @@ function UserActions({ user, onChanged }) {
   )
 }
 
-// Start viewing as this user (#291). The reason is required (3 to 200 characters) and goes to the audit log. On success the
-// browser loads the home page afresh, so the app starts with the user's view and nothing of the admin's page stays in state.
 function ViewAsDialog({ user, onClose }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
