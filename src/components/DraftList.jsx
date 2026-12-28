@@ -85,11 +85,25 @@ function useLibrary(user) {
   return { drafts: [], published: [], loading: !result, ...result, reload }
 }
 
-function useLibraryPlace(user, ready) {
-  const [place] = useState(() => places.get(user))
+function useLibraryPlace(user, ready, viewing) {
+  const [place] = useState(() => viewing ? null : places.get(user))
   const [tab, setTab] = useState(place?.tab ?? 'drafts')
   const target = useRef(null)
   const restored = useRef(false)
+  const active = useRef(false)
+
+  useLayoutEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!ready || viewing) return
+    const start = places.get(user)
+    return () => {
+      if (places.get(user) === start) places.set(user, { tab, scrollY: window.scrollY, lastDraft: start?.lastDraft })
+    }
+  }, [ready, tab, user, viewing])
 
   useLayoutEffect(() => {
     if (!place || !ready || restored.current) return
@@ -98,9 +112,10 @@ function useLibraryPlace(user, ready) {
     const link = target.current
     if (link && Number.isFinite(place.top)) {
       link.focus({ preventScroll: true })
-      window.scrollBy(0, link.getBoundingClientRect().top - place.top)
+      const distance = link.getBoundingClientRect().top - place.top
+      if (distance) window.scrollBy(0, distance)
     } else {
-      window.scrollTo(0, place.scrollY)
+      if (window.scrollY !== place.scrollY) window.scrollTo(0, place.scrollY)
     }
   }, [place, ready, tab])
 
@@ -111,7 +126,7 @@ function useLibraryPlace(user, ready) {
       lastDraft: tab === 'drafts' ? id : place?.lastDraft
     })
   }
-  return { place, tab, setTab, target, remember }
+  return { place, tab, setTab, target, remember, active }
 }
 
 export default function DraftList({ user }) {
@@ -121,7 +136,7 @@ export default function DraftList({ user }) {
 
 function Library({ user, viewing }) {
   const { drafts, published, loading, error, reload } = useLibrary(user)
-  const { tab, setTab, place, target, remember } = useLibraryPlace(user, !loading && !error)
+  const { tab, setTab, place, target, remember, active } = useLibraryPlace(user, !loading && !error, viewing)
   const [opening, setOpening] = useState(null)
   const navigate = useNavigate()
   const toast = useToast()
@@ -141,9 +156,11 @@ function Library({ user, viewing }) {
             title: `Draft ${new Date().toLocaleDateString()}`,
             posts: [{ id: crypto.randomUUID(), text: '', images: [], embeddedTweet: null }]
           })
+      if (!active.current) return
       remember(draft.id)
       navigate(`/draft/${draft.id}`)
     } catch (err) {
+      if (!active.current) return
       setOpening(null)
       toast({ message: `Failed to ${source ? 'duplicate' : 'create'} draft: ${err.message}`, tone: 'danger' })
     }

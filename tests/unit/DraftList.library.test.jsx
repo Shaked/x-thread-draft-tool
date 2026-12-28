@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import DraftList from '../../src/components/DraftList.jsx'
 import { draftsApi } from '../../src/utils/api'
 import { ViewAsContext } from '../../src/utils/viewAs'
@@ -9,7 +9,7 @@ import { ToastProvider } from '../../src/ui/Toast.jsx'
 import { ConfirmProvider } from '../../src/ui/Dialog.jsx'
 
 vi.mock('../../src/utils/api', () => ({
-  draftsApi: { list: vi.fn() }
+  draftsApi: { list: vi.fn(), duplicate: vi.fn() }
 }))
 
 const alice = { id: 'aaa', login: 'alice' }
@@ -24,7 +24,7 @@ const draft = (title, extra = {}) => ({
   ...extra
 })
 
-const library = (user = alice, viewAs = null) => (
+const library = (user = { ...alice }, viewAs = null) => (
   <ToastProvider>
     <MemoryRouter>
       <ConfirmProvider>
@@ -98,6 +98,39 @@ describe('Thread library', () => {
     expect(container.textContent).not.toContain('Hidden title')
     expect(screen.queryByRole('link', { name: 'Private draft' })).toBeNull()
     expect(panel()).toBeNull()
+  })
+
+  it('keeps the editor chosen during duplication and restores the current tab after another route', async () => {
+    const user = { ...alice }
+    const pending = Promise.withResolvers()
+    draftsApi.duplicate.mockReturnValueOnce(pending.promise)
+    draftsApi.list.mockImplementation(async published => [draft(published ? 'Posted' : 'Open me')])
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <ConfirmProvider>
+            <Routes>
+              <Route path="/" element={<><DraftList user={user} /><Link to="/about">Read about</Link></>} />
+              <Route path="/draft/Open me" element={<Link to="/">Chosen editor</Link>} />
+              <Route path="/draft/copy" element={<div>Unexpected copy</div>} />
+              <Route path="/about" element={<Link to="/">Go home</Link>} />
+            </Routes>
+          </ConfirmProvider>
+        </MemoryRouter>
+      </ToastProvider>
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Duplicate draft' }))
+    expect(draftsApi.duplicate).toHaveBeenCalledWith('Open me')
+    fireEvent.click(screen.getByRole('link', { name: 'Open me' }))
+    await screen.findByText('Chosen editor')
+    await act(async () => pending.resolve(draft('copy')))
+    fireEvent.click(screen.getByText('Chosen editor'))
+    expect(await screen.findByRole('link', { name: 'Open me' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('tab', { name: 'Published (1)' }))
+    fireEvent.click(screen.getByText('Read about'))
+    fireEvent.click(screen.getByText('Go home'))
+    expect(await screen.findByRole('link', { name: 'Posted' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Published (1)' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('discards a late result after an account change and clears the previous rows before loading', async () => {
