@@ -57,6 +57,16 @@ function checkEmbed(value) {
 }
 
 export function validPosts(posts) {
+  const checked = storedPosts(posts)
+  for (const post of checked) {
+    if (typeof post.embeddedTweet !== 'string') continue
+    if (!post.embeddedTweet.trim()) post.embeddedTweet = null
+    checkEmbed(post.embeddedTweet)
+  }
+  return checked
+}
+
+export function storedPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
@@ -68,10 +78,6 @@ export function validPosts(posts) {
     if (rest.embeddedTweet !== undefined && rest.embeddedTweet !== null && typeof rest.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
     notSealedLooking(rest.text)
     notSealedLooking(rest.embeddedTweet)
-    if (typeof rest.embeddedTweet === 'string') {
-      if (!rest.embeddedTweet.trim()) rest.embeddedTweet = null
-      checkEmbed(rest.embeddedTweet)
-    }
     return rest.images === undefined ? rest : { ...rest, images: checkedImages(rest.images, true) }
   })
   return checkUniqueIds(checked)
