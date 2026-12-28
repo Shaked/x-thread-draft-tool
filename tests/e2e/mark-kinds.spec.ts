@@ -68,6 +68,11 @@ test('make a marker, mark words with it, then let Jev suggest one from past note
     await page.screenshot({ path: path.join(OUT, 'mark-kinds-editor-390.png') })
     if (VIDEO) await page.waitForTimeout(1500)
 
+    const unrelated = await api.post(`/api/drafts/${hebrewDraftId}/marks`, {
+      headers: adminHeaders(),
+      data: { post_id: 'h1', target: 'post', kind: 'note', note: 'Keep the first line unchanged.' }
+    })
+    expect(unrelated.status(), await unrelated.text()).toBe(201)
     await addMark(2, 'שרשורים', 'note', 'Where is this from? Add the link.')
     await addMark(3, 'אוהב', 'note', 'Which study says so?')
     await clearMarks()
@@ -84,6 +89,7 @@ test('make a marker, mark words with it, then let Jev suggest one from past note
     await press(add)
     await expect(page.getByRole('button', { name: 'Edit Add a source' })).toBeVisible()
     await expect(add).toHaveCount(0)
+    expect((await markers()).find(one => one.label === 'Add a source')).toMatchObject({ targets: ['text'] })
     expect((await markers()).map((one) => [one.label, one.from])).toEqual([['Say it plainly', null], ['Add a source', expect.stringMatching(/^note:/)]])
     expect(await noSidewaysScroll(page)).toBe(true)
 

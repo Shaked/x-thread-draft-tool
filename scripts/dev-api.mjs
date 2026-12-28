@@ -110,8 +110,21 @@ if (fakeGithub) {
   }
 }
 
-// --- Jev: optional stand-in for the judge of writing rules (server/judge/jev.js) ---
-// Says yes to every question, except when a post that the question names has the word "jev-fail" (no) or "jev-unsure" (no clear answer) in it.
+function fakeComparison(instructions, state) {
+  const description = instructions.split(' What the rule wants: ')[1]
+  if (!description?.startsWith('{"target":') || !description.includes('"instruction":')) return
+  const post = instructions.match(/^Judge only (post_\d+_\d+)\./)?.[1]
+  if (!post) return
+  try {
+    const { instruction } = JSON.parse(description)
+    const proposals = [JSON.parse(state[post].text)].flat()
+    const topic = text => /\b(source|link|study)\b/i.test(text) ? 'source' : text
+    return proposals.some(one => topic(one.instruction) === topic(instruction)) ? 0.9 : 0.1
+  } catch {
+    return
+  }
+}
+
 if (fakeJev) {
   process.env.TYPESAFE_API_KEY = 'fake-key-for-dev'
   const realFetch = globalThis.fetch
@@ -121,7 +134,9 @@ if (fakeJev) {
     const chance = ([name, { instructions }]) => {
       if (name.startsWith('skip')) return 0.1
       const named = (word) => (instructions.split('. ', 1)[0].match(/post_\d+_\d+/g) ?? []).some((post) => state[post]?.text.includes(word))
-      return named('jev-fail') ? 0.1 : named('jev-unsure') ? 0.5 : 0.9
+      if (named('jev-fail')) return 0.1
+      if (named('jev-unsure')) return 0.5
+      return fakeComparison(instructions, state) ?? 0.9
     }
     return Response.json({ model, answers: Object.fromEntries(Object.entries(questions).map((one) => [one[0], { type: 'noul', noul: chance(one) }])) })
   }
