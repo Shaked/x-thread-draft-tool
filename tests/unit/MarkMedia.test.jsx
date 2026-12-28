@@ -162,6 +162,22 @@ describe('inline marking', () => {
     noDialog()
   })
 
+  it('drops pending diagram options when the first note text changes its type during creation', async () => {
+    let send
+    marksApi.create.mockImplementationOnce((...args) => new Promise((resolve) => { send = () => resolve(create(...args)) }))
+    await show()
+    click('Make a diagram on post 2')
+    review(1, 2)
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'he' } })
+    fireEvent.change(screen.getByLabelText('1 · Whole post'), { target: { value: 'note' } })
+    enter(screen.getByRole('textbox', { name: /Note for My note/ }), 'Only the text')
+    await waitFor(() => expect(marksApi.create).toHaveBeenCalledOnce())
+    expect(marksApi.update).not.toHaveBeenCalled()
+    await act(async () => send())
+    await waitFor(() => expect(saved[0]).toMatchObject({ kind: 'note', note: 'Only the text', options: null }))
+    expect(marksApi.update).toHaveBeenCalledOnce()
+  })
+
   it('sends just the changed kind of an existing embed mark and clears only it', async () => {
     const embed = row({ id: 'm9', target: 'embed', quote: EMBED, kind: 'note', note: 'old' })
     await show([embed])

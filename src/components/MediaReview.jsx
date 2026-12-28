@@ -43,6 +43,11 @@ function targetOf(mark) {
   return 'Whole post'
 }
 
+function requestType(mark, kind) {
+  if (kind === 'diagram') return { kind, options: DIAGRAM_DEFAULTS }
+  return mark.options ? { kind, options: null } : { kind }
+}
+
 function RequestRow({ mark, number }) {
   const { media } = useMarksContext()
   const { kindsFor, kindOf } = useKinds()
@@ -68,7 +73,7 @@ function RequestRow({ mark, number }) {
     if (pending || next === mark.kind) return
     clearTimeout(timer.current)
     const details = note.trim() === mark.note ? {} : { note: note.trim() }
-    media.change(mark, { kind: next, ...details, ...(next === 'diagram' ? { options: DIAGRAM_DEFAULTS } : mark.options && { options: null }) })
+    media.change(mark, { ...requestType(mark, next), ...details })
     setWriting(null)
   }
 
@@ -76,7 +81,7 @@ function RequestRow({ mark, number }) {
     clearTimeout(timer.current)
     const trimmed = value.trim()
     if (!trimmed && kind === 'note') return
-    if (needNote || trimmed !== mark.note) media.change(mark, { note: trimmed, ...(needNote && { kind: 'note' }) })
+    if (needNote || trimmed !== mark.note) media.change(mark, { note: trimmed, ...(needNote && requestType(mark, 'note')) })
     setNeedNote(false)
     if (done) setWriting(null)
   }
