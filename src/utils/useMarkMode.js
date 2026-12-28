@@ -51,18 +51,22 @@ export function useMarkMode({ user, viewAs, draft, published, fromCache, conflic
   }
 
   async function enter() {
-    if (!available || entering || inConflict) return
+    if (!available || entering || inConflict) return false
     setEntering(true)
     try {
-      if ((await flush()) !== true) return onFail()
+      if ((await flush()) !== true) {
+        onFail()
+        return false
+      }
       writeStored(MODE_KEY, 'mark')
       setMode('mark')
+      return true
     } catch {
       onFail()
+      return false
     } finally {
       setEntering(false)
     }
-    return undefined
   }
 
   function leave() {

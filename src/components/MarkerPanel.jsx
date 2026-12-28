@@ -1,12 +1,18 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMarkerDefinitions, useToolbarAddition } from '../utils/customKinds'
 import Stack from '../ui/Stack'
 import MarkerEditor from './MarkerEditor'
 import './MarkerPanel.css'
 
-export default function MarkerPanel({ title, onClose, children }) {
+export default function MarkerPanel({ title, ariaLabel = title, onClose, children }) {
   const panel = useRef(null)
+  const [host] = useState(() => Object.assign(document.createElement('div'), { className: 'marker-panel-host' }))
+  useLayoutEffect(() => {
+    const parent = document.querySelector('[data-marker-tools]') ?? document.body
+    if (host.parentNode !== parent) parent.append(host)
+  })
+  useLayoutEffect(() => () => host.remove(), [host])
   useLayoutEffect(() => {
     const node = panel.current
     const trigger = document.activeElement
@@ -29,11 +35,12 @@ export default function MarkerPanel({ title, onClose, children }) {
   useLayoutEffect(() => {
     const node = panel.current
     const previous = node.dataset.step
-    node.dataset.step = title
+    node.dataset.step = ariaLabel
+    node.scrollTop = 0
     const action = previous && node.querySelector('[data-add-marker] button')
     const target = action || node
     target.focus({ preventScroll: true })
-  }, [title])
+  }, [ariaLabel])
 
   const escape = event => {
     if (event.key !== 'Escape') return
@@ -42,17 +49,17 @@ export default function MarkerPanel({ title, onClose, children }) {
     if (!panel.current.querySelector('form[aria-busy="true"]')) onClose()
   }
   return createPortal(
-    <aside className="marker-panel" aria-label={title} ref={panel} tabIndex={-1} onKeyDown={escape}>
+    <aside className="marker-panel" aria-label={ariaLabel} ref={panel} tabIndex={-1} onKeyDown={escape}>
       <Stack gap={3}>
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         {children}
       </Stack>
     </aside>,
-    document.body
+    host
   )
 }
 
-export function QuickMarker({ note = '', target = 'text', onApply, onCancel }) {
+export function QuickMarker({ note = '', target = 'text', onApply, onCancel, children }) {
   const markers = useMarkerDefinitions()
   const addToToolbar = useToolbarAddition()
   const full = markers.filter(one => !one.slot).length >= 20
@@ -68,6 +75,8 @@ export function QuickMarker({ note = '', target = 'text', onApply, onCancel }) {
       reason={full ? 'You have 20 custom markers. Remove one on the Markers page first.' : undefined}
       onSaved={save}
       onCancel={onCancel}
-    />
+    >
+      {children}
+    </MarkerEditor>
   )
 }

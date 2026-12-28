@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
+import { useState, useEffect, useEffectEvent, useCallback, useRef, useSyncExternalStore } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { draftsApi, authApi } from '../utils/api'
 import { useDraftLive, updatedLabel } from '../utils/useDraftLive'
@@ -31,6 +31,7 @@ import UnlockDraft from '../components/UnlockDraft'
 import LockDraftButton from '../components/LockDraftButton'
 import { ModeBody } from '../components/MarkView'
 import MarkToolbar from '../components/MarkToolbar'
+import MarkActions from '../components/MarkActions'
 import { useMarkMode } from '../utils/useMarkMode'
 import { MarksProvider } from '../utils/marksContext'
 import RuleCheck from '../components/RuleCheck'
@@ -256,9 +257,9 @@ function DraftEditorBody({ user }) {
     }
   }
 
+  const loadCurrentDraft = useEffectEvent(loadDraft)
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the spinner resets when the draft id changes
-    loadDraft()
+    loadCurrentDraft()
   }, [id, user])
   // The opened image files of a locked draft (#398) are freed when the editor closes.
   useEffect(() => forgetOpenedImages, [])
@@ -641,7 +642,7 @@ function DraftEditorBody({ user }) {
     if (swappingRef.current) return
     const confirmed = await ask({
       title: 'Publish this draft?',
-      body: 'Mark this draft as published? This will delete all uploaded images and move the draft to your Published list.' + overLimitNote(draftRef.current?.posts),
+      body: 'Mark this draft as published? This will delete all uploaded images and move the draft to your Published list. Nothing is posted to X.' + overLimitNote(draftRef.current?.posts),
       confirmLabel: 'Publish',
       tone: 'primary'
     })
@@ -712,13 +713,12 @@ function DraftEditorBody({ user }) {
 
   // A copy opened with no session (the session check failed too) is read-only: nothing could save an edit (#917).
   const frozen = frozenOf(viewAs, swapping, fromCache, user, published)
-  const titleOff = [frozen, marks.markMode].some(Boolean) // mark mode shows the draft read-only, the title included
+  const titleOff = [frozen, marks.markMode].some(Boolean)
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
   const header = headerOf(user, marks.markMode, <Badge tone={saveStatus.tone} live>{saveStatus.text}</Badge>)
 
-  return (
-    <LockedDraftContext.Provider value={lockedId}>
+  const editor = (
     <div className="draft-editor">
       <PageHeader
         sticky
@@ -743,7 +743,7 @@ function DraftEditorBody({ user }) {
         }
         below={<MarkToolbar mode={marks} slim={header.slim} />}
         actions={
-          <>
+          <MarkActions active={marks.markMode}>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
             <ShareLinkButton draftId={id} locked={locked} draft={locked ? draft : null} />
             <ShareViewersPanel draftId={id} user={user} />
@@ -753,7 +753,7 @@ function DraftEditorBody({ user }) {
                 Publish
               </Button>
             )}
-          </>
+          </MarkActions>
         }
       />
 
@@ -766,17 +766,15 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <MarksProvider draftId={id} markerMode={marks} enabled={[marks.available, !viewAs].every(Boolean)} posts={draft.posts} flush={flushForSwap} toast={toast}>
-              <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
-                lockButton={
-                  <>
-                    <RuleCheck draftId={id} posts={draft.posts} locked={locked} off={[viewAs, published, fromCache].some(Boolean)} disabled={swapping} conflict={Boolean(conflict)} flush={flushForSwap} />
-                    <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
-                  </>
-                }>
-                <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
-              </ModeBody>
-            </MarksProvider>
+            <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+              lockButton={
+                <>
+                  <RuleCheck draftId={id} posts={draft.posts} locked={locked} off={[viewAs, published, fromCache].some(Boolean)} disabled={swapping} conflict={Boolean(conflict)} flush={flushForSwap} />
+                  <LockDraftButton draftId={id} locked={locked} off={Boolean(viewAs)} disabled={published} flush={flushForSwap} onSwapped={loadDraft} onBusy={setSwap} />
+                </>
+              }>
+              <ThreadComposer posts={draft.posts} onPostsChange={handlePostsChange} readOnly={frozen} highlightIds={highlighted} />
+            </ModeBody>
 
             {mergeNoteAt !== null && !conflict && (
               <Banner tone="info">Changes from another app were added. Your edits are kept.</Banner>
@@ -812,7 +810,6 @@ function DraftEditorBody({ user }) {
                     </Button>
                     <Button variant="ghost" onClick={() => {
                       setCopy(null)
-                      // A conflict is still open: keep my current text, not the copy that was dismissed.
                       if (conflictRef.current) idbSet(mineKeyOf(id), plainText(draft)).catch(() => {})
                       else idbDel(mineKeyOf(id)).catch(() => {})
                     }}>
@@ -841,6 +838,13 @@ function DraftEditorBody({ user }) {
         </div>
       </div>
     </div>
+  )
+
+  return (
+    <LockedDraftContext.Provider value={lockedId}>
+      <MarksProvider draftId={id} markerMode={marks} enabled={marks.available} posts={draft.posts} flush={flushForSwap} toast={toast}>
+        {editor}
+      </MarksProvider>
     </LockedDraftContext.Provider>
   )
 }

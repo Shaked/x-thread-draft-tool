@@ -319,6 +319,7 @@ export const marksApi = {
 
   async update(id, markId, patch) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}`, { method: 'PATCH', body: patch })
+    if (data.restored_marks) return { ...data.mark, restored_marks: data.restored_marks }
     return data.split_mark ? { ...data.mark, split_mark: data.split_mark } : data.mark
   },
 

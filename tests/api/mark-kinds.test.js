@@ -134,6 +134,34 @@ describe('marks that use a marker', () => {
   })
 })
 
+describe('undoing a joined marker', () => {
+  it('restores the original revision together and refuses stale, unrelated and duplicate restores', async () => {
+    const { marker } = await add(SOURCE)
+    const joined = body('p1', 'brave new world', { kind: marker.kind })
+    const saved = await made({ ...joined, note: 'Keep this note.' })
+    const changed = await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { color: '#521a95' } })
+    const ranges = [{ start: 6, end: 11 }, { start: 16, end: 21 }]
+    const restore = { request_id: crypto.randomUUID(), updated_at: saved.updated_at, ranges }
+    const undo = (extra = {}, edit = {}) => patch(saved.id, { ...joined, restore_ranges: { ...restore, ...extra }, ...edit })
+    expect((await undo({ ranges: [ranges[0], { start: 22, end: 27 }] })).status).toBe(400)
+    expect((await undo({}, { kind: changed.marker.kind })).status).toBe(400)
+    expect((await undo({ updated_at: 'stale' })).status).toBe(409)
+    await setKinds('off')
+    expect((await undo()).status).toBe(403)
+    await setKinds('on')
+    const answer = await undo()
+    expect(answer.status).toBe(200)
+    const { mark, restored_marks: others } = await answer.json()
+    expect(mark).toMatchObject({ id: saved.id, quote: 'brave', note: saved.note, kind: marker.kind })
+    expect(others).toMatchObject([{ quote: 'world', note: '', kind: marker.kind }])
+    for (const one of [mark, ...others]) expect(one.marker).toMatchObject({ version: 1, removed: true, ask: SOURCE.ask })
+    expect((await undo()).status).toBe(409)
+    const again = await (await patch(saved.id, joined)).json()
+    expect((await undo({ updated_at: again.mark.updated_at })).status).toBe(409)
+    expect((await (await list()).json()).marks).toEqual([again.mark, ...others])
+  })
+})
+
 describe('removing a word from a saved marker', () => {
   it('divides only the original words into two marks on the same revision, even after its colour changed', async () => {
     const { marker } = await add(SOURCE)

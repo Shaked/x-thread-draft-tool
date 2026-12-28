@@ -79,9 +79,10 @@ function EditorView({ onApply, onClose, actions, fields, quote, note, range }) {
   const [adding, setAdding] = useState(false)
   if (!onApply) return <Dialog open onClose={onClose} title="Mark" actions={actions}>{fields}</Dialog>
   if (adding) return (
-    <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
-      <Quote quote={quote} />
-      <QuickMarker note={note} onApply={marker => onApply(marker, { ...range, quote }, note.trim())} onCancel={() => setAdding(false)} />
+    <MarkerPanel ariaLabel="New marker" onClose={() => setAdding(false)}>
+      <QuickMarker note={note} onApply={marker => onApply(marker, { ...range, quote }, note.trim())} onCancel={() => setAdding(false)}>
+        <Quote quote={quote} />
+      </QuickMarker>
     </MarkerPanel>
   )
   return (

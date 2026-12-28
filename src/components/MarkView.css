@@ -1,9 +1,56 @@
-/* Mark mode: a list of post cards with no bullets, and the post number above the text. On a phone the editor panel is full width,
-   so the cards keep the page gutter, like the header above them. */
-@media (width < 768px) {
-  .mark-view {
-    padding-inline: var(--page-gutter);
+.mark-stage {
+  min-inline-size: 0;
+}
+
+.mark-view {
+  min-inline-size: 0;
+}
+
+.mark-side,
+.marker-panel-host {
+  display: contents;
+}
+
+.mark-side > .marker-panel-host:has(~ .marker-panel-host) {
+  display: none;
+}
+
+.mark-view__post {
+  scroll-margin-block-start: calc(var(--thread-header, var(--header-h)) + var(--space-3));
+}
+
+.mark-view__post:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+@media (width >= 768px) {
+  .mark-stage {
+    container: mark-stage / inline-size;
   }
+}
+
+@container mark-stage (inline-size >= 50em) {
+  .mark-side:has(.marker-panel) > .thread-outline {
+    display: none;
+  }
+
+  .mark-side .marker-panel {
+    position: sticky;
+    inset-inline: auto;
+    inset-block-end: auto;
+    inset-block-start: calc(var(--thread-header, var(--header-h)) + var(--space-4));
+    inline-size: 100%;
+    max-block-size: calc(var(--marker-height, 100dvh) - var(--thread-header, var(--header-h)) - var(--space-16) - var(--space-4));
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+  }
+}
+
+.editor-session,
+.editor-session__slot {
+  display: contents;
 }
 
 .mark-view__post {
@@ -16,8 +63,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-/* The editor's tools row: one line at every width. On a phone it keeps the page gutter, like the header above it, and the text buttons share
-   the width left by the Lock icon button. */
 .editor-tools {
   display: flex;
   flex-wrap: wrap;
@@ -25,8 +70,6 @@
   gap: var(--space-2);
 }
 
-/* Why a button is off ("Resolve the conflict first"): a full line under the row, so it never squeezes the buttons. Both text buttons give
-   the same reason, so it shows once; the hidden copy still describes its button to a screen reader. */
 .editor-tools > .ui-button__reason {
   order: 1;
   flex: 0 0 100%;
@@ -37,22 +80,29 @@
 }
 
 @media (width < 768px) {
+  .mark-side .marker-panel:has(.marker-editor),
+  .mark-side .marker-panel:has(.mark-review) {
+    --reading-space: calc(var(--thread-header, var(--header-h)) + var(--hit-min) * 4);
+    --panel-space: max(calc(var(--hit-min) * 5), 100dvh - var(--reading-space));
+    max-block-size: min(var(--panel-space), var(--marker-height, 100dvh) - var(--hit-min) - env(safe-area-inset-top));
+    padding-block-start: var(--space-2);
+  }
+
   .editor-tools {
     padding-inline: var(--page-gutter);
   }
 
   .editor-tools > .ui-button {
-    flex: 1 1 0;
-    min-inline-size: 0;
+    flex: 1 1 max-content;
+    min-inline-size: var(--hit-min);
+    padding-inline: var(--space-2);
   }
 
-  /* One even step from the header's line to the tools row to the posts (the header's own margin made the first gap twice the second). */
   .draft-editor .ui-page-header--sticky {
     margin-block-end: var(--space-1);
   }
 }
 
-/* Under 360 px the two labels fill the row: no room for their icons. */
 @media (width < 360px) {
   .editor-tools > .ui-button .ui-icon {
     display: none;

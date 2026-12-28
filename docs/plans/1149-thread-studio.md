@@ -1,6 +1,6 @@
 # Keep the draft in place across the site
 
-**Design proposal · [#1149](https://github.com/Shaked/x-thread-draft-tool/issues/1149) · 2026-12-27**
+**Design and implementation · [#1149](https://github.com/Shaked/x-thread-draft-tool/issues/1149) · 2026-12-27**
 
 [Design principles and tokens](../../DESIGN.md) · [Interactive preview](thread-studio/preview.html) · [Media requests](https://github.com/Shaked/x-thread-draft-tool/issues/1147) · [Markers and Jev](https://github.com/Shaked/x-thread-draft-tool/issues/1148)
 
@@ -21,7 +21,20 @@ Open the preview in a browser. The first selector changes the screen. Phone and 
 
 **Preview boundaries.** Focus is a view of the same post. The laptop continuation panel and the placement of draft actions are exploratory. The screen selector includes public and privileged examples so a reviewer can see both. No route, permission, feature flag, API or production style changes here. Real autosave, upload, encryption, publishing, gesture edge cases and Jev classification belong to the later work.
 
-## Implementation sequence for later
+## Implementation record
+
+| Task | Where to look |
+| --- | --- |
+| 1. Layout and state | [Before and after](../screenshots/ui-1149-post/README.md), [UI guide](../../.claude/skills/ui-design.md) and [component reference](../architecture/ui-components.md) |
+| 2. Home and library | [#1158](https://github.com/Shaked/x-thread-draft-tool/pull/1158) |
+| 3. Draft and focused post | [Editor evidence](../screenshots/ui-1149-post/README.md) and `tests/e2e/thread-focus.spec.ts` |
+| 4. Marking and media | [#1157](https://github.com/Shaked/x-thread-draft-tool/pull/1157), [Review and Undo](../features/draft-marks.md) |
+| 5–6. Markers and Jev | [#1160](https://github.com/Shaked/x-thread-draft-tool/pull/1160) |
+| 7. Reading, utilities and admin | [#1161](https://github.com/Shaked/x-thread-draft-tool/pull/1161) |
+
+The implementation keeps the existing app bar, account settings and flag audiences. A phone uses its lower app bar for Undo, Review and draft actions. Swatches stay in the sticky header. On a wide screen the marker editor and Review use the space reserved for the post outline. The editor keeps one URL and one save queue. The comparison controls and sample navigation in the preview are there to explore the proposal.
+
+## Implementation sequence
 
 Each task should be independently reviewable. Build on the existing pages and shared components. Keep #1147 and #1148 as the owners of their respective behavior.
 
@@ -81,4 +94,4 @@ Each task should be independently reviewable. Build on the existing pages and sh
 
 Use the established REST paths for marks (`/drafts/:id/marks`, individual updates and resolution) and kinds (`/mark-kinds`, individual changes and suggestions). Keep the `marks` and `mark_kinds` flags. Verify `get_draft` returns the applied meaning and that `update_post` and `update_draft` only resolve marks after a successful save. Preserve the documented browser-only actions and user-initiated scan boundary. No new endpoint is assumed.
 
-For each future PR, follow the repository’s [closed-loop checks](../operations/closed-loop.md). Compare the rendered UI with the same mock state, include the visible change in the changelog and verify deployment only when implementation is authorized.
+For each PR, follow the repository’s [closed-loop checks](../operations/closed-loop.md). Compare the rendered UI with the same mock state, include the visible change in the changelog and verify any deployment.

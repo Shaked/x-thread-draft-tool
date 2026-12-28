@@ -11,21 +11,18 @@ import { uploadSealedImage } from '../utils/lockedImages'
 import './ImageUpload.css'
 
 const MAX_IMAGES = 4
-const MAX_FILE_SIZE = 5 * 1024 * 1024 // 5MB before compression
+const MAX_FILE_SIZE = 5 * 1024 * 1024
 const NOT_LOGGED_IN = 'You must be logged in to upload images'
 
-// Map an upload error to the message shown to the user.
 const uploadErrorMessage = (err) => (err.status === 401 ? NOT_LOGGED_IN : err.message || 'Failed to upload images')
 
-const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
+const ImageUpload = forwardRef(({ images = [], onAdd, postId, open, dragging }, ref) => {
   const [uploading, setUploading] = useState(false)
-  const [dragActive, setDragActive] = useState(false)
   const [error, setError] = useState(null)
   const [urlLoading, setUrlLoading] = useState(false)
   const fileInputRef = useRef(null)
   const { id: draftId } = useParams()
   const reason = useViewAsReason()
-  // A locked draft (#398): the file is sealed in this browser and only the sealed bytes are uploaded. Holds the draft id.
   const lockedDraftId = useContext(LockedDraftContext)
 
   const canAddMore = images.length < MAX_IMAGES
@@ -42,7 +39,6 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
       return
     }
 
-    // Validate files
     for (const file of fileArray) {
       if (!file.type.startsWith('image/')) {
         setError('Only image files are allowed')
@@ -59,7 +55,6 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
 
     try {
       const uploadPromises = fileArray.map(async (file) => {
-        // Compress image
         const compressedFile = await compressImage(file)
         const url = lockedDraftId
           ? await uploadSealedImage(compressedFile, lockedDraftId, postId)
@@ -71,9 +66,8 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
       })
 
       const imageObjects = await Promise.all(uploadPromises)
-      onChange([...images, ...imageObjects])
+      onAdd(imageObjects)
     } catch (err) {
-      console.error('Upload error:', err)
       setError(uploadErrorMessage(err))
     } finally {
       endUpload()
@@ -88,7 +82,6 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
     if (remainingSlots <= 0) {
       const errorMsg = 'Maximum 4 images reached'
       setError(errorMsg)
-      console.warn(errorMsg)
       return null
     }
 
@@ -96,24 +89,13 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
     beginUpload()
 
     try {
-      console.log(`Fetching image from URL: ${imageUrl}`)
       const imageObject = await uploadImageFromUrl(imageUrl, draftId || 'temp')
-      console.log('Image uploaded successfully:', imageObject)
-
-      const newImages = [...images, imageObject]
-      console.log('[ImageUpload] Calling onChange with new images array:', newImages)
-      onChange(newImages)
-
-      // Clear error after 3 seconds on success
-      setTimeout(() => setError(null), 3000)
-
+      onAdd([imageObject])
       return imageObject
     } catch (err) {
-      console.error('URL upload error:', err)
       const errorMsg = err.status === 401 ? NOT_LOGGED_IN : err.message || 'Failed to fetch image from URL'
       setError(`${errorMsg} - URL: ${imageUrl.substring(0, 50)}...`)
 
-      // Auto-clear error after 5 seconds
       setTimeout(() => setError(null), 5000)
 
       return null
@@ -123,50 +105,26 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
     }
   }
 
-  // Expose methods to parent via ref
   useImperativeHandle(ref, () => ({
-    addFiles: (files) => handleFiles(files, 'clipboard'),
+    addFiles: (files, method = 'clipboard') => handleFiles(files, method),
     addImageFromUrl: (url) => (reason ? undefined : handleImageFromUrl(url)),
     triggerFileSelect: () => handleClick()
   }))
-
-  const handleDrag = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.type === 'dragenter' || e.type === 'dragover') {
-      setDragActive(true)
-    } else if (e.type === 'dragleave') {
-      setDragActive(false)
-    }
-  }
-
-  const handleDrop = (e) => {
-    e.preventDefault()
-    e.stopPropagation()
-    setDragActive(false)
-
-    if (!canAddMore) return
-
-    const files = e.dataTransfer.files
-    if (files && files.length > 0) {
-      handleFiles(files)
-    }
-  }
 
   const handleChange = (e) => {
     const files = e.target.files
     if (files && files.length > 0) {
       handleFiles(files)
+      e.target.value = ''
     }
   }
 
   const handleClick = () => {
-    if (canAddMore && !uploading && !reason) {
+    if (canAddMore && !uploading && !urlLoading && !reason) {
       fileInputRef.current?.click()
     }
   }
 
-  // Enter or Space opens the file picker, as a click does.
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -174,51 +132,36 @@ const ImageUpload = forwardRef(({ images = [], onChange, postId }, ref) => {
     }
   }
 
-  if (!canAddMore && images.length > 0) {
-    return null // Hide upload area if max images reached
-  }
+  if (!canAddMore) return null
+  const busy = uploading || urlLoading
+  const visible = open || dragging || busy
 
   return (
-    <div className="image-upload">
-      <div
-        className={`image-upload-area${dragActive ? ' is-drag-active' : ''}${uploading ? ' is-uploading' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-disabled={!canAddMore || uploading || Boolean(reason)}
-        onDragEnter={handleDrag}
-        onDragLeave={handleDrag}
-        onDragOver={handleDrag}
-        onDrop={handleDrop}
-        onClick={handleClick}
-        onKeyDown={handleKeyDown}
-      >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={handleChange}
-          hidden
-        />
-
-        {uploading || urlLoading ? (
-          <div className="image-upload-status" role="status" aria-live="polite">
-            {uploading ? 'Uploading…' : 'Fetching image…'}
-          </div>
-        ) : (
-          <div className="image-upload-prompt">
-            <Icon name="image" size="lg" />
-            <span>{reason ?? `Drag, paste or click to add images (${images.length} of ${MAX_IMAGES})`}</span>
-          </div>
-        )}
-      </div>
-
-      {error && (
-        <Banner tone="danger" role="alert">
-          {error}
-        </Banner>
+    <>
+      <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleChange} hidden />
+      {visible && (
+        <div
+          className={`image-upload-area${dragging ? ' is-drag-active' : ''}${busy ? ' is-uploading' : ''}`}
+          role="button"
+          tabIndex={0}
+          aria-disabled={busy || Boolean(reason)}
+          onClick={handleClick}
+          onKeyDown={handleKeyDown}
+        >
+          {busy ? (
+            <div className="image-upload-status" role="status" aria-live="polite">
+              {uploading ? 'Uploading…' : 'Fetching image…'}
+            </div>
+          ) : (
+            <div className="image-upload-prompt">
+              <Icon name="image" size="lg" />
+              <span>{reason ?? `Drag, paste or click to add images (${images.length} of ${MAX_IMAGES})`}</span>
+            </div>
+          )}
+        </div>
       )}
-    </div>
+      {error && <Banner tone="danger" role="alert">{error}</Banner>}
+    </>
   )
 })
 

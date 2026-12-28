@@ -1,9 +1,5 @@
-/* The drop area under a post (ImageUpload.jsx). Tokens only; logical properties only. */
-.image-upload {
-  margin-block-start: var(--space-3);
-}
-
 .image-upload-area {
+  margin-block-start: var(--space-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -25,6 +21,11 @@
 }
 
 .image-upload-area.is-drag-active {
+  position: absolute;
+  inset: var(--space-1);
+  margin-block-start: 0;
+  z-index: var(--z-raised);
+  pointer-events: none;
   border-color: var(--color-accent);
   background-color: var(--color-accent-soft);
 }

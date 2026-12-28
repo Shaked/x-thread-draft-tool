@@ -268,6 +268,30 @@ describe('404 and 409', () => {
     expect((await rows())[0]).toMatchObject({ quote: 'brave', start_at: 6 })
   })
 
+  it('rolls back the entire undo when only one of two restored marks would fit, then accepts the same retry', async () => {
+    const joined = body('p1', 'brave new world')
+    const saved = await made(joined)
+    const filler = await db.pg.query(
+      `insert into draft_marks (draft_id, user_id, post_id, kind, start_at, end_at, quote)
+       select $1, $2, 'p1', 'hebrew', 0, 5, 'Hello' from generate_series(1, 98) returning id`,
+      [draft.id, carol.id]
+    )
+    const ranges = [{ start: 6, end: 11 }, { start: 12, end: 15 }, { start: 16, end: 21 }]
+    const restore_ranges = { ranges, request_id: crypto.randomUUID(), updated_at: saved.updated_at }
+    const undo = () => patch(saved.id, { ...joined, restore_ranges })
+    const result = await undo()
+    expect(result.status).toBe(409)
+    expect((await result.json()).code).toBe('too_many')
+    expect(await count()).toBe(99)
+    expect((await (await list()).json()).marks.find(mark => mark.id === saved.id)).toEqual(saved)
+    await resolve([filler.rows[0].id])
+    const retry = await undo()
+    expect(retry.status).toBe(200)
+    const { mark, restored_marks: others } = await retry.json()
+    expect([mark, ...others].map(part => part.quote)).toEqual(['brave', 'new', 'world'])
+    expect(await count()).toBe(100)
+  })
+
   it('the 101st mark is 409 too_many, and a mark of a full draft can still be changed', async () => {
     const text = 'x'.repeat(130)
     await db.pg.query('update drafts set posts = $2::jsonb where id = $1', [draft.id, JSON.stringify([{ id: 'p1', text, images: [], embeddedTweet: null }])])

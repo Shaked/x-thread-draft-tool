@@ -87,7 +87,24 @@ function useSaveMarker({ initial, onSaved }) {
   return { busy, error, made, retry, save }
 }
 
-export default function MarkerEditor({ markers, initial = {}, quick = false, reason, onSaved, onCancel }) {
+function MarkerFields({ markers, initial, form, set, quick, disabled }) {
+  const color = <MarkerColor value={form.color} markers={markers} editing={initial.id} slot={initial.slot} sample={form.label} underline={markKindOf(initial.slot)?.underline} onChange={set('color')} />
+  return (
+    <fieldset className="marker-editor__fields" disabled={disabled}>
+      <Field label="Name">
+        <Input value={form.label} maxLength={40} onChange={set('label')} />
+      </Field>
+      {quick && color}
+      <Field label="What the AI should do">
+        <Textarea value={form.ask} maxLength={500} onChange={set('ask')} />
+      </Field>
+      {!quick && color}
+      {quick || initial.slot ? <p className="marker-editor__meta">{targetWords(form.targets)}</p> : <Targets targets={form.targets} setTargets={set('targets')} />}
+    </fieldset>
+  )
+}
+
+export default function MarkerEditor({ markers, initial = {}, quick = false, reason, onSaved, onCancel, children }) {
   const [form, setForm] = useState(() => newForm(markers, initial))
   const { busy, error, made, retry, save } = useSaveMarker({ initial, onSaved })
   const set = key => value => setForm(current => ({ ...current, [key]: value }))
@@ -97,25 +114,19 @@ export default function MarkerEditor({ markers, initial = {}, quick = false, rea
     event.stopPropagation()
     if (!missing && !busy) save(form)
   }
+  const cancel = onCancel && <Button onClick={onCancel} disabled={busy}>Cancel</Button>
   return (
     <form className="marker-editor" aria-busy={busy} onSubmit={submit} aria-label={initial.slot || initial.id ? 'Edit marker' : 'New marker'}>
-      <Stack gap={3}>
-        <fieldset className="marker-editor__fields" disabled={busy || Boolean(made || retry)}>
-          <Field label="Name">
-            <Input value={form.label} maxLength={40} onChange={set('label')} />
-          </Field>
-          <Field label="What the AI should do">
-            <Textarea value={form.ask} maxLength={500} onChange={set('ask')} />
-          </Field>
-          <MarkerColor value={form.color} markers={markers} editing={initial.id} slot={initial.slot} sample={form.label} underline={markKindOf(initial.slot)?.underline} onChange={set('color')} />
-          {quick || initial.slot ? <p className="marker-editor__meta">{targetWords(form.targets)}</p> : <Targets targets={form.targets} setTargets={set('targets')} />}
-        </fieldset>
+      <Stack gap={quick ? 2 : 3}>
+        {quick && <Inline align="between"><h2>New marker</h2>{cancel}</Inline>}
+        {children}
+        <MarkerFields markers={markers} initial={initial} form={form} set={set} quick={quick} disabled={busy || Boolean(made || retry)} />
         {error && <Banner tone="danger" role="alert">{error}</Banner>}
         <Inline gap={2}>
           <Button type="submit" variant="primary" loading={busy} loadingLabel="Saving…" disabledReason={missing}>
             {retry ? 'Retry save' : made && error ? 'Retry applying marker' : initial.id || initial.slot ? 'Save marker' : 'Add marker'}
           </Button>
-          {onCancel && <Button onClick={onCancel} disabled={busy}>Cancel</Button>}
+          {!quick && cancel}
         </Inline>
       </Stack>
     </form>

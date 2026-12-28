@@ -76,6 +76,7 @@ export function useMediaRequests(store, posts, draftId, enabled) {
     const job = { mark, create }
     waiting.current.set(id, job)
     run(job)
+    return mark
   }
 
   function change(mark, patch) {

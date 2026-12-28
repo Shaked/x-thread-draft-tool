@@ -49,7 +49,7 @@ describe('MarkersPage', () => {
     const pending = Promise.withResolvers()
     markersApi.add.mockReturnValueOnce(pending.promise)
     const view = render(
-      <MarkerPanel title="New marker" onClose={onCancel}>
+      <MarkerPanel ariaLabel="New marker" onClose={onCancel}>
         <QuickMarker note={SOURCE.ask} onApply={onApply} onCancel={onCancel} />
       </MarkerPanel>
     )

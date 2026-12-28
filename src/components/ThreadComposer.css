@@ -1,24 +1,124 @@
-/* The thread editor (ThreadComposer.jsx): the panel, the post wrappers and the add and insert buttons. Tokens only. */
 .thread-composer {
-  background-color: var(--color-surface);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
-  margin-block-end: var(--space-5);
+  min-inline-size: 0;
+  container-type: inline-size;
 }
 
-.thread-composer__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-block-end: var(--space-5);
+.thread-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.thread-main {
+  min-inline-size: 0;
 }
 
 .thread-composer__title {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
 }
 
-/* dnd-kit sets --drag-transform and --drag-transition on the node while a post is moved (see SortablePost). */
+.thread-focus,
+.thread-focus__steps,
+.thread-outline__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.thread-focus {
+  position: sticky;
+  inset-block-start: var(--thread-header, var(--header-h));
+  z-index: var(--z-raised);
+  background-color: var(--color-bg);
+  padding-block: var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border-soft);
+}
+
+.thread-focus .ui-button {
+  padding-inline: var(--space-1);
+  min-block-size: var(--hit-min);
+  color: var(--color-accent-soft-text);
+}
+
+.thread-focus h2,
+.thread-outline h3 {
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.thread-main:has(.thread-focus) .post-number {
+  display: none;
+}
+
+.thread-outline {
+  display: none;
+  min-inline-size: 0;
+  position: sticky;
+  inset-block-start: calc(var(--thread-header, var(--header-h)) + var(--space-4));
+  max-block-size: calc(100dvh - var(--thread-header, var(--header-h)) - var(--space-8));
+  padding: var(--space-4);
+  background-color: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+
+.thread-outline__title {
+  padding-block-end: var(--space-2);
+}
+
+.thread-outline__title bdi,
+.thread-outline__items .ui-button {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+}
+
+.thread-outline__title bdi,
+.thread-outline__items bdi:first-child {
+  color: var(--color-text-soft);
+}
+
+.thread-outline__items {
+  overflow: auto;
+  min-block-size: 0;
+  padding: var(--space-1);
+}
+
+.thread-outline__items .ui-button {
+  justify-content: flex-start;
+  padding-inline: var(--space-2);
+}
+
+.thread-outline__items .ui-button__stack {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.thread-outline__items .ui-button__text {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.thread-outline__items bdi:first-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.thread-outline__items bdi:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.thread-outline__items .ui-button[aria-current="step"] {
+  color: var(--color-accent-soft-text);
+  background-color: var(--color-accent-soft);
+  font-weight: var(--font-weight-semibold);
+}
+
 .thread-post {
   position: relative;
   transform: var(--drag-transform, none);
@@ -30,7 +130,6 @@
   opacity: var(--opacity-disabled);
 }
 
-/* Another app changed this post (#363): a short highlight. Reduced motion gets the colour with no animation. */
 .thread-post--updated {
   animation: thread-post-updated var(--duration-highlight) var(--ease-standard);
 }
@@ -51,21 +150,31 @@
   }
 }
 
-.thread-insert {
-  margin-block: var(--space-2);
+.thread-insert .ui-button {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
 }
 
 .thread-add {
-  margin-block-start: var(--space-5);
+  margin-block-start: var(--space-4);
+}
+
+@container (inline-size >= 50em) {
+  .thread-layout:has(.thread-outline) {
+    grid-template-columns: minmax(0, 1fr) minmax(var(--flex-min), min(33%, var(--drawer-w)));
+  }
+
+  .thread-outline {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 @media (width < 768px) {
-  .thread-composer {
-    padding: var(--space-3) var(--space-2);
-    border-radius: 0;
+  .thread-layout {
+    padding-inline: var(--page-gutter);
   }
 
-  /* On a phone the posts start right under the tools row; the heading stays for screen readers. */
   .thread-composer__header {
     position: absolute;
     inline-size: var(--border-width);

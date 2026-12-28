@@ -85,6 +85,16 @@ Use `Stack` and `Inline` `gap` (steps 1, 2, 3, 4, 6, 8 only). No margin, spacer 
   Destructive and primary actions never go behind "More" alone; navigation (Back, Menu) never moves.
 - Bottom bar: at most 5 icons plus the primary action. A sixth action means two of them become one Menu.
 
+## Keeping the writer’s place
+
+Apply [DESIGN.md](../../DESIGN.md) with the shared [UI components](../../docs/architecture/ui-components.md). The selectors in the mockups are for comparing examples. Keep each route’s permissions, header side, feature flags and real save status.
+
+- Use `Page` with the narrow measure for settings, About and shared reading. Align the draft title and the post column. Return to the same tab, row and filter in the library and in Admin. A locked row shows no excerpt.
+- Focus shows the same post in the same editor. Preserve the text field, selection direction and save queue. Reserve space for late media. Check the keyboard, sticky header, safe area and phone bar together.
+- While marking, keep the swatches together and the selected swatch in view. Route Undo and Review through the existing app bar. Reserve space for feedback. Check the same word before and after each action, including cancellation. At a fixed size it may move by at most one CSS pixel. Leave vertical movement to scrolling.
+- Use `MarkerColor` for new markers, changes and suggestions. A seed supplies the sample, tint and underline. Keep the name, line pattern and selected state visible. Let a writer reuse a colour deliberately. Show usage separately from the suggestions a scan found.
+- Compare 320, 390, 768 and 1280 px in both themes. Include mixed English and Hebrew, 200% text, a long thread and an empty draft. Use real touch events and repeat the same actions with the keyboard. Check success and a lost save response.
+
 ## Add or change a page or a component
 1. A page starts from Page + PageHeader + Section. Widths: `form` (sign-in), `narrow` (settings, about), `default` (draft list, editor), `wide` (admin tables).
 2. Only `src/ui` components and their props. No CSS file in `src/pages`. No `style=` prop. Something missing: add a prop or a component in `src/ui`

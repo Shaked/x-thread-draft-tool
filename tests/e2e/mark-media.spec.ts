@@ -181,6 +181,53 @@ for (const width of [390, 1280]) {
   })
 }
 
+test('Undo cancels a pending media request or clears a confirmed one without moving the next line', async ({ browser }) => {
+  const { page, context } = await openMedia(browser, 390, 'dark')
+  const first = post(page, 1)
+  const words = post(page, 2).locator('.marked-text')
+  const undo = page.getByRole('button', { name: 'Undo last mark' })
+  const embed = first.getByRole('button', { name: 'Embed a post on post 1' })
+  const diagram = first.getByRole('button', { name: 'Make a diagram on post 1' })
+  const initial = await position(words)
+  await expect(undo).toBeDisabled()
+  await embed.tap()
+  const saved = [['post', 'add_embed', '', '', null]]
+  await expect.poll(summary).toEqual(saved)
+  let release!: () => void
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  await page.route(`**/api/drafts/${mediaDraftId}/marks`, async route => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), origin: adminHeaders().origin } })
+    await waiting
+    await route.fulfill({ response })
+  }, { times: 1 })
+  try {
+    await diagram.tap()
+    await expect.poll(summary).toHaveLength(2)
+    await expect(page.getByRole('button', { name: 'Review 2 marks' })).toBeEnabled()
+    await undo.tap()
+    await expect(undo).toBeDisabled()
+    expect(Math.abs(await position(words) - initial)).toBeLessThanOrEqual(1)
+  } finally {
+    release()
+  }
+  await expect.poll(summary).toEqual(saved)
+  await expect(embed).toHaveAttribute('aria-pressed', 'true')
+  await expect(diagram).toHaveAttribute('aria-pressed', 'false')
+  await diagram.tap()
+  await expect.poll(summary).toHaveLength(2)
+  await page.getByRole('button', { name: 'Review 2 marks' }).tap()
+  const panel = page.getByRole('complementary', { name: 'Review marks' })
+  await expect(panel.getByLabel('Language')).toHaveValue('post')
+  await panel.getByRole('button', { name: 'Back to thread' }).tap()
+  await undo.tap()
+  await expect.poll(summary).toEqual(saved)
+  expect(Math.abs(await position(words) - initial)).toBeLessThanOrEqual(1)
+  await page.reload()
+  await expect(embed).toHaveAttribute('aria-pressed', 'true')
+  await expect(diagram).toHaveAttribute('aria-pressed', 'false')
+  await context.close()
+})
+
 test('a lost create response and failed note save can both be retried without duplicates', async ({ browser }) => {
   const { page, context } = await openMedia(browser, 390)
   const second = post(page, 2)

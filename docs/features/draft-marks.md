@@ -1,5 +1,15 @@
 # Draft Marks
 
+## Focus, Review and Undo
+
+Select **Focus** beside a post to work on it in the current draft. **Draft** or Escape returns to the thread. On a laptop, the outline jumps to another post. The original text fields stay mounted while you mark words. Switching back restores the selected range and caret direction. If a conflict is still open when you dismiss a copy of your text, the browser retains the latest local draft.
+
+**Review** shows the count and lists requests by post. It shares space with the outline on wide screens and uses a panel on phones. Open a request to edit it. Adding a marker from Review temporarily replaces the panel. Cancel returns to the same review.
+
+**Undo** reverses the last new mark, extension, joined selection or media request in this draft session. An extension returns to its previous range. For a brush stroke that joined several marks, the editor first waits for the join to finish. It sends a single PATCH with the original ranges, the joined mark’s timestamp and a request ID. The server restores the entire group in a transaction, including the original marker revision. If a check fails, the joined mark stays intact. The browser reloads the saved marks after a failed request. Media requests use the existing removal queue, including while a save is pending. A subsequent edit or removal expires Undo. It is unavailable after reload. The API still records each saved application in marker usage.
+
+## Marking words
+
 The local browser suite uses `npm run dev:api -- --fake-jev`. The stand-in answers yes by default, no for `jev-fail` and uncertain for `jev-unsure`. For comparisons between marker proposals it matches identical requests and treats source, link and study as one topic. This keeps unrelated notes in the shared test account from turning into one suggestion. Only the live service can assess meaning in arbitrary notes.
 
 The marks below an editable post have a 44 px target. The first line shows the underline sample, short name and quoted text. Long names and excerpts truncate independently. The accessible name keeps both. A second, quieter line holds the optional note. Marks on removed posts follow the last post. The media icon describes the target without using marker colour.
