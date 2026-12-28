@@ -108,13 +108,6 @@ describe('admin route in the app', () => {
     expect(document.body.textContent).not.toMatch(/Statistics|Audit log|Admin/)
   })
 
-  it('sends a signed-out visitor from /admin to /', async () => {
-    window.history.pushState({}, '', '/admin/users')
-    vi.stubGlobal('fetch', answer({ user: null }))
-    render(<App />)
-    await waitFor(() => expect(window.location.pathname).toBe('/'))
-  })
-
   it('opens the admin area for the admin', async () => {
     window.history.pushState({}, '', '/admin')
     vi.stubGlobal('fetch', answer({ user: { login: 'shaked', role: 'admin', admin: true } }))

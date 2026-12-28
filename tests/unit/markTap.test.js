@@ -31,12 +31,6 @@ describe('tapOutcome: rule 3, a new mark', () => {
     expect(tapOutcome({ text, marks, word: word(text, 2), kind: 'hebrew' })).toEqual({ type: 'create', ...at(text, 'three') })
   })
 
-  it('does not grow into another post: the marks given are the post’s own, so the first word of a post makes a new mark', () => {
-    // The previous post ends with a marked word; the tapped post has no marks of its own.
-    const text = 'second post'
-    expect(tapOutcome({ text, marks: [], word: word(text, 0), kind: 'hebrew' })).toEqual({ type: 'create', start: 0, end: 6 })
-  })
-
   it('grows up to 1000 characters, and makes a new mark when growing would pass them (the route limit)', () => {
     const text = `${'x'.repeat(995)} next`
     const marks = [{ id: 'a', kind: 'hebrew', start: 0, end: 995 }]

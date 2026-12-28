@@ -21,21 +21,10 @@ describe('test budget', () => {
     expect(problems[0]).toContain('tests/api/other.test.js')
   })
 
-  it('applies the per-file override to migrate.test.js instead of the default limit', () => {
-    const file = 'tests/api/migrate.test.js'
-    const limit = FILE_LIMIT_OVERRIDES[file]
-    expect(limit).toBeGreaterThan(FILE_LIMIT_MS)
-    // Over the default but under the override: allowed.
-    expect(violations([{ file, ms: FILE_LIMIT_MS + 1 }], 0)).toEqual([])
-    // Over the override: reported with the override as the limit.
-    const problems = violations([{ file, ms: limit + 1 }], 0)
-    expect(problems).toHaveLength(1)
-    expect(problems[0]).toContain(`limit ${limit} ms`)
-  })
-
   it.each(['tests/api/migrate.test.js', 'tests/api/oauth-migration.test.js'])(
     'gives %s a 7000 ms limit',
     (file) => {
+      expect(FILE_LIMIT_OVERRIDES[file]).toBeGreaterThan(FILE_LIMIT_MS)
       expect(FILE_LIMIT_OVERRIDES[file]).toBe(7000)
       expect(violations([{ file, ms: FILE_LIMIT_MS + 1 }], 0)).toEqual([])
       expect(violations([{ file, ms: 7000 }], 0)).toEqual([])

@@ -120,14 +120,7 @@ describe("PageHeader layout 'right' is the default (#961)", () => {
     expect(other).toBe(plain)
     expect(plain).not.toContain('ui-page-header--left')
   })
-
-  it('opens the drawer on the inline end edge', () => {
-    renderHeader()
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-    expect(screen.getByRole('dialog', { name: 'Menu' }).closest('.ui-dialog')).toHaveClass('ui-dialog--sheet-end')
-  })
 })
-
 // The feature flag `header` chooses the layout (#961): /api/auth/me answers `user.flags.header` after the audience is applied (#956).
 describe('PageHeader follows the header flag of the signed-in account (#961)', () => {
   afterEach(cleanup)

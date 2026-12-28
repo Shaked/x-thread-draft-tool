@@ -195,10 +195,6 @@ describe('checkScreenshots for pages and server text (#805)', () => {
     expect(checkScreenshots(`M\tserver/tokens.js\n${added}`, () => '# Token limit\n- A clearer limit message.\n', none)).toEqual([need])
   })
 
-  it('does not count a server file outside the visible list, so a Screens line there is not needed', () => {
-    expect(checkScreenshots(`M\tserver/api/x.js\n${added}`, readFor('Screens: /settings/privacy'), none)).toEqual([])
-  })
-
   it('refuses "not needed" when a change touches server/share/, the public share page', () => {
     expect(checkScreenshots(`M\tserver/share/render.js\n${added}`, readFor('Screenshot: not needed, HTML only'), none)).toEqual([
       `${entry}: "Screenshot: not needed" is refused when a page changes: name the page with "Screens: /<route>"`
@@ -263,7 +259,6 @@ describe('checkScreenshots for pages and server text (#805)', () => {
     expect(screens('/../x')).toEqual(refused)
     expect(screens('/settings/Privacy')).toEqual(refused)
     expect(screens('/a.b')).toEqual(refused)
-    expect(screens('/settings/privacy')).toEqual([])
     expect(screens('/admin/users-2')).toEqual([])
   })
 

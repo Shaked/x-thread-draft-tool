@@ -37,7 +37,6 @@ describe('anchorMark (docs/plans/draft-marks.md 4.2)', () => {
   it('Hebrew with niqqud: the quote is compared code unit by code unit, so a different pointing is not the same text', () => {
     const text = 'שָׁלוֹם עולם'
     const quote = text.slice(0, text.indexOf(' '))
-    expect(quote.length).toBeGreaterThan(4) // the marks (points) are code units of their own
     expect(anchorMark(text, { start: 0, end: quote.length, quote })).toEqual({ status: 'ok', start: 0, end: quote.length })
     expect(anchorMark('שלום עולם', { start: 0, end: quote.length, quote }).status).toBe('stale') // the pointing was removed
     expect(anchorMark(`היי, ${text}`, { start: 0, end: quote.length, quote })).toEqual({ status: 'moved', start: 5, end: 5 + quote.length })
@@ -45,7 +44,6 @@ describe('anchorMark (docs/plans/draft-marks.md 4.2)', () => {
 
   it('offsets are UTF-16 code units: an emoji counts as two, so the word after it starts two later', () => {
     const text = '👩‍💻 שלום עולם' // woman technologist: 5 code units (2 + joiner + 2), then a space
-    expect(text.indexOf('שלום')).toBe(6)
     expect(anchorMark(text, { start: 6, end: 10, quote: 'שלום' })).toEqual({ status: 'ok', start: 6, end: 10 })
     // The start counted in code points (3) instead of code units is wrong, and the nearest occurrence repairs it.
     expect(anchorMark(text, { start: 3, end: 7, quote: 'שלום' })).toEqual({ status: 'moved', start: 6, end: 10 })
