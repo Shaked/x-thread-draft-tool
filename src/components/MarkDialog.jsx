@@ -217,10 +217,11 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
     if (removal.type === 'trim') {
       await store.flush()
       result = await store.update(dialog.id, { ...changes, ...part(removal) })
-    } else if (kind === current.kind && isCustomKind(kind) && removal.left.start === current.start && removal.right.end === current.end) {
+    } else if (kind === current.kind && isCustomKind(kind)) {
       await store.flush()
       const { start, end } = dialog.word
-      result = await store.update(dialog.id, { ...part(current), kind, note, split_word: { start, end } })
+      const expanded = part({ start: removal.left.start, end: removal.right.end })
+      result = await store.update(dialog.id, { ...part(current), kind, note, split_word: { start, end, expanded } })
     } else {
       const right = await store.createNow({ post_id: current.post_id, ...part(removal.right), kind, note }, { cancelled: () => !open.current, keepServerWords: true })
       if (!right.ok) return

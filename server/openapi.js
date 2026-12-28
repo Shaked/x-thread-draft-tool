@@ -39,7 +39,14 @@ const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind dia
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} For an account marker or override use the current marker.kind from GET /mark-kinds. Its immutable definition is attached to each mark.`
 const SPLIT_WORD = {
   type: 'object', required: ['start', 'end'],
-  properties: { start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 1 } },
+  properties: {
+    start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 1 },
+    expanded: {
+      type: 'object', required: ['start', 'end', 'quote'],
+      description: 'Optional wider selection containing the whole source with new boundaries at word edges.',
+      properties: { start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 1 }, quote: { type: 'string', minLength: 1, maxLength: 1000 } }
+    }
+  },
   description: 'Remove one interior word. Include the exact current custom kind, start, end and quote of the original mark. Both pieces retain its revision. Returns mark and split_mark together.'
 }
 const MARK_KIND = { type: 'string', pattern: `^(${MARK_KIND_IDS.join('|')}|custom:[0-9a-f-]{36})$`, description: MARK_KIND_TEXT }

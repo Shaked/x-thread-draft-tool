@@ -8,6 +8,7 @@ import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_TARGETS, isCustomKind, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
 import { checkMarkerKind, markersOf } from './mark-kinds.js'
+import { wordsOf } from '../../src/utils/markWords.js'
 import { withoutWord } from '../../src/utils/markStroke.js'
 import { anchorMark, marksOf } from '../../src/utils/markAnchor.js'
 import { PUBLISHED_ERROR, POST_NOT_FOUND } from './draft-edits.js'
@@ -348,6 +349,17 @@ async function createMark({ request, params }) {
   }) }, 201)
 }
 
+function expandedRange(text, saved, word) {
+  if (word.start >= saved.end || word.end <= saved.start) throw bad('Choose a word in the original mark.')
+  if (word.expanded === undefined) return saved
+  const range = checkedRange(checkedBody(word.expanded))
+  const words = wordsOf(text)
+  const left = range.start === saved.start || (range.start < saved.start && words.some(w => w.start === range.start))
+  const right = range.end === saved.end || (range.end > saved.end && words.some(w => w.end === range.end))
+  if (!left || !right || text.slice(range.start, range.end) !== range.quote) throw bad('Expand the original mark by whole words.')
+  return range
+}
+
 function splitRanges(draft, current, change) {
   if (current.target !== 'text' || !isCustomKind(current.kind) || change.kind !== current.kind || !change.range) {
     throw bad('Send the original custom marker, start, end and quote to remove a word.')
@@ -358,7 +370,8 @@ function splitRanges(draft, current, change) {
     throw new HttpError(409, STALE_TEXT, 'stale_text')
   }
   const text = textOf(post)
-  const pieces = withoutWord(text, saved, change.splitWord)
+  const range = expandedRange(text, saved, change.splitWord)
+  const pieces = withoutWord(text, range, change.splitWord)
   if (pieces.type !== 'split') throw bad('Choose a whole word with marked words on both sides.')
   const part = ({ start, end }) => ({ start, end, quote: text.slice(start, end) })
   return { left: part(pieces.left), right: part(pieces.right) }

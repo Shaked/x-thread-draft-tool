@@ -52,7 +52,7 @@ Marks let the owner point at words in a draft and say what the AI should fix, wi
 
 ## Splitting an earlier instruction
 
-An interior word can divide an existing custom mark even after a colour change or a restored default. The browser sends the original range and the word offsets to the same PATCH route. The server checks the current anchor, marker, target, account, feature flags and mark limit. It saves both pieces together. A stale range, an invalid word or a full draft leaves the source untouched. Only active versions are available when making new marks.
+An interior word can divide an existing custom mark even after a colour change or a restored default. The browser sends the original range, the word offsets and any expansion made with the word buttons to the same PATCH route. Only the outer edges can grow and the word to remove must overlap the saved range. The server checks the current anchor, marker, target, account, feature flags and mark limit. It saves both pieces together. A stale range, an invalid word or a full draft leaves the source untouched. Only active versions are available when making new marks.
 
 ## Editing and drawing
 

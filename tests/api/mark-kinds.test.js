@@ -149,6 +149,10 @@ describe('removing a word from a saved marker', () => {
     expect((await patch(saved.id, { ...remove, kind: changed.marker.kind })).status).toBe(400)
     expect((await patch(saved.id, { ...remove, split_word: { start: 12, end: 14 } })).status).toBe(400)
     expect((await patch(saved.id, { ...remove, ...body('p1', 'Hello brave new world', { kind }) })).status).toBe(409)
+    for (const expanded of [body('p1', 'new world'), body('p1', 'llo brave new world'), { start: 0, end: 21, quote: 'Changed' }]) {
+      const response = await patch(saved.id, { ...remove, split_word: { ...remove.split_word, expanded } })
+      expect(response.status).toBe(400)
+    }
     expect((await (await list()).json()).marks.map(m => m.quote)).toEqual([original.quote])
     const result = await patch(saved.id, remove)
     expect(result.status).toBe(200)
