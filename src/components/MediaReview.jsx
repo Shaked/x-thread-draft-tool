@@ -65,7 +65,11 @@ function RequestRow({ mark, number }) {
   function changeKind(next) {
     const pending = next === 'note' && !note.trim()
     setNeedNote(pending)
-    if (!pending && next !== mark.kind) media.change(mark, { kind: next, ...(next === 'diagram' ? { options: DIAGRAM_DEFAULTS } : mark.options && { options: null }) })
+    if (pending || next === mark.kind) return
+    clearTimeout(timer.current)
+    const details = note.trim() === mark.note ? {} : { note: note.trim() }
+    media.change(mark, { kind: next, ...details, ...(next === 'diagram' ? { options: DIAGRAM_DEFAULTS } : mark.options && { options: null }) })
+    setWriting(null)
   }
 
   function save(value, done) {

@@ -295,6 +295,8 @@ async function previousRequest(q, session, draft, mark) {
   if (!rows.length) {
     const history = await q('select id from mark_history where id = $1 and user_id = $2', [mark.requestId, session.uid])
     if (history.rows.length) throw requestConflict()
+    const claim = await q('insert into mark_requests (request_id, draft_id) values ($1, $2) on conflict (request_id) do nothing returning request_id', [mark.requestId, draft.id])
+    if (!claim.rows.length) throw requestConflict()
     return null
   }
   const [prior] = await openMarks(session, draft.id, [rowMark(rows[0])], q)

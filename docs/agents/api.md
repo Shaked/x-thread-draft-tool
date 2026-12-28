@@ -291,7 +291,7 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Beare
 # → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
 ```
 
-Use a new `request_id` UUID for each mark, including marks on words. This field is optional. Retry with the same ID and body to get the same open mark, including after a lost response. Reusing the ID for different input returns `409 request_conflict`. Include `embed` with the expected embedded X post URL when retrying embed marks this way. An unexpected URL returns `409 stale_media`.
+Use a new `request_id` UUID for each mark, including marks on words. A completed request cannot be reopened by replaying it. Its ID stays reserved for the life of the draft even if marker history is off. This field is optional. Retry with the same ID and body to get the same open mark, including after a lost response. Reusing the ID for different input returns `409 request_conflict`. Include `embed` with the expected embedded X post URL when retrying embed marks this way. An unexpected URL returns `409 stale_media`.
 
 A single `find_mine` and `add_embed` on the same post link to each other with `linked_mark_id` in the list. Search the author’s earlier X posts and embed the result. If you cannot search, leave both open. Two `add_image` requests each have their own ID and description. Resolve only the requests you completed.
 

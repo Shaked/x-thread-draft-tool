@@ -57,6 +57,7 @@ The count under the post opens `MediaReview` in the marks list. Each row names i
   new keys. `tests/api/mcp-mark-media.test.js`.
 
 - Creating any mark can include `request_id`, a fresh UUID per tap. A retry with the same body returns the same open mark. An embed request with a retry ID also supplies `embed`. The server holds the draft lock, checks ownership and the original target, compares the note and options, and rejects conflicting reuse with `409 request_conflict`.
+- Migration `033_mark_requests.sql` reserves the request ID in the same transaction as the new mark. This prevents a delayed retry from recreating an already resolved request even when marker history is off. Only two UUIDs are kept, never a note or a quote. Deleting the draft removes the IDs. Older servers can ignore the table on rollback.
 - On GET, exactly one `find_mine` and one `add_embed` on the same existing post point at one another through `linked_mark_id`. Resolving one leaves the other open. Ambiguous combinations stay independent. MCP shows the paired instruction in both languages and returns both IDs.
 
 ## 5. Feature flag

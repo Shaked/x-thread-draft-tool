@@ -221,6 +221,23 @@ describe('inline marking', () => {
     expect(saved).toHaveLength(1)
   })
 
+  it('reconciles an uncertain create with the same ID before clearing it', async () => {
+    let deliver
+    marksApi.create.mockRejectedValueOnce(new Error('connection lost'))
+    marksApi.create.mockImplementationOnce((...args) => new Promise(resolve => { deliver = () => resolve(create(...args)) }))
+    await show()
+    click('Embed a post on post 2')
+    await screen.findByRole('button', { name: 'Retry saving' })
+    click('Embed a post on post 2')
+    await waitFor(() => expect(deliver).toBeDefined())
+    expect(marksApi.create.mock.calls[1]).toEqual(marksApi.create.mock.calls[0])
+    expect(marksApi.resolve).not.toHaveBeenCalled()
+    await act(async () => deliver())
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', [marksApi.create.mock.calls[0][1].request_id])
+    expect(saved).toEqual([])
+    expect(button('Embed a post on post 2')).toHaveAttribute('aria-pressed', 'false')
+  })
+
   it('keeps a failed update in view and posts no new marks on retry', async () => {
     marksApi.update.mockRejectedValueOnce(new Error('offline'))
     await show([row({ id: 'm1', target: 'post', quote: '', kind: 'add_image' })])

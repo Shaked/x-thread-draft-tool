@@ -56,8 +56,14 @@ describe('requests on a post', () => {
       expect(res.status).toBe(409)
       expect((await res.json()).code).toBe('request_conflict')
     }
-    await made({ ...data, request_id: crypto.randomUUID() })
+    const second = await made({ ...data, request_id: crypto.randomUUID() })
     expect(await rows()).toHaveLength(2)
+    expect((await resolve([first.id])).status).toBe(200)
+    expect((await db.pg.query('select id from mark_history where id = $1', [first.id])).rows).toHaveLength(0)
+    const replay = await post(data)
+    expect(replay.status).toBe(409)
+    expect((await replay.json()).code).toBe('request_conflict')
+    expect((await rows()).map(mark => mark.id)).toEqual([second.id])
   })
 
   it('requires a valid retry id and checks the embed address the writer saw', async () => {

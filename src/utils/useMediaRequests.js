@@ -24,8 +24,8 @@ export function useMediaRequests(store, posts, draftId, enabled) {
   }
 
   async function send(job, patch) {
-    if (job.clear) return store.remove(job.mark.id, { inline: true })
     if (job.create) return store.createNow(job.create, { inline: true })
+    if (job.clear) return store.remove(job.mark.id, { inline: true })
     return store.update(job.mark.id, patch, { inline: true })
   }
 
@@ -50,15 +50,15 @@ export function useMediaRequests(store, posts, draftId, enabled) {
         waiting.current.delete(id)
         break
       }
-      const clearing = job.clear
-      const creating = !clearing && job.create
+      const requestedClear = job.clear
+      const creating = job.create
       const result = await send(job, patch)
       if (creating && patch) job.patch = { ...patch, ...job.patch }
       if (!result.ok) {
-        if (failed(job, result, clearing, creating, patch)) continue
+        if (failed(job, result, requestedClear, creating, patch)) continue
         break
       }
-      if (clearing) {
+      if (requestedClear && !creating) {
         waiting.current.delete(id)
         break
       }
