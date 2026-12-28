@@ -40,8 +40,10 @@ async function openEditor(browser: Browser, id: string, width = 1280, blockLiveC
   const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: 'block' })
   await context.addCookies([{ name: 'xt_session', value: cookie, url: BASE }])
   await context.route(`${ORIGIN}/api/**`, async (route) => {
-    // The editor's live check (GET with If-None-Match) answers 304: this tab never learns of an edit made elsewhere, like a stale tab.
-    if (blockLiveCheck && route.request().method() === 'GET' && route.request().headers()['if-none-match']) return route.fulfill({ status: 304 })
+    if (route.request().method() === 'GET') {
+      if (blockLiveCheck && route.request().headers()['if-none-match']) return route.fulfill({ status: 304 })
+      return route.continue()
+    }
     const response = await route.fetch({ headers: { ...route.request().headers(), origin: APP_ORIGIN }, maxRedirects: 0 })
     await route.fulfill({ response })
   })
@@ -120,7 +122,6 @@ test('keyboard only: open, move, restore', async ({ browser }) => {
   await expect(panel.getByRole('button', { name: 'Open revision 1' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('button', { name: 'All revisions' })).toBeFocused()
-  // The dialog moves focus through each control in order: the three views, then Restore.
   const restore = panel.getByRole('button', { name: 'Restore this version' })
   for (let i = 0; i < 6 && !(await restore.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
   await expect(restore).toBeFocused()
@@ -128,6 +129,7 @@ test('keyboard only: open, move, restore', async ({ browser }) => {
   await page.keyboard.press('Enter')
   await expect(boxes.nth(0)).toHaveValue('Post one')
   await expect(boxes.nth(1)).toHaveValue('Post two')
+  await expect(panel.getByRole('button', { name: 'Open revision 4' })).toBeFocused()
   await context.close()
 })
 

@@ -262,6 +262,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
 
   const sendRange = (queue) => {
     const sent = queue.range
+    clearTimeout(queue.timer)
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {

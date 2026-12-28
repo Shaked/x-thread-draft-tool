@@ -14,6 +14,8 @@ Values are CSS pixels from `getBoundingClientRect()`. Distance is measured betwe
 
 ## Interaction checks
 
+The phone post fills its row, with the 16 px gutter inside the post. At 390 px the writing field is 358 px wide. The embedded post fits the same column. The keyboard history check moves through the three comparison views to Restore and waits for focus on the new revision after the list reloads. The stale tab check answers conditional reads with 304 so it cannot see an edit made elsewhere until the writer asks for it.
+
 Run `tests/e2e/thread-focus.spec.ts` and `tests/e2e/editor-posts.spec.ts` against the local test API. The focus checks compare the same textarea node, a backward selection, its viewport offset within one pixel, the URL, one PATCH and the saved text. They exercise a failed save, retry, keyboard navigation, a height change, both directions of reorder, cancellation and the end of the thread. The upload case holds the response through an edit and a post change. The embed case uses a local delayed widget and checks the next field's exact top.
 
 On the original build, the existing keyboard test missed the first arrow in six of six attempts. A trace showed pickup at 205.5 ms, ArrowDown at 211.1 ms and listener registration at 215.3 ms. The vertical keyboard sensor now listens immediately, tracks the destination id for a fast drop and scrolls just enough to reveal that row. The existing keyboard test and the rapid sequence each passed eight repetitions. Pointer reorder passed three repetitions. Pointer and touch sorting still use dnd-kit. Its transform and transition reach the wrapper through CSS variables. Posts changed by another app retain their highlight.

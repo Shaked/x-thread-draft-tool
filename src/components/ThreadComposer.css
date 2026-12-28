@@ -171,7 +171,11 @@
 }
 
 @media (width < 768px) {
-  .thread-layout {
+  .mark-stage .thread-layout,
+  .thread-focus,
+  .thread-insert,
+  .thread-add,
+  .thread-post .post-box {
     padding-inline: var(--page-gutter);
   }
 
