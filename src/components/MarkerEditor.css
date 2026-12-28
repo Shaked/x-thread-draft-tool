@@ -1,0 +1,35 @@
+.marker-editor {
+  min-inline-size: var(--space-0);
+  overflow-wrap: anywhere;
+}
+
+.marker-editor__fields,
+.marker-editor__targets {
+  min-inline-size: var(--space-0);
+  padding: var(--space-0);
+  border: var(--space-0);
+  margin: var(--space-0);
+}
+
+.marker-editor__fields {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.marker-editor__targets legend {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  margin-block-end: var(--space-1);
+}
+
+.marker-editor__targets > div {
+  display: grid;
+  gap: var(--space-1) var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--hit-min) * 3)), 1fr));
+}
+
+.marker-editor__meta {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}

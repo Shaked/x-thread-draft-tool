@@ -15,9 +15,10 @@ const drawn = (marks) => marks.filter((mark) => (mark.target ?? 'text') === 'tex
 
 export default function MarkView({ posts, kind, brush = false, media = false }) {
   const store = useMarksContext()
+  const waiting = store.markerMode?.catalog?.loading || store.markerMode?.catalog?.failed
   const shown = drawn(store.marks)
   const root = useRef(null)
-  const stroke = useBrush({ enabled: brush, rootRef: root, posts, onLift: lift })
+  const stroke = useBrush({ enabled: brush && !waiting, rootRef: root, posts, onLift: lift })
 
   function marksOf(post) {
     const marks = shown.filter((mark) => mark.post_id === post.id)
@@ -52,7 +53,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
   }
 
   return (
-    <div ref={root} className="mark-view" onClick={onTap}>
+    <div ref={root} className="mark-view" onClick={waiting ? undefined : onTap}>
       <Stack gap={4}>
         <Stack gap={4} as="ol">
           {posts.map((post, index) => (

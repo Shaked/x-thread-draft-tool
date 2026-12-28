@@ -135,8 +135,7 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   { name: 'rules', path: '/settings/rules', rules: true, wait: '.ui-switch' },
   { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' },
   { name: 'rule-preset', path: '/settings/rules/preset', rules: true, wait: '.ui-checkbox' },
-  // The markers (flag mark_kinds, #1148): the form and a list with one marker in Hebrew.
-  { name: 'markers', path: '/settings/markers', markers: true, wait: '.ui-list-item' }
+  { name: 'markers', path: '/settings/markers', markers: true, wait: '.marker-library__row' }
 ]
 
 // Targets allowed under 44 x 44, each with its reason. The "Show toolbar" tab is 44 wide and at most 36 high on purpose.

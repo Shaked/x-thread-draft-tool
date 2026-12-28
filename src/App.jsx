@@ -154,9 +154,8 @@ function App() {
               <Route path="/settings/rules/:id" element={rulesPage} />
             </>
           )}
-          {/* Behind the flags `marks` and `mark_kinds` (#1148): with them off the path is unknown, so the catch-all below answers it. */}
           {(!user || hasMarkers(user)) && (
-            <Route path="/settings/markers" element={user ? lazyPage(<MarkersPage />) : <LoginPage suspended={suspended} signInError={signInError} />} />
+            <Route path="/settings/markers" element={user ? lazyPage(<MarkersPage key={user.id} userId={user.id} />) : <LoginPage suspended={suspended} signInError={signInError} />} />
           )}
           <Route
             path="/about"

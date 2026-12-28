@@ -1,3 +1,22 @@
+.mark-media__markers {
+  display: flex;
+  gap: var(--space-2);
+  min-block-size: var(--hit-min);
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding-block: var(--space-1);
+}
+
+.mark-media__markers > button {
+  flex: none;
+  max-inline-size: 100%;
+}
+
+.mark-media__comment .ui-button {
+  flex-shrink: 0;
+}
+
 .mark-media__preview {
   display: block;
   inline-size: 100%;

@@ -317,10 +317,9 @@ export const marksApi = {
     return data.mark
   },
 
-  /** Any of `{ kind, note }`, and `{ start, end, quote }` together. Answers the changed mark. */
   async update(id, markId, patch) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}`, { method: 'PATCH', body: patch })
-    return data.mark
+    return data.split_mark ? { ...data.mark, split_mark: data.split_mark } : data.mark
   },
 
   /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */
@@ -334,17 +333,14 @@ export const marksApi = {
  * `err.code` is the server's code (`mark_kinds_off`, `marker_exists`, `too_many`, or a judge code such as `judge_off` or `judge_limit`).
  */
 export const markersApi = {
-  /** `{ markers, candidates, limit }`. */
   list() {
     return request('/mark-kinds')
   },
 
-  /** `{ label, ask, targets?, from? }`. Answers the new marker. */
   async add(marker) {
     return (await request('/mark-kinds', { method: 'POST', body: marker })).marker
   },
 
-  /** Any of `{ label, ask, targets }`. Answers the changed marker. */
   async change(id, patch) {
     return (await request(`/mark-kinds/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })).marker
   },
@@ -353,9 +349,8 @@ export const markersApi = {
     return request(`/mark-kinds/${encodeURIComponent(id)}`, { method: 'DELETE' })
   },
 
-  /** Asks Jev about the notes of past marks: `{ marks, scanned, kinds_used, suggestions, unmatched }`. */
-  suggest() {
-    return request('/mark-kinds/suggest', { method: 'POST' })
+  suggest(cursor) {
+    return request('/mark-kinds/suggest', { method: 'POST', body: cursor ? { cursor } : {} })
   }
 }
 

@@ -8,6 +8,8 @@ import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_TARGETS, isCustomKind, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
 import { checkMarkerKind, markersOf } from './mark-kinds.js'
+import { wordsOf } from '../../src/utils/markWords.js'
+import { withoutWord } from '../../src/utils/markStroke.js'
 import { anchorMark, marksOf } from '../../src/utils/markAnchor.js'
 import { PUBLISHED_ERROR, POST_NOT_FOUND } from './draft-edits.js'
 import { isUuid, notFound, notSealedLooking } from './drafts.js'
@@ -140,6 +142,7 @@ function checkedChange(body) {
   if (rangeKeys.length > 0 && rangeKeys.length < 3) throw bad('Send start, end and quote together.')
   if (rangeKeys.length === 3) change.range = checkedRange(body)
   if (body.options !== undefined) change.options = body.options
+  if (body.split_word !== undefined) change.splitWord = checkedBody(body.split_word)
   if (Object.keys(change).length === 0) throw bad('Send kind, note, or start, end and quote. A diagram mark also takes options.')
   return change
 }
@@ -165,12 +168,13 @@ function refuseUnlessOn(stored) {
   if (stored.marks_flag !== 'on') throw new HttpError(403, MARKS_OFF, 'marks_off')
 }
 
-const shown = (mark) => ({
+const shown = (mark, marker) => ({
   id: mark.id,
   post_id: mark.post_id,
   post_index: mark.post_index,
   target: mark.target ?? 'text',
   kind: mark.kind,
+  ...(marker ? { marker } : {}),
   quote: mark.quote,
   note: mark.note,
   start: mark.start ?? null,
@@ -230,8 +234,13 @@ function tagOf(version, marks, markersAt) {
 
 const matchesTag = (request, tag) => (request.headers.get('if-none-match') ?? '').split(',').some((one) => one.trim().replace(/^W\//, '') === tag)
 
-async function kindsOf(session, marks) {
-  const markers = await markersOf(session, marks.map((mark) => mark.kind))
+async function shownWithMarker(session, mark, q, marker) {
+  if (!isCustomKind(mark.kind)) return shown(mark)
+  const snapshot = marker ?? (await markersOf(session, [mark.kind], q)).get(mark.kind)
+  return shown(mark, snapshot)
+}
+
+function kindsOf(marks, markers) {
   const kinds = {}
   for (const { kind } of marks) {
     const one = markKindOf(kind)
@@ -260,7 +269,9 @@ async function listMarks({ request, params }) {
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))
-  return json({ draft_id: stored.id, version: stored.version, marks: linkSearches(marks.map(shown)), kinds: await kindsOf(session, marks) }, 200, { etag: tag })
+  const markers = await markersOf(session, marks.map((mark) => mark.kind))
+  const visible = marks.map((mark) => shown(mark, markers.get(mark.kind)))
+  return json({ draft_id: stored.id, version: stored.version, marks: linkSearches(visible), kinds: kindsOf(marks, markers) }, 200, { etag: tag })
 }
 
 function linkSearches(marks) {
@@ -306,6 +317,21 @@ async function previousRequest(q, session, draft, mark) {
   return marksOf(draft.posts, [prior])[0]
 }
 
+async function insertMark(q, session, draft, sealer, id, mark, marker) {
+  const { rows: counted } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [draft.id])
+  if (Number(counted[0].mark_count) >= MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
+  const post = postOf(draft, mark.postId)
+  const range = mark.target === 'text' ? anchoredRange(post, mark) : { ...NO_RANGE, quote: placeQuote(post, mark) }
+  const { rows } = await q(
+    `insert into draft_marks (id, draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+     on conflict (id) do nothing returning ${MARK_COLUMNS}`,
+    [id, draft.id, session.uid, mark.postId, mark.target, mark.kind, range.start, range.end, await sealedValue(sealer, session, draft.id, id, 'markQuote', range.quote), await sealedValue(sealer, session, draft.id, id, 'markNote', mark.note), jsonOrNull(mark.options)]
+  )
+  if (!rows.length) throw requestConflict()
+  const [made] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: range.quote, note: mark.note }])
+  return shownWithMarker(session, made, q, marker)
+}
+
 async function createMark({ request, params }) {
   const session = await ownerSession(request, params)
   const mark = checkedCreate(await readJson(request))
@@ -316,37 +342,55 @@ async function createMark({ request, params }) {
     const draft = await openDraft(session, stored, q)
     if (mark.requestId) {
       const prior = await previousRequest(q, session, draft, mark)
-      if (prior) return shown(prior)
+      if (prior) return shownWithMarker(session, prior, q)
     }
-    if (isCustomKind(mark.kind)) await checkMarkerKind(q, session, mark.kind, mark.target)
-    const { rows: counted } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [params.id])
-    if (Number(counted[0].mark_count) >= MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
-    const post = postOf(draft, mark.postId)
-    const range = mark.target === 'text' ? anchoredRange(post, mark) : { ...NO_RANGE, quote: placeQuote(post, mark) }
-    const { rows } = await q(
-      `insert into draft_marks (id, draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
-       on conflict (id) do nothing returning ${MARK_COLUMNS}`,
-      [id, params.id, session.uid, mark.postId, mark.target, mark.kind, range.start, range.end, await sealedValue(sealer, session, params.id, id, 'markQuote', range.quote), await sealedValue(sealer, session, params.id, id, 'markNote', mark.note), jsonOrNull(mark.options)]
-    )
-    if (!rows.length) throw requestConflict()
-    const [made] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: range.quote, note: mark.note }])
-    return shown(made)
+    const marker = isCustomKind(mark.kind) ? await checkMarkerKind(q, session, mark.kind, mark.target) : null
+    return insertMark(q, session, draft, sealer, id, mark, marker)
   }) }, 201)
+}
+
+function expandedRange(text, saved, word) {
+  if (word.start >= saved.end || word.end <= saved.start) throw bad('Choose a word in the original mark.')
+  if (word.expanded === undefined) return saved
+  const range = checkedRange(checkedBody(word.expanded))
+  const words = wordsOf(text)
+  const left = range.start === saved.start || (range.start < saved.start && words.some(w => w.start === range.start))
+  const right = range.end === saved.end || (range.end > saved.end && words.some(w => w.end === range.end))
+  if (!left || !right || text.slice(range.start, range.end) !== range.quote) throw bad('Expand the original mark by whole words.')
+  return range
+}
+
+function splitRanges(draft, current, change) {
+  if (current.target !== 'text' || !isCustomKind(current.kind) || change.kind !== current.kind || !change.range) {
+    throw bad('Send the original custom marker, start, end and quote to remove a word.')
+  }
+  const post = postOf(draft, current.post_id)
+  const saved = anchoredRange(post, current)
+  if (saved.start !== change.range.start || saved.end !== change.range.end || saved.quote !== change.range.quote) {
+    throw new HttpError(409, STALE_TEXT, 'stale_text')
+  }
+  const text = textOf(post)
+  const range = expandedRange(text, saved, change.splitWord)
+  const pieces = withoutWord(text, range, change.splitWord)
+  if (pieces.type !== 'split') throw bad('Choose a whole word with marked words on both sides.')
+  const part = ({ start, end }) => ({ start, end, quote: text.slice(start, end) })
+  return { left: part(pieces.left), right: part(pieces.right) }
 }
 
 async function updateMark({ request, params }) {
   const session = await ownerSession(request, params)
   const change = checkedChange(await readJson(request))
   const sealer = await sealerFor(session)
-  return json({ mark: await transaction(async (q) => {
+  return json(await transaction(async (q) => {
     const stored = await lockedDraft(q, params, session)
     const found = isUuid(params.markId) ? (await q(`select ${MARK_COLUMNS} from draft_marks where id = $1 and draft_id = $2 for update`, [params.markId, params.id])).rows[0] : undefined
     if (!found) throw new HttpError(404, MARK_GONE)
     const draft = await openDraft(session, stored, q)
     const [current] = await openMarks(session, params.id, [rowMark(found)], q)
     const { kind, options } = checkedAgainst(change, found.target, current)
-    if (change.kind !== undefined && kind !== current.kind && isCustomKind(kind)) await checkMarkerKind(q, session, kind, found.target)
-    const range = change.range ? anchoredRange(postOf(draft, found.post_id), change.range) : null
+    const split = change.splitWord ? splitRanges(draft, current, change) : null
+    const marker = (split || kind !== current.kind) && isCustomKind(kind) ? await checkMarkerKind(q, session, kind, found.target, current) : null
+    const range = split?.left ?? (change.range ? anchoredRange(postOf(draft, found.post_id), change.range) : null)
     const next = { ...current, kind, options, note: change.note ?? current.note, ...(range ?? {}) }
     if (needsNote(next.kind, next.note)) throw bad(NOTE_NEEDED)
     const sealField = (field, value) => sealedValue(sealer, session, params.id, found.id, field, value)
@@ -358,8 +402,11 @@ async function updateMark({ request, params }) {
     )
     if (!rows[0]) throw new HttpError(404, MARK_GONE)
     const [updated] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: next.quote, note: next.note }])
-    return shown(updated)
-  }) })
+    const mark = await shownWithMarker(session, updated, q, marker)
+    if (!split) return { mark }
+    const spec = { postId: current.post_id, target: 'text', kind, note: next.note, ...split.right }
+    return { mark, split_mark: await insertMark(q, session, draft, sealer, crypto.randomUUID(), spec, marker) }
+  }))
 }
 
 async function resolveMarks({ request, params }) {

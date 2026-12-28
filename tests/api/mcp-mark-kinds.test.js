@@ -1,7 +1,16 @@
 // @vitest-environment node
-// docs/plans/mark-kinds.md 6.1 (#1148): an AI app reads a mark of the user's own marker as "Custom marker <n>", with the marker's name
-// and ask as quoted lines (the user's words, never raw markdown), in English and Hebrew.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
+vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
+
+import { route } from '../../server/router.js'
+import { issuePair } from '../../server/oauth/tokens.js'
+import { markKindOf } from '../../src/utils/markKinds.js'
+import { APP_URL } from './helpers/db.js'
+import { carol, db } from './helpers/lock-draft.js'
+import { add, send, useMarkersSetup } from './helpers/marker-kinds.js'
+import { body, draft, list, made } from './helpers/marks.js'
 import { marksText } from '../../server/mcp/marks-text.js'
 
 const SOURCE = 'custom:11111111-1111-4111-8111-111111111111'
@@ -29,5 +38,49 @@ describe('the marks text with markers of the user', () => {
 
   it('shows a marker it was not told about by its id, as any unknown kind', () => {
     expect(marksText([mark('m1', SOURCE)], {})).toContain(`1. Post 1, ${SOURCE} (${SOURCE}), mark m1`)
+  })
+})
+
+describe('get_draft and immutable marker versions', () => {
+  useMarkersSetup()
+
+  async function readDraft() {
+    const url = `${APP_URL}/api/mcp`
+    await db.pg.query("insert into oauth_clients (client_id, kind, client_name) values ('xtc_marker_test', 'registered', 'Marker test') on conflict do nothing")
+    const { rows } = await db.pg.query("insert into oauth_grants (user_id, client_id, scope, resource) values ($1, 'xtc_marker_test', 'drafts', $2) returning id", [carol.id, url])
+    const { access_token } = await issuePair(rows[0].id)
+    const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-06-18', authorization: `Bearer ${access_token}` }
+    const params = { name: 'get_draft', arguments: { id: draft.id } }
+    const response = await route(new Request(url, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params }) }))
+    return (await response.json()).result
+  }
+
+  it('reads the default, two saved overrides and the restored default in English and Hebrew', async () => {
+    await made(body('p1', 'Hello', { kind: 'shorter' }))
+    const { marker } = await add({ label: 'Cut repetition', ask: 'Remove repeated ideas. Keep examples and numbers.', slot: 'shorter' })
+    await made(body('p1', 'brave', { kind: marker.kind }))
+    const { marker: next } = await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { label: 'בלי חזרות', ask: 'למחוק חזרות ולשמור על המספרים.', color: '#7510c3' } })
+    await made(body('p2', 'שלום', { kind: next.kind }))
+    await send(`/mark-kinds/${marker.id}`, { method: 'DELETE' })
+    await made(body('p2', 'עולם', { kind: 'shorter' }))
+    const rest = await (await list()).json()
+    const { structuredContent, content } = await readDraft()
+    expect(structuredContent.marks).toEqual(rest.marks)
+    expect(structuredContent.mark_kinds).toEqual(rest.kinds)
+    expect(JSON.parse(content[0].text).marks).toEqual(rest.marks)
+    expect(rest.marks.map((item) => item.kind)).toEqual(['shorter', marker.kind, next.kind, 'shorter'])
+    const shorter = markKindOf('shorter')
+    expect(rest.kinds.shorter).toMatchObject({ en: shorter.en, he: shorter.he })
+    const text = content.find((part) => part.text.startsWith('Marks to fix:')).text
+    expect(text).toContain(shorter.en)
+    expect(text).toContain(shorter.he)
+    for (const revision of [marker, next]) {
+      const applied = rest.marks.find((item) => item.kind === revision.kind).marker
+      expect(applied).toMatchObject({ id: marker.id, ask: revision.ask, label: revision.label, targets: ['text'], slot: 'shorter', version: revision.version, color: revision.color })
+      expect(rest.kinds[revision.kind]).toEqual({ label: revision.label, label_he: revision.label, en: revision.ask, he: revision.ask, custom: true })
+      expect(text).toContain(`Custom marker ${revision.version} (סימון אישי ${revision.version})`)
+      expect(text).toContain(`   > ${revision.label}`)
+      expect(text).toContain(`   > ${revision.ask}`)
+    }
   })
 })

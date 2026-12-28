@@ -1,0 +1,44 @@
+.marker-library {
+  padding: var(--space-0);
+  margin: var(--space-0);
+  list-style: none;
+}
+
+.marker-library__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-1) var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.marker-library__row + .marker-library__row {
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+}
+
+.marker-library__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.marker-library__details {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+  min-inline-size: var(--space-0);
+  color: var(--color-text);
+}
+
+.marker-library__row .ui-button {
+  min-block-size: var(--hit-min);
+}
+
+.marker-library__details > p {
+  margin: var(--space-0);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+  white-space: pre-wrap;
+}

@@ -2,6 +2,7 @@ import { useId } from 'react'
 import Badge from '../ui/Badge'
 import MediaReview from './MediaReview'
 import { kindClassOf, sampleOf } from '../utils/markKinds'
+import { markerInk } from '../utils/markerColors'
 import { useKinds } from '../utils/customKinds'
 import { useMarksContext } from '../utils/marksContext'
 import './PostMarks.css'
@@ -10,7 +11,7 @@ const nameOf = (kind, id) => (kind ? (kind.short === kind.label ? kind.label : `
 
 function MarkRow({ mark, onOpen }) {
   const id = useId()
-  const kind = useKinds().kindOf(mark.kind)
+  const kind = useKinds().kindOf(mark.kind, mark.marker)
   const stale = mark.status === 'stale'
   const place = mark.quote
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
@@ -18,7 +19,7 @@ function MarkRow({ mark, onOpen }) {
     <li>
       <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
-          <span className={`post-marks__sample post-marks__sample--${kindClassOf(mark.kind)}`} aria-hidden="true">
+          <span {...markerInk(kind?.color, kind?.underline)} className={`post-marks__sample post-marks__sample--${kindClassOf(mark.kind)}`} aria-hidden="true">
             {sampleOf(kind)}
           </span>
           <span className="post-marks__kind" dir="auto">
