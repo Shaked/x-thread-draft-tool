@@ -3,8 +3,7 @@ import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import DescriptionList from '../ui/DescriptionList'
 import Inline from '../ui/Inline'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from '../components/ReadingPage'
 import Section from '../ui/Section'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
@@ -12,7 +11,6 @@ import { useCurrentUser } from '../utils/currentUser'
 import { reloadToNewest } from '../utils/reloadToNewest'
 import { formatVersion, localBuildInfo, utcText } from '../utils/version'
 
-// Copies the commit and deploy time, and says whether it worked.
 function CopyVersionButton({ info }) {
   const [state, setState] = useState('idle')
   const copy = async () => {
@@ -55,7 +53,6 @@ function VersionDetails({ info }) {
   )
 }
 
-// The build of this page (in the browser) and the server's answer (GET /api/version), side by side.
 export default function AboutPage() {
   const user = useCurrentUser()
   const build = localBuildInfo()
@@ -78,8 +75,7 @@ export default function AboutPage() {
   const newer = server.state === 'ready' && !!build?.commit && !!server.info?.commit && build.commit !== server.info.commit
 
   return (
-    <Page width="narrow">
-      <PageHeader title="About" back={{ to: '/', label: 'Back to drafts' }} />
+    <ReadingPage title="About">
       <Stack gap={8}>
         <Section title="This app" description="The version of the app that is open in this browser.">
           <VersionDetails info={build} />
@@ -108,7 +104,6 @@ export default function AboutPage() {
           )}
         </Section>
 
-        {/* Attribution required by the Rare UI licence (THIRD_PARTY_LICENSES/rare-ui.md): a visible link to rareui.com. */}
         <Section title="Credits">
           <Stack gap={3}>
             <p lang="en" dir="ltr">
@@ -121,7 +116,7 @@ export default function AboutPage() {
             </p>
             <p lang="he" dir="rtl">
               המראה וחלק מהרכיבים לקוחים מ-
-              <a href="https://rareui.com" target="_blank" rel="noreferrer" dir="ltr" className="about-credit-link">
+              <a href="https://rareui.com" target="_blank" rel="noreferrer" dir="ltr">
                 Rare UI (rareui.com)
               </a>
               , לפי הרישיון שלו:{' '}
@@ -138,6 +133,6 @@ export default function AboutPage() {
           </Inline>
         )}
       </Stack>
-    </Page>
+    </ReadingPage>
   )
 }

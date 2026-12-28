@@ -6,7 +6,7 @@
 each change must update. Codex: read `AGENTS.md` first, then this file.
 
 <!-- AUTO-INDEX:START -->
-_Last refreshed: 2026-12-26 00:33:09.606 UTC_
+_Last refreshed: 2026-12-28 02:17:00.504 UTC_
 
 ## Feature Index (auto-generated, use directly)
 - Draft Management: [`docs/features/draft-management.md`](./docs/features/draft-management.md)
@@ -16,6 +16,7 @@ _Last refreshed: 2026-12-26 00:33:09.606 UTC_
 - Sharing and Export: [`docs/features/sharing-and-export.md`](./docs/features/sharing-and-export.md)
 - Sync and Offline: [`docs/features/sync-and-offline.md`](./docs/features/sync-and-offline.md)
 - Thread Composition: [`docs/features/thread-composition.md`](./docs/features/thread-composition.md)
+- Shared reading and account pages: [`docs/features/thread-reading.md`](./docs/features/thread-reading.md)
 - Writing Rules: [`docs/features/writing-rules.md`](./docs/features/writing-rules.md)
 
 ## Auto Skill Map (use directly)

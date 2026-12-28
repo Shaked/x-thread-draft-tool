@@ -16,8 +16,7 @@ import Field from '../ui/Field'
 import IconButton from '../ui/IconButton'
 import Inline from '../ui/Inline'
 import Input from '../ui/Input'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from './ReadingPage'
 import Section from '../ui/Section'
 import SegmentedControl from '../ui/SegmentedControl'
 import Select from '../ui/Select'
@@ -31,14 +30,8 @@ const REMOVE = {
   reset: { label: 'Reset rule', done: 'Rule reset', title: 'Reset this rule?', body: 'Your changes to this rule are lost.' }
 }
 
-// The keys of examples and posts are made anew each time a rule is opened.
 const textOf = (form) => JSON.stringify(form, (key, value) => (key === 'key' ? undefined : value))
 
-/**
- * The form, kept (unsaved.js) while it differs from the saved rule. Leaving is never asked about: a swipe back on a phone cannot be
- * stopped, so the text waits for the next time this rule is opened. `send(call)` runs a save or a delete: the text is not kept while it
- * runs, and is kept again when it fails.
- */
 function useKeptForm(rule) {
   const toast = useToast()
   const id = rule?.id ?? 'new'
@@ -66,7 +59,6 @@ function useKeptForm(rule) {
     const sent = forgetForm(id)
     try {
       const { saved: [made] } = await call(version)
-      // What was typed while the save ran was typed over the version it made.
       if (made) raiseKeptVersion(id, made.version)
     } catch (failed) {
       const free = !keptForm(id)
@@ -82,7 +74,6 @@ function useKeptForm(rule) {
   return { form, setForm, restored, discard, send, forget: () => forgetForm(id), isOpen: () => open.current }
 }
 
-/** Adds a rule, or edits `rule` (read with its examples). `onReload` reads the rules again after a change made elsewhere. */
 export default function WritingRuleForm({ rule, categories, listPath, onReload }) {
   const ask = useConfirm()
   const toast = useToast()
@@ -95,12 +86,10 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
   const set = (key) => (value) => change({ [key]: value })
   const errorAt = (field) => (error?.field === field ? error.text : undefined)
 
-  // The wrong field can be far up the page on a phone.
   useEffect(() => {
     if (error) box.current?.querySelector('[aria-invalid="true"]')?.focus()
   }, [error])
 
-  // The button that had the focus goes away with its message.
   const wasRestored = useRef(restored)
   useEffect(() => {
     if (wasRestored.current && !restored) box.current?.querySelector('input')?.focus()
@@ -113,7 +102,6 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
     if (found.field === null) toast({ message: found.text, tone: 'danger' })
   }
 
-  // The person can leave while the answer is on its way: then the page they are on stays.
   const leave = (message) => {
     toast({ message, tone: 'success' })
     if (!isOpen()) return
@@ -164,7 +152,6 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
       await send(() => writingRulesApi.remove(rule.id))
       leave(removal.done)
     } catch (failed) {
-      // Already deleted somewhere else.
       if (failed.status === 404) return leave(removal.done)
       setBusy(false)
       toast({ message: `Could not ${removal.label.toLowerCase()}. Try again.`, tone: 'danger' })
@@ -173,12 +160,11 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
 
   const byAi = form.checker === AI
   return (
-    <Page width="narrow">
-      <PageHeader
-        title={rule ? 'Edit rule' : 'New rule'}
-        back={{ to: listPath, label: 'Back to rules' }}
-        actions={<Button variant="primary" icon="check" ariaLabel="Save rule" loading={busy} onClick={save}>Save rule</Button>}
-      />
+    <ReadingPage
+      title={rule ? 'Edit rule' : 'New rule'}
+      back={{ to: listPath, label: 'Back to rules' }}
+      actions={<Button variant="primary" icon="check" ariaLabel="Save rule" loading={busy} onClick={save}>Save rule</Button>}
+    >
       <div ref={box}>
         <Stack gap={8}>
           <Stack gap={4}>
@@ -234,11 +220,10 @@ export default function WritingRuleForm({ rule, categories, listPath, onReload }
           )}
         </Stack>
       </div>
-    </Page>
+    </ReadingPage>
   )
 }
 
-/** The fields of the chosen check of the app. Many checks have none. */
 function CheckFields({ form, set, errorAt }) {
   if (NUMBERS[form.check]) {
     const { label, key } = NUMBERS[form.check]

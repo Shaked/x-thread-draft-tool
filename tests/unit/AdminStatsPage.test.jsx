@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 describe('admin shell', () => {
-  it('shows the statistics, with the admin header, and the menu with its coming-soon entries', async () => {
+  it('shows the statistics, recent UTC signups and every admin destination', async () => {
     const fetchMock = answer({})
     vi.stubGlobal('fetch', fetchMock)
     render(
@@ -40,10 +40,15 @@ describe('admin shell', () => {
     expect(await screen.findByText('Active users, 24 hours')).toBeInTheDocument()
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/admin/stats')
     expect(call[1].headers['x-xt-admin']).toBe('1')
+    const chart = screen.getByRole('figure')
+    expect(within(chart).getByText('Signups by day')).toBeVisible()
+    expect(within(chart).getByLabelText('2026-11-24')).toHaveTextContent('24')
+    expect(within(chart).getByLabelText('2026-11-25')).toHaveTextContent('25')
+    expect(Array.from(chart.querySelectorAll('rect'), (bar) => bar.getAttribute('height'))).toEqual(['100', '0'])
     const table = screen.getByRole('table')
     expect(within(table).getAllByRole('row')).toHaveLength(3)
     expect(screen.getByRole('link', { name: 'Statistics' })).toHaveAttribute('aria-current', 'page')
-    for (const name of ['Metrics', 'Feature flags', 'Changelog', 'Users', 'Audit log']) {
+    for (const name of ['Metrics', 'Feature flags', 'Encryption keys', 'Changelog', 'Users', 'Audit log']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument()
     }
   })

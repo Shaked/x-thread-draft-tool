@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
 
-// The encryption keys page (#756): the status lines of GET /api/admin/status and the re-wrap (dry run, then apply).
 const STATUS = (byMaster, extra = {}) => ({
   admin: true,
   data_keys: {
@@ -58,5 +57,30 @@ describe('AdminKeysPage', () => {
     const writes = fetchMock.mock.calls.filter(([url]) => url === '/api/admin/data-keys/rewrap')
     expect(writes.map(([, init]) => JSON.parse(init.body).dry_run)).toEqual([true, false])
     expect(writes.every(([, init]) => init.headers['x-xt-admin'] === '1')).toBe(true)
+  })
+
+  it('keeps the last status and checked count visible when a change fails', async () => {
+    const fetchMock = vi.fn(async (url, init) => {
+      if (url === '/api/admin/status') return { ok: true, json: async () => STATUS({ 1: 2 }) }
+      if (url === '/api/admin/data-keys/rewrap' && JSON.parse(init.body).dry_run) {
+        return { ok: true, json: async () => ({ active_master: 2, to_rewrap: 2 }) }
+      }
+      return { ok: false, status: 500, json: async () => ({ error: 'Save unavailable' }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    render(
+      <MemoryRouter initialEntries={['/admin/keys']}>
+        <Routes>
+          <Route path="/admin/*" element={<AdminLayout />} />
+        </Routes>
+      </MemoryRouter>
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Check what would move' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Re-wrap 2 user keys' }))
+    expect(await screen.findByText('Save unavailable')).toBeVisible()
+    expect(screen.getByText('master 1: 2')).toBeVisible()
+    expect(screen.getByText(/2 user keys would move to master 2/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Re-wrap 2 user keys' })).toBeEnabled()
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/admin/status')).toHaveLength(2)
   })
 })

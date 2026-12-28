@@ -1,4 +1,44 @@
-/* The thumbnails of the upload page (UploadArea.jsx). Tokens only; logical properties only. */
+.upload-page {
+  overflow-wrap: anywhere;
+  padding-block-end: calc(var(--space-8) + env(safe-area-inset-bottom));
+}
+
+.upload-page h1 {
+  font-size: var(--font-size-2xl);
+  line-height: var(--line-height-tight);
+}
+
+.upload-page p,
+.upload-page [role="status"]:not(.ui-banner) {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-soft);
+}
+
+.upload-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-12) var(--space-4);
+  text-align: center;
+  border: var(--border-width) dashed var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.upload-drop.is-drag-active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.upload-drop .ui-button {
+  align-self: center;
+  white-space: normal;
+  block-size: auto;
+  min-block-size: var(--hit-min);
+  padding-block: var(--space-2);
+}
+
 .upload-thumbs {
   display: flex;
   flex-wrap: wrap;
@@ -10,4 +50,10 @@
   block-size: calc(var(--space-16) + var(--space-8));
   object-fit: cover;
   border-radius: var(--radius-md);
+}
+
+@media (width >= 768px) {
+  .upload-page h1 {
+    font-size: var(--font-size-3xl);
+  }
 }

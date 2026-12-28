@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { tokensApi } from '../utils/api'
 import Badge from '../ui/Badge'
 import Banner from '../ui/Banner'
@@ -12,8 +11,7 @@ import IconButton from '../ui/IconButton'
 import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import { List, ListItem } from '../ui/List'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from '../components/ReadingPage'
 import Section from '../ui/Section'
 import Select from '../ui/Select'
 import Skeleton from '../ui/Skeleton'
@@ -24,7 +22,6 @@ const EXPIRY_OPTIONS = [1, 3, 7]
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '—')
 
-// Revoked wins over expired; a token past its expires_at cannot be used, so it is not shown as Active.
 const statusOf = (token) => {
   if (token.revoked_at) return { tone: 'neutral', label: 'Revoked' }
   if (token.expires_at && new Date(token.expires_at) <= new Date()) return { tone: 'neutral', label: 'Expired' }
@@ -43,20 +40,15 @@ export default function TokensPage() {
   const [created, setCreated] = useState(null)
   const [copyFailed, setCopyFailed] = useState(false)
 
-  const load = async () => {
-    try {
+  const load = () => tokensApi.list().then(
+    (data) => {
       setError(null)
-      const data = await tokensApi.list()
       setTokens(data.tokens || [])
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
+    },
+    (err) => setError(err.message)
+  ).finally(() => setLoading(false))
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial token list load on mount, runs once
     load()
   }, [])
 
@@ -95,13 +87,11 @@ export default function TokensPage() {
   }
 
   return (
-    <Page width="narrow">
-      <PageHeader title="API tokens" back={{ to: '/', label: 'Back to drafts' }} />
+    <ReadingPage
+      title="API tokens"
+      related={{ to: '/settings/apps', label: 'Connected apps', description: 'Review which AI apps have access.' }}
+    >
       <Stack gap={8}>
-        <p>
-          AI apps you connect are listed on <Link to="/settings/apps">Connected apps</Link>.
-        </p>
-
         <Section
           title="Your API tokens"
           description={
@@ -121,11 +111,13 @@ export default function TokensPage() {
                 />
               </Field>
               <Field label="Expires after">
-                <Select
-                  value={String(days)}
-                  options={EXPIRY_OPTIONS.map((option) => ({ value: String(option), label: `${option} days` }))}
-                  onChange={(value) => setDays(Number(value))}
-                />
+                <div dir="ltr">
+                  <Select
+                    value={String(days)}
+                    options={EXPIRY_OPTIONS.map((option) => ({ value: String(option), label: `${option} days` }))}
+                    onChange={(value) => setDays(Number(value))}
+                  />
+                </div>
               </Field>
               <Button type="submit" variant="primary" loading={busy} loadingLabel="Creating…" disabled={!name.trim()} disabledReason={reason}>
                 Create token
@@ -184,6 +176,6 @@ export default function TokensPage() {
           )}
         </Section>
       </Stack>
-    </Page>
+    </ReadingPage>
   )
 }

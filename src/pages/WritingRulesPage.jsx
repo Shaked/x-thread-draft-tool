@@ -14,8 +14,7 @@ import Card from '../ui/Card'
 import Field from '../ui/Field'
 import Inline from '../ui/Inline'
 import { List, ListItem } from '../ui/List'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from '../components/ReadingPage'
 import RetryBanner from '../ui/RetryBanner'
 import Section from '../ui/Section'
 import Select from '../ui/Select'
@@ -28,36 +27,27 @@ const RULES = '/settings/rules'
 const PRESET = `${RULES}/preset`
 const labelOf = (options, value) => options.find((option) => option.value === value)?.label
 
-/**
- * /settings/rules, /settings/rules/new and /settings/rules/<id> (#1053), and with `presets` /settings/rules/preset (a new
- * one) and /settings/rules/preset/<name>. Behind the flag `writing_rules` (src/App.jsx).
- */
 export default function WritingRulesPage({ presets = false }) {
   const { id, preset } = useParams()
   const viewing = useViewAs()
   if (viewing) {
     return (
-      <Page width="narrow">
-        <PageHeader title="Writing rules" back={{ to: '/', label: 'Back to drafts' }} />
+      <ReadingPage title="Writing rules">
         <Banner role="none">Viewing as {viewing.login} cannot open writing rules.</Banner>
-      </Page>
+      </ReadingPage>
     )
   }
   if (presets) return <PresetEditor key={preset ?? ''} preset={preset} />
   return id === undefined ? <RuleList /> : <RuleEditor key={id} id={id} />
 }
 
-/** The rules of the account: null while they load. `judgeOn`: the server can ask Jev. `load` asks again. */
 function useRules(options) {
   const [rules, setRules] = useState(null)
   const [judgeOn, setJudgeOn] = useState(false)
-  // Every preset of the account, the default one first.
   const [presets, setPresets] = useState([])
   const [failed, setFailed] = useState(false)
   const examples = options?.examples ?? false
-  const load = useCallback(() => {
-    setFailed(false)
-    setRules(null)
+  const fetchRules = useCallback(() => {
     return switchesDone().then(() => writingRulesApi.list({ examples })).then((data) => {
       setJudgeOn(data.judge_on === true)
       setPresets(data.presets)
@@ -65,9 +55,13 @@ function useRules(options) {
     }, () => setFailed(true))
   }, [examples])
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the first load of the page
-    load()
-  }, [load])
+    fetchRules()
+  }, [fetchRules])
+  const load = () => {
+    setFailed(false)
+    setRules(null)
+    return fetchRules()
+  }
   return { rules, setRules, presets, judgeOn, failed, load }
 }
 
@@ -78,10 +72,9 @@ function Loading({ failed, load }) {
 function RuleList() {
   const { rules, setRules, presets, judgeOn, failed, load } = useRules()
   return (
-    <Page width="narrow">
-      <PageHeader title="Writing rules" back={{ to: '/', label: 'Back to drafts' }} actions={<Button variant="primary" icon="plus" ariaLabel="New rule" to={`${RULES}/new`}>New rule</Button>} />
+    <ReadingPage title="Writing rules" actions={<Button variant="primary" icon="plus" ariaLabel="New rule" to={`${RULES}/new`}>New rule</Button>}>
       {rules === null ? <Loading failed={failed} load={load} /> : <Categories rules={rules} setRules={setRules} presets={presets} judgeOn={judgeOn} />}
-    </Page>
+    </ReadingPage>
   )
 }
 
@@ -106,18 +99,16 @@ function Categories({ rules, setRules, presets, judgeOn }) {
   }
 
   const [tests, setTests] = useState(null)
-  const [incomplete, setIncomplete] = useState(false) // a request of the last test did not work
+  const [incomplete, setIncomplete] = useState(false)
   const [testing, setTesting] = useState(false)
   const idsOf = (byAi) => rules.filter((rule) => (rule.check_type === AI) === byAi).map((rule) => rule.id)
   const runTests = async () => {
     if (testing) return
     setTesting(true)
     const app = await writingRulesApi.test(idsOf(false))
-    // Jev comes second: its calls are counted, so it is not asked when the app cannot test.
     const jev = judgeOn && !app.error ? await writingRulesApi.test(idsOf(true), { judge: true }) : { results: {} }
     const failed = app.error ?? jev.error
     if (failed) {
-      // 404: a rule in the list was deleted somewhere else. A limit of the judge has its own words; "nothing was stored" would be wrong here.
       const limited = jev.error?.code && jev.error.code !== 'judge_failed'
       const words = failed.status === 404 ? 'Your rules changed elsewhere. Load the page again.' : limited ? failed.message : 'Could not test every rule. Try again.'
       toast({ message: words, tone: 'danger' })
@@ -131,7 +122,6 @@ function Categories({ rules, setRules, presets, judgeOn }) {
   }
   const summary = tests && testSummary(Object.values(tests), rules.filter((rule) => !tests[rule.id]).length, incomplete)
 
-  // '' shows every rule; a preset shows its rules, which are what a check of a draft with it uses.
   const [preset, setPreset] = useState('')
   const main = presets[0].name
   const shown = preset ? rulesFor(rules, preset, main) : rules
@@ -196,22 +186,19 @@ function RuleEditor({ id }) {
   const rule = isNew ? undefined : rules?.find((one) => one.id === id)
   if (rules !== null && (isNew || rule)) return <WritingRuleForm key={rule?.version} rule={rule} categories={categoriesOf(rules)} listPath={RULES} onReload={load} />
   return (
-    <Page width="narrow">
-      <PageHeader title={isNew ? 'New rule' : 'Edit rule'} back={{ to: RULES, label: 'Back to rules' }} />
+    <ReadingPage title={isNew ? 'New rule' : 'Edit rule'} back={{ to: RULES, label: 'Back to rules' }}>
       {rules === null ? <Loading failed={failed} load={load} /> : <Banner tone="warning">This rule does not exist any more.</Banner>}
-    </Page>
+    </ReadingPage>
   )
 }
 
 function PresetEditor({ preset }) {
   const { rules, presets, failed, load } = useRules()
-  // The name as the account writes it: the address can differ by case.
   const found = preset === undefined ? undefined : presetNamed(presets, preset)?.name
   if (rules !== null && (preset === undefined || found)) return <WritingRulePreset key={found ?? ''} rules={rules} presets={presets} preset={found} listPath={RULES} onReload={load} />
   return (
-    <Page width="narrow">
-      <PageHeader title={preset === undefined ? 'New preset' : 'Edit preset'} back={{ to: RULES, label: 'Back to rules' }} />
+    <ReadingPage title={preset === undefined ? 'New preset' : 'Edit preset'} back={{ to: RULES, label: 'Back to rules' }}>
       {rules === null ? <Loading failed={failed} load={load} /> : <Banner tone="warning">This preset does not exist any more.</Banner>}
-    </Page>
+    </ReadingPage>
   )
 }

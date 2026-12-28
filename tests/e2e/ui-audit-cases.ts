@@ -494,11 +494,14 @@ export function registerPageAudit(pages: typeof MIGRATED) {
 
           if (pageInfo.viewAs) await expect(page.getByRole('status').filter({ hasText: 'Viewing as' })).toBeVisible()
 
-          // The admin menu marks the open page, and only that one, with a visible background (#551).
           if (pageInfo.path.startsWith('/admin')) {
-            const current = page.getByRole('navigation', { name: 'Admin pages' }).locator('[aria-current="page"]')
+            const menu = page.getByRole('navigation', { name: 'Admin pages' })
+            const current = menu.locator('[aria-current="page"]')
             await expect(current).toHaveCount(1)
-            expect(await current.evaluate((el) => getComputedStyle(el).backgroundColor), 'the open page is marked').not.toBe('rgba(0, 0, 0, 0)')
+            const selected = c.width < 768 ? menu.getByRole('combobox', { name: 'Admin section' }) : current
+            await expect(selected).toBeVisible()
+            if (c.width < 768) await expect(selected).toHaveValue(pageInfo.path.startsWith('/admin/users/') ? '/admin/users' : pageInfo.path)
+            expect(await selected.evaluate((el) => getComputedStyle(el).backgroundColor), 'the open page is marked').not.toBe('rgba(0, 0, 0, 0)')
           }
 
           const axe = await audit(page).withTags(AXE_TAGS).disableRules(AXE_DISABLED).analyze()

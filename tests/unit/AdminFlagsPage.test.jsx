@@ -7,10 +7,8 @@ import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
 import { ToastProvider } from '../../src/ui/Toast'
 import { applyFlags, KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
 
-// The flag as GET /api/admin/flags answers it (#956): the stored value, the audience, and the value this admin gets.
 const flag = (name, value, audience = 'admin') => ({ name, value, audience, audiences: ['none', 'admin', 'all'], effective: audience === 'none' ? 'default' : value, values: ['default', 'rare'], default: 'default', meaning: '' })
 
-// A fake of GET and POST /api/admin/flags that keeps the two values.
 function flagsApi({ failPost = false, staleFirstPost = false, staleAlways = false } = {}) {
   let stale = staleFirstPost || staleAlways
   const state = { look: 'default', components: 'default', look_audience: 'admin', components_audience: 'admin' }
@@ -104,7 +102,7 @@ describe('admin feature flags page', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(post[1].body)).toEqual({ name: 'encryption', value: 'yes' })
     expect(screen.getByText(/deletes the plain copy of old drafts/)).toBeInTheDocument()
-    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+    expect(document.documentElement.dataset.skin).toBe('default')
   })
 
   it('sets the header flag from the Top bar section and tells the app to ask for its flags again (#961)', async () => {
@@ -135,7 +133,7 @@ describe('admin feature flags page', () => {
     expect(JSON.parse(post[1].body)).toEqual({ name: 'header', value: 'left' })
     expect(changed).toHaveBeenCalledTimes(1)
     window.removeEventListener('xt-flags-changed', changed)
-    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+    expect(document.documentElement.dataset.skin).toBe('default')
   })
 
   it('sets the marks flag value and its audience from the Marks section (draft-marks Task 1)', async () => {
@@ -167,11 +165,10 @@ describe('admin feature flags page', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: 'On' }).checked).toBe(true))
     const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
     expect(posts()).toEqual([{ name: 'marks', value: 'on' }])
-    // Every section has a "Who gets it" control; the Marks section is the last one, and its "Everyone" sets the audience only.
     await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
     await waitFor(() => expect(posts()).toHaveLength(2))
     expect(posts()[1]).toEqual({ name: 'marks', audience: 'all' })
-    expect(document.documentElement.dataset.skin).toBe('default') // the look is untouched
+    expect(document.documentElement.dataset.skin).toBe('default')
   })
 
   it('sets the mark_brush flag value and its audience from the Mark brush section (draft-marks-brush Task 1)', async () => {
@@ -205,7 +202,6 @@ describe('admin feature flags page', () => {
     await waitFor(() => expect(within(screen.getByRole('group', { name: 'Mark brush' })).getByRole('radio', { name: 'On' }).checked).toBe(true))
     const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST').map(([, init]) => JSON.parse(init.body))
     expect(posts()).toEqual([{ name: 'mark_brush', value: 'on' }])
-    // The Mark brush section is the last one, so its "Everyone" is the last; it sets the audience only.
     await user.click(screen.getAllByRole('radio', { name: 'Everyone' }).at(-1))
     await waitFor(() => expect(posts()).toHaveLength(2))
     expect(posts()[1]).toEqual({ name: 'mark_brush', audience: 'all' })
@@ -354,6 +350,30 @@ describe('admin feature flags page', () => {
     expect(screen.getByRole('dialog', { name: 'Sign in again to save' })).toBeInTheDocument()
   })
 
+  it('shows a failed audience change beside its flag and keeps the saved audience checked while waiting', async () => {
+    const initial = flagsApi()
+    let finish
+    const write = new Promise((resolve) => { finish = resolve })
+    const fetchMock = vi.fn((url, init) => init?.method === 'POST' ? write : initial(url, init))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = userEvent.setup()
+    renderPage()
+    const section = within(await screen.findByRole('region', { name: 'Components' }))
+    const selected = section.getByRole('radio', { name: 'Admin only' })
+    const next = section.getByRole('radio', { name: 'Everyone' })
+    await user.click(next)
+    expect(selected).toBeChecked()
+    expect(next).toBeDisabled()
+    await user.click(section.getByRole('radio', { name: 'Nobody' }))
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
+    finish({ ok: false, status: 500, json: async () => ({ error: 'Unavailable' }) })
+    expect(await section.findByRole('alert')).toHaveTextContent('Could not save the flag (Unavailable). Nothing changed.')
+    expect(selected).toBeChecked()
+    expect(next).not.toBeChecked()
+    expect(next).toBeEnabled()
+    expect(within(screen.getByRole('region', { name: 'Look' })).queryByRole('alert')).toBeNull()
+  })
+
   it('changes nothing on this device when the account save fails', async () => {
     vi.stubGlobal('fetch', flagsApi({ failPost: true }))
     const user = userEvent.setup()
@@ -364,7 +384,6 @@ describe('admin feature flags page', () => {
     expect(document.documentElement.dataset.skin).toBe('default')
   })
 
-  // The server decides who gets a flag (#956): /api/auth/me answers the value each account gets after the audience is applied.
   const appWith = (user) => {
     window.history.pushState({}, '', '/')
     vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user }) } : { ok: true, json: async () => ({ drafts: [] }) })))

@@ -280,10 +280,22 @@ Some components have a second implementation behind the Components feature flag 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `items` | `[{ term, value }]` | required | `value` is text or a node. |
-| `columns` | `1` \| `2` | `1` | `2` puts pairs side by side from 768 px. |
+| `columns` | `1` \| `2` \| `3` | `1` | Two columns start at 768 px. In SideLayout they depend on available space, and three columns display the summary counts. |
 
 - States: the term is soft text; a long value breaks anywhere.
 - Example: `<DescriptionList items={[{ term: 'Commit', value: sha }]} />`
+
+## SignupChart
+- File: `src/ui/SignupChart.jsx` (+ `SignupChart.css`)
+- Status: built (admin statistics)
+- Props:
+
+| Prop | Type | Default | Notes |
+|---|---|---|---|
+| `days` | `[{ day, signups }]` | required | Up to seven UTC dates, oldest first, including days with zero signups. |
+
+- States: each day has a visible count and date. Empty input produces no chart. The full 30-day table stays available below.
+- Example: `<SignupChart days={stats.signups_by_day.slice(-7)} />`
 
 ## Skeleton
 - File: `src/ui/Skeleton.jsx`
@@ -361,6 +373,7 @@ Some components have a second implementation behind the Components feature flag 
 | `onChange` | function | required | Gets the chosen value as text. |
 | `options` | `[{ value, label }]` | required | `value` is text. |
 | `disabled` | boolean | `false` | |
+| `ariaLabel` | string | | Names a standalone selector, including Admin section. A Field supplies a visible label and linked help or error text. |
 
 - States: the same as Input. A native select, so phones keep their own picker.
 - Example: `<Select value="7" options={[{ value: '7', label: '7 days' }]} onChange={setDays} />`
@@ -510,6 +523,7 @@ Some components have a second implementation behind the Components feature flag 
 | `value` | string | required | The checked option's value. |
 | `options` | `[{ value, label }]` | required | One segment each. |
 | `onChange` | function | required | Called with the new value. |
+| `disabled` | boolean | `false` | Disables the native fieldset while a change is pending. The saved option remains visible. |
 | `orientation` | `row` \| `column` | `row` | `column` stacks the segments (inside the drawer). |
 | `help` | string | | One soft line under the segments, linked as the fieldset's description. The admin flags page uses it for a flag listed for removal (#975a). |
 
@@ -648,10 +662,11 @@ Some components have a second implementation behind the Components feature flag 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
 | `caption` | string | required | Names the table; shown as soft text above it. |
-| `columns` | `{ key, label }[]` | required | The first column names each row. |
+| `columns` | `{ key, label, compact? }[]` | required | The first column names each row. Short counts marked compact share one labeled line on phones. |
 | `rows` | object[] | required | One object per row, with the column keys. |
+| `rowKey` | function | first column | Returns a stable unique key if the first value can repeat. |
 
-- States: a real table from 768 px; below that each row is a card with a label and value line per cell.
+- States: two columns stay tabular on phones. Wider tables switch to labeled rows when the content area has less than 52 em. Row and column headers stay in the table and the caption spans the full width.
 - A table wider than its column scrolls inside a focusable region named by the caption, never the page (#551).
 - Example: `<Table caption="Signups" columns={[{ key: 'day', label: 'Day' }, { key: 'n', label: 'Signups' }]} rows={rows} />`
 
@@ -665,9 +680,8 @@ Some components have a second implementation behind the Components feature flag 
 | `side` | node | required | The menu. Sits at the inline start from 768 px, above the content below that. |
 | `children` | node | | The page content. |
 
-- States: stacked under 768 px; a 14 rem side column from 768 px (`--flex-min`).
-- A `nav` of Buttons as `side` is a menu (#551): rows start-aligned, two columns under 768 px, one column at the side from 768 px.
-  Mark the open page with `ariaCurrent="page"` on its Button.
+- States: a native Select above the content on phones or at large text sizes. A sticky column of Buttons appears from 768 px when the layout has at least 36 em.
+- Give the Select and Buttons the same destinations. Keep the open page selected and set `ariaCurrent="page"` on its link. Only the visible choice is in the tab order.
 - Example: `<SideLayout side={<nav>…</nav>}><Section title="Statistics" /></SideLayout>`
 
 ## LoadBoundary

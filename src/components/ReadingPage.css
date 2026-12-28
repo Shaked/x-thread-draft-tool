@@ -1,0 +1,94 @@
+.reading-page {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding-block-end: var(--space-8);
+}
+
+.reading-page__related {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  margin-block-end: var(--space-6);
+  border-block: var(--border-width) solid var(--color-border-soft);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.reading-page__related span span {
+  display: block;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
+}
+
+.reading-page__related:is(:hover, :focus-visible) {
+  background: var(--color-accent-soft);
+}
+
+.reading-page > .ui-stack,
+.reading-page > div > .ui-stack--gap-8 {
+  gap: var(--space-6);
+}
+
+.reading-page .ui-stack--gap-8 > * + .ui-section {
+  padding-block-start: var(--space-6);
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+}
+
+.reading-page p:not([dir]),
+.reading-page__related span span,
+.reading-page .ui-description-list__value {
+  unicode-bidi: plaintext;
+}
+
+.reading-page .ui-section__description {
+  font-size: var(--font-size-sm);
+}
+
+.reading-page .ui-description-list {
+  gap: 0;
+}
+
+.reading-page .ui-description-list__item {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  padding-block: var(--space-2);
+  border-block-end: var(--border-width) solid var(--color-border-soft);
+}
+
+.reading-page .ui-description-list__value {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.reading-page p > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit-min);
+  max-inline-size: 100%;
+}
+
+.reading-page .ui-button {
+  white-space: normal;
+  min-block-size: var(--hit-min);
+  block-size: auto;
+  padding-block: var(--space-2);
+}
+
+.reading-page .ui-button__stack,
+.reading-page .ui-field {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+@media (width < 360px) {
+  .reading-page .ui-description-list__item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reading-page .ui-description-list__value {
+    text-align: start;
+  }
+}
