@@ -185,7 +185,7 @@ export const OPENAPI = {
           id: { type: 'string' },
           text: { type: 'string', maxLength: 4000, description: 'At most 280 characters as X counts them (a URL counts 23, an emoji 2). Over 280 is kept only with allow_long: true on the request (PATCH /drafts/{id}/posts/{postId} also accepts a post that is already over 280 when the new text is not longer than the current one).' },
           images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-          embeddedTweet: { type: ['string', 'null'], description: 'The tweet URL, or null (URL or null on reads, never "").' },
+          embeddedTweet: { type: ['string', 'null'], description: 'Use https://x.com/name/status/123 or https://twitter.com/name/status/123 without query or fragment, or null to clear. Blank input reads back as null.' },
           chars: { type: 'integer', description: 'Legacy count that older MCP-created drafts hold. Accepted and ignored on writes.' }
         }
       },

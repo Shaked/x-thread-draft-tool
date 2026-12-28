@@ -202,8 +202,10 @@ describe('renderEmbed', () => {
     expect(html).toContain('href="https://twitter.com/jack/status/20"')
   })
 
-  it('falls back to a plain link when the URL has no status id', () => {
-    const html = renderEmbed('https://example.com/some-post')
+  it.each(['https://example.com/some-post', 'https://other.example/a/status/1', 'https://twitter.com/a/status/1?x'])('keeps an invalid stored embed out of links and widgets (%s)', (url) => {
+    const html = renderEmbed(url)
+    expect(html).not.toContain(url)
+    expect(html).not.toContain('href=')
     expect(html).toContain('x-embed-fallback')
     expect(html).not.toContain('twitter-tweet')
   })

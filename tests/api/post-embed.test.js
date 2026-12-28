@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #658: set or clear one post's embedded tweet (REST PATCH and MCP update_post) without touching anything else.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../server/blob.js', () => ({ putBlob: vi.fn(), deleteBlobUrls: vi.fn(async () => {}) }))
@@ -50,6 +49,53 @@ async function call(name, args) {
   const res = await route(new Request(MCP, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }))
   return (await res.json()).result
 }
+
+describe('embed links in full draft writes', () => {
+  const save = (posts, id) => route(apiRequest(id ? `/api/drafts/${id}` : '/api/drafts', { method: id ? 'PATCH' : 'POST', cookie, body: { posts } }))
+
+  it('rejects invalid addresses before writing any part of a draft', async () => {
+    const draft = await db.insertDraft(alice.id, { posts: POSTS() })
+    const before = await rowOf(draft.id)
+    for (const embeddedTweet of ['javascript:status/1', 'https://other.test/a/status/1', 'https://x.com/a/status/1?q=2', 'https://x.com/a/status/1#x', 'http://twitter.com/a/status/1', 'https://x.com/a/status/1/extra']) {
+      const body = [{ id: 'p1', text: 'changed' }, { id: 'p2', text: 'two', embeddedTweet }]
+      for (const id of [undefined, draft.id]) {
+        const response = await save(body, id)
+        expect(response.status, embeddedTweet).toBe(400)
+        expect((await response.json()).error).toBe(MESSAGE)
+      }
+    }
+    expect(await rowOf(draft.id)).toEqual(before)
+    expect((await db.pg.query('select id from drafts')).rows).toEqual([{ id: draft.id }])
+  })
+
+  it('allows either exact host, a numeric post ID and a null clear', async () => {
+    const post = { id: 'a', text: 'שלום', embeddedTweet: 'https://twitter.com/user_1/status/9999999999999999999' }
+    const created = await save([post])
+    expect(created.status).toBe(201)
+    const { draft } = await created.json()
+    for (const value of [URL1, null]) {
+      const updated = await save([{ id: 'a', embeddedTweet: value }], draft.id)
+      expect(updated.status).toBe(200)
+      expect((await rowOf(draft.id)).posts[0]).toMatchObject({ ...post, embeddedTweet: value })
+    }
+  })
+
+  it('preserves an omitted legacy embed while editing the same post and allows explicit removal', async () => {
+    const legacy = 'https://x.com/alice/status/123?s=20'
+    const draft = await db.insertDraft(alice.id, { posts: [{ id: 'p', text: 'old', images: [], embeddedTweet: legacy }] })
+    expect((await save([{ id: 'p', text: 'edited' }], draft.id)).status).toBe(200)
+    expect((await rowOf(draft.id)).posts[0]).toMatchObject({ text: 'edited', embeddedTweet: legacy })
+    expect((await save([{ id: 'p', embeddedTweet: null }], draft.id)).status).toBe(200)
+    expect((await rowOf(draft.id)).posts[0]).toMatchObject({ text: 'edited', embeddedTweet: null })
+  })
+
+  it('enforces the same rule for a draft created through MCP', async () => {
+    const answer = await call('create_draft', { posts: [{ text: 'hello', embeddedTweet: 'https://unrelated.test/a/status/1' }] })
+    expect(answer.isError).toBe(true)
+    expect(JSON.stringify(answer.content)).toContain('embeddedTweet')
+    expect((await db.pg.query('select id from drafts')).rows).toEqual([])
+  })
+})
 
 describe('PATCH /api/drafts/:id/posts/:postId with embeddedTweet', () => {
   it('sets, clears, and repeats without a write', async () => {

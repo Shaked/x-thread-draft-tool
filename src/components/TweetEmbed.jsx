@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { isTweetUrl } from '../../server/tweet-url.js'
 import { resolvedTheme, THEME_CHANGE_EVENT } from '../utils/theme'
 import './TweetEmbed.css'
 
 export default function TweetEmbed({ url }) {
+  if (!url) return null
+  if (!isTweetUrl(url)) return <div className="tweet-embed-error"><p>Invalid tweet URL</p></div>
+  return <ValidEmbed key={url} url={url} />
+}
+
+function ValidEmbed({ url }) {
   const containerRef = useRef(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  // Bumped when the device scheme changes under the 'system' theme, so the embed re-renders in the new theme.
   const [themeKey, setThemeKey] = useState(0)
 
   useEffect(() => {
@@ -15,16 +21,12 @@ export default function TweetEmbed({ url }) {
     return () => window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange)
   }, [])
 
-  // The tweet id comes from the URL during render. An invalid URL is shown as an error below, so no effect sets state for it.
-  const tweetId = url ? (url.match(/status\/(\d+)/)?.[1] ?? null) : null
-  const invalidUrl = Boolean(url) && !tweetId
+  const tweetId = url.slice(url.lastIndexOf('/') + 1)
 
   useEffect(() => {
-    if (!url || !tweetId) return
-
+    const container = containerRef.current
     let isMounted = true
 
-    // Load Twitter widget script if not already loaded
     if (!window.twttr) {
       const script = document.createElement('script')
       script.src = 'https://platform.twitter.com/widgets.js'
@@ -46,12 +48,12 @@ export default function TweetEmbed({ url }) {
     }
 
     function renderTweet(id) {
-      if (containerRef.current && isMounted) {
-        containerRef.current.innerHTML = ''
+      if (container && isMounted) {
+        container.innerHTML = ''
 
         window.twttr.widgets.createTweet(
           id,
-          containerRef.current,
+          container,
           {
             theme: resolvedTheme(),
             conversation: 'none',
@@ -78,22 +80,16 @@ export default function TweetEmbed({ url }) {
       }
     }
 
-    // Cleanup function
     return () => {
       isMounted = false
-      if (containerRef.current) {
-        containerRef.current.innerHTML = ''
-      }
+      if (container) container.innerHTML = ''
     }
-  }, [url, tweetId, themeKey])
+  }, [tweetId, themeKey])
 
-  if (!url) return null
-
-  const shownError = invalidUrl ? 'Invalid tweet URL' : error
-  if (shownError) {
+  if (error) {
     return (
       <div className="tweet-embed-error">
-        <p>{shownError}</p>
+        <p>{error}</p>
         <a className="tweet-embed-link" href={url} target="_blank" rel="noopener noreferrer">
           View tweet on X/Twitter
         </a>

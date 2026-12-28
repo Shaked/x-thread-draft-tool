@@ -14,7 +14,7 @@ import { del as idbDel } from 'idb-keyval'
 import { openBytes, postImageInfo } from '../../src/utils/sealedBox.js'
 import { fileIdOf } from '../../src/utils/lockedImages.js'
 import { swapDraft } from '../../src/utils/lockDraft.js'
-import { PRIV, MARK, MARK_HE, store, deleted, db, carol, key, call, allTables, draftState, plainDraftWithHistory, history, openedHistory, plainOf, lockUpload, useLockDraftSetup } from './helpers/lock-draft.js'
+import { PRIV, MARK, MARK_HE, store, deleted, db, carol, key, call, ageRevisions, allTables, draftState, plainDraftWithHistory, history, openedHistory, plainOf, lockUpload, useLockDraftSetup } from './helpers/lock-draft.js'
 
 useLockDraftSetup()
 
@@ -93,6 +93,27 @@ describe('lock an existing draft (#400)', () => {
     expect(Buffer.from(store.get(plainUrl.slice(PRIV.length)).body).subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     const { rows } = await db.pg.query("select count(*)::int as n from draft_post_versions where draft_id = $1 and body ? 'sealed'", [id])
     expect(rows[0].n).toBe(0)
+  })
+
+  it('can unlock and restore an older revision after a legacy link was cleared', async () => {
+    const link = 'https://x.com/author/status/123?s=20'
+    const post = { id: 'a', text: 'old', images: [], embeddedTweet: link }
+    const { id } = await db.insertDraft(carol.id, { title: 'Archive', posts: [post] })
+    await ageRevisions(id)
+    const cleared = await call(`/drafts/${id}`, { method: 'PATCH', body: { posts: [{ ...post, text: 'new', embeddedTweet: null }] } })
+    expect(cleared.status).toBe(200)
+    const before = await history(id)
+    const old = before.find(item => item.posts[0].embeddedTweet === link)
+    expect(old).toBeDefined()
+    await swapDraft(id, true, key)
+    const unlocked = await swapDraft(id, false, key)
+    expect(unlocked.posts[0].embeddedTweet).toBeNull()
+    expect(plainOf(await history(id))).toEqual(plainOf(before))
+    const restored = await call(`/drafts/${id}/revisions/${old.seq}/restore`, { method: 'POST', body: {} })
+    expect(restored.status).toBe(200)
+    expect((await restored.json()).draft.posts[0]).toMatchObject(post)
+    await swapDraft(id, true, key)
+    expect((await swapDraft(id, false, key)).posts[0].embeddedTweet).toBe(link)
   })
 
   it('a draft with no history: locking it leaves no revision row (the trigger writes nothing in rewrite mode)', async () => {

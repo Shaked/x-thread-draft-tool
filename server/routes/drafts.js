@@ -49,18 +49,30 @@ export function validTitle(title) {
 }
 
 const POST_KEYS = new Set(['id', 'text', 'images', 'embeddedTweet'])
-// Drafts made by MCP create_thread_from_text before #677 store the splitter's `chars` count in every post, and clients send
-// posts back as loaded. It is accepted and dropped, so the draft keeps working; it is not part of the post (nothing reads it).
 
-/** The one post parser of a plain draft: title-free shape of every post. Returns new posts; the body is never changed. */
+function checkEmbed(value) {
+  if (value !== null && !isTweetUrl(value)) {
+    throw new HttpError(400, 'embeddedTweet must be null or a tweet link like https://x.com/name/status/123')
+  }
+}
+
 export function validPosts(posts) {
+  const checked = storedPosts(posts)
+  for (const post of checked) {
+    if (typeof post.embeddedTweet !== 'string') continue
+    if (!post.embeddedTweet.trim()) post.embeddedTweet = null
+    checkEmbed(post.embeddedTweet)
+  }
+  return checked
+}
+
+export function storedPosts(posts) {
   if (!Array.isArray(posts)) throw new HttpError(400, 'posts must be an array')
   const isPost = (post) => post !== null && typeof post === 'object' && !Array.isArray(post) && typeof post.id === 'string'
   if (!posts.every(isPost)) throw new HttpError(400, 'each post must be an object with a string id')
   const checked = posts.map((post) => {
-    const { chars, ...rest } = post // legacy `chars` is dropped from the copy
+    const { chars, ...rest } = post
     void chars
-    // Any other key would be stored as it is, outside what a later step seals (and what the leak scan covers).
     if (Object.keys(rest).some((key) => !POST_KEYS.has(key))) throw new HttpError(400, 'unknown post field: a post has id, text, images and embeddedTweet')
     if (rest.text !== undefined && (typeof rest.text !== 'string' || rest.text.length > 4000)) throw new HttpError(400, 'text must be a string of at most 4000 characters')
     if (rest.embeddedTweet !== undefined && rest.embeddedTweet !== null && typeof rest.embeddedTweet !== 'string') throw new HttpError(400, 'embeddedTweet must be a string or null')
@@ -629,9 +641,7 @@ async function patchPostText({ request, params }) {
     throw new HttpError(400, 'text must be a string of at most 4000 characters')
   }
   notSealedLooking(body.text)
-  if (keys.includes('embeddedTweet') && body.embeddedTweet !== null && !isTweetUrl(body.embeddedTweet)) {
-    throw new HttpError(400, 'embeddedTweet must be null or a tweet link like https://x.com/name/status/123')
-  }
+  if (keys.includes('embeddedTweet')) checkEmbed(body.embeddedTweet)
   if (!isUuid(params.id)) throw notFound()
   const tag = tagOf(ifMatchOf(request))
   const lockedRow = await lockedRowFor(session, params.id)

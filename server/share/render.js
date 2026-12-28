@@ -3,6 +3,7 @@
 //
 // Types are documented with JSDoc typedefs below.
 
+import { isTweetUrl } from '../tweet-url.js'
 import { X_CSS, X_VARS_DARK } from './x-css.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -119,7 +120,7 @@ export function renderMarkdown(title, posts) {
       md += '\n'
     }
 
-    if (post.embeddedTweet) md += `> Embedded tweet: ${post.embeddedTweet}\n\n`
+    if (isTweetUrl(post.embeddedTweet)) md += `> Embedded tweet: ${post.embeddedTweet}\n\n`
   })
 
   return md
@@ -163,8 +164,7 @@ function formatDate(d) {
 }
 
 export function tweetIdFrom(url) {
-  const m = url.match(/status\/(\d+)/)
-  return m ? m[1] : null
+  return isTweetUrl(url) ? url.slice(url.lastIndexOf('/') + 1) : null
 }
 
 export function renderImages(images) {
@@ -186,11 +186,8 @@ export function renderImages(images) {
 
 export function renderEmbed(url) {
   if (!httpsUrl(url)) return ''
+  if (!isTweetUrl(url)) return '<div class="x-embed x-embed-fallback">Embedded post unavailable</div>'
   const safeUrl = htmlEscape(url)
-  const id = tweetIdFrom(url)
-  if (!id) {
-    return `<div class="x-embed x-embed-fallback"><a class="x-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a></div>`
-  }
   return (
     `<div class="x-embed">` +
     `<blockquote class="twitter-tweet" data-theme="dark" data-conversation="none" data-dnt="true">` +
@@ -260,7 +257,7 @@ export function renderHtml(payload, { viewNotice = false } = {}) {
   const dateStr = formatDate(created)
   const avatarMarkup = avatarHtml(authorName, payload.author_avatar)
 
-  const hasEmbed = posts.some((p) => !!httpsUrl(p.embeddedTweet))
+  const hasEmbed = posts.some((p) => isTweetUrl(p.embeddedTweet))
 
   const postsHtml = posts
     .map((post, i) => {

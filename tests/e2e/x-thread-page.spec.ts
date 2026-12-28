@@ -122,7 +122,7 @@ test.describe('X-thread rendered page', () => {
     expect(widgetSrc).toBe(1)
   })
 
-  test('falls back to a plain link when an embed URL has no status id', async ({ page }) => {
+  test('shows a non-interactive fallback for an invalid stored embed', async ({ page }) => {
     await loadThread(
       page,
       payload({
@@ -130,6 +130,7 @@ test.describe('X-thread rendered page', () => {
       })
     )
     await expect(page.locator('.x-embed-fallback')).toHaveCount(1)
+    await expect(page.locator('.x-embed-fallback a, script[src*="platform.twitter.com/widgets.js"]')).toHaveCount(0)
     await expect(page.locator('blockquote.twitter-tweet')).toHaveCount(0)
   })
 

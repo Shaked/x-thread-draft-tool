@@ -144,6 +144,10 @@ Counts only, for your own drafts: `rows`, `plain`, `current` (sealed with your c
 
 ### Drafts
 
+For an embedded post, send `https://x.com/name/status/123` or `https://twitter.com/name/status/123`. Use a handle of up to 15 letters, digits or underscores and a numeric status ID. Omit query strings and fragments. Send `null` to clear it. Full draft writes also treat blank strings as empty and reject any other invalid address before saving the draft. Single-post edits require a link or `null`.
+
+The draft parser accepts a legacy `chars` count from earlier `create_thread_from_text` output and discards it from the copy it saves. Only `id`, `text`, `images` and `embeddedTweet` belong on a post. Rejecting extra fields keeps unrecognized user text out of storage. If an older draft contains an unsupported address, omit that field on an update to keep the stored value until the writer replaces or clears it. Lock conversions and revision restores check the stored post structure and preserve older addresses. Readers still refuse to open them.
+
 Draft text is stored encrypted with a server key where the environment has one (#389): titles, post texts and embedded tweets. Every answer is plain text as before, so a client changes nothing; a value in the `xenc1:` form is never sent and a plain one that looks like it is refused (400).
 
 ```bash

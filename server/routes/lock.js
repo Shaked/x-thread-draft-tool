@@ -13,7 +13,7 @@ import { deleteBlobUrls, listBlobPrefix } from '../blob.js'
 import { logError } from '../log-error.js'
 import { PUBLISHED_ERROR } from './draft-edits.js'
 import { encryptionModeSql, flagJoin } from '../admin/flag-sql.js'
-import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, validPosts, validTitle } from './drafts.js'
+import { COLUMNS, etagHeaders, ifMatchOf, isUuid, notFound, staleResponse, tagOf, usedImageUrls, storedPosts, validTitle } from './drafts.js'
 
 const MAX_BODY = 4_000_000 // Vercel's request body limit is 4.5 MB
 const INCOMPLETE = 'Done. Some old image copies of this draft may remain; lock or unlock again to clear them.'
@@ -112,8 +112,8 @@ function checkedUpload(body, lock) {
     throw new HttpError(400, 'Send title, posts, titles and versions.')
   }
   const title = lock ? lockedTitle(body.title ?? null) : validTitle(body.title)
-  const post = (one) => (lock ? lockedPosts([one])[0] : validPosts([one])[0])
-  const posts = lock ? lockedPosts(body.posts).map((one) => ({ images: [], ...one })) : validPosts(body.posts)
+  const post = (one) => (lock ? lockedPosts([one])[0] : storedPosts([one])[0])
+  const posts = lock ? lockedPosts(body.posts).map((one) => ({ images: [], ...one })) : storedPosts(body.posts)
   const seqOf = (seq) => {
     if (!Number.isInteger(seq) || seq < 0) throw new HttpError(400, 'seq must be a whole number')
     return seq
