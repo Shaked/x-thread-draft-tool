@@ -128,6 +128,27 @@ describe('view as shows counts only (#385)', () => {
     expect((await db.pg.query('select count(*)::int as n from draft_marks')).rows[0].n).toBe(0)
   })
 
+  it('refuses every marker route in view-as and leaves the owner’s marker intact', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const body = { label: MARK, ask: 'Preserve the opening' }
+    const created = await route(apiRequest('/api/mark-kinds', { method: 'POST', body, cookie: aliceCookie }))
+    expect(created.status).toBe(201)
+    const { marker } = await created.json()
+    const paths = ROUTES.filter((r) => r.path.startsWith('/mark-kinds'))
+    expect(paths.length).toBeGreaterThanOrEqual(5)
+    for (const { method, path } of paths) {
+      const url = path.replace(/:\w+/, marker.id)
+      const data = method === 'GET' ? undefined : { label: 'Other', ask: 'Changed' }
+      const answer = await route(apiRequest(`/api${url}`, { method, body: data, cookie: viewing, headers: { 'x-xt-admin': '1' } }))
+      expect(answer.status, method + ' ' + url).toBe(403)
+      const error = await answer.text()
+      expect(error).toContain('Viewing as')
+      expect(error).not.toMatch(LEAK)
+    }
+    const owner = await (await call('GET', '/mark-kinds', aliceCookie, {})).json()
+    expect(owner.markers).toEqual([marker])
+  })
+
   it('the writing rules routes answer 403 to a view-as caller, and a write changes nothing (#1053 Task 3)', async () => {
     await db.pg.query("insert into feature_flags (name, audience, value) values ('writing_rules', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
     const read = await call('GET', '/writing-rules', viewing)

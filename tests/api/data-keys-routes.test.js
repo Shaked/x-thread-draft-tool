@@ -215,7 +215,7 @@ describe('the 400 rules (new plain values)', () => {
         expect({ extra, status: got.status }).toEqual({ extra, status: 400 })
       }
     }
-    const created = await bodyOf(await call('POST', '/drafts', { posts: [{ id: 'a', text: 'x'.repeat(4000), images: [], embeddedTweet: 'https://x.test/1' }, { id: 'b', text: 'y' }] }))
+    const created = await bodyOf(await call('POST', '/drafts', { posts: [{ id: 'a', text: 'x'.repeat(4000), images: [], embeddedTweet: 'https://x.com/author/status/1' }, { id: 'b', text: 'y' }] }))
     expect(created.status).toBe(201)
     expect((await call('PATCH', `/drafts/${draft.id}`, { posts: [{ id: 'p1', text: 'edited' }] })).status).toBe(200)
   })
@@ -277,7 +277,7 @@ describe('writes stay plain, the cutover marker and the gate', () => {
   it('a stored fingerprint that does not match the master: writes fail closed (503), no key row, no cutover; look-alikes still read plain', async () => {
     process.env.DRAFT_MASTER_KEY_1 = MASTER
     await db.pg.query(`insert into data_key_masters (master_no, fingerprint) values (1, '71afb2f9bedc6b3b')`) // not the test master's fingerprint
-    const made = await bodyOf(await call('POST', '/drafts', { title: 'Plain title', posts: [{ id: 'a', text: 'Plain text', images: [], embeddedTweet: 'https://x.test/2' }] }))
+    const made = await bodyOf(await call('POST', '/drafts', { title: 'Plain title', posts: [{ id: 'a', text: 'Plain text', images: [], embeddedTweet: 'https://twitter.com/author/status/2' }] }))
     expect(made.status).toBe(503)
     expect(made.text).not.toContain('Plain')
     expect((await db.pg.query('select count(*)::int as n from drafts')).rows[0].n).toBe(0)

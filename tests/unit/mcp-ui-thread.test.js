@@ -3,6 +3,7 @@
 // (rule 9). The Playwright check of the same view is in tests/e2e/mcp-thread-view.spec.ts.
 import './helpers/page-globals.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { isTweetUrl } from '../../server/tweet-url.js'
 import { bridge, changesFrom, clampInset, headerNode, linksIn, renderChanges, renderThread, safeImage, threadFrom, tweetFrom, underEditorBase } from '../../server/mcp/ui/client.js'
 import { readUiResource, uiResourceUri } from '../../server/mcp/ui/index.js'
 
@@ -203,11 +204,15 @@ describe('draft text is plain text (rule 9)', () => {
 
   it('a tweet URL with markup in it is not a card: no element is made from it', () => {
     const card = tweetFrom('https://x.com/a"><img src=x onerror=alert(1)>/status/1')
-    expect(card.label.includes('<img')).toBe(false)
+    expect(card).toBeNull()
     expect(tweetFrom('javascript:alert(1)')).toBeNull()
   })
 
-  it('embedded tweets show a card with an Open on X button only for https', () => {
+  it.each(['https://x.com/a/status/123', 'https://twitter.com/abc_2/status/999', 'https://x.com/nobody', 'https://other.example/a/status/1', 'https://x.com/a/status/123?from=here', 'https://x.com/a/status/1#y', 'https://x.com/1234567890123456/status/1', 'http://x.com/a/status/1'])('uses the draft embed rule for %s in the standalone card', (url) => {
+    expect(Boolean(tweetFrom(url))).toBe(isTweetUrl(url))
+  })
+
+  it('embedded tweets show a card with an Open on X button only for a post link', () => {
     const open = vi.fn(() => Promise.resolve())
     const root = render({ title: 'T', saved: true, posts: [{ text: 'a', embeddedTweet: 'https://x.com/jack/status/20' }] }, open)
     expect(root.querySelector('section p').textContent).toBe('@jack / status 20')

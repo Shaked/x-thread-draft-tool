@@ -39,7 +39,7 @@ const POSTS = {
       id: { type: 'string' },
       text: { type: 'string', maxLength: 4000 },
       images: { type: 'array', maxItems: 4, items: { type: 'object', properties: { url: { type: 'string' } } } },
-      embeddedTweet: { type: ['string', 'null'] }
+      embeddedTweet: { type: ['string', 'null'], description: 'https://x.com/name/status/123 or https://twitter.com/name/status/123 without query or fragment, or null to clear.' }
     }
   }
 }

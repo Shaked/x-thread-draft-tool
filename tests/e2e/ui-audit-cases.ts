@@ -96,12 +96,11 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
       }
     ]
   },
-  // A post whose embedded link is not a tweet: the editor shows the tweet error (the link is the only text link in it).
   {
     name: 'editor-embed-error',
     path: '/draft/:first',
     wait: '.tweet-embed-error',
-    drafts: [{ title: 'Embed audit', posts: [{ id: 'b1', text: 'Post with a link that is not a tweet', images: [], embeddedTweet: 'https://x.com/nobody' }] }]
+    drafts: [{ title: 'Embed audit', posts: [{ id: 'b1', text: 'Post with an unavailable embed', images: [], embeddedTweet: 'https://x.com/nobody/status/123' }] }]
   },
   // The real Rare UI components (feature flag "Components", #406): the theme selector in the open menu, with the
   // purple look and with the Rare UI look; Delete draft in the list, with both looks.
@@ -321,6 +320,10 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
     expect(res.ok()).toBeTruthy()
     firstDraftId ||= ((await res.json()) as { draft: { id: string } }).draft.id
   }
+  await context.route('https://platform.twitter.com/widgets.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: 'window.twttr = { widgets: { createTweet: async () => null } }'
+  }))
   const page = await context.newPage()
   await page.addInitScript((value) => localStorage.setItem('xt-theme', value), c.theme)
   if (extra.skin) await page.addInitScript((value) => localStorage.setItem('xt-skin', value), extra.skin)

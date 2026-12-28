@@ -28,7 +28,10 @@ const OWNER_ONLY_ANSWERS = ['error: stale If-Match (alice REST, owner 412)', 'er
 
 const EN = `LEAKMARK-${randomTag()}`
 const HE = `סימון-${randomTag()}`
-const leaksIn = scanFor(EN, HE)
+const markerLabel = `MK_${randomTag()}`
+const markerAsk = `הוראה-${randomTag()}`
+const retainedNote = `שמירה-${randomTag()}`
+const leaksIn = scanFor(EN, HE, markerLabel, markerAsk, retainedNote)
 
 // #393: the private-drafts key record. Its own marker, in each wrap and the salt (letters and digits only, so the server accepts it).
 // Only its owner's own answers may hold it: the owner's PUT and GET are the one allowed place. Nobody else's answer, no log line.
@@ -41,6 +44,8 @@ const keyLeaksIn = scanFor(KEY_MARK)
 let markParams = null
 let markParamsDone = []
 let markId
+let savedKind
+let clearedId
 let ruleId
 let ruleCheckBody
 
@@ -140,13 +145,12 @@ beforeAll(async () => {
   aliceMcp = await mcpTokenFor(alice, 'xtc_leak_scan_alice')
   bobMcp = await mcpTokenFor(world.bob, 'xtc_leak_scan_bob')
 
-  // Alice: two drafts over REST. Each field starts with a marker; the embedded tweet URL carries the English one.
   const post = (id, text, embeddedTweet = null) => ({ id, text, images: [], embeddedTweet })
   const created = await rest('alice REST create', {
     method: 'POST',
     path: '/drafts',
     cookie: aliceCookie,
-    body: { title: `${EN} English title`, posts: [post('p1', `${EN} English post`, `https://x.com/fake_user/status/${EN}`)] }
+    body: { title: `${EN} English title`, posts: [post('p1', `${EN} English post`, `https://x.com/${EN.slice(-8)}/status/123`)] }
   })
   draftEn = (await created.json()).draft
   const createdHe = await rest('alice REST create (Hebrew)', {
@@ -165,9 +169,14 @@ beforeAll(async () => {
   await rest('alice REST share', { method: 'POST', path: `/drafts/${draftEn.id}/share-tokens`, cookie: aliceCookie, body: {} })
   await rest('alice REST export', { path: `/drafts/${draftEn.id}/export?format=text`, cookie: aliceCookie })
 
-  // Draft marks (Task 2): a mark with the English marker as its quote and the Hebrew one in its note, written, changed and read while
-  // sealing is on. The quote and the note are draft text: no table, log line, query parameter or other caller's answer may hold them.
+  await db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
   markParams = []
+  const kindAnswer = await rest('alice custom create', { method: 'POST', path: '/mark-kinds', cookie: aliceCookie, body: { label: markerLabel, ask: markerAsk } })
+  savedKind = (await kindAnswer.json()).marker.id
+  await rest('alice custom list', { path: '/mark-kinds', cookie: aliceCookie })
+  const custom = await rest('alice custom apply', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: savedKind, note: retainedNote } })
+  clearedId = (await custom.json()).mark.id
+  await rest('alice custom clear', { method: 'POST', path: `/drafts/${draftEn.id}/marks/resolve`, cookie: aliceCookie, body: { ids: [clearedId] } })
   const mark = await rest('alice REST mark create', { method: 'POST', path: `/drafts/${draftEn.id}/marks`, cookie: aliceCookie, body: { post_id: 'p1', start: 0, end: EN.length, quote: EN, kind: 'note', note: `${HE} הערה` } })
   markId = (await mark.json()).mark.id
   await rest('alice REST mark change', { method: 'PATCH', path: `/drafts/${draftEn.id}/marks/${markId}`, cookie: aliceCookie, body: { note: `${EN} changed` } })
@@ -232,6 +241,12 @@ beforeAll(async () => {
   // Admin "view as": start (website only), the list under view-as (both halves of the published filter), one draft
   // (refused by design), and a stale PATCH under view-as. Only the owner's own request gets a 412.
   const viewAsCookie = await startViewAs(world)
+  await rest('bob own custom list', { path: '/mark-kinds', cookie: bobCookie })
+  await rest('bob own custom scan', { path: '/mark-kinds/suggest', method: 'POST', cookie: bobCookie, body: {} })
+  await rest('bob custom edit', { method: 'PATCH', path: `/mark-kinds/${savedKind}`, cookie: bobCookie, body: { label: 'Other user' } })
+  await rest('admin own cookie: custom list', { path: '/mark-kinds', cookie: adminCookie, headers: ADMIN_WEB })
+  await rest('admin view-as: custom list', { path: '/mark-kinds', cookie: viewAsCookie, headers: ADMIN_WEB })
+  await rest('admin view-as: custom scan', { method: 'POST', path: '/mark-kinds/suggest', cookie: viewAsCookie, headers: ADMIN_WEB, body: {} })
   for (const published of ['false', 'true']) {
     await rest(`admin REST GET /drafts (view as, published=${published})`, { path: `/drafts?published=${published}`, cookie: viewAsCookie, headers: ADMIN_WEB })
   }
@@ -338,6 +353,24 @@ describe('plaintext leak scan (issue #384)', () => {
     const others = seen.filter(([where]) => /^(bob REST mark|admin view-as: marks|admin own cookie: marks)/.test(where))
     expect(others).toHaveLength(6)
     expect(leaksIn(others)).toEqual([])
+  })
+
+  it('seals the marker definition and the retained note and isolates them from other accounts and view-as', async () => {
+    const custom = seen.filter(([name]) => name.includes('custom '))
+    const owner = custom.filter(([name]) => name.startsWith('alice '))
+    expect(owner.map(([, answer]) => statusOf(answer))).toEqual([201, 200, 201, 200])
+    expect(owner[1][1]).toContain(markerLabel)
+    expect(owner[1][1]).toContain(markerAsk)
+    expect(owner[2][1]).toContain(retainedNote)
+    const others = custom.filter(([name]) => !name.startsWith('alice '))
+    expect(others.map(([, answer]) => statusOf(answer))).toEqual([200, 200, 404, 200, 403, 403])
+    expect(leaksIn(others)).toEqual([])
+    const { rows: kinds } = await db.pg.query('select body from custom_mark_kinds where id = $1', [savedKind.slice('custom:'.length)])
+    const { rows: history } = await db.pg.query('select note from mark_history where id = $1', [clearedId])
+    expect(kinds).toHaveLength(1)
+    expect(history).toHaveLength(1)
+    expect(looksSealed(kinds[0].body)).toBe(true)
+    expect(looksSealed(history[0].note)).toBe(true)
   })
 
   it('the mark is stored sealed and reads back plain to its owner (a control), and no query parameter of the mark calls holds a piece of a marker', async () => {

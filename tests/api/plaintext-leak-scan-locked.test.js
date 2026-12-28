@@ -79,7 +79,7 @@ async function lockedCalls(viewAsCookie) {
       locked: true,
       id,
       title: await sealJson(carolKey.pub, titleInfo(id), `${LOCK_MARK} title`),
-      posts: [await sealedPost('l1', `${LOCK_MARK} one`, `https://x.com/fake_user/status/${LOCK_MARK}`), await sealedPost('l2', `${LOCK_HE} שתיים`), await sealedPost('l3', `${LOCK_MARK} three`)]
+      posts: [await sealedPost('l1', `${LOCK_MARK} one`, `https://x.com/${LOCK_MARK.slice(-8)}/status/123`), await sealedPost('l2', `${LOCK_HE} שתיים`), await sealedPost('l3', `${LOCK_MARK} three`)]
     }
   })
   lockedDraft = (await created.json()).draft
@@ -131,7 +131,7 @@ async function sealedWriteCalls(token) {
     method: 'POST',
     path: '/drafts',
     headers: token,
-    body: { locked: true, title: `${LOCK_MARK} token title`, posts: [{ id: 't1', text: `${LOCK_HE} token create`, embeddedTweet: `https://x.com/fake_user/status/${LOCK_MARK}` }, { id: 't2', text: `${LOCK_MARK} two` }] }
+    body: { locked: true, title: `${LOCK_MARK} token title`, posts: [{ id: 't1', text: `${LOCK_HE} token create`, embeddedTweet: `https://x.com/${LOCK_MARK.slice(-8)}/status/123` }, { id: 't2', text: `${LOCK_MARK} two` }] }
   })
   const id = (await created.json()).draft.id
   sealedDrafts.push(id)
@@ -180,7 +180,7 @@ async function swapCalls() {
   })
   const bytesOf = (url) => putBlob.mock.calls.find(([pathname]) => url === `${SWAP_STORE}${pathname}`)?.[1]
   try {
-    const created = await rest('swap carol create', { method: 'POST', path: '/drafts', cookie, body: { title: `${SWAP_MARK} title`, posts: [{ id: 's1', text: `${SWAP_MARK} one`, embeddedTweet: `https://x.com/fake_user/status/${SWAP_MARK}` }, { id: 's2', text: `${SWAP_HE} two` }] } })
+    const created = await rest('swap carol create', { method: 'POST', path: '/drafts', cookie, body: { title: `${SWAP_MARK} title`, posts: [{ id: 's1', text: `${SWAP_MARK} one`, embeddedTweet: `https://x.com/${SWAP_MARK.slice(-8)}/status/123` }, { id: 's2', text: `${SWAP_HE} two` }] } })
     swapDraftId = (await created.json()).draft.id
     const path = `/drafts/${swapDraftId}`
     const up = await rest('swap carol image', { method: 'POST', path: `/images?draftId=${swapDraftId}`, cookie, headers: { 'content-type': 'image/png' }, body: makePng([pngChunk('IDAT', [...Buffer.from(SWAP_MARK)])]) })

@@ -150,12 +150,9 @@ export function clampInset(value) {
   return Number.isFinite(n) && n >= 0 && n <= 96 ? Math.round(n) : null
 }
 
-/** An embedded tweet's link and its "@handle / status id" label; null when the URL is not https. */
 export function tweetFrom(url) {
-  const safe = safeUrl(url, null)
-  if (!safe) return null
-  const match = new URL(safe).pathname.match(/^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)/)
-  return { href: safe, label: match ? '@' + match[1] + ' / status ' + match[2] : safe }
+  const match = typeof url === 'string' && url.match(/^https:\/\/(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d+)$/)
+  return match ? { href: url, label: '@' + match[1] + ' / status ' + match[2] } : null
 }
 
 /** The https links written in a post's text, each once. */

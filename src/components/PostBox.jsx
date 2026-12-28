@@ -7,6 +7,8 @@ import Count from '../ui/Count'
 import IconButton from '../ui/IconButton'
 import { useViewAs, viewAsReason } from '../utils/viewAs'
 import Input from '../ui/Input'
+import Field from '../ui/Field'
+import { isTweetUrl } from '../../server/tweet-url.js'
 import LoadBoundary from '../ui/LoadBoundary'
 import { xLength } from '../utils/xLength.js'
 import { detectRTL } from '../utils/textDir.js'
@@ -458,18 +460,27 @@ function MarkTextButton({ post, index, textareaRef }) {
   )
 }
 
-// The tweet URL input shown when the embed button is on. Split out of PostBox for the lint complexity limit.
 function EmbedInput({ readOnly, show, value, onChange }) {
   if (readOnly || !show) return null
+  return <EmbedField value={typeof value === 'string' ? value : ''} onChange={onChange} />
+}
+
+function EmbedField({ value, onChange }) {
+  const [pending, setPending] = useState(null)
+  const edit = (raw) => {
+    const url = raw.trim()
+    if (url && !isTweetUrl(url)) {
+      setPending(raw)
+      return
+    }
+    setPending(null)
+    onChange(url || null)
+  }
   return (
     <div className="embed-input">
-      <Input
-        value={value}
-        onChange={onChange}
-        placeholder="Paste tweet URL to embed..."
-        ariaLabel="Tweet URL"
-        autoFocus
-      />
+      <Field label="Tweet URL" error={pending === null ? null : 'Use https://x.com/name/status/123 or the same path on twitter.com.'}>
+        <Input value={pending ?? value} onChange={edit} placeholder="https://x.com/name/status/123" autoFocus />
+      </Field>
     </div>
   )
 }
