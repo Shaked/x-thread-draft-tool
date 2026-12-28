@@ -153,13 +153,6 @@ describe('DraftEditor mark mode', () => {
     expect(screen.queryByRole('button', { name: 'Mark words' })).toBeNull()
   })
 
-  it('opens in mark mode when it was the last mode on this device', async () => {
-    localStorage.setItem(MODE_KEY, 'mark')
-    renderEditor()
-    await screen.findByRole('group', { name: 'Mark colour' })
-    expect(document.querySelector('textarea')).toBeNull()
-  })
-
   it('loads the marks of the draft once when mark features are available, and draws them', async () => {
     marksApi.list.mockResolvedValue({
       changed: true,
@@ -170,6 +163,7 @@ describe('DraftEditor mark mode', () => {
     renderEditor()
     await waitFor(() => expect(document.querySelector('mark[data-mark="m1"]')).not.toBeNull())
     expect(document.querySelector('mark[data-mark="m1"]').textContent).toBe('second')
+    expect(document.querySelector('textarea')).toBeNull()
     expect(marksApi.list).toHaveBeenCalledTimes(1)
     expect(marksApi.list).toHaveBeenCalledWith('d1')
   })

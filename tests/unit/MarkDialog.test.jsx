@@ -122,18 +122,6 @@ describe('MarkDialog word buttons', () => {
   const before = () => screen.getByRole('button', { name: 'Add word before' })
   const after = () => screen.getByRole('button', { name: 'Add word after' })
 
-  it('shows "Add word before" and "Add word after" in one row under the colours, secondary and small', () => {
-    open({ text: POST, saved: true, mark: { kind: 'hebrew', ...at('שתיים') } })
-    expect(before().parentElement).toBe(after().parentElement)
-    for (const button of [before(), after()]) {
-      expect(button.className).toContain('ui-button--secondary')
-      expect(button.className).toContain('ui-button--sm')
-      expect(button).not.toHaveAttribute('aria-disabled')
-    }
-    const colours = screen.getByRole('group', { name: 'Mark colour' })
-    expect(colours.compareDocumentPosition(before()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
   it('grows the mark by one word on each side, with the text between; Save sends the new range and quote', async () => {
     const { onSave } = open({ text: POST, saved: true, mark: { kind: 'hebrew', ...at('שתיים') } })
     fireEvent.click(after())

@@ -48,6 +48,7 @@ describe('the admin pages by caller', () => {
     for (const name of ['signed out', 'normal user']) {
       it(`${page} as ${name} lands where an unknown path lands`, async () => {
         const unknown = await visit('/zz-no-such-page', CALLERS[name])
+        expect(unknown).toBe('/')
         cleanup()
         expect(await visit(url, CALLERS[name])).toBe(unknown)
         expect(screen.queryByRole('navigation', { name: 'Admin pages' })).toBeNull()

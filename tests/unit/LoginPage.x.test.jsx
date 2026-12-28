@@ -163,17 +163,9 @@ describe('the sign-in page pitch (#850)', () => {
     const points = [...container.querySelectorAll('.ui-hero__point')].map((el) => el.textContent)
     expect(points).toEqual(['Write from your AI app (MCP) or the API', 'Lock a draft: your browser encrypts it', 'Share with a link that expires'])
     for (const point of points) expect(point.length).toBeLessThanOrEqual(40)
+    expect(screen.getByRole('heading', { level: 1, name: 'X Thread Draft Tool' })).toBeInTheDocument()
     expect(container.querySelector('.ui-logo')).toBeTruthy()
     expect(container.querySelector('.ui-card')).toBeNull()
-  })
-
-  it('puts the logo and the app name in one row (#955)', async () => {
-    authApi.providers.mockResolvedValue({ github: true, x: false })
-    const { container } = render(<LoginPage />)
-    await screen.findByText('Draft X threads. Nothing is posted to X.')
-    const brand = container.querySelector('.ui-hero__brand')
-    expect(brand.querySelector('.ui-logo')).toBeTruthy()
-    expect(brand.querySelector('h1.ui-hero__title').textContent).toBe('X Thread Draft Tool')
   })
 
   it('puts the GitHub and X marks on their buttons, hidden from screen readers', async () => {

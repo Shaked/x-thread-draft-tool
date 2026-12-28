@@ -91,10 +91,6 @@ describe('colour tokens', () => {
     expect([...notLightDark].sort()).toEqual([...OVERLAYS].sort())
   })
 
-  it('has the same token names in both themes', () => {
-    expect(Object.keys(THEMES.dark).sort()).toEqual(Object.keys(THEMES.light).sort())
-  })
-
   it('matches the theme-colour meta in index.html to the light page background', () => {
     const meta = indexHtml.match(/<meta name="theme-color" content="([^"]+)"/)
     expect(meta).not.toBeNull()

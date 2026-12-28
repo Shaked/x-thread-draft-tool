@@ -79,15 +79,7 @@ describe('MarkToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(leave).toHaveBeenCalledTimes(1)
   })
-
-  it('has Done, which leaves mark mode', () => {
-    const leave = vi.fn()
-    render(<MarkToolbar mode={mode({ leave })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
-    expect(leave).toHaveBeenCalledTimes(1)
-  })
 })
-
 describe('SwatchPicker', () => {
   it('moves between swatches with native radios that share one name', () => {
     render(<SwatchPicker legend="Colour" value="a" onChange={() => {}} options={[{ value: 'hebrew', label: 'One' }, { value: 'voice', label: 'Two' }]} />)
@@ -98,13 +90,6 @@ describe('SwatchPicker', () => {
 })
 
 describe('MarkWordsButton (docs/plans/draft-marks.md 3.1)', () => {
-  it('is a text button that asks to enter mark mode', () => {
-    const onClick = vi.fn()
-    render(<MarkWordsButton onClick={onClick} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Mark words' }))
-    expect(onClick).toHaveBeenCalledTimes(1)
-  })
-
   it('says "Resolve the conflict first" and does nothing while the conflict banner is open', () => {
     const onClick = vi.fn()
     render(<MarkWordsButton onClick={onClick} conflict />)

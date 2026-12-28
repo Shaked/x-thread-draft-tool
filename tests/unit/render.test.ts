@@ -133,7 +133,6 @@ describe('renderText', () => {
   it('escapes HTML before linkifying so injected tags do not survive', () => {
     const out = renderText('<img src=x>')
     expect(out).toBe('&lt;img src=x&gt;')
-    expect(out).not.toContain('<img')
   })
 
   it('renders newlines as <br>', () => {

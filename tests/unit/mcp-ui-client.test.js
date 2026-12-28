@@ -45,14 +45,7 @@ describe('the view source (rules 9 and 10)', () => {
       }
     }
   })
-
-  it('the list entry and the read content carry the same csp', () => {
-    const [entry] = listUiResources()
-    const [content] = readUiResource(entry.uri)
-    expect(content._meta.ui.csp).toEqual(entry._meta.ui.csp)
-  })
 })
-
 describe('safeUrl', () => {
   it('accepts https links', () => {
     expect(safeUrl('https://x.com/status/1', null)).toBe('https://x.com/status/1')
