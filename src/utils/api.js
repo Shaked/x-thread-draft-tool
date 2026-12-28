@@ -317,10 +317,9 @@ export const marksApi = {
     return data.mark
   },
 
-  /** Any of `{ kind, note }`, and `{ start, end, quote }` together. Answers the changed mark. */
   async update(id, markId, patch) {
     const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}`, { method: 'PATCH', body: patch })
-    return data.mark
+    return data.split_mark ? { ...data.mark, split_mark: data.split_mark } : data.mark
   },
 
   /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */

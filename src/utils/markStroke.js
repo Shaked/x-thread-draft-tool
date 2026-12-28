@@ -1,6 +1,4 @@
-// The rules of a finger stroke in mark mode (docs/plans/draft-marks-brush.md 3.3 and 3.4). Pure functions: the answer depends only on the
-// post's text, the marks drawn on it and the chosen kind, so each rule is checked in a unit test and the screen, the preview and the writes agree.
-import { wordsOf } from './markWords'
+import { wordsOf } from './markWords.js'
 
 // A mark is at most this long (the column check of 026_draft_marks.sql and the route limit).
 const MAX_LENGTH = 1000

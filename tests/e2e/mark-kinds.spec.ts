@@ -108,6 +108,35 @@ const goToDraft = async (page: Page) => {
 }
 const selectKind = (page: Page, name: string) => page.getByRole('group', { name: 'Mark colour' }).locator('.ui-swatch__option').filter({ hasText: name }).click()
 
+test('removing a Hebrew word after changing a marker keeps both parts on the original instruction', async ({ browser }) => {
+  const { context, page } = await openPage(browser, 390)
+  try {
+    const data = { label: 'פתיחה', ask: 'אל תשנה את הפתיחה', color: '#7344cc', targets: ['text'] }
+    const made = await api.post('/api/mark-kinds', { headers: adminHeaders(), data })
+    expect(made.status()).toBe(201)
+    const { marker } = await made.json()
+    await addMark(1, 'שלום לכולם, היום אני', marker.kind, 'הערה')
+    const change = await api.patch(`/api/mark-kinds/${marker.id}`, { headers: adminHeaders(), data: { color: '#ff4172', ask: 'Keep names.' } })
+    expect(change.status()).toBe(200)
+    await page.addInitScript(() => localStorage.setItem('xt-draft-mode', 'mark'))
+    await goToDraft(page)
+    await expect(page.locator('mark.mark--custom')).toHaveText('שלום לכולם, היום אני')
+    await wordSpan(page, 1, 'היום').tap()
+    await button(page, 'Remove word: היום').tap()
+    const fragments = page.locator('mark.mark--custom')
+    await expect(fragments).toHaveText(['שלום לכולם', 'אני'])
+    await page.reload()
+    await expect(fragments).toHaveText(['שלום לכולם', 'אני'])
+    const marks = await marksOn()
+    expect(marks).toHaveLength(2)
+    for (const mark of marks) {
+      expect(mark).toMatchObject({ kind: marker.kind, note: 'הערה', marker: { ask: data.ask, color: data.color, version: 1 } })
+    }
+  } finally {
+    await context.close()
+  }
+})
+
 test('create successive colours, change a slot and keep earlier instructions on the original words', async ({ browser }) => {
   const { context, page } = await openPage(browser, 1280)
   try {

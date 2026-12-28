@@ -37,6 +37,11 @@ const MARK_CONFLICT = { description: 'The draft is locked (code locked) or publi
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} For an account marker or override use the current marker.kind from GET /mark-kinds. Its immutable definition is attached to each mark.`
+const SPLIT_WORD = {
+  type: 'object', required: ['start', 'end'],
+  properties: { start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 1 } },
+  description: 'Remove one interior word. Include the exact current custom kind, start, end and quote of the original mark. Both pieces retain its revision. Returns mark and split_mark together.'
+}
 const MARK_KIND = { type: 'string', pattern: `^(${MARK_KIND_IDS.join('|')}|custom:[0-9a-f-]{36})$`, description: MARK_KIND_TEXT }
 const MARK_KINDS_OFF_RESPONSE = { description: 'Markers are not turned on for this account (code mark_kinds_off), or the caller is viewing as another user.', content: errorContent() }
 const MARKER_KEY = { type: 'string', pattern: '^custom:[0-9a-f-]{36}$' }
@@ -759,9 +764,9 @@ export const OPENAPI = {
         summary: 'Change a mark (owner only): the kind (one for the mark\'s target), the note, the options of a diagram mark, and/or the range with its quote (start, end and quote together, target text only; the quote is anchored as on POST). The target never changes. Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
         security: BEARER,
         parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { kind: MARK_KIND, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { split_word: SPLIT_WORD, kind: MARK_KIND, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
         responses: {
-          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }),
+          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' }, split_mark: { $ref: '#/components/schemas/Mark' } } }),
           400: BAD_REQUEST,
           401: UNAUTHORIZED,
           403: MARKS_OFF_RESPONSE,

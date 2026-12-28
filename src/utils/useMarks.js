@@ -243,7 +243,12 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const patchKeeper = async (queue, body, takeRange = false, inline = false) => {
     const others = takeAbsorbed(queue)
     try {
-      settle(queue, await marksApi.update(latest.current.draftId, queue.id, body), takeRange)
+      const { split_mark: right, ...saved } = await marksApi.update(latest.current.draftId, queue.id, body)
+      settle(queue, saved, takeRange)
+      if (right) {
+        confirmed.current.set(right.id, right)
+        setList(marks => [...marks.filter(mark => mark.id !== right.id), right])
+      }
       if (others.length) await clearAbsorbed(others)
       return { ok: true }
     } catch (error) {

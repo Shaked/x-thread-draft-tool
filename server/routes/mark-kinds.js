@@ -138,10 +138,10 @@ export async function markersOf(session, kinds, run = query) {
   return new Map((await openMarkers(session, rows, run)).map((marker) => [marker.kind, marker]))
 }
 
-export async function checkMarkerKind(q, session, kind, target) {
+export async function checkMarkerKind(q, session, kind, target, existing) {
   const { rows } = await q(
-    `select ${FLAG} as flag, (select to_jsonb(k) from custom_mark_kinds k where k.id = $2 and k.user_id = $1 and k.removed_at is null for share) as marker`,
-    [session.uid, markerIdOf(kind)]
+    `select ${FLAG} as flag, (select to_jsonb(k) from custom_mark_kinds k where k.id = $2 and k.user_id = $1 and (k.removed_at is null or $3) for share) as marker`,
+    [session.uid, markerIdOf(kind), existing?.kind === kind && existing?.target === target]
   )
   refuseUnlessOn(rows[0])
   const row = rows[0].marker

@@ -7,7 +7,7 @@ import Inline from '../ui/Inline'
 import Input from '../ui/Input'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
-import { swatchOptions } from '../utils/markKinds'
+import { isCustomKind, swatchOptions } from '../utils/markKinds'
 import { useKinds } from '../utils/customKinds'
 import { quoteAround, withoutWord } from '../utils/markStroke'
 import { wordsOf } from '../utils/markWords'
@@ -217,6 +217,10 @@ export function MarkDialogHost({ store, dialog, posts, onClose }) {
     if (removal.type === 'trim') {
       await store.flush()
       result = await store.update(dialog.id, { ...changes, ...part(removal) })
+    } else if (kind === current.kind && isCustomKind(kind) && removal.left.start === current.start && removal.right.end === current.end) {
+      await store.flush()
+      const { start, end } = dialog.word
+      result = await store.update(dialog.id, { ...part(current), kind, note, split_word: { start, end } })
     } else {
       const right = await store.createNow({ post_id: current.post_id, ...part(removal.right), kind, note }, { cancelled: () => !open.current, keepServerWords: true })
       if (!right.ok) return

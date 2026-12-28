@@ -134,6 +134,36 @@ describe('marks that use a marker', () => {
   })
 })
 
+describe('removing a word from a saved marker', () => {
+  it('divides only the original words into two marks on the same revision, even after its colour changed', async () => {
+    const { marker } = await add(SOURCE)
+    const { kind } = marker
+    const original = body('p1', 'brave new world', { kind, note: 'Keep this note.' })
+    const saved = await made(original)
+    const changed = await send(`/mark-kinds/${marker.id}`, { method: 'PATCH', body: { color: '#521a95' } })
+    const remove = { ...original, split_word: { start: 12, end: 15 } }
+    await setKinds('off')
+    expect((await patch(saved.id, remove)).status).toBe(403)
+    await setKinds('on')
+    expect((await post(body('p1', 'world', { kind }))).status).toBe(400)
+    expect((await patch(saved.id, { ...remove, kind: changed.marker.kind })).status).toBe(400)
+    expect((await patch(saved.id, { ...remove, split_word: { start: 12, end: 14 } })).status).toBe(400)
+    expect((await patch(saved.id, { ...remove, ...body('p1', 'Hello brave new world', { kind }) })).status).toBe(409)
+    expect((await (await list()).json()).marks.map(m => m.quote)).toEqual([original.quote])
+    const result = await patch(saved.id, remove)
+    expect(result.status).toBe(200)
+    const { mark, split_mark: right } = await result.json()
+    expect(mark).toMatchObject({ id: saved.id, quote: 'brave', start: 6, end: 11 })
+    expect(right).toMatchObject({ quote: 'world', start: 16, end: 21 })
+    expect(right.id).not.toBe(saved.id)
+    for (const piece of [mark, right]) {
+      expect(piece).toMatchObject({ kind, note: original.note, marker: { version: 1, removed: true, ask: SOURCE.ask, color: marker.color } })
+    }
+    expect((await patch(saved.id, remove)).status).toBe(409)
+    expect((await (await list()).json()).marks).toEqual([mark, right])
+  })
+})
+
 describe('replacing and restoring text markers', () => {
   it('rejects invalid slots, colors, targets and duplicate names without reserving anything', async () => {
     const input = { label: 'Cut repetition', ask: 'Remove repeated ideas. Keep examples and numbers.' }
