@@ -12,11 +12,8 @@ import Stack from '../../ui/Stack'
 import Table from '../../ui/Table'
 import { adminApi } from '../../utils/api'
 
-// The rows of GET /api/admin/audit, the same data as the admin_audit_log tool (#288). The route takes `before`
-// (a created_at); "Older" sends the last loaded row's time. A short page is the last one.
 const PAGE = 50
 
-// The actions the server writes: the user actions, and view as start and end (#290, Task 16 of #273).
 const ACTIONS = ['suspend_user', 'unsuspend_user', 'delete_user', 'view_as_start', 'view_as_end']
 const FILTER_OPTIONS = [{ value: 'all', label: 'All actions' }, ...ACTIONS.map((action) => ({ value: action, label: action }))]
 
@@ -29,7 +26,6 @@ const COLUMNS = [
   { key: 'details', label: 'Details' }
 ]
 
-// "2026-11-26 10:00:00 UTC" from an ISO time (the route's created_at).
 const formatTime = (iso) => `${iso.replace('T', ' ').slice(0, 19)} UTC`
 
 function toRow(event) {
@@ -44,14 +40,12 @@ function toRow(event) {
   }
 }
 
-// The admin audit log, newest first. The action filter works on the rows already loaded; no new request is sent.
-export default function AdminAuditPage() {
+export default function AdminAuditPage({ action, setAction }) {
   const [status, setStatus] = useState('loading')
   const [attempt, setAttempt] = useState(0)
   const [events, setEvents] = useState([])
   const [hasMore, setHasMore] = useState(false)
   const [olderState, setOlderState] = useState('idle')
-  const [action, setAction] = useState('all')
 
   useEffect(() => {
     let cancelled = false

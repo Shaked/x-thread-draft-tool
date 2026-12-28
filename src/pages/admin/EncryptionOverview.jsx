@@ -31,13 +31,11 @@ const USER_COLUMNS = [
   { key: 'locked_with_backup', label: 'Plain copy of locked' }
 ]
 
-// Encryption at rest for every account (#764): the same as GET /api/admin/encryption and the admin_encryption_stats tool, and the
-// per-account mode (POST /api/admin/users/:id/encryption, admin_set_user_encryption). Counts only; never text, a key or a copy.
 export default function EncryptionOverview() {
   const [state, setState] = useState({ state: 'loading' })
   const [message, setMessage] = useState(null)
-  const [busy, setBusy] = useState(null) // the id of the user being saved
-  const [pending, setPending] = useState(null) // { user, value }: waiting for the typed login
+  const [busy, setBusy] = useState(null)
+  const [pending, setPending] = useState(null)
   const [dialogError, setDialogError] = useState(null)
 
   const load = () => adminApi.encryptionStats().then((stats) => setState({ state: 'ready', stats }), () => setState({ state: 'error' }))
@@ -45,7 +43,6 @@ export default function EncryptionOverview() {
     load()
   }, [])
 
-  // The select only opens the confirmation; the change goes out from its confirm button, with the typed login.
   const choose = (user, value) => {
     if (value === user.mode) return
     setMessage(null)
@@ -76,7 +73,7 @@ export default function EncryptionOverview() {
   const userRows = stats.users.map((user) => ({
     id: user.id,
     login: user.login,
-    mode: <Select value={user.mode} disabled={busy === user.id} onChange={(value) => choose(user, value)} options={ENCRYPTION_MODES.map((value) => ({ value, label: ENCRYPTION_MODE_LABELS[value] }))} />,
+    mode: <Select ariaLabel={`Mode for ${user.login}`} value={user.mode} disabled={busy === user.id} onChange={(value) => choose(user, value)} options={ENCRYPTION_MODES.map((value) => ({ value, label: ENCRYPTION_MODE_LABELS[value] }))} />,
     encrypted: user.total.current + user.total.older,
     plain: user.total.plain,
     with_backup: user.total.with_backup,

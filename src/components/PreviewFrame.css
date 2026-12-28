@@ -1,4 +1,3 @@
-/* The logo strip: one fixed row above the thread, with at least --space-2 of clear space on every side. */
 .preview-frame__brand {
   position: fixed;
   inset-block-start: 0;
@@ -6,6 +5,10 @@
   z-index: var(--z-sticky);
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  max-inline-size: var(--page-w-narrow);
+  margin-inline: auto;
   box-sizing: border-box;
   block-size: calc(var(--hit-min) + var(--space-2) * 2);
   padding-inline: var(--page-gutter);
@@ -13,12 +16,21 @@
   border-block-end: var(--border-width) solid var(--color-border-soft);
 }
 
-/* The shared thread fills the screen below the logo strip. Its size is the only style; the sandbox is set in PreviewFrame.jsx. */
+.preview-frame__brand .ui-brand-link {
+  min-inline-size: var(--hit-min);
+}
+
+.preview-frame__brand .ui-brand-link__name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .preview-frame {
   position: fixed;
   inset-block: calc(var(--hit-min) + var(--space-2) * 2) 0;
   inset-inline: 0;
-  width: 100%;
-  height: calc(100% - var(--hit-min) - var(--space-2) * 2);
+  inline-size: 100%;
+  block-size: calc(100% - var(--hit-min) - var(--space-2) * 2);
   border: 0;
 }

@@ -1,13 +1,11 @@
 import { useId } from 'react'
 import './SegmentedControl.css'
 
-// A radio group drawn as segments. Native radios share one name, so the arrow keys move between them.
-// `options`: [{ value, label }]. `orientation: 'column'` stacks the segments (inside the drawer). `help`: one soft line under the segments.
-export default function SegmentedControl({ legend, value, options, onChange, orientation = 'row', help }) {
+export default function SegmentedControl({ legend, value, options, onChange, orientation = 'row', help, disabled = false }) {
   const name = useId()
   const helpId = useId()
   return (
-    <fieldset className={`ui-segmented ui-segmented--${orientation}`} aria-describedby={help ? helpId : undefined}>
+    <fieldset disabled={disabled} className={`ui-segmented ui-segmented--${orientation}`} aria-describedby={help ? helpId : undefined}>
       <legend className="ui-segmented__legend">{legend}</legend>
       <div className="ui-segmented__options">
         {options.map((option) => {

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { grantsApi } from '../utils/api'
 import { connectEntries, PASTE_IN, PASTE_PLACES } from '../utils/connectApps'
 import Badge from '../ui/Badge'
@@ -12,8 +11,7 @@ import { useViewAsReason } from '../utils/viewAs'
 import CodeBlock from '../ui/CodeBlock'
 import CopyButton from '../ui/CopyButton'
 import { List, ListItem } from '../ui/List'
-import Page from '../ui/Page'
-import PageHeader from '../ui/PageHeader'
+import ReadingPage from '../components/ReadingPage'
 import Section from '../ui/Section'
 import Skeleton from '../ui/Skeleton'
 import Stack from '../ui/Stack'
@@ -21,7 +19,6 @@ import { useToast } from '../ui/Toast'
 
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : '—')
 
-// The MCP connector and the REST API are the two things an app can be connected to.
 const resourceLabel = (resource) => (resource.endsWith('/api/mcp') ? 'Agent connector' : 'API')
 
 export default function AppsPage() {
@@ -34,20 +31,15 @@ export default function AppsPage() {
   const [grantsError, setGrantsError] = useState(null)
   const [grantsStatus, setGrantsStatus] = useState('')
 
-  const loadGrants = async () => {
-    try {
+  const loadGrants = () => grantsApi.list().then(
+    (data) => {
       setGrantsError(null)
-      const data = await grantsApi.list()
       setGrants(data.grants || [])
-    } catch (err) {
-      setGrantsError(err.message)
-    } finally {
-      setGrantsLoading(false)
-    }
-  }
+    },
+    (err) => setGrantsError(err.message)
+  ).finally(() => setGrantsLoading(false))
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial connected-apps load on mount, runs once
     loadGrants()
   }, [])
 
@@ -71,13 +63,11 @@ export default function AppsPage() {
   }
 
   return (
-    <Page width="narrow">
-      <PageHeader title="Connected apps" back={{ to: '/', label: 'Back to drafts' }} />
+    <ReadingPage
+      title="Connected apps"
+      related={{ to: '/settings/tokens', label: 'API tokens', description: 'Manage API access for your agents.' }}
+    >
       <Stack gap={8}>
-        <p>
-          Tokens for agents that call the API are on <Link to="/settings/tokens">API tokens</Link>.
-        </p>
-
         <Section title="Connect an AI app">
           <Card padding="none">
             <List>
@@ -168,6 +158,6 @@ export default function AppsPage() {
           )}
         </Section>
       </Stack>
-    </Page>
+    </ReadingPage>
   )
 }

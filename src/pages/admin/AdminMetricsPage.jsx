@@ -16,7 +16,6 @@ const WINDOWS = [
   { value: '30d', label: '30 days' }
 ]
 
-// Samples a percentile needs before it is shown (the same numbers as MIN_SAMPLES in server/metrics/histogram.js).
 const NEEDS = { p50: 20, p90: 100, p95: 200, p99: 1000, p99_9: 10000 }
 const PERCENTILES = [
   ['p50', 'p50'],
@@ -55,7 +54,6 @@ function row(name, m) {
   }
 }
 
-// The AI apps of the `caller` group (server/metrics/record.js).
 const APPS = { 'mcp:claude': 'Claude', 'mcp:chatgpt': 'ChatGPT', 'mcp:grok': 'Grok', 'mcp:cli': 'Command line', 'mcp:other': 'Other apps' }
 
 const TOKEN_COLUMNS = (first) => [
@@ -68,7 +66,6 @@ const TOKEN_COLUMNS = (first) => [
 
 const number = (value) => Math.round(value).toLocaleString('en-US')
 
-// Rows of measured calls, the most tokens first (#1045).
 function tokenRows(metrics, nameOf) {
   const total = (m) => m.tokens.in + m.tokens.out
   return metrics
@@ -83,9 +80,8 @@ function tokenRows(metrics, nameOf) {
     }))
 }
 
-// The admin metrics page (#337): GET /api/admin/metrics and /series, the same numbers as the admin_metrics tools.
-export default function AdminMetricsPage() {
-  const [span, setSpan] = useState('24h')
+export default function AdminMetricsPage({ timeWindow, deliveryWindow }) {
+  const [span, setSpan] = timeWindow
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState({ status: 'loading' })
 
@@ -123,7 +119,6 @@ export default function AdminMetricsPage() {
     setSpan(value)
   }
 
-  // The window switch stays on screen while the numbers load or fail, so keyboard focus is not lost when it changes.
   const windowSwitch = <SegmentedControl legend="Time window" value={span} options={WINDOWS} onChange={change} />
   if (state.status === 'loading') {
     return (
@@ -160,7 +155,6 @@ export default function AdminMetricsPage() {
   const tokensByTool = tokenRows(state.ops.metrics, (group) => group.op.replace(/^tool:/, ''))
   const tokensByApp = tokenRows(state.callers.metrics, (group) => APPS[group.caller] ?? group.caller)
   const points = state.requests.points
-  // Each product series is matched by its UTC day, so a series cached a minute earlier cannot shift the rows.
   const byDay = state.product.map((s) => new Map(s.points.map((p) => [p.at.slice(0, 10), p.value])))
   const days = [...new Set(byDay.flatMap((m) => [...m.keys()]))].sort().reverse()
   const productRows = days.map((day) => ({
@@ -232,7 +226,7 @@ export default function AdminMetricsPage() {
           rows={productRows}
         />
       </Section>
-      <DeliverySection />
+      <DeliverySection timeWindow={deliveryWindow} />
     </Stack>
   )
 }

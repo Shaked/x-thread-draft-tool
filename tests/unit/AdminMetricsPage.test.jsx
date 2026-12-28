@@ -25,7 +25,6 @@ function answer(me = {}) {
     if (path === '/api/auth/me') return { ok: true, json: async () => me }
     if (path.startsWith('/api/admin/metrics/summary')) return { ok: true, json: async () => SUMMARY }
     if (path.startsWith('/api/admin/metrics/events')) {
-      // One call per delivery source; none asks for production errors.
       const source = new URL(path, 'http://x').searchParams.get('source')
       return { ok: true, json: async () => ({ events: EVENTS.events.filter((e) => e.source === source) }) }
     }
@@ -116,7 +115,7 @@ describe('admin metrics page', () => {
     vi.stubGlobal('fetch', answer())
     open()
     const chart = await screen.findByRole('img', { name: /Requests and p95 per hour, 3 points/ })
-    expect(chart.querySelectorAll('circle')).toHaveLength(5) // 3 requests + 2 p95 (the null is a gap)
+    expect(chart.querySelectorAll('circle')).toHaveLength(5)
   })
 
   it('shows the delivery section: each number with last week, the events with links, and the history link', async () => {
@@ -137,9 +136,32 @@ describe('admin metrics page', () => {
     expect(section.getByRole('link', { name: /speed-metrics workflow runs/ })).toHaveAttribute('href', expect.stringContaining('speed-metrics.yml'))
     expect(fetchMock.mock.calls.find(([url]) => String(url).includes('/metrics/summary'))[1].headers['x-xt-admin']).toBe('1')
     const sources = fetchMock.mock.calls.map(([url]) => new URL(String(url), 'http://x').searchParams.get('source')).filter(Boolean)
-    expect(sources.sort()).toEqual(['ci', 'deploy', 'speed']) // never the production errors
+    expect(sources.sort()).toEqual(['ci', 'deploy', 'speed'])
     fireEvent.click(section.getByRole('radio', { name: '7 days' }))
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/admin/metrics/summary?window=7d')).toBe(true))
+  })
+
+  it('keeps the selected metrics and delivery windows and the audit filter across section changes', async () => {
+    const metrics = answer()
+    const fetchMock = vi.fn((url, init) => String(url).startsWith('/api/admin/audit')
+      ? Promise.resolve({ ok: true, json: async () => ({ events: [] }) })
+      : metrics(url, init))
+    vi.stubGlobal('fetch', fetchMock)
+    open()
+    await screen.findByText('CI time, median')
+    const selectPeriod = (name, period) => within(screen.getByRole('group', { name })).getByRole('radio', { name: period })
+    fireEvent.click(selectPeriod('Time window', '30 days'))
+    await screen.findByText('CI time, median')
+    fireEvent.click(selectPeriod('Delivery window', '7 days'))
+    await screen.findByText('CI time, median')
+    fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
+    fireEvent.change(await screen.findByLabelText('Action'), { target: { value: 'suspend_user' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Metrics' }))
+    await screen.findByText('CI time, median')
+    expect(selectPeriod('Time window', '30 days')).toBeChecked()
+    expect(selectPeriod('Delivery window', '7 days')).toBeChecked()
+    fireEvent.click(screen.getByRole('link', { name: 'Audit log' }))
+    expect(await screen.findByLabelText('Action')).toHaveValue('suspend_user')
   })
 
   it('loads the new window when the switch changes', async () => {
@@ -149,7 +171,7 @@ describe('admin metrics page', () => {
     await screen.findByText('5xx share')
     const pageSwitch = within(screen.getByRole('group', { name: 'Time window' }))
     fireEvent.click(pageSwitch.getByRole('radio', { name: '7 days' }))
-    expect(pageSwitch.getByRole('radio', { name: '7 days' })).toBeChecked() // the switch stays while the new window loads
+    expect(pageSwitch.getByRole('radio', { name: '7 days' })).toBeChecked()
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/admin/metrics?window=7d&by=total')).toBe(true))
   })
 

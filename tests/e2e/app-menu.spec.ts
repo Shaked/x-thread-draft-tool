@@ -351,11 +351,12 @@ for (const size of SIZES) {
         if (theme === 'dark') await page.addInitScript(() => localStorage.setItem('xt-theme', 'dark'))
         await page.goto(`${BASE}/`)
         await page.getByRole('heading', { name: 'Your threads' }).waitFor()
-        // The changelog lives inside the admin (#551): the drawer's one Admin link, then the admin menu.
         await openMenu(page)
         await drawer(page).getByRole('link', { name: 'Admin', exact: true }).click()
         await expect(drawer(page)).toHaveCount(0)
-        await page.getByRole('navigation', { name: 'Admin pages' }).getByRole('link', { name: 'Changelog', exact: true }).click()
+        const admin = page.getByRole('navigation', { name: 'Admin pages' })
+        if (size.width < 768) await admin.getByRole('combobox', { name: 'Admin section' }).selectOption({ label: 'Changelog' })
+        else await admin.getByRole('link', { name: 'Changelog', exact: true }).click()
         await expect(page).toHaveURL(/\/admin\/changelog$/)
         await expect(page.getByRole('heading', { name: 'Changelog', level: 2 })).toBeVisible()
 

@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import DescriptionList from '../../ui/DescriptionList'
 import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
+import SignupChart from '../../ui/SignupChart'
 import Skeleton from '../../ui/Skeleton'
 import Stack from '../../ui/Stack'
 import Table from '../../ui/Table'
 import { adminApi } from '../../utils/api'
 
 const TOTALS = [
-  ['users', 'Users'],
   ['users_suspended', 'Suspended users'],
   ['drafts', 'Drafts'],
   ['published_drafts', 'Published drafts'],
@@ -26,7 +26,6 @@ const SIGNUP_COLUMNS = [
   { key: 'signups', label: 'Signups' }
 ]
 
-// The numbers of GET /api/admin/stats, the same as the admin_stats tool (#285): totals, active users, signups per day.
 export default function AdminStatsPage() {
   const [state, setState] = useState({ status: 'loading', stats: null })
 
@@ -57,13 +56,15 @@ export default function AdminStatsPage() {
     <Stack gap={8}>
       <Section title="Statistics" headingLevel={2}>
         <DescriptionList
-          columns={2}
+          columns={3}
           items={[
             { term: 'Active users, 24 hours', value: stats.active_users_24h },
             { term: 'Active users, 7 days', value: stats.active_users_7d },
-            ...TOTALS.map(([key, term]) => ({ term, value: stats[key] }))
+            { term: 'Users', value: stats.users }
           ]}
         />
+        <SignupChart days={stats.signups_by_day.slice(-7)} />
+        <DescriptionList columns={2} items={TOTALS.map(([key, term]) => ({ term, value: stats[key] }))} />
       </Section>
       <Section title="Signups per day" headingLevel={2}>
         <Table caption="Signups in the last 30 days" columns={SIGNUP_COLUMNS} rows={[...stats.signups_by_day].reverse()} />
