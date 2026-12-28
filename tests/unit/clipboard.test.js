@@ -26,7 +26,6 @@ describe('copyPost content', () => {
     expect(html).toContain('Hi &lt;b&gt; &amp; &quot;you&quot;<br>line2')
     expect(html).toContain('<p dir="auto">Hi &lt;b&gt;')
     expect(html).toContain('<p dir="auto"><a href="https://x.com/a/status/1">')
-    expect(html).toContain('<a href="https://x.com/a/status/1">')
     expect(html).toContain(`<img src="${window.location.origin}/img/a.png">`)
     expect(html).toContain('<img src="https://h.test/b.jpg">')
   })
@@ -155,7 +154,6 @@ describe('draftClipboardParts (Copy all posts)', () => {
       '<p><b>2/2</b></p><p dir="auto">Two pics</p><p dir="auto"><a href="https://x.com/a/status/2">https://x.com/a/status/2</a></p>',
       '<p><img src="https://app.test/a.png"></p><p><img src="https://h.test/b.jpg"></p>'
     ].join(''))
-    expect(html.split('<hr>')).toHaveLength(2)
   })
 
   it('no posts, or only empty posts, give nothing to copy', () => {

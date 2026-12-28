@@ -9,8 +9,6 @@ describe('restore swap message', () => {
 
   it('has English and Hebrew text', () => {
     expect(RESTORE_SWAP_TEXT.en).toBe('This draft is being locked or unlocked. Wait for it to finish, then try again.')
-    expect(RESTORE_SWAP_TEXT.he).toMatch(/[֐-׿]/)
-    expect(RESTORE_SWAP_TEXT.he).not.toBe(RESTORE_SWAP_TEXT.en)
     expect(RESTORE_SWAP_TEXT.he).toBe('הנעילה או ביטול הנעילה של הטיוטה עדיין בתהליך. חכו שזה יסתיים ונסו שוב.')
   })
 
