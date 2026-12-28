@@ -272,7 +272,7 @@ The owner marks words of a draft (mostly in the browser) to say what an AI app s
 # The ETag is the version and a hash of the marks and of the markers they use: send it as If-None-Match to get 304 with no body when nothing changed.
 curl -s $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN"
 # → { "draft_id", "version", "marks": [Mark], "kinds": { "<kind>": { "label", "label_he", "en", "he" } } }
-# Mark: { id, post_id, post_index, target, kind, quote, note, start, end, image_index?, options, status, created_at, updated_at }
+# Mark: { id, post_id, post_index, target, kind, quote, note, start, end, image_index?, linked_mark_id?, options, status, created_at, updated_at }
 
 # Add a mark (the browser does this for the owner; a client may too). 201 { mark }. The quote must be in the post.
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -290,6 +290,10 @@ curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/marks/MARK_ID -H "Authorization: Bear
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ids":["MARK_ID"]}'
 # → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
 ```
+
+Use a new `request_id` UUID for each mark, including marks on words. This field is optional. Retry with the same ID and body to get the same open mark, including after a lost response. Reusing the ID for different input returns `409 request_conflict`. Include `embed` with the expected embedded X post URL when retrying embed marks this way. An unexpected URL returns `409 stale_media`.
+
+A single `find_mine` and `add_embed` on the same post link to each other with `linked_mark_id` in the list. Search the author’s earlier X posts and embed the result. If you cannot search, leave both open. Two `add_image` requests each have their own ID and description. Resolve only the requests you completed.
 
 `target` says what a mark points at: `text` (words, the default), `image`, `embed` (the post's embedded post) or `post` (the whole post). `kind` must fit the target (the table below). A mark's note is the owner's own request; a `note` mark always has one.
 

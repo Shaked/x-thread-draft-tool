@@ -1,5 +1,3 @@
-// OpenAPI 3.1 description of the public API, served at GET /api/openapi.json.
-// tests/api/openapi.test.js fails if this document and server/router.js ROUTES disagree.
 import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KINDS, MARK_KIND_IDS, MARK_TARGETS } from '../src/utils/markKinds.js'
 import { ASSERTS, CATEGORIES, CHECK_TYPES, RULE_LIMITS, SCOPES, SEVERITIES } from '../src/utils/writingRules/format.js'
 
@@ -35,7 +33,7 @@ const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
 const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
-const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has no embedded post (code stale_media); or the draft already has 100 marks (code too_many).', content: errorContent() }
+const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has a missing or changed embed (code stale_media); the request ID was used for another mark (code request_conflict); or the draft already has 100 marks (code too_many).', content: errorContent() }
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} custom:<id>: a marker of the account (GET /mark-kinds), with the user's own label and ask in the kinds of GET /drafts/{id}/marks.`
@@ -58,7 +56,6 @@ const MARKER = {
 const MARKER_INPUT = { label: { type: 'string', minLength: 1, maxLength: 40 }, ask: { type: 'string', minLength: 1, maxLength: 500 }, targets: { type: 'array', items: MARK_TARGET, minItems: 1, description: 'What a mark of this marker can be on. Default: [text].' } }
 const MARKER_ID = { name: 'id', in: 'path', required: true, schema: { type: 'string' }, description: 'custom:<id>, or the bare id.' }
 
-// Lists come from the format itself, so this document cannot name a value the server refuses.
 const RULE_INPUT = {
   title: { type: 'string', minLength: 1, maxLength: RULE_LIMITS.title },
   description: { type: 'string', maxLength: RULE_LIMITS.description },
@@ -85,7 +82,6 @@ const PRESET_NAME = { type: 'string', minLength: 1, maxLength: RULE_LIMITS.prese
 const PRESET_PARAM = { name: 'preset', in: 'query', required: false, description: PRESET.description, schema: { type: 'string' } }
 const PRESET_LANGUAGE = { type: ['string', 'null'], description: 'The language of what is written with this preset, as a tag such as he or en. null removes it.' }
 const PRESET_FIXES = { type: ['integer', 'null'], minimum: 0, maximum: 10, description: 'How many rounds of repair and a new check an AI app may run. 0: only report. null: 3.' }
-// What a check says of its preset. The answer of PUT .../rule-check/preset does not have these.
 const PRESET_SETTINGS = { language: { type: 'string', description: 'Only when the preset has one.' }, fix_attempts: { type: 'integer', description: 'The limit of the preset, 3 when it has none.' } }
 const PRESET_RESULT = {
   preset: { type: 'string', description: 'The preset whose rules were used.' },
@@ -232,6 +228,7 @@ export const OPENAPI = {
           note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
           start: { type: ['integer', 'null'], minimum: 0 },
           end: { type: ['integer', 'null'], minimum: 1 },
+          linked_mark_id: { type: 'string', format: 'uuid', description: 'On GET, a single find_mine and add_embed on the same post link to each other. Find one of the author’s X posts and embed that result.' },
           image_index: { type: ['integer', 'null'], minimum: 1, description: 'Only for target image: the 1-based place of the image in its post now; null when the post no longer holds it.' },
           options: MARK_OPTIONS,
           status: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone'], description: 'ok: the quote is at start..end (for a mark that is not on words: its image or embedded post is still in the post). moved: the text changed and the quote is now at start..end. stale: the quote, the image or the embedded post is not in the post any more (decide from the note, then clear the mark). gone: the post was removed.' },
@@ -716,7 +713,7 @@ export const OPENAPI = {
         summary: 'Add a mark (owner only; the owner usually does this in the browser). On words (target text, the default): the quote must be in the post; if the offsets point at other text, the nearest place where the quote is found is stored. On an image: image is its address as the post holds it. On the embedded post or the whole post: no start, end, quote or image. Up to 100 marks per draft. Never changes the draft version.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, target: MARK_TARGET, start: { type: 'integer', minimum: 0, description: 'Target text only, and then required.' }, end: { type: 'integer', description: 'Target text only, and then required: after start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target text only, and then required.' }, image: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target image only, and then required: the image\'s address as the post holds it.' }, kind: MARK_KIND, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' }, options: MARK_OPTIONS } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['post_id', 'kind'], properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, target: MARK_TARGET, request_id: { type: 'string', format: 'uuid', description: 'Optional for any mark. Use a fresh UUID per mark. Retry identical input with that ID to receive the same open mark.' }, embed: { type: 'string', minLength: 1, maxLength: 1000, description: 'Expected embedded post address. Required with request_id for target embed.' }, start: { type: 'integer', minimum: 0, description: 'Target text only, and then required.' }, end: { type: 'integer', description: 'Target text only, and then required: after start, at most 1000 later.' }, quote: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target text only, and then required.' }, image: { type: 'string', minLength: 1, maxLength: 1000, description: 'Target image only, and then required: the image\'s address as the post holds it.' }, kind: MARK_KIND, note: { type: 'string', maxLength: 1000, description: 'Optional; kind note needs one.' }, options: MARK_OPTIONS } } } } },
         responses: {
           ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }, '201'),
           400: BAD_REQUEST,

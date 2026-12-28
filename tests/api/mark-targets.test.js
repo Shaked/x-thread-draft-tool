@@ -1,12 +1,11 @@
 // @vitest-environment node
-// docs/plans/mark-media.md (#1147): marks on an image, the embedded post and a whole post, through the real routes and SQL (PGlite).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
 vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
-import { db } from './helpers/lock-draft.js'
-import { body, draft, list, made, patch, post, rows, useMarksSetup } from './helpers/marks.js'
+import { carol, db } from './helpers/lock-draft.js'
+import { body, draft, list, made, patch, post, resolve, rows, useMarksSetup } from './helpers/marks.js'
 
 useMarksSetup()
 
@@ -23,6 +22,77 @@ const withMedia = () =>
 const error = async (res) => (await res.json()).error
 
 beforeEach(withMedia)
+
+describe('requests on a post', () => {
+  it('uses the same retry contract for words, distinguishing repeated quotes and rejecting a different draft', async () => {
+    const posts = [{ id: 'p1', text: 'echo and echo', images: [] }]
+    await setPosts(posts)
+    const request_id = crypto.randomUUID()
+    const spec = { request_id, post_id: 'p1', start: 0, end: 4, quote: 'echo', kind: 'shorter' }
+    const first = await made(spec)
+    expect(await made(spec)).toEqual(first)
+    expect((await post({ ...spec, start: 9, end: 13 })).status).toBe(409)
+    expect((await post({ ...spec, quote: 'and', start: 5, end: 8 })).status).toBe(409)
+    const other = await db.insertDraft(carol.id, { title: 'Another', posts })
+    expect((await post(spec, { id: other.id })).status).toBe(409)
+    expect(await rows(other.id)).toEqual([])
+    expect(await rows()).toHaveLength(1)
+    const shifted = { ...spec, request_id: crypto.randomUUID(), start: 8, end: 12 }
+    expect(await made(shifted)).toMatchObject({ start: 9, end: 13 })
+    expect(await made(shifted)).toMatchObject({ id: shifted.request_id, start: 9, end: 13 })
+    expect(await rows()).toHaveLength(2)
+  })
+
+  it('keeps a separate id for each tap and returns the same mark for retries, even after an image moves', async () => {
+    const request_id = crypto.randomUUID()
+    const data = { request_id, post_id: 'p1', target: 'image', image: IMAGE_2, kind: 'diagram', note: 'שלבים', options: { direction: 'rtl' } }
+    const first = await made(data)
+    expect(first).toMatchObject({ id: request_id, image_index: 2 })
+    expect(await made(data)).toEqual(first)
+    await setPosts([{ id: 'p1', images: [IMAGE_2, IMAGE_1] }])
+    expect(await made(data)).toMatchObject({ id: request_id, image_index: 1 })
+    for (const patch of [{ image: IMAGE_1 }, { post_id: 'p2' }, { target: 'post', image: undefined }, { note: 'other' }, { options: { direction: 'ltr' } }]) {
+      const res = await post({ ...data, ...patch })
+      expect(res.status).toBe(409)
+      expect((await res.json()).code).toBe('request_conflict')
+    }
+    await made({ ...data, request_id: crypto.randomUUID() })
+    expect(await rows()).toHaveLength(2)
+  })
+
+  it('requires a valid retry id and checks the embed address the writer saw', async () => {
+    const data = { post_id: 'p1', target: 'embed', kind: 'remove', request_id: crypto.randomUUID() }
+    expect((await post(data)).status).toBe(400)
+    expect((await post({ ...data, embed: EMBED, request_id: 'bad' })).status).toBe(400)
+    expect((await post({ ...data, embed: EMBED + '0' })).status).toBe(409)
+    const saved = await made({ ...data, embed: EMBED })
+    await setPosts([{ id: 'p1', images: [], embeddedTweet: EMBED + '0' }])
+    expect(await made({ ...data, embed: EMBED })).toMatchObject({ id: saved.id, status: 'stale', quote: EMBED })
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it('links only one unambiguous search and embed on the same post and clears one independent request', async () => {
+    const add = (kind, note = '', post_id = 'p1') => made({ post_id, target: 'post', kind, note })
+    const first = await add('add_image', 'תמונה ראשונה')
+    const second = await add('add_image', 'The launch')
+    const mine = await add('find_mine', 'ההשקה שלי')
+    const unrelated = await add('add_embed', '', 'p2')
+    const embed = await add('add_embed')
+    const read = async () => (await (await list()).json()).marks
+    expect(await read()).toMatchObject([
+      { id: first.id, note: 'תמונה ראשונה' },
+      { id: second.id, note: 'The launch' },
+      { id: mine.id, linked_mark_id: embed.id },
+      { id: embed.id, linked_mark_id: mine.id },
+      { id: unrelated.id }
+    ])
+    expect((await read()).at(-1)).not.toHaveProperty('linked_mark_id')
+    expect((await (await resolve([first.id])).json()).open).toBe(4)
+    expect((await read()).map((mark) => mark.id)).toEqual([second.id, mine.id, embed.id, unrelated.id])
+    await add('find_mine')
+    expect((await read()).every((mark) => !mark.linked_mark_id)).toBe(true)
+  })
+})
 
 describe('creating marks that are not on words', () => {
   it('marks an image by its address, with its place among the post\'s images and no range', async () => {

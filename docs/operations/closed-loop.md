@@ -9,6 +9,7 @@ Which check goes the whole way a user goes, for each feature. The method is the 
 
 | Feature | Stand-in | Real | Not verified |
 |---|---|---|---|
+| Combine media requests in a draft | `tests/e2e/mark-media.spec.ts` uses Chromium, the built app and the local API. Only image delivery, the X widget and deliberate network failures are simulated. `tests/api/mark-targets.test.js` and `tests/api/mcp-mark-media.test.js` verify REST and bilingual MCP output on PGlite. | The browser sends the actual creation, edit, retry and clear requests. | Physical phones, X search, generated artwork and execution by an external AI client. |
 | Drafts: create, edit, duplicate, export, share links | `tests/e2e/*.spec.ts` and `tests/api/` | `scripts/smoke.mjs` on the deployed API after every deployment (`smoke-deployed.yml`), as the CI account | The editor in a browser on the deployed app |
 | Images | `tests/e2e/image-upload.spec.ts` skips without a deployment; `tests/api/` with a mocked store | `ui-image-upload.yml`: a browser on each preview deployment uploads one image | The same on production |
 | AI apps (the connector) | `tests/api/mcp-contract.test.js` with scripted clients; `tests/e2e/mcp-*.spec.ts` for the cards | `smoke.mjs`: discovery and the refusal without a token, on the deployed app | A real Claude, ChatGPT or Grok: `docs/operations/manual-tests.md` |

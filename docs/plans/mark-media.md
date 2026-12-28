@@ -1,7 +1,7 @@
 # Plan: marks on images, the embedded post and whole posts
 
 Issue #1147, "Mark mode should show images and embeddings". Base: `docs/plans/draft-marks.md` (marks on words, done) and
-`docs/plans/draft-marks-brush.md` (the brush, done). One task, one PR.
+`docs/plans/draft-marks-brush.md` (the brush, done). Task 1 added the original media marks. Task 2 follows the revised issue and the Thread Studio design.
 
 ## 1. Goal
 
@@ -25,35 +25,19 @@ An AI app reads these marks in `get_draft` like marks on words, does what they a
 
 ## 3. UX spec
 
-### 3.1 Where it shows (`src/components/MarkMedia.jsx`, under the text of each post card in `MarkView`)
+### 3.1 Read and mark in place
 
-Only with the flag `mark_media` (section 5) and mark features available. Under the post's text:
+With `mark_media` on, `MarkMedia` shows the post text’s images and embedded post together. One full image fits the frame without cropping. Its thumbnails select the target for one row of actions. A count stays on each marked thumbnail. A missing embed preview leaves the link and its actions available.
 
-- its images as square buttons (96 px), named "Mark image N of post P"; a marked one has the accent border and its kind's short label, and is
-  named "Image N of post P, marked: <label>"; a tap opens its newest mark, or a new mark on it;
-- its embedded post (the editor's `TweetEmbed`, loaded lazily);
-- a row of small buttons: "Mark embedded post" (only with an embedded post; it opens that mark or a new one) and "Add request" (a new mark on
-  the whole post). Both are named with the post number.
+Use **Remove** or **Redraw** right beside the item. **Undo** clears a removal request and leaves the asset in the draft. **Note** replaces that row with an input, then restores the row after typing. Only a nonempty comment creates a mark. A second comment gets a separate row.
 
-The brush and taps work on the text only, so nothing here starts a stroke or a word tap.
+### 3.2 Ask AI
 
-### 3.2 The dialog (`src/components/MediaMarkDialog.jsx`, chosen by `MarkDialogHost` for a mark whose target is not `text`)
+**Image**, **Embed**, **My posts** and **Diagram** work on every post, including an empty one. Each tap on Image adds an independent request. The other three actions toggle. A check, a count and one reserved line of feedback explain the result. My posts plus Embed asks the AI to search the writer’s past X posts and embed the result. Applying a request never opens an editor or calls the AI.
 
-Title "Mark image", "Mark embedded post" or "Request". The image itself, or the embedded post's link (left to right); a mark whose image or
-embed is gone says so in its place ("This image is no longer in the post.", "The embedded post changed or was removed."). Then:
+### 3.3 Review
 
-- "What should the AI do?", one radio per kind of the target (a request lists "My note" last). A new mark starts on "My note" for an image
-  or the embedded post, and on "Add an image" for a request;
-- for "Make a diagram": "Words in" (The post's, Hebrew, English) and "Flow direction" (Reading direction, Right to left, Left to right, Top to
-  bottom);
-- "Note", whose help says what it is for with the chosen kind. "My note" needs a note, as on words.
-
-Actions as in the word dialog: "Remove mark" (a saved mark), "Cancel", "Save". Save creates the mark or sends only what changed.
-
-### 3.3 The marks list (`src/components/PostMarks.jsx`)
-
-A media mark's row has an icon (image, link, plus) in place of the "Aa" sample, and where it points in place of the quote: "Image N",
-"Embedded post" or "Whole post". Its stale badge says "Image removed" or "Embed changed".
+The count under the post opens `MediaReview` in the marks list. Each row names its target and lets the writer change the action, type details or clear only that mark. Only a diagram offers language and direction. Without instructions the AI infers its steps from the post. A stale mark says “Image removed” or “Embed changed” and retains the original address. Retry belongs beside the failed request.
 
 ## 4. Data, REST and MCP
 
@@ -62,7 +46,7 @@ A media mark's row has an icon (image, link, plus) in place of the "Aa" sample, 
 - Kinds (`src/utils/markKinds.js`): each kind lists its targets. New kinds: `remove` (image, embed), `add_image`, `add_embed`, `find_mine`
   (post) and `diagram` (post, image). `note` is on every target. The five word kinds are unchanged.
 - REST (`server/routes/marks.js`): `POST` takes `target` (`text` by default); an image mark takes `image`, the image's address as the post
-  holds it; embed and post marks take no place. `options` only for a diagram (`{ language, direction }`, defaults `post` and `reading`). The
+  holds it; an embed can include its expected address in `embed`. `options` only for a diagram (`{ language, direction }`, defaults `post` and `reading`). The
   quote is set by the server: the image's address, the embedded post's link, or empty. A mark on an image or embed that is not in the post is
   409 `stale_media`. A read answers `target`, `options`, `image_index` (an image mark) and `start`/`end` null for a mark not on words; a mark
   whose image or embed left the post reads as `stale`. `PATCH` takes `kind`, `note` and `options`; a kind must fit the target.
@@ -72,6 +56,9 @@ A media mark's row has an icon (image, link, plus) in place of the "Aa" sample, 
   post, gives each mark's place and the image's address or the link, the diagram's choices in words, and why a mark is stale. The JSON has the
   new keys. `tests/api/mcp-mark-media.test.js`.
 
+- Creating any mark can include `request_id`, a fresh UUID per tap. A retry with the same body returns the same open mark. An embed request with a retry ID also supplies `embed`. The server holds the draft lock, checks ownership and the original target, compares the note and options, and rejects conflicting reuse with `409 request_conflict`.
+- On GET, exactly one `find_mine` and one `add_embed` on the same existing post point at one another through `linked_mark_id`. Resolving one leaves the other open. Ambiguous combinations stay independent. MCP shows the paired instruction in both languages and returns both IDs.
+
 ## 5. Feature flag
 
 `mark_media` (`server/admin/flags.js`): `off` and `on`, chooser `admin`, no row seeded, so it reads as audience `admin` with `off` until the
@@ -80,10 +67,13 @@ admin sets it. Section "Mark media" of `/admin/flags`; `admin_set_flag` and `POS
 
 ## 6. Tasks
 
-### Task 1: everything above (#1147)
+### Task 1. Original media marks (#1147, #1150)
 
-Done means: the routes, anchoring and MCP text with tests; the flag; mark mode's images, embed and requests, the dialog and the list rows with
-unit tests (`tests/unit/MarkMedia.test.jsx`); `tests/e2e/mark-media.spec.ts` at 390 px with touch and at 1280 px; the docs of section 7.
+Shipped the stored targets, diagram options, flag and initial previews.
+
+### Task 2. Combine requests inline (#1147)
+
+Replace the media dialog with the actions and review rows in section 3. Verify on a 390 px touch screen and 1280 px desktop with `tests/e2e/mark-media.spec.ts`. Cover repeated requests, lost responses, independent clearing, option changes, stale media and both languages through the real REST and MCP routes with the embedded test database. Retain the existing word-marking path.
 
 ## 7. Docs
 
