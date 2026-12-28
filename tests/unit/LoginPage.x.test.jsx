@@ -163,8 +163,8 @@ describe('the sign-in page pitch (#850)', () => {
     const points = [...container.querySelectorAll('.ui-hero__point')].map((el) => el.textContent)
     expect(points).toEqual(['Write from your AI app (MCP) or the API', 'Lock a draft: your browser encrypts it', 'Share with a link that expires'])
     for (const point of points) expect(point.length).toBeLessThanOrEqual(40)
-    expect(screen.getByRole('heading', { level: 1, name: 'X Thread Draft Tool' })).toBeInTheDocument()
-    expect(container.querySelector('.ui-logo')).toBeTruthy()
+    const title = screen.getByRole('heading', { level: 1, name: 'X Thread Draft Tool' })
+    expect(title.closest('.ui-hero__brand')).toContainElement(container.querySelector('.ui-logo'))
     expect(container.querySelector('.ui-card')).toBeNull()
   })
 

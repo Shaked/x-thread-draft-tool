@@ -124,6 +124,9 @@ describe('MarkDialog word buttons', () => {
 
   it('grows the mark by one word on each side, with the text between; Save sends the new range and quote', async () => {
     const { onSave } = open({ text: POST, saved: true, mark: { kind: 'hebrew', ...at('שתיים') } })
+    const colours = screen.getByRole('group', { name: 'Mark colour' })
+    expect(before().parentElement).toBe(after().parentElement)
+    expect(colours.compareDocumentPosition(before()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(after())
     expect(document.querySelector('blockquote')).toHaveTextContent('שתיים שלוש')
     fireEvent.click(before())
