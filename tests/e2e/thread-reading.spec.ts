@@ -122,6 +122,15 @@ const png = {
   buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
 }
 
+async function pasteImage(page: Page) {
+  await page.evaluate((base64) => {
+    const data = new DataTransfer()
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+    data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }))
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }))
+  }, png.buffer.toString('base64'))
+}
+
 test('partial uploads retain confirmed thumbnails when a link expires', async ({ page }) => {
   let sent = 0
   let exposed = false
@@ -129,10 +138,13 @@ test('partial uploads retain confirmed thumbnails when a link expires', async ({
     if (req.url().includes(uploadPath.split('#')[1])) exposed = true
   })
   await page.clock.install()
-  await page.route('**/api/upload-links/images', (route) => ++sent === 2 ? route.abort() : route.continue())
+  await page.context().route('**/api/upload-links/images', (route) => ++sent === 2 ? route.abort() : route.continue())
   await page.goto(BASE + uploadPath)
   await page.getByLabel('Choose images').setInputFiles([png, png])
   await expect(page.getByRole('alert')).toContainText('Could not confirm')
+  await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Check link' }).click()
+  await expect(page.getByText(/number of free slots has not changed/)).toBeVisible()
   await expect(page.getByText('1 uploaded (3 left)')).toBeVisible()
   await expect(page.getByRole('img', { name: 'Uploaded' })).toHaveCount(1)
   await page.clock.fastForward(31 * 60 * 1000)
@@ -144,8 +156,51 @@ test('partial uploads retain confirmed thumbnails when a link expires', async ({
   expect(sent).toBe(2)
 })
 
+test('a lost reply requires checking the slots and never sends the same file again', async ({ page }) => {
+  const made = await api.post(`/api/drafts/${uploadDraft}/posts/three/upload-links`, { headers, data: {} })
+  expect(made.status()).toBe(201)
+  const url = new URL((await made.json()).url)
+  let sent = 0
+  await page.context().route('**/api/upload-links/images', async route => {
+    sent++
+    if (sent % 2 === 1) return route.continue()
+    const result = await route.fetch()
+    expect(result.status()).toBe(201)
+    await route.abort()
+  })
+  await page.goto(BASE + url.pathname + url.hash)
+  const inputs = page.getByLabel('Choose images')
+  const check = page.getByRole('button', { name: 'Check link' })
+  const preview = page.getByRole('img', { name: 'Uploaded' })
+  await inputs.setInputFiles({ ...png, buffer: Buffer.from('not an image') })
+  await expect(page.getByRole('alert')).toContainText('Could not read this image')
+  expect(sent).toBe(0)
+  await inputs.setInputFiles([png, png, png])
+  await expect(check).toBeVisible()
+  await expect(inputs).toHaveCount(0)
+  await expect(preview).toHaveCount(1)
+  await pasteImage(page)
+  await page.context().route('**/api/upload-links', route => route.abort(), { times: 1 })
+  await check.click()
+  await expect(page.getByRole('alert')).toContainText('Could not check')
+  await expect(inputs).toHaveCount(0)
+  await check.click()
+  await expect(page.getByText(/Another slot was used/)).toBeVisible()
+  await expect(page.getByText('1 uploaded (2 left)')).toBeVisible()
+  await expect(preview).toHaveJSProperty('complete', true)
+  expect(await preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+  expect(sent).toBe(2)
+  await inputs.setInputFiles([png, png])
+  await check.click()
+  await expect(page.getByRole('alert')).toContainText('expired or was already used')
+  await expect(page.getByText('Done.', { exact: false })).toHaveCount(0)
+  await expect(preview).toHaveCount(2)
+  await expect(inputs).toHaveCount(0)
+  expect(sent).toBe(4)
+})
+
 test('a link check can be retried and a new fragment clears the upload state', async ({ page }) => {
-  await page.route('**/api/upload-links', (route) => route.abort(), { times: 1 })
+  await page.context().route('**/api/upload-links', (route) => route.abort(), { times: 1 })
   await page.goto(BASE + uploadPath)
   await expect(page.getByRole('alert')).toContainText('Could not check')
   await page.getByRole('button', { name: 'Retry' }).click()
@@ -169,8 +224,22 @@ test('account destinations share a reading column and keep their own links at do
     await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Back to drafts' })).toHaveAttribute('href', '/')
     await expect(page.locator('main')).toHaveCSS('max-width', '640px')
+    const credit = page.locator('p[lang="he"] a[href="https://rareui.com"]')
+    if (route === '/about') {
+      const lines = await credit.evaluate(link => {
+        const range = document.createRange()
+        range.selectNodeContents(link)
+        return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size
+      })
+      expect(lines).toBe(1)
+    }
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth), route).toBeLessThanOrEqual(320)
+    if (route === '/about') {
+      await credit.evaluate(link => { link.style.fontFamily = 'Arial, sans-serif' })
+      expect(await credit.evaluate(link => link.scrollWidth <= link.clientWidth)).toBe(true)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    }
   }
   await page.goto(BASE + '/settings/tokens')
   await page.evaluate(() => { document.documentElement.dir = 'rtl' })
@@ -193,12 +262,7 @@ test('the picker and a paste share progress until all slots are filled', async (
   await page.getByRole('button', { name: 'Add images' }).click()
   await (await chooser).setFiles([png, png, png])
   await expect(page.getByText('3 uploaded (1 left)')).toBeVisible()
-  await page.evaluate((base64) => {
-    const data = new DataTransfer()
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-    data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }))
-    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }))
-  }, png.buffer.toString('base64'))
+  await pasteImage(page)
   await expect(page.getByText('Done.', { exact: false })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Uploaded' })).toHaveCount(4)
   await expect(page.getByRole('button', { name: 'Add images' })).toHaveCount(0)

@@ -28,38 +28,61 @@ export default function UploadPage() {
   return <UploadLink key={token} token={token} />
 }
 
+function UploadStatus({ finished, dead, error, info, uncertain, notice, retry }) {
+  if (finished) return <Banner tone="success">Done. You can go back to the chat and say it is done.</Banner>
+  if (dead) return <Banner tone="danger" role="alert">{DEAD}</Banner>
+  if (error) {
+    const action = (!info || uncertain) && <Button onClick={retry}>{uncertain ? 'Check link' : 'Retry'}</Button>
+    return <Banner tone="danger" role="alert" actions={action}>{error}</Banner>
+  }
+  if (!info || uncertain) return <p role="status">Checking link…</p>
+  return notice ? <p role="status">{notice}</p> : null
+}
+
 function UploadLink({ token }) {
   const [info, setInfo] = useState(null)
   const [dead, setDead] = useState(!token)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [thumbs, setThumbs] = useState([])
-  const [attempt, setAttempt] = useState(0)
+  const [check, setCheck] = useState({})
+  const [uncertain, setUncertain] = useState(false)
+  const [notice, setNotice] = useState('')
   const remaining = info?.remaining ?? 0
-  const total = remaining + thumbs.length
+  const total = info?.total
+  const available = dead || uncertain ? 0 : remaining
   const finished = info !== null && remaining === 0
   const urls = useRef([])
   const active = useRef(null)
   const sending = useRef(false)
 
   useEffect(() => {
+    const previews = urls.current
+    return () => previews.forEach((src) => URL.revokeObjectURL(src))
+  }, [])
+
+  useEffect(() => {
     if (!token) return
     const controller = new AbortController()
     const { signal } = controller
     active.current = signal
-    const previews = urls.current
     call(token, '/upload-links', { signal }).then((data) => {
-      if (!signal.aborted) setInfo(data)
+      if (signal.aborted) return
+      if (!Number.isInteger(data.remaining)) throw new Error()
+      setInfo(previous => ({ ...data, total: previous?.total ?? data.remaining }))
+      setUncertain(false)
+      if (check.remaining !== undefined) {
+        setNotice(data.remaining < check.remaining
+          ? 'Another slot was used. The last image may already be on the post. Check before adding it again.'
+          : 'The number of free slots has not changed. You can try again.')
+      }
     }).catch((err) => {
       if (signal.aborted) return
       if (err.status === 410) setDead(true)
       else setError('Could not check the upload link.')
     })
-    return () => {
-      controller.abort()
-      previews.forEach((src) => URL.revokeObjectURL(src))
-    }
-  }, [token, attempt])
+    return () => controller.abort()
+  }, [token, check])
 
   const expires = Date.parse(info?.expires_at)
   useEffect(() => {
@@ -72,49 +95,60 @@ function UploadLink({ token }) {
     async (files) => {
       const { current: signal } = active
       const list = Array.from(files)
-      if (sending.current || dead || !remaining || !list.length) return
+      if (sending.current || !available || !list.length) return
       setError(null)
+      setNotice('')
       if (list.length > remaining) return setError(`You can add ${remaining} more ${remaining === 1 ? 'image' : 'images'}.`)
       if (list.some((file) => !file.type.startsWith('image/'))) return setError('Only image files are allowed.')
       if (list.some((file) => file.size > MAX_FILE_SIZE)) return setError('Image size must be less than 5MB.')
       sending.current = true
       setBusy(true)
+      let submitted = false
       try {
         for (const file of list) {
           const small = await compressImage(file)
           if (signal.aborted) return
           if (Date.now() >= expires) return setDead(true)
+          submitted = true
           const sent = await call(token, '/upload-links/images', { signal, method: 'POST', headers: { 'content-type': small.type }, body: small })
           if (signal.aborted) return
+          if (!Number.isInteger(sent.remaining)) throw new Error()
           urls.current.push(URL.createObjectURL(small))
+          submitted = false
           setThumbs([...urls.current])
           setInfo((current) => ({ ...current, remaining: sent.remaining }))
           if (sent.remaining === 0) break
         }
       } catch (err) {
+        if (signal.aborted) return
         if (err.status === 410) setDead(true)
-        else setError(err.status ? err.message : 'Could not confirm the upload. Check your connection before trying again.')
+        else if (!submitted) setError('Could not read this image. Try another file.')
+        else if (err.status >= 400 && err.status < 500) setError(err.message)
+        else {
+          setUncertain(true)
+          setError('Could not confirm the upload. Check the link before adding more images.')
+        }
       } finally {
         sending.current = false
         setBusy(false)
       }
     },
-    [dead, expires, remaining, token]
+    [available, expires, remaining, token]
   )
 
   useEffect(() => {
-    if (dead || !remaining) return
+    if (!available) return
     const onPaste = (event) => {
       const files = Array.from(event.clipboardData?.files ?? []).filter((file) => file.type.startsWith('image/'))
       if (files.length) addFiles(files)
     }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
-  }, [dead, remaining, addFiles])
+  }, [available, addFiles])
 
   const retry = () => {
     setError(null)
-    setAttempt((value) => value + 1)
+    setCheck(uncertain ? { remaining } : {})
   }
 
   return (
@@ -127,14 +161,8 @@ function UploadLink({ token }) {
               <p>One-time link · Expires <time dateTime={info.expires_at}>{new Date(expires).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time></p>
             )}
           </Stack>
-          {finished ? (
-            <Banner tone="success">Done. You can go back to the chat and say it is done.</Banner>
-          ) : dead ? (
-            <Banner tone="danger" role="alert">{DEAD}</Banner>
-          ) : error ? (
-            <Banner tone="danger" role="alert" actions={!info && <Button onClick={retry}>Retry</Button>}>{error}</Banner>
-          ) : !info && <p role="status">Checking link…</p>}
-          {info && <UploadArea busy={busy} remaining={dead ? 0 : remaining} thumbs={thumbs} onFiles={addFiles} />}
+          <UploadStatus finished={finished} dead={dead} error={error} info={info} uncertain={uncertain} notice={notice} retry={retry} />
+          {info && <UploadArea busy={busy} remaining={available} thumbs={thumbs} onFiles={addFiles} />}
         </Stack>
       </div>
     </Page>

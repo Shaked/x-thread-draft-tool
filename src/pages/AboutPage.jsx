@@ -116,7 +116,7 @@ export default function AboutPage() {
             </p>
             <p lang="he" dir="rtl">
               המראה וחלק מהרכיבים לקוחים מ-
-              <a href="https://rareui.com" target="_blank" rel="noreferrer" dir="ltr" className="about-credit-link">
+              <a href="https://rareui.com" target="_blank" rel="noreferrer" dir="ltr">
                 Rare UI (rareui.com)
               </a>
               , לפי הרישיון שלו:{' '}

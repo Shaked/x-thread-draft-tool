@@ -67,11 +67,6 @@ a {
   overflow-wrap: anywhere;
 }
 
-/* The Hebrew Rare UI credit link stays on one line (About page, #406). */
-.about-credit-link {
-  white-space: nowrap;
-}
-
 /* The phone bottom bar: pages leave room for it (--bar-space is 0 where there is no bar). The bar itself is in
    src/components/AppBar.css. */
 :root { --bar-space: 0px; }
