@@ -58,6 +58,13 @@ async function openMenu(page: Page) {
   await expect(page.locator('#app-menu')).toBeVisible()
 }
 
+async function waitForAdminRecovery(page: Page) {
+  await page.waitForFunction(() => document.getElementById('start-status') !== null)
+  const status = page.locator('#start-status')
+  await expect(status).toBeVisible()
+  await expect(status).toHaveText('Opening the app…')
+}
+
 // Sentry X-THREAD-DRAFT-TOOL-7: the phone opened its saved copy of the app three minutes after a deploy. The saved copy did not hold
 // the admin file and the host no longer had it, so the page had to load again. Nothing opened the admin pages before the deploy here.
 test('the admin area opens from the saved copy of the app after a deploy, without loading the page again', async ({ browser }) => {
@@ -89,11 +96,10 @@ for (const size of SIZES) {
       await openMenu(page)
       await page.locator('#app-menu').getByRole('link', { name: /^Admin/ }).first().click()
 
-      await expect(page.locator('#start-status')).toHaveText('Opening the app…')
+      await waitForAdminRecovery(page)
       await expect(page.getByRole('alert')).toHaveCount(0)
       expect(answered(), 'the admin file was asked for and answered with index.html').toBeGreaterThan(0)
 
-      // The file is there again (the new build): the admin pages open with no click.
       await context.unroute(ADMIN_FILES)
       await expect(page.getByRole('navigation', { name: 'Admin pages' })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Statistics', level: 2 })).toBeVisible()
@@ -108,12 +114,11 @@ for (const size of SIZES) {
       await page.goto(`${BASE}/`)
       await openMenu(page)
       await page.locator('#app-menu').getByRole('link', { name: /^Admin/ }).first().click()
-      await expect(page.locator('#start-status')).toBeVisible()
+      await waitForAdminRecovery(page)
       await page.evaluate(() => { (window as unknown as { stayed: boolean }).stayed = true })
       await page.goBack()
       await expect(page.getByRole('heading', { name: 'Your threads', level: 1 })).toBeVisible()
       await expect(page.locator('#start-status')).toHaveCount(0)
-      // The first try reloads after 1.5 s: the page is still the same one after that.
       await page.waitForTimeout(2500)
       expect(await page.evaluate(() => (window as unknown as { stayed?: boolean }).stayed)).toBe(true)
     } finally {
