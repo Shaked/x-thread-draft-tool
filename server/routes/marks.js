@@ -143,6 +143,7 @@ function checkedChange(body) {
   if (rangeKeys.length === 3) change.range = checkedRange(body)
   if (body.options !== undefined) change.options = body.options
   if (body.split_word !== undefined) change.splitWord = checkedBody(body.split_word)
+  if (body.restore_ranges !== undefined) change.restore = checkedBody(body.restore_ranges)
   if (Object.keys(change).length === 0) throw bad('Send kind, note, or start, end and quote. A diagram mark also takes options.')
   return change
 }
@@ -301,13 +302,17 @@ function samePlace(draft, prior, mark) {
   return wanted.status !== 'stale' && wanted.start === saved.start && wanted.end === saved.end
 }
 
+async function claimRequest(q, draftId, requestId) {
+  const claim = await q('insert into mark_requests (request_id, draft_id) values ($1, $2) on conflict (request_id) do nothing returning request_id', [requestId, draftId])
+  if (!claim.rows.length) throw requestConflict()
+}
+
 async function previousRequest(q, session, draft, mark) {
   const { rows } = await q(`select ${MARK_COLUMNS} from draft_marks where id = $1 and draft_id = $2 and user_id = $3 for update`, [mark.requestId, draft.id, session.uid])
   if (!rows.length) {
     const history = await q('select id from mark_history where id = $1 and user_id = $2', [mark.requestId, session.uid])
     if (history.rows.length) throw requestConflict()
-    const claim = await q('insert into mark_requests (request_id, draft_id) values ($1, $2) on conflict (request_id) do nothing returning request_id', [mark.requestId, draft.id])
-    if (!claim.rows.length) throw requestConflict()
+    await claimRequest(q, draft.id, mark.requestId)
     return null
   }
   const [prior] = await openMarks(session, draft.id, [rowMark(rows[0])], q)
@@ -317,9 +322,13 @@ async function previousRequest(q, session, draft, mark) {
   return marksOf(draft.posts, [prior])[0]
 }
 
+async function requireRoom(q, draftId, count) {
+  const { rows } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [draftId])
+  if (Number(rows[0].mark_count) + count > MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
+}
+
 async function insertMark(q, session, draft, sealer, id, mark, marker) {
-  const { rows: counted } = await q('select count(*)::int as mark_count from draft_marks where draft_id = $1', [draft.id])
-  if (Number(counted[0].mark_count) >= MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
+  await requireRoom(q, draft.id, 1)
   const post = postOf(draft, mark.postId)
   const range = mark.target === 'text' ? anchoredRange(post, mark) : { ...NO_RANGE, quote: placeQuote(post, mark) }
   const { rows } = await q(
@@ -360,21 +369,69 @@ function expandedRange(text, saved, word) {
   return range
 }
 
-function splitRanges(draft, current, change) {
-  if (current.target !== 'text' || !isCustomKind(current.kind) || change.kind !== current.kind || !change.range) {
-    throw bad('Send the original custom marker, start, end and quote to remove a word.')
-  }
+function originalRange(draft, current, change) {
   const post = postOf(draft, current.post_id)
   const saved = anchoredRange(post, current)
   if (saved.start !== change.range.start || saved.end !== change.range.end || saved.quote !== change.range.quote) {
     throw new HttpError(409, STALE_TEXT, 'stale_text')
   }
-  const text = textOf(post)
+  return { text: textOf(post), saved }
+}
+
+function splitRanges(draft, current, change) {
+  if (current.target !== 'text' || !isCustomKind(current.kind) || change.kind !== current.kind || !change.range) {
+    throw bad('Send the original custom marker, start, end and quote to remove a word.')
+  }
+  const { text, saved } = originalRange(draft, current, change)
   const range = expandedRange(text, saved, change.splitWord)
   const pieces = withoutWord(text, range, change.splitWord)
   if (pieces.type !== 'split') throw bad('Choose a whole word with marked words on both sides.')
   const part = ({ start, end }) => ({ start, end, quote: text.slice(start, end) })
   return { left: part(pieces.left), right: part(pieces.right) }
+}
+
+function restoredRanges(draft, current, change) {
+  const { request_id: requestId, updated_at: version, ranges } = change.restore
+  if (current.target !== 'text' || current.kind === 'note' || change.kind !== current.kind || !change.range || change.note !== undefined || change.options !== undefined || change.splitWord) {
+    throw bad('Restore only ranges of the same joined text marker.')
+  }
+  if (!isUuid(requestId) || !Array.isArray(ranges) || ranges.length < 2 || ranges.length > MAX_MARKS) {
+    throw bad(`Send a request ID and 2 to ${MAX_MARKS} ranges.`)
+  }
+  if (version !== isoOf(current.updated_at)) throw new HttpError(409, STALE_TEXT, 'stale_text')
+  const { text, saved } = originalRange(draft, current, change)
+  const [left, ...copies] = ranges.map(part => {
+    const { start, end } = checkedBody(part)
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < saved.start || end > saved.end) throw bad('Restore ranges inside the joined mark.')
+    const range = checkedRange({ start, end, quote: text.slice(start, end) })
+    if (!range.quote.isWellFormed()) throw bad('Keep each character whole.')
+    return range
+  })
+  return { left, copies, requestId }
+}
+
+function changedRanges(draft, current, change) {
+  if (change.restore) return restoredRanges(draft, current, change)
+  if (change.splitWord) return splitRanges(draft, current, change)
+  return { left: change.range ? anchoredRange(postOf(draft, current.post_id), change.range) : null }
+}
+
+async function insertRestored(q, session, draft, sealer, current, marker, ranges) {
+  await claimRequest(q, draft.id, ranges.requestId)
+  await requireRoom(q, draft.id, ranges.copies.length)
+  const plain = new Map()
+  const parts = await Promise.all(ranges.copies.map(async range => {
+    const id = crypto.randomUUID()
+    plain.set(id, range.quote)
+    return { id, start_at: range.start, end_at: range.end, quote: await sealedValue(sealer, session, draft.id, id, 'markQuote', range.quote) }
+  }))
+  const { rows } = await q(
+    `insert into draft_marks (id, draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note)
+     select id, $1, $2, $3, 'text', $4, start_at, end_at, quote, '' from jsonb_to_recordset($5::jsonb) as r(id uuid, start_at integer, end_at integer, quote text)
+     returning ${MARK_COLUMNS}`,
+    [draft.id, session.uid, current.post_id, current.kind, JSON.stringify(parts)]
+  )
+  return marksOf(draft.posts, rows.map(row => ({ ...rowMark(row), quote: plain.get(row.id) }))).map(one => shown(one, marker))
 }
 
 async function updateMark({ request, params }) {
@@ -388,9 +445,9 @@ async function updateMark({ request, params }) {
     const draft = await openDraft(session, stored, q)
     const [current] = await openMarks(session, params.id, [rowMark(found)], q)
     const { kind, options } = checkedAgainst(change, found.target, current)
-    const split = change.splitWord ? splitRanges(draft, current, change) : null
-    const marker = (split || kind !== current.kind) && isCustomKind(kind) ? await checkMarkerKind(q, session, kind, found.target, current) : null
-    const range = split?.left ?? (change.range ? anchoredRange(postOf(draft, found.post_id), change.range) : null)
+    const ranges = changedRanges(draft, current, change)
+    const marker = (ranges.right || ranges.copies || kind !== current.kind) && isCustomKind(kind) ? await checkMarkerKind(q, session, kind, found.target, current) : null
+    const range = ranges.left
     const next = { ...current, kind, options, note: change.note ?? current.note, ...(range ?? {}) }
     if (needsNote(next.kind, next.note)) throw bad(NOTE_NEEDED)
     const sealField = (field, value) => sealedValue(sealer, session, params.id, found.id, field, value)
@@ -403,8 +460,9 @@ async function updateMark({ request, params }) {
     if (!rows[0]) throw new HttpError(404, MARK_GONE)
     const [updated] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: next.quote, note: next.note }])
     const mark = await shownWithMarker(session, updated, q, marker)
-    if (!split) return { mark }
-    const spec = { postId: current.post_id, target: 'text', kind, note: next.note, ...split.right }
+    if (ranges.copies) return { mark, restored_marks: await insertRestored(q, session, draft, sealer, current, marker, ranges) }
+    if (!ranges.right) return { mark }
+    const spec = { postId: current.post_id, target: 'text', kind, note: next.note, ...ranges.right }
     return { mark, split_mark: await insertMark(q, session, draft, sealer, crypto.randomUUID(), spec, marker) }
   }))
 }

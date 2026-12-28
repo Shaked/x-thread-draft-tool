@@ -37,6 +37,18 @@ const MARK_CONFLICT = { description: 'The draft is locked (code locked) or publi
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_embed and find_mine for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
 const MARK_KIND_TEXT = `What each kind asks for: ${MARK_KINDS.map((kind) => `${kind.id}: ${kind.en} (${kind.he})`).join(' ')} For an account marker or override use the current marker.kind from GET /mark-kinds. Its immutable definition is attached to each mark.`
+const RESTORE_RANGES = {
+  type: 'object', required: ['request_id', 'updated_at', 'ranges'],
+  properties: {
+    request_id: { type: 'string', format: 'uuid' },
+    updated_at: { type: 'string', format: 'date-time' },
+    ranges: {
+      type: 'array', minItems: 2, maxItems: 100,
+      items: { type: 'object', required: ['start', 'end'], properties: { start: { type: 'integer', minimum: 0 }, end: { type: 'integer', minimum: 1 } } }
+    }
+  },
+  description: 'Undo a joined text highlight in one transaction. Include the exact kind, start, end and quote of the mark, and its updated_at inside restore_ranges. The first range keeps the mark ID and note. Other ranges retain the same marker revision with empty notes. All offsets are within the joined mark. Reload after a 409 or an unknown result.'
+}
 const SPLIT_WORD = {
   type: 'object', required: ['start', 'end'],
   properties: {
@@ -771,9 +783,9 @@ export const OPENAPI = {
         summary: 'Change a mark (owner only): the kind (one for the mark\'s target), the note, the options of a diagram mark, and/or the range with its quote (start, end and quote together, target text only; the quote is anchored as on POST). The target never changes. Sets updated_at. A note mark always keeps a note. Never changes the draft version.',
         security: BEARER,
         parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { split_word: SPLIT_WORD, kind: MARK_KIND, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { split_word: SPLIT_WORD, restore_ranges: RESTORE_RANGES, kind: MARK_KIND, note: { type: 'string', maxLength: 1000 }, options: MARK_OPTIONS, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
         responses: {
-          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' }, split_mark: { $ref: '#/components/schemas/Mark' } } }),
+          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' }, split_mark: { $ref: '#/components/schemas/Mark' }, restored_marks: { type: 'array', items: { $ref: '#/components/schemas/Mark' } } } }),
           400: BAD_REQUEST,
           401: UNAUTHORIZED,
           403: MARKS_OFF_RESPONSE,

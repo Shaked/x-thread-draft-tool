@@ -9,15 +9,16 @@ import './PostMarks.css'
 
 const nameOf = (kind, id) => (kind ? (kind.short === kind.label ? kind.label : `${kind.short}, ${kind.label}`) : id)
 
-function MarkRow({ mark, onOpen }) {
+export function MarkRow({ mark, onOpen }) {
   const id = useId()
+  const pending = useMarksContext().undoPending?.(mark.post_id)
   const kind = useKinds().kindOf(mark.kind, mark.marker)
   const stale = mark.status === 'stale'
   const place = mark.quote
   const described = [stale && `${id}-stale`, mark.note && `${id}-note`].filter(Boolean).join(' ') || undefined
   return (
     <li>
-      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} onClick={() => onOpen(mark.id)}>
+      <button type="button" className="post-marks__row" aria-haspopup="dialog" aria-label={`${nameOf(kind, mark.kind)}: ${place}`} aria-describedby={described} disabled={pending} onClick={() => onOpen(mark.id)}>
         <span className="post-marks__line">
           <span {...markerInk(kind?.color, kind?.underline)} className={`post-marks__sample post-marks__sample--${kindClassOf(mark.kind)}`} aria-hidden="true">
             {sampleOf(kind)}
@@ -44,6 +45,22 @@ function MarkRow({ mark, onOpen }) {
   )
 }
 
+export function MarkSummary({ postId, number, total }) {
+  const store = useMarksContext()
+  const words = store.marks.filter(mark => mark.post_id === postId && (mark.target ?? 'text') === 'text' && mark.status !== 'gone')
+  return (
+    <div className="mark-summary">
+      <bdi className="mark-view__number">{number}/{total}</bdi>
+      {words.length > 0 && (
+        <ul className="post-marks">
+          {words.slice(0, 3).map(mark => <MarkRow key={mark.id} mark={mark} onOpen={store.openMark} />)}
+        </ul>
+      )}
+      {words.length > 3 && <button type="button" className="mark-summary__more" onClick={() => store.setPanel('review')} aria-label="Review all marks">+{words.length - 3}</button>}
+    </div>
+  )
+}
+
 function MarkRows({ marks, onOpen, media, number }) {
   const words = marks.filter((mark) => (mark.target ?? 'text') === 'text')
   const requests = marks.filter((mark) => (mark.target ?? 'text') !== 'text')
@@ -59,9 +76,9 @@ function MarkRows({ marks, onOpen, media, number }) {
   )
 }
 
-export default function PostMarks({ postId, media = false, number }) {
+export default function PostMarks({ postId, media = false, number, requestsOnly = false }) {
   const store = useMarksContext()
-  const marks = store.marks.filter((mark) => mark.post_id === postId && mark.status !== 'gone')
+  const marks = store.marks.filter((mark) => mark.post_id === postId && mark.status !== 'gone' && (!requestsOnly || (mark.target ?? 'text') !== 'text'))
   if (!media && marks.length === 0) return null
   return <MarkRows marks={marks} onOpen={store.openMark} media={media} number={number} />
 }

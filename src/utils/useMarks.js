@@ -222,6 +222,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
         return { ok: false, status: error?.status }
       }
     })
+    return id
   }
 
   const takeAbsorbed = (queue) => {
@@ -243,11 +244,13 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const patchKeeper = async (queue, body, takeRange = false, inline = false) => {
     const others = takeAbsorbed(queue)
     try {
-      const { split_mark: right, ...saved } = await marksApi.update(latest.current.draftId, queue.id, body)
+      const { split_mark: right, restored_marks: restored, ...saved } = await marksApi.update(latest.current.draftId, queue.id, body)
       settle(queue, saved, takeRange)
-      if (right) {
-        confirmed.current.set(right.id, right)
-        setList(marks => [...marks.filter(mark => mark.id !== right.id), right])
+      const pieces = restored ?? (right ? [right] : [])
+      if (pieces.length) {
+        const ids = new Set(pieces.map(piece => piece.id))
+        for (const piece of pieces) confirmed.current.set(piece.id, piece)
+        setList(marks => [...marks.filter(mark => !ids.has(mark.id)), ...pieces])
       }
       if (others.length) await clearAbsorbed(others)
       return { ok: true }
@@ -259,6 +262,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
 
   const sendRange = (queue) => {
     const sent = queue.range
+    clearTimeout(queue.timer)
     queue.timer = null
     queue.range = null
     return enqueue(queue, async () => {
@@ -345,6 +349,20 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     }
   }
 
+  const restoreRange = (id, { before, range, kind, note, restore }) => {
+    if (!restore) return update(id, before, { inline: true })
+    const queue = queueOf(id)
+    if (queue.timer !== null) sendRange(queue)
+    return enqueue(queue, async () => {
+      const saved = confirmed.current.get(queue.id)
+      if (!saved || saved.kind !== kind || saved.note !== note || saved.start !== range.start || saved.end !== range.end || saved.quote !== range.quote) {
+        return { ok: false, message: SELECT_AGAIN }
+      }
+      const restore_ranges = { ...restore, updated_at: saved.updated_at }
+      return patchKeeper(queue, { ...range, kind, restore_ranges }, true, true)
+    })
+  }
+
   const remove = (id, { inline } = {}) => {
     const queue = queueOf(id)
     clearTimeout(queue.timer)
@@ -369,5 +387,5 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
 
   const marks = useMemo(() => marksOf(posts, list), [posts, list])
-  return { marks, loaded, create, grow, merge, createNow, clearQuietly, update, remove, resolveId, reload }
+  return { marks, loaded, create, grow, merge, restoreRange, createNow, clearQuietly, update, remove, resolveId, reload }
 }

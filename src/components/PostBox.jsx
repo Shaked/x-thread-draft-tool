@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useContext, lazy, Suspense } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useContext, lazy, Suspense } from 'react'
 import ImageUpload from './ImageUpload'
 import ImageCarousel from './ImageCarousel'
 import Banner from '../ui/Banner'
@@ -20,6 +20,7 @@ import PostMarks from './PostMarks'
 import { LockedDraftContext } from '../utils/lockedDrafts.js'
 import { useMarksContext } from '../utils/marksContext.js'
 import { useToast } from '../ui/Toast'
+import usePostImages, { usePostChange } from './usePostImages'
 import './PostBox.css'
 
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
@@ -28,11 +29,10 @@ const TweetEmbed = lazy(() => import('./TweetEmbed'))
 const MAX_CHARS = 280
 const IMAGE_URL_REGEX = /https?:\/\/[^\s]+?\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?[^\s]*)?/gi
 
-export default function PostBox({ post, index, totalPosts, onChange, onRemove, readOnly = false, dragHandleProps }) {
+export default function PostBox({ post, index, totalPosts, onChange, onRemove, onFocusPost, readOnly = false, dragHandleProps }) {
   const viewAs = useViewAs()
   const reason = viewAsReason(viewAs)
   const locked = isLocked(readOnly, viewAs)
-  // A locked draft (#398): its draft id. Its images are sealed files, opened in this browser to be shown.
   const sealedImages = useContext(LockedDraftContext)
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [showEmbedInput, setShowEmbedInput] = useState(false)
@@ -47,22 +47,20 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 
   const text = post?.text || ''
   const images = post?.images || []
-  // The stored index can point past the end after a removal; clamp it here rather than in an effect.
   const imageIndex = images.length > 0 ? Math.min(currentImageIndex, images.length - 1) : currentImageIndex
   const embeddedTweet = post?.embeddedTweet || null
   const charCount = xLength(text)
   const isOverLimit = charCount > MAX_CHARS
   const [copiedImage, copyShown] = useCopied()
-
+  const change = usePostChange(post, onChange, locked)
+  const upload = usePostImages(imageUploadRef, change, locked, images.length)
 
   const isRTL = detectRTL(text)
 
   const handleTextChange = (e) => {
     if (readOnly || viewAs) return
     const newText = e.target.value
-    onChange({ ...post, text: newText })
-
-    autoResizeTextarea()
+    change({ text: newText })
 
     if (urlDetectionTimeoutRef.current) {
       clearTimeout(urlDetectionTimeoutRef.current)
@@ -72,17 +70,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     }, 500)
   }
 
-  const autoResizeTextarea = () => {
-    const textarea = textareaRef.current
-    if (textarea) {
-      textarea.style.height = 'auto'
-      textarea.style.height = Math.max(textarea.scrollHeight, 120) + 'px'
-    }
-  }
-
-  useEffect(() => {
-    autoResizeTextarea()
-  }, [text])
+  usePostHeight(textareaRef, text)
 
   const detectAndConvertImageUrls = async (text) => {
     if (readOnly || !imageUploadRef.current) return
@@ -109,11 +97,9 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
       }
 
       if (convertedUrls.length > 0) {
-        let updatedText = text
-        for (const url of convertedUrls) {
-          updatedText = updatedText.replace(url, '').replace(/\s+/g, ' ').trim()
-        }
-        onChange({ ...post, text: updatedText })
+        change((latest) => ({
+          text: convertedUrls.reduce((value, url) => value.replace(url, ''), latest.text).replace(/\s+/g, ' ').trim()
+        }))
       }
     } catch (error) {
       console.error('Error during URL detection:', error)
@@ -152,7 +138,6 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     const node = embedContainerRef.current
     if (!node) return
 
-    // Without IntersectionObserver the embed is shown during render (see embedShown), so nothing to observe.
     if (typeof IntersectionObserver === 'undefined') return
 
     const observer = new IntersectionObserver(
@@ -175,7 +160,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
     const end = textarea.selectionEnd
     const newText = text.substring(0, start) + emoji.native + text.substring(end)
 
-    onChange({ ...post, text: newText })
+    change({ text: newText })
 
     setTimeout(() => {
       textarea.selectionStart = textarea.selectionEnd = start + emoji.native.length
@@ -187,17 +172,17 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
 
   const handleImagesChange = (newImages) => {
     if (readOnly) return
-    onChange({ ...post, images: newImages })
+    change({ images: newImages })
   }
 
   const handleEmbedTweetChange = (url) => {
     if (readOnly) return
-    onChange({ ...post, embeddedTweet: url })
+    change({ embeddedTweet: url })
   }
 
   const handleRemoveEmbed = () => {
     if (readOnly) return
-    onChange({ ...post, embeddedTweet: null })
+    change({ embeddedTweet: null })
     setShowEmbedInput(false)
   }
 
@@ -220,7 +205,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   }
 
   return (
-    <div className="post-box">
+    <div className="post-box" {...upload.events}>
       <div className="post-header">
         {dragHandleProps && (
           <div className="post-drag">
@@ -229,6 +214,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
         )}
         <bdi className="post-number">{index + 1}/{totalPosts}</bdi>
         <div className="post-header-actions">
+          <FocusPostButton onFocusPost={onFocusPost} index={index} />
           <PostCopyMenu post={post} index={index} />
           <RemovePostButton
             readOnly={readOnly}
@@ -250,7 +236,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           placeholder={index === 0 ? "Start your thread..." : "Continue your thread..."}
           className={`post-textarea ${isOverLimit ? 'over-limit' : ''} ${isRTL ? 'rtl' : ''}`}
           dir={isRTL ? 'rtl' : 'ltr'}
-          rows={6}
+          rows={2}
           readOnly={locked}
         />
 
@@ -261,7 +247,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
             showEmojiPicker={showEmojiPicker}
             setShowEmojiPicker={setShowEmojiPicker}
             onEmojiSelect={handleEmojiSelect}
-            imageUploadRef={imageUploadRef}
+            upload={upload}
             imageCount={images.length}
             showEmbedInput={showEmbedInput}
             setShowEmbedInput={setShowEmbedInput}
@@ -300,7 +286,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
           readOnly={readOnly}
           uploadRef={imageUploadRef}
           images={images}
-          onChange={handleImagesChange}
+          upload={upload}
           postId={post.id}
           carousel={{
             imageIndex,
@@ -318,33 +304,61 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, r
   )
 }
 
-// The post's images: the upload area and the carousel. In a locked draft (#398) `sealed` is its id: the files are sealed in
-// this browser before upload and opened here to be shown. Split out of PostBox for the lint complexity limit.
-function PostImages({ sealed, readOnly, uploadRef, images, onChange, postId, carousel }) {
+function usePostHeight(ref, text) {
+  useLayoutEffect(() => {
+    const node = ref.current
+    const resize = () => {
+      if (!node.clientWidth) return
+      node.style.height = 'auto'
+      node.style.height = node.scrollHeight + 'px'
+    }
+    resize()
+    if (typeof ResizeObserver === 'undefined') return
+    let width = node.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (node.clientWidth === width) return
+      width = node.clientWidth
+      resize()
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [ref, text])
+}
+
+function FocusPostButton({ onFocusPost, index }) {
+  if (!onFocusPost) return null
+  return (
+    <span className="post-focus">
+      <Button variant="ghost" size="sm" ariaLabel={`Focus post ${index + 1}`} onClick={onFocusPost}>Focus</Button>
+    </span>
+  )
+}
+
+function PostImages({ sealed, readOnly, uploadRef, images, upload, postId, carousel }) {
   return (
     <>
-      {!readOnly && <ImageUpload ref={uploadRef} images={images} onChange={onChange} postId={postId} />}
+      {!readOnly && <ImageUpload ref={uploadRef} images={images} onAdd={upload.add} open={upload.open} dragging={upload.dragging} postId={postId} />}
       {images.length > 0 && <ImageCarousel images={images} sealed={sealed} postId={postId} {...carousel} />}
     </>
   )
 }
 
-// A post is not editable when the page is read-only or the admin is viewing as a user (#291). Outside PostBox for the lint complexity limit.
 const isLocked = (readOnly, viewAs) => readOnly || Boolean(viewAs)
 
-// The embedded tweet and its remove button. Split out of PostBox to keep it within the lint complexity limit.
 function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove }) {
   return (
     <div className="embedded-tweet-container" ref={containerRef}>
-      {embedShown ? (
-        <LoadBoundary>
-          <Suspense fallback={<div className="embed-status">Loading tweet…</div>}>
-            <TweetEmbed url={embeddedTweet} />
-          </Suspense>
-        </LoadBoundary>
-      ) : (
-        <div className="embed-status">Tweet will load when visible…</div>
-      )}
+      <div className="post-embed-frame">
+        {embedShown ? (
+          <LoadBoundary>
+            <Suspense fallback={<div className="embed-status">Loading tweet…</div>}>
+              <TweetEmbed url={embeddedTweet} />
+            </Suspense>
+          </LoadBoundary>
+        ) : (
+          <div className="embed-status">Tweet will load when visible…</div>
+        )}
+      </div>
       <div className="embed-actions">
         {!readOnly && (
           <Button variant="danger-quiet" size="sm" icon="trash" onClick={onRemove}>
@@ -356,14 +370,13 @@ function EmbedArea({ embeddedTweet, embedShown, containerRef, readOnly, onRemove
   )
 }
 
-// The post's toolbar buttons (emoji, image, embed). Not shown read-only. Split out of PostBox for the lint complexity limit.
 function ToolbarActions({
   readOnly,
   reason,
   showEmojiPicker,
   setShowEmojiPicker,
   onEmojiSelect,
-  imageUploadRef,
+  upload,
   imageCount,
   showEmbedInput,
   setShowEmbedInput,
@@ -396,7 +409,8 @@ function ToolbarActions({
         label="Add image"
         disabled={imageCount >= 4}
         disabledReason={reason}
-        onClick={() => imageUploadRef.current?.triggerFileSelect()}
+        expanded={upload.open}
+        onClick={upload.choose}
       />
 
       <IconButton
@@ -412,7 +426,6 @@ function ToolbarActions({
   )
 }
 
-// The selected range without the white space at its ends, with its quote from the post text; null when nothing is left (3.4).
 function trimmedSelection(text, range) {
   if (!range || !Number.isInteger(range.start) || !Number.isInteger(range.end)) return null
   let start = Math.max(0, Math.min(range.start, range.end))
@@ -422,16 +435,8 @@ function trimmedSelection(text, range) {
   return end > start ? { start, end, quote: text.slice(start, end) } : null
 }
 
-// A mark is at most this long (the column check of 026_draft_marks.sql and the route limit), as in src/utils/markTap.js.
 const MAX_MARK = 1000
 
-// "Mark text" (docs/plans/draft-marks.md 3.4): marks the text selected in this post with a note. Shown only while mark features are available,
-// and always enabled then: the selection is not tracked into state (selection events differ between iOS Safari and Android Chrome). The
-// selection is read when the press starts (`pointerdown`, or the key that presses it), before the tap can blur the textarea or collapse the
-// selection, and the click uses that stored range once. Only a click with no press before it (assistive technology that clicks directly, such
-// as a screen reader's browse mode) reads the selection at click time. Preventing `mousedown` keeps the focus and the visible selection in the
-// textarea where the browser allows it; nothing depends on that. The dialog opens in the same tap (a phone shows the keyboard only for a focus
-// made during the tap) with the note focused; Save waits for the editor's pending save, then creates the mark (`createNow`).
 function MarkTextButton({ post, index, textareaRef }) {
   const store = useMarksContext()
   const toast = useToast()
@@ -485,13 +490,11 @@ function EmbedField({ value, onChange }) {
   )
 }
 
-// The Remove button on a post when the thread has more than one post. Split out of PostBox for the lint complexity limit.
 function RemovePostButton({ readOnly, reason, onRemove, totalPosts, index }) {
   if (readOnly || !onRemove || totalPosts <= 1) return null
   return <IconButton icon="trash" variant="danger" label={`Remove post ${index + 1}`} disabledReason={reason} onClick={onRemove} />
 }
 
-// The character count under the post text. Split out of PostBox for the lint complexity limit.
 function CharCounter({ count, max, over }) {
   return (
     <div className={`char-counter ${over ? 'over-limit' : ''}`}>
@@ -501,7 +504,6 @@ function CharCounter({ count, max, over }) {
   )
 }
 
-// Shown while pasted or typed image URLs are being converted. Split out of PostBox for the lint complexity limit.
 function UrlDetectionStatus({ show }) {
   if (!show) return null
   return (

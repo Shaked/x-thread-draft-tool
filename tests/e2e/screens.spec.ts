@@ -134,6 +134,40 @@ async function shoot(
 
 test.describe('screens', () => {
   for (const width of WIDTHS) {
+    test(`captures focused writing and mark review at ${width}px`, async ({ browser, request }) => {
+      const token = await devToken(request, `screens-focus-${width}-${Date.now()}`)
+      const posts = [
+        { id: 'start', text: 'I map the thread before I start.', images: [], embeddedTweet: null },
+        { id: 'middle', text: 'את הפתיחה אשמור לסוף. Keep the names and dates.', images: [], embeddedTweet: null },
+        { id: 'end', text: 'One last read before I send it.', images: [], embeddedTweet: null }
+      ]
+      const { draft } = await apiJson<{ draft: { id: string } }>(request, token, 'POST', '/api/drafts', { title: 'Mapping a thread', posts })
+      const path = `/draft/${draft.id}`
+      for (const theme of [undefined, 'dark'] as const) {
+        const name = theme ? '-dark' : ''
+        await shoot(browser, width, 'editor-focus' + name, path, {
+          token, theme, viewportOnly: true,
+          before: async page => {
+            await page.getByRole('button', { name: 'Focus post 2', exact: true }).click()
+            await page.getByRole('button', { name: 'Return to draft' }).waitFor()
+          }
+        })
+        await shoot(browser, width, 'editor-review' + name, path, {
+          token, theme, marks: true, viewportOnly: true,
+          before: async page => {
+            const marks = [
+              { id: 'a', post_id: 'start', kind: 'voice', quote: 'map the thread', start: 2, end: 16, note: 'Keep my opening line as written.' },
+              { id: 'b', post_id: 'middle', kind: 'hebrew', quote: 'הפתיחה', start: 3, end: 9, note: 'בלי לשנות את השמות' }
+            ]
+            await page.route(`**/api/drafts/${draft.id}/marks`, route => route.fulfill({ json: { marks } }))
+            await page.reload()
+            await page.getByRole('button', { name: 'Review 2 marks' }).click()
+            await page.getByRole('complementary', { name: 'Review marks' }).waitFor()
+          }
+        })
+      }
+    })
+
     test(`captures every screen at ${width}px`, async ({ browser, request }) => {
       test.setTimeout(180_000)
 

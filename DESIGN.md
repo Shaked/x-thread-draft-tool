@@ -90,7 +90,7 @@ components:
 
 **Keep the draft in place.** A writer on a phone should be able to read a paragraph, mark three words and keep reading from the same line. A person reviewing hundreds of drafts or users should be able to open an item and come back to the same row.
 
-**Design proposal for [#1149](https://github.com/Shaked/x-thread-draft-tool/issues/1149).** [Try the mockups](docs/plans/thread-studio/preview.html) and [read the implementation plan](docs/plans/1149-thread-studio.md). The preview uses examples. The current [UI guide](.claude/skills/ui-design.md), [shared components](docs/architecture/ui-components.md) and [tokens](src/styles/tokens.css) govern shipped UI until the corresponding changes land.
+**Thread Studio · [#1149](https://github.com/Shaked/x-thread-draft-tool/issues/1149).** The [mockups](docs/plans/thread-studio/preview.html) use sample data. The [implementation plan](docs/plans/1149-thread-studio.md) links to the changes and [editor evidence](docs/screenshots/ui-1149-post/README.md). Use the [UI guide](.claude/skills/ui-design.md), [shared components](docs/architecture/ui-components.md) and [tokens](src/styles/tokens.css) when building a screen. The preview’s screen, device and theme selectors stay in the prototype.
 
 ### First impressions
 

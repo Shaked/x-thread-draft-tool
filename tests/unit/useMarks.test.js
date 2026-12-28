@@ -556,6 +556,25 @@ describe('useMarks: merge (the brush, docs/plans/draft-marks-brush.md 3.5)', () 
     expect(hook.notify).not.toHaveBeenCalled()
   })
 
+  it('undoing a join before its timer fires sends only the join and restore', async () => {
+    const { result } = start({ marks: [m1(), m2()] })
+    await settle()
+    marksApi.update.mockResolvedValueOnce(serverMark({ ...JOINED, updated_at: 't1' }))
+      .mockResolvedValueOnce({ ...m1(), restored_marks: [m2()] })
+    marksApi.resolve.mockResolvedValue({ cleared: ['m2'], not_found: [], open: 0 })
+    act(() => result.current.merge('m1', JOINED, ['m2']))
+    await wait(100)
+    const restore = { request_id: crypto.randomUUID(), ranges: [{ start: 0, end: 3 }, { start: 8, end: 13 }] }
+    await act(async () => {
+      await result.current.restoreRange('m1', { kind: 'hebrew', note: '', range: JOINED, restore })
+    })
+    await wait(400)
+    expect(marksApi.update.mock.calls.map(([, , body]) => body)).toEqual([
+      JOINED, { ...JOINED, kind: 'hebrew', restore_ranges: { ...restore, updated_at: 't1' } }
+    ])
+    expect(result.current.marks.map(mark => mark.quote)).toEqual(['one', 'three'])
+  })
+
   it('two merges inside the 400 ms send one PATCH and one resolve with the ids of both', async () => {
     const hook = start({ marks: [m1(), m2(), m3()] })
     await settle()

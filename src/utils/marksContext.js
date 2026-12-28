@@ -2,6 +2,7 @@ import { createContext, createElement, Fragment, useContext, useState } from 're
 import { MarkDialogHost } from '../components/MarkDialog'
 import { useMarks } from './useMarks'
 import { useMediaRequests } from './useMediaRequests'
+import useMarkUndo from './useMarkUndo'
 
 const NOTHING = async () => ({ ok: false })
 const NONE = {
@@ -36,7 +37,9 @@ export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toas
     })
   const openNew = (fresh) => setDialog((open) => ({ fresh, seq: (open?.seq ?? 0) + 1 }))
   if (!enabled && dialog) setDialog(null)
-  const store = { ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify }
+  const [panel, setPanel] = useState(null)
+  if (panel && !markerMode?.markMode) setPanel(null)
+  const store = useMarkUndo({ ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify, panel, setPanel }, draftId, enabled)
   return createElement(
     MarksContext.Provider,
     { value: store },

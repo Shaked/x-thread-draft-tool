@@ -16,7 +16,7 @@ Some components have a second implementation behind the Components feature flag 
 
 | Prop | Type | Default | Notes |
 |---|---|---|---|
-| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` \| `duplicate` \| `marker` \| `rules` | required | Line icon from one set. |
+| `name` | `share` \| `agent` \| `x` \| `export` \| `publish` \| `signout` \| `menu` \| `close` \| `chevron` \| `drag` \| `image` \| `link` \| `emoji` \| `plus` \| `prev` \| `next` \| `compose` \| `lock` \| `history` \| `copy` \| `eye` \| `check` \| `trash` \| `more` \| `back` \| `sync` \| `duplicate` \| `marker` \| `rules` \| `undo` | required | Line icon from one set. |
 | `size` | `md` \| `lg` | `md` | 20 px or 24 px (`--icon-size`, `--icon-size-lg`). |
 | `mirror` | boolean | `false` | Flips the icon in right-to-left text (arrows, chevrons). |
 
@@ -89,6 +89,9 @@ Some components have a second implementation behind the Components feature flag 
 - Example: `<Button variant="primary" size="lg" brand="github">Sign in with GitHub</Button>`
 
 ## PageHeader
+
+In the draft editor, keep the title and actions on the same measure as the thread. At large text sizes, allow the title to wrap onto its own line. The sticky area is measured so keyboard navigation and the post outline clear the header.
+
 - File: `src/ui/PageHeader.jsx`
 - Status: built
 - Props:
@@ -545,6 +548,9 @@ Some components have a second implementation behind the Components feature flag 
 - Example: `<MarkerColor value={color} onChange={setColor} markers={markers} sample={name} />`
 
 ## SwatchPicker
+
+Keep the active sample visible when a marker is added, the keyboard selection moves or the available width changes. Scroll only the strip. The writer’s text stays at the same position.
+
 - File: `src/ui/SwatchPicker.jsx` (+ `SwatchPicker.css`)
 - Status: built (the mark mode toolbar)
 - Props:

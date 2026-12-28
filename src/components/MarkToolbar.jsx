@@ -18,9 +18,12 @@ export function MarkWordsButton({ onClick, loading = false, disabled = false, co
 }
 
 export default function MarkToolbar({ mode, slim = false }) {
+  return mode.markMode ? <ActiveToolbar mode={mode} slim={slim} /> : null
+}
+
+function ActiveToolbar({ mode, slim }) {
   const { kindOf, kindsFor } = useKinds()
   const [adding, setAdding] = useState(false)
-  if (!mode.markMode) return null
   if (mode.catalog?.loading || mode.catalog?.failed) {
     return (
       <Inline gap={2} align="between">
@@ -48,7 +51,7 @@ export default function MarkToolbar({ mode, slim = false }) {
       </p>
       {mode.catalog?.ready && !text.some(kind => kind.id === 'note') && <Button size="sm" onClick={() => mode.setKind('note')}>Free note</Button>}
       {mode.catalog?.ready && adding && (
-        <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
+        <MarkerPanel ariaLabel="New marker" onClose={() => setAdding(false)}>
           <QuickMarker onApply={choose} onCancel={() => setAdding(false)} />
         </MarkerPanel>
       )}

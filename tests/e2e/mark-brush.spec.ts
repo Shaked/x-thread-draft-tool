@@ -182,6 +182,9 @@ test('a second stroke next to the first joins it: still one mark, longer', async
     await expect(page.locator('mark.mark--hebrew')).toHaveText(joined.quote)
     await expect.poll(brushSummary).toEqual([['hebrew', joined.quote, joined.start, joined.end, '']])
     expect((await marksOn(brushDraftId))[0].id, 'the same mark grew').toBe(id)
+    await page.getByRole('button', { name: 'Undo last mark' }).tap()
+    await expect.poll(brushSummary).toEqual([['hebrew', first.quote, first.start, first.end, '']])
+    expect((await marksOn(brushDraftId))[0].id).toBe(id)
   } finally {
     await context.close()
   }
@@ -198,6 +201,7 @@ test('a stroke that bridges two marks of the chosen kind makes one mark and clea
   try {
     await page.getByRole('group', { name: 'Mark colour' }).waitFor()
     await expect(page.locator('mark.mark--hebrew')).toHaveCount(2)
+    const original = await brushSummary()
     const run = runOf(1, 'שלום', 'היום')
     const middle = await box(brushSpan(page, 1, 'לכולם'))
     const from = { x: middle.x + 8, y: middle.y + middle.height / 2 }
@@ -205,6 +209,36 @@ test('a stroke that bridges two marks of the chosen kind makes one mark and clea
     await expect(page.locator('mark.mark--hebrew')).toHaveCount(1)
     await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
     await expect.poll(brushSummary).toEqual([['hebrew', run.quote, run.start, run.end, '']])
+    const undo = page.getByRole('button', { name: 'Undo last mark' })
+    let resume!: () => void
+    const delayed = new Promise<void>(resolve => { resume = resolve })
+    await page.route(`**/api/drafts/${brushDraftId}/marks/*`, async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), origin: adminHeaders().origin } })
+      expect(response.status()).toBe(200)
+      await delayed
+      await route.fulfill({ response })
+    }, { times: 1 })
+    try {
+      await undo.tap()
+      await expect.poll(brushSummary).toEqual(original)
+      await brushSpan(page, 1, 'אני').tap()
+      await expect(page.locator('mark.mark--hebrew')).toHaveText(run.quote)
+      await brushSpan(page, 2, 'שרשורים').tap()
+      await expect.poll(brushSummary).toHaveLength(3)
+      await strokeWords(page, 1, 'היום', 'אני')
+      await expect(page.locator('.marked-text').first().locator('mark')).toHaveText(run.quote)
+    } finally {
+      resume()
+    }
+    const extra = runOf(2, 'שרשורים', 'שרשורים')
+    await expect.poll(brushSummary).toEqual([...original, ['hebrew', extra.quote, extra.start, extra.end, '']])
+    await undo.tap()
+    await expect.poll(brushSummary).toEqual(original)
+    await expect(page.locator('mark.mark--hebrew')).toHaveCount(2)
+    await brushSpan(page, 1, 'אני').tap()
+    const grown = runOf(1, 'היום', 'אני')
+    await expect.poll(brushSummary).toEqual([original[0], ['hebrew', grown.quote, grown.start, grown.end, '']])
+    await expect(page.locator('mark.mark--hebrew')).toHaveText(['שלום', grown.quote])
   } finally {
     await context.close()
   }

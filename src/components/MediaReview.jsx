@@ -48,11 +48,11 @@ function RequestMarker({ description, mark, note, media, setNeedNote }) {
   const [adding, setAdding] = useState(false)
   return (
     <>
-        <Button size="sm" icon="plus" disabled={mark.clearing || mark.saving} ariaLabel={`New marker for ${description}`} onClick={() => setAdding(true)}>
-          {note.trim() ? 'Save note as marker' : 'New marker'}
-        </Button>
+      <Button size="sm" icon="plus" disabled={mark.clearing || mark.saving} ariaLabel={`New marker for ${description}`} onClick={() => setAdding(true)}>
+        {note.trim() ? 'Save note as marker' : 'New marker'}
+      </Button>
       {adding && (
-        <MarkerPanel title="New marker" onClose={() => setAdding(false)}>
+        <MarkerPanel ariaLabel="New marker" onClose={() => setAdding(false)}>
           <QuickMarker target={mark.target} note={note} onCancel={() => setAdding(false)} onApply={marker => {
             media.change(mark, { ...requestType(mark, marker.kind ?? marker.id), note: note.trim() })
             setAdding(false)
@@ -69,7 +69,7 @@ function requestType(mark, kind) {
   return mark.options ? { kind, options: null } : { kind }
 }
 
-function RequestRow({ mark, number }) {
+export function RequestRow({ mark, number }) {
   const { media, markerMode } = useMarksContext()
   const { kindsFor, kindOf } = useKinds()
   const [writing, setWriting] = useState(null)

@@ -68,6 +68,41 @@ test('enters mark mode with the button beside Lock, and Done leaves it; the mode
   }
 })
 
+test('review and undo leave the next post in place, then return to the same focused editor and selection', async ({ browser }) => {
+  await clearMarks()
+  const { context, page } = await open(browser, 390, { id: hebrewDraftId, touch: true, mode: 'edit', kind: 'hebrew' })
+  await writesFromAppOrigin(context)
+  try {
+    const field = page.getByLabel('Post 1 text')
+    await page.getByRole('button', { name: 'Focus post 1', exact: true }).tap()
+    const node = await field.elementHandle()
+    await field.focus()
+    await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 6, 'backward'))
+    await enter(page)
+    const next = page.locator('.marked-text').nth(1)
+    const top = (await box(next)).y
+    const samePlace = async () => expect(Math.abs((await box(next)).y - top)).toBeLessThanOrEqual(1)
+    await wordSpan(page, 1, 'היום').tap()
+    await expect.poll(summary).toHaveLength(1)
+    await samePlace()
+    await page.getByRole('button', { name: 'Review 1 mark', exact: true }).tap()
+    const review = page.getByRole('complementary', { name: 'Review marks' })
+    await expect(review).toContainText('היום')
+    await samePlace()
+    await review.getByRole('button', { name: 'Back to thread' }).tap()
+    await page.getByRole('button', { name: 'Undo last mark' }).tap()
+    await expect.poll(summary).toEqual([])
+    await samePlace()
+    await page.getByRole('button', { name: 'Done', exact: true }).tap()
+    await expect(field).toBeFocused()
+    expect(await field.evaluate((el, previous) => el === previous, node)).toBe(true)
+    expect(await field.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd, el.selectionDirection])).toEqual([1, 6, 'backward'])
+    await expect(page.getByLabel('Post 2 text')).toBeHidden()
+  } finally {
+    await context.close()
+  }
+})
+
 test('the header with the toolbar and the bottom bar leave room to read at 390 x 664', async ({ browser }) => {
   const { context, page } = await open(browser, 390)
   try {
