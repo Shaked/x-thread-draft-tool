@@ -152,6 +152,13 @@ test.describe('screens', () => {
             await page.getByRole('button', { name: 'Return to draft' }).waitFor()
           }
         })
+        await shoot(browser, width, 'editor-post-length' + name, path, {
+          token, theme, marks: true, viewportOnly: true,
+          before: async page => {
+            await page.getByRole('button', { name: /Mark length of post 1,/ }).click()
+            await page.getByLabel('Length request').fill('Add five characters')
+          }
+        })
         await shoot(browser, width, 'editor-review' + name, path, {
           token, theme, marks: true, viewportOnly: true,
           before: async page => {

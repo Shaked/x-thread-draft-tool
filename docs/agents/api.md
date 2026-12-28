@@ -311,6 +311,7 @@ A single `find_mine` and `add_embed` on the same post link to each other with `l
 | `add_image` | (post) | Add an image: this post needs one. Find or make an image that shows what the post says and add it to the post (at most 4). | להוסיף תמונה: לפוסט הזה חסרה תמונה. למצוא או ליצור תמונה שמראה את מה שהפוסט אומר ולהוסיף אותה לפוסט (עד 4). |
 | `add_embed` | (post) | Embed a post: this post should quote a post from X. Find that post and set it as the embedded post. | להטמיע פוסט: הפוסט הזה צריך לצטט פוסט מאקס. למצוא את הפוסט ולהגדיר אותו כפוסט המוטמע. |
 | `find_mine` | (post) | Find in my X posts: search the author's own earlier posts on X for one that fits here, then embed it or reuse its words, as the note says. | לחפש בפוסטים שלי: לחפש בפוסטים הקודמים של הכותב באקס פוסט שמתאים כאן, ואז להטמיע אותו או להשתמש במילים שלו. |
+| `post_length` | (post) | Adjust the length as requested. With no note, fit within 280 weighted characters. Ask before saving a longer post. | לשנות את האורך לפי הבקשה. בלי הערה, להישאר עד 280 תווים לפי הספירה של אקס. לבקש אישור לפני שמירת פוסט ארוך יותר. |
 | `diagram` | (post, image) | Make a diagram of the steps the note gives, with its words in the language and its flow in the direction of `options`, and add it as an image; on a marked image it takes its place. | ליצור תרשים של השלבים שבהערה, עם המילים בשפה ועם הזרימה בכיוון שנבחרו, ולהוסיף אותו כתמונה; על תמונה מסומנת הוא בא במקומה. |
 
 The first five kinds mark words (`text`); `note` also fits every other target. `kinds` in the answer has the full text of each kind present.

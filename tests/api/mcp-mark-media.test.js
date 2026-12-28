@@ -52,6 +52,23 @@ async function addMark(postId, target, kind, { quote = '', note = '', options = 
 const meaning = (id) => `- ${markKindOf(id).en} ${markKindOf(id).he}`
 
 describe('get_draft with marks on media and whole posts', () => {
+  it('sends a length request as a text edit and keeps the long-post confirmation in force', async () => {
+    const note = 'להוסיף חמישה תווים'
+    const id = await addMark('p2', 'post', 'post_length', { note })
+    const result = await call('get_draft', { id: draft.id })
+    const text = texts(result).find(part => part.startsWith('Marks to fix: '))
+    expect(text).toContain(meaning('post_length'))
+    expect(text).toContain(`Post 2, the whole post (כל הפוסט), Post length (אורך הפוסט), mark ${id}`)
+    expect(text).toContain('   > ' + note)
+    expect(text).not.toContain('remove_image')
+    expect(result.structuredContent.marks).toMatchObject([{ id, post_id: 'p2', target: 'post', kind: 'post_length', note }])
+    const denied = await call('update_post', { id: draft.id, post_id: 'p2', text: 'a'.repeat(281), resolve_marks: [id] })
+    expect(denied.isError).toBe(true)
+    const edited = await call('update_post', { id: draft.id, post_id: 'p2', text: 'Second post works', resolve_marks: [id] })
+    expect(edited.isError).toBe(false)
+    expect((await call('get_draft', { id: draft.id })).structuredContent.marks ?? []).toEqual([])
+  })
+
   it('links search and embed in both languages and JSON while keeping two descriptions and a removal separate', async () => {
     const remove = await addMark('p1', 'image', 'remove', { quote: IMAGE })
     const first = await addMark('p1', 'post', 'add_image', { note: 'Launch photo' })
@@ -91,8 +108,8 @@ describe('get_draft with marks on media and whole posts', () => {
       [
         "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.",
         'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.',
-        'A mark on an image, an embedded post or a whole post asks you to change what the post shows: remove_image, add_image_from_url, or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.',
-        'סימון על תמונה, על פוסט מוטמע או על פוסט שלם מבקש לשנות את מה שהפוסט מראה: להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.',
+        'For media requests, change what the post shows using remove_image, add_image_from_url, or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.',
+        'בבקשות מדיה יש לשנות את מה שהפוסט מציג, למשל להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.',
         '',
         'What each mark means (מה כל סימון אומר):',
         meaning('remove'),

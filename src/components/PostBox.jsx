@@ -10,6 +10,7 @@ import Input from '../ui/Input'
 import Field from '../ui/Field'
 import { isTweetUrl } from '../../server/tweet-url.js'
 import LoadBoundary from '../ui/LoadBoundary'
+import { MAX_CHARS } from '../utils/postLimit'
 import { xLength } from '../utils/xLength.js'
 import { detectRTL } from '../utils/textDir.js'
 import { copyImage, imageUrlOf } from '../utils/clipboard.js'
@@ -26,7 +27,6 @@ import './PostBox.css'
 const EmojiPicker = lazy(() => import('./EmojiPicker'))
 const TweetEmbed = lazy(() => import('./TweetEmbed'))
 
-const MAX_CHARS = 280
 const IMAGE_URL_REGEX = /https?:\/\/[^\s]+?\.(jpg|jpeg|png|gif|webp|bmp|svg)(\?[^\s]*)?/gi
 
 export default function PostBox({ post, index, totalPosts, onChange, onRemove, onFocusPost, readOnly = false, dragHandleProps }) {

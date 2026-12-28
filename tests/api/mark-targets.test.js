@@ -150,7 +150,8 @@ describe('validation of targets (400)', () => {
     await refused({ post_id: 'p1', target: 'video', kind: 'note', note: 'x' }, 'target must be one of text, image, embed, post')
     await refused({ post_id: 'p1', target: 'image', image: IMAGE_1, kind: 'hebrew' }, 'kind must be one of note, remove, diagram (a mark on an image)')
     await refused({ post_id: 'p1', target: 'embed', kind: 'add_image' }, 'kind must be one of note, remove (a mark on the embedded post)')
-    await refused({ post_id: 'p1', target: 'post', kind: 'remove' }, 'kind must be one of note, add_image, add_embed, find_mine, diagram (a mark on a whole post)')
+    await refused({ post_id: 'p1', target: 'post', kind: 'remove' }, 'kind must be one of note, add_image, add_embed, find_mine, diagram, post_length (a mark on a whole post)')
+    await refused({ ...body('p1', 'brave'), kind: 'post_length' }, 'kind must be one of hebrew, voice, shorter, clearer, note (a mark on words)')
     await refused({ ...body('p1', 'brave'), kind: 'remove' }, 'kind must be one of hebrew, voice, shorter, clearer, note (a mark on words)')
   })
 
@@ -221,7 +222,7 @@ describe('PATCH of a mark that is not on words', () => {
   it('refuses a kind of another target, a range, and options on a kind that is not diagram', async () => {
     const mark = await made({ post_id: 'p1', target: 'post', kind: 'add_image' })
     for (const [data, words] of [
-      [{ kind: 'remove' }, 'kind must be one of note, add_image, add_embed, find_mine, diagram (a mark on a whole post)'],
+      [{ kind: 'remove' }, 'kind must be one of note, add_image, add_embed, find_mine, diagram, post_length (a mark on a whole post)'],
       [{ start: 0, end: 5, quote: 'Hello' }, 'A mark on a whole post has no start, end or quote.'],
       [{ options: { language: 'he' } }, 'options are only for a diagram mark.'],
       [{ kind: 'note' }, 'A note mark needs a note.']

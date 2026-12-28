@@ -8,9 +8,9 @@ const INTRO_HE =
   'סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. ' +
   'לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.'
 const MEDIA_EN =
-  'A mark on an image, an embedded post or a whole post asks you to change what the post shows: remove_image, add_image_from_url, ' +
+  'For media requests, change what the post shows using remove_image, add_image_from_url, ' +
   'or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.'
-const MEDIA_HE = 'סימון על תמונה, על פוסט מוטמע או על פוסט שלם מבקש לשנות את מה שהפוסט מראה: להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.'
+const MEDIA_HE = 'בבקשות מדיה יש לשנות את מה שהפוסט מציג, למשל להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.'
 const MEANS = 'What each mark means (מה כל סימון אומר):'
 const NOTE_LABEL = 'Note (הערה):'
 const CHANGED = ', the text changed (הטקסט השתנה)'
@@ -91,7 +91,7 @@ export function marksText(marks, kinds = {}) {
     const here = marks.slice(0, count)
     const used = [...new Set(here.map((mark) => mark.kind))].map((id) => kindOf(id, kinds, numbers))
     const lines = [INTRO_EN.replace('<n>', total), INTRO_HE.replace('<n>', total)]
-    if (marks.some((mark) => (mark.target ?? 'text') !== 'text')) lines.push(MEDIA_EN, MEDIA_HE)
+    if (here.some((mark) => (mark.target ?? 'text') !== 'text' && mark.kind !== 'post_length')) lines.push(MEDIA_EN, MEDIA_HE)
     if (used.length) lines.push('', MEANS, ...used.flatMap((kind) => meansLines(kind, numbers, kind.id)))
     here.forEach((mark, i) => lines.push('', ...markLines(mark, i + 1, kinds, numbers)))
     if (count < total) lines.push('', MORE_EN(total - count), MORE_HE(total - count))
