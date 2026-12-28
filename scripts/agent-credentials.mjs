@@ -219,11 +219,6 @@ async function releaseLock(lockPath, owner) {
   }
 }
 
-/**
- * Removes a file older than staleMs. Returns true when the path no longer holds a stale file (removed
- * or already gone), false when it holds a fresh one. The age is checked on the file we took, so a fresh
- * file that replaced the stale one is put back, never deleted.
- */
 async function removeIfOlder(filePath, staleMs) {
   try {
     if (Date.now() - (await stat(filePath)).mtimeMs <= staleMs) return false
@@ -241,12 +236,6 @@ async function removeIfOlder(filePath, staleMs) {
   }
 }
 
-/**
- * Removes a lock older than staleMs. Returns true when the caller should retry the exclusive create.
- * One breaker at a time holds the guard file (created with wx, carrying its own token). A guard left by
- * a killed breaker is cleared with the same take-and-check, so a fresh guard is never removed. The lock
- * is removed the same way, so a fresh lock is never removed either.
- */
 async function breakStaleLock(lockPath, staleMs) {
   const guard = `${lockPath}.break`
   const token = `${process.pid}:${randomBytes(8).toString('hex')}`
@@ -254,7 +243,7 @@ async function breakStaleLock(lockPath, staleMs) {
     await writeFile(guard, token, { flag: 'wx', mode: 0o600 })
   } catch (err) {
     if (err.code !== 'EEXIST') throw err
-    // Another waiter is breaking the lock. A guard that outlives the stale limit belongs to a killed one.
+
     await removeIfOlder(guard, staleMs)
     return false
   }
@@ -265,10 +254,16 @@ async function breakStaleLock(lockPath, staleMs) {
   }
 }
 
-/**
- * Runs fn while holding a cross-process lock next to the credentials file. The lock is a file
- * created with the exclusive flag (wx), released in finally on every path.
- */
+const pendingLockChecks = new Map()
+
+function checkStaleLock(lockPath, staleMs) {
+  const pending = pendingLockChecks.get(lockPath)
+  if (pending) return pending
+  const check = breakStaleLock(lockPath, staleMs).finally(() => pendingLockChecks.delete(lockPath))
+  pendingLockChecks.set(lockPath, check)
+  return check
+}
+
 export async function withCredentialsLock(file, fn, { waitMs = LOCK_WAIT_MS, staleMs = LOCK_STALE_MS } = {}) {
   const lockPath = `${file}.lock`
   const owner = `${process.pid}:${randomBytes(8).toString('hex')}`
@@ -281,7 +276,7 @@ export async function withCredentialsLock(file, fn, { waitMs = LOCK_WAIT_MS, sta
     } catch (err) {
       if (err.code !== 'EEXIST') throw err
     }
-    if (await breakStaleLock(lockPath, staleMs)) continue
+    if (await checkStaleLock(lockPath, staleMs)) continue
     if (Date.now() >= deadline) {
       throw new CredentialsError(`Timed out waiting for another xt command to finish refreshing (${lockPath}). Try again.`)
     }

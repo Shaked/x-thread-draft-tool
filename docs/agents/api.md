@@ -81,8 +81,11 @@ use another file. Do not run two refreshes at once: two at the same moment, or a
 revoke the connected app. `xt-token` guards this twice. A lock file next to the credentials file
 (`credentials.json.lock`) makes several commands started together refresh once. A lock older than 60 seconds is
 treated as left by a crashed command; one waiter at a time removes it (guard file `credentials.json.lock.break`).
-Lock and guard hold an owner token and are removed by renaming them to a private name and checking the file
-that was taken, so a newer file is put back, never deleted. The second guard is a claim file
+The lock and guard use exclusive creation and each has an owner token. Commands in one module instance share
+one pending stale check per lock path. This stops a second waiter from taking a new guard just as its owner
+releases it and then putting it back after release. Success and failure both end the shared check.
+The stale check verifies the age again after renaming the file to a private name. It removes an old file and
+puts a newer one back. The owner releases the lock in a final cleanup step even if the command fails. The second guard is a claim file
 (`credentials.json.claim-<hash of the refresh token>`): a command creates it before it sends a refresh token, so
 each refresh token is sent once, even if a lock was lost. The request stops after 20 seconds. If it stops, the server answers 5xx, or
 a command is killed after claiming, the claim stays, the next command says an earlier command did not save its
