@@ -184,7 +184,7 @@ describe('#1021: get_draft with view card, the card after the last write', () =>
     expect(textsOf(card).join('')).not.toContain('words')
     expect(lastText(card)).toMatch(/version 1, 20 posts, 0 over 280, 0 images\..* the user now sees the thread: do not repeat its posts\. If they cannot see it, call get_draft without view for the text\.$/)
     expect(textsOf(card).join('').length).toBeLessThan(800)
-    expect(textsOf(full).join('').length).toBeGreaterThan(9000)
+    expect(textsOf(full).join('').length).toBeGreaterThan(20 * 38 * 'words '.length)
   })
 
   it('a host that does not pass on _meta: the view knows it must read the posts itself', async () => {

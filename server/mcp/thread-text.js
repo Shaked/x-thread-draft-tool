@@ -9,8 +9,8 @@ import { MARKDOWN_LIMIT, fenced, imageLink, tweetLink } from './render/markdown.
 const oneWord = (value) => typeof value === 'string' && /^\S+$/.test(value)
 const textOf = (post) => (typeof post === 'string' ? post : typeof post?.text === 'string' ? post.text : '')
 
-/** The markdown thread for posts (strings or { text, images, embeddedTweet }), a title, and the editor url when saved. */
-export function threadText({ title, posts: all, url, saved, appOrigin = null }) {
+/** The markdown thread for posts (strings or { text, images, embeddedTweet }), a title, and the editor url when saved. `copy` false leaves out the copy block. */
+export function threadText({ title, posts: all, url, saved, appOrigin = null, copy = true }) {
   const total = all.length
   // #293: at most MARKDOWN_LIMIT characters. Show the most posts that fit; the rest become "... n more posts: <editor url>".
   let shown = total
@@ -35,8 +35,7 @@ export function threadText({ title, posts: all, url, saved, appOrigin = null }) 
       shown.filter(([, link]) => link === 'image').forEach(([n]) => lines.push(`Image ${n} not shown`))
     })
     if (count < total) lines.push('', `... ${total - count} more posts: ${typeof url === 'string' ? url : 'open the draft in the editor'}`)
-    const copy = posts.map(textOf).join('\n\n')
-    lines.push('', 'Post text to copy:', fenced(copy))
+    if (copy) lines.push('', 'Post text to copy:', fenced(posts.map(textOf).join('\n\n')))
     return lines.join('\n')
   }
 }
