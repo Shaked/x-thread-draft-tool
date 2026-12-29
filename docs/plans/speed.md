@@ -401,3 +401,15 @@ The alarm opened again on 2026-12-24 and stayed on from 2026-12-25. On the last 
 - When the two files meet in one shard again, the run shows a warning that names this setting.
 
 No test, rule, limit or measurement changed.
+
+### Update 2026-12-29: files that run in one worker start first
+
+The CI stage was over its limit in 5 merges from 2026-12-28 01:24 to 23:36 UTC (#1155, #1156, #1160, #1161, #1166). Two of them had re-runs. On the 6 pull requests after them (#1168 to #1177) the longest browser test job of the first run took 93 to 109 s, apart from one that was cancelled after 304 s (#1177). The weekly review found the same.
+
+- Cause: `--shard` cuts the tests in file order, and a shard starts them in that order. `draft-marks.spec.ts` was the last file of shard 1 and `mark-brush.spec.ts` the last of shard 2. Each runs in one worker, so for the last 30 s of the job one worker was busy and three had nothing to do. The new `mark-kinds`, `mark-length` and `mark-media` files were together in shard 3 and waited for each other.
+- This is not the cause of #1067 (two files in one shard). New weights could not fix it: a serial file can only start first where a shard begins, and there are more such files than shards.
+- Change: `tests/e2e-shards.json` names the files of each shard, and `first` starts before `then` (two Playwright projects, in that order). `tests/unit/e2e-shards.test.js` fails when a spec file is in no shard or in two, or when a serial file is not in `first`. So a new test no longer moves a border.
+- Measured on one machine with 4 workers, from the first test to the last, before and after: shard 1 64 and 46 s, shard 2 58 and 46 s, shard 4 52 and 42 s. Shard 3 has no number there: one `mark-kinds` test fails with that machine's older browser, before and after. The same 520 tests run. After that, some files moved between shards, by the times of the first CI runs.
+- The warning about two mark files in one shard now comes after a wait of 20 s, because two short ones share shard 3 on purpose. It is a log line; nothing reads it.
+
+No test, rule, limit or measurement changed.
