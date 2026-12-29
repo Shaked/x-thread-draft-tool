@@ -190,9 +190,9 @@ describe('Go failure reports', () => {
   it('drops unexpected fields and addresses before either SDK sends a report', () => {
     const code = 'client_snapshot'
     const sent = scrubSentryEvent({
-      message: 'Go failed', tags: { 'go.code': code, label: DRAFT }, request: { url: '/draft/secret' }, extra: { DRAFT }
+      message: 'Go failed', fingerprint: [DRAFT], tags: { 'go.code': code, label: DRAFT }, request: { url: '/draft/secret' }, extra: { DRAFT }
     })
-    expect(sent).toEqual({ message: 'Go failed', level: 'warning', tags: { 'go.code': code } })
+    expect(sent).toEqual({ message: 'Go failed', level: 'warning', fingerprint: [code], tags: { 'go.code': code } })
     const properties = { code, token: 'test', $cookieless_mode: true, $current_url: '/draft/secret', $pathname: '/draft/secret', label: DRAFT }
     expect(scrubVisit({ event: 'go_failed', properties, $set: { DRAFT } })).toEqual({
       event: 'go_failed', properties: { code, token: 'test', $cookieless_mode: true }

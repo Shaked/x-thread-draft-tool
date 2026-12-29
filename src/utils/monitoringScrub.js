@@ -71,7 +71,7 @@ export function scrubSentryEvent(event) {
   if (event.message === GO_FAILURE) {
     const code = tags?.['go.code']
     if (!isGoFailure(code)) return null
-    return { event_id, timestamp, platform, level: 'warning', release, environment, sdk, message: GO_FAILURE, tags: { 'go.code': code } }
+    return { event_id, timestamp, platform, level: 'warning', release, environment, sdk, message: GO_FAILURE, fingerprint: [code], tags: { 'go.code': code } }
   }
   return {
     event_id, timestamp, platform, level, release, environment, sdk, tags,
