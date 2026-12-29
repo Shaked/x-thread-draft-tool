@@ -33,7 +33,7 @@ export const STATE_LINE_TOOLS = Object.keys(GROUP)
 
 // #984: the nine write tools draw no thread card unless the flag mcp_write_card is every_write. Their hint then ends with the next step.
 export const NO_CARD_WRITES = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
-const NEXT_STEP = ' Use this version for the next write, with no get_draft in between. After the last write, call get_draft once with view card to show the thread.'
+const NEXT_STEP = ' Use this version for the next write, with no get_draft in between unless you lack text, images or marks. After the last write, call get_draft once with view card to show the thread.'
 // #984: an edit's hint without a card is shorter, so the result stays under 4000 bytes for a 25-post draft (#390); the changed posts are quoted from the text parts.
 const EDIT_HINT_NO_CARD = 'Saved. Say what changed.'
 
