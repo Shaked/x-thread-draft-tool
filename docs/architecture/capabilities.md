@@ -63,7 +63,7 @@ Cell format: comma separated. API items are route keys as in `server/router.js` 
 | Admin status | `GET /admin/status` | `admin_status` | `no: the admin badge (Task 8) shows the same fact` | Admin only. Also answers `data_keys` (collision counts, master fingerprints, user keys per master; counts only, #677). Web surface (#283): the owner's browser session with `x-xt-admin: 1` answers every `/admin/*` route; the UI pages come in #285 and later |
 | Admin list users | `GET /admin/users` | `admin_list_users` | `/admin/*` | Admin only. Same fields: paging, login prefix, status filter (#286) |
 | Admin user details | `GET /admin/users/:id` | `admin_get_user` | `users/:id` | Admin only. Tokens and apps without secrets (#286) |
-| Admin statistics | `GET /admin/stats` | `admin_stats` | `/admin/*` | Admin only. The UI is a lazy chunk (#285); anyone else is sent to `/`, as for an unknown path |
+| Admin statistics | `GET /admin/stats` | `admin_stats` | `/admin/*` | Admin only. Includes recent operation outcomes, app and webhook statuses and the next action. The admin UI loads separately. |
 | Admin audit log | `GET /admin/audit` | `admin_audit_log` | `/admin/*` | Admin only. The page (#288) reads the same route, 50 rows at a time; its action filter works on the rows loaded |
 | Admin suspend user | `POST /admin/users/:id/suspend` | `admin_suspend_user` | `users/:id` | Admin only. Suspend button and dialog (#287): the dialog names the user id and the effect, and the button enables on the exact typed login. Optional reason |
 | Admin unsuspend user | `POST /admin/users/:id/unsuspend` | `admin_unsuspend_user` | `users/:id` | Admin only. Unsuspend button and dialog (#287), same typed login |

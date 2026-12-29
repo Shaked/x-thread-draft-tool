@@ -167,6 +167,30 @@ async function noErrorOrPlaceholder(page: Page) {
 }
 
 for (const size of SIZES) {
+  test(`Go diagnostics at ${size.name} px show where delivery stopped`, async ({ browser }) => {
+    const { context, page } = await openAsAdmin(browser, size)
+    try {
+      await page.route(`${ORIGIN}/api/admin/stats`, async route => {
+        const response = await route.fetch()
+        const data = await response.json()
+        data.stats.recent_operations = [
+          { name: 'Go', at: '2026-12-29T10:40:29Z', http_status: 409, webhook_status: null, detail: 'Marks changed. Review the latest marks before sending.' },
+          { name: 'Go', at: '2026-12-29T10:40:18Z', http_status: 200, webhook_status: 401, detail: 'The webhook refused access. Check the sender key and routine.' }
+        ]
+        await route.fulfill({ response, json: data })
+      })
+      await page.goto(BASE + '/admin')
+      const recent = page.getByRole('region', { name: 'Recent operations' })
+      await expect(recent).toContainText('App HTTP 409')
+      await expect(recent).toContainText('Webhook HTTP 401')
+      await expect(recent).toContainText('Check the sender key')
+      await checkLayout(page, 'Recent operations', size.width)
+      await recent.screenshot({ path: `test-results/go-operations-${size.name}.png` })
+    } finally {
+      await context.close()
+    }
+  })
+
   test(`admin at ${size.name} px: every admin menu entry opens a working page with real data`, async ({ browser }) => {
     const { context, page } = await openAsAdmin(browser, size)
     try {

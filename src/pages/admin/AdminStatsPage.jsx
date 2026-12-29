@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import Card from '../../ui/Card'
 import DescriptionList from '../../ui/DescriptionList'
+import { List, ListItem } from '../../ui/List'
 import RetryBanner from '../../ui/RetryBanner'
 import Section from '../../ui/Section'
 import SignupChart from '../../ui/SignupChart'
@@ -25,6 +27,14 @@ const SIGNUP_COLUMNS = [
   { key: 'day', label: 'Day (UTC)' },
   { key: 'signups', label: 'Signups' }
 ]
+
+function operationMeta({ at, http_status, webhook_status }) {
+  const utc = new Date(at).toISOString().slice(0, 19).replace('T', ' ')
+  const meta = [<time key="at" dir="ltr" dateTime={at}>{utc} UTC</time>]
+  if (Number.isInteger(http_status)) meta.push(`App HTTP ${http_status}`)
+  if (Number.isInteger(webhook_status)) meta.push(`Webhook HTTP ${webhook_status}`)
+  return meta
+}
 
 export default function AdminStatsPage() {
   const [state, setState] = useState({ status: 'loading', stats: null })
@@ -66,6 +76,19 @@ export default function AdminStatsPage() {
         <SignupChart days={stats.signups_by_day.slice(-7)} />
         <DescriptionList columns={2} items={TOTALS.map(([key, term]) => ({ term, value: stats[key] }))} />
       </Section>
+      {stats.recent_operations?.length > 0 && (
+        <Section title="Recent operations">
+          <Card padding="none">
+            <List>
+              {stats.recent_operations.map((operation, index) => (
+                <ListItem key={`${operation.at}-${index}`} title={operation.name} meta={operationMeta(operation)}>
+                  {operation.detail}
+                </ListItem>
+              ))}
+            </List>
+          </Card>
+        </Section>
+      )}
       <Section title="Signups per day" headingLevel={2}>
         <Table caption="Signups in the last 30 days" columns={SIGNUP_COLUMNS} rows={[...stats.signups_by_day].reverse()} />
       </Section>

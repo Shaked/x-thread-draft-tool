@@ -59,7 +59,7 @@ const ADMIN_TOOLS = [
   },
   {
     name: 'admin_stats',
-    description: 'Totals, signups per day for 30 days, active users in the last 24 hours and 7 days.',
+    description: 'Totals, signups, active users and recent operation results including Go, webhook status and next steps. נתוני שימוש, תוצאות שליחה והצעד הבא.',
     inputSchema: { type: 'object', properties: {} },
     run: (args, { rest }) => rest('GET', '/admin/stats')
   },
@@ -135,12 +135,12 @@ const ADMIN_TOOLS = [
   {
     name: 'admin_metrics_events',
     description:
-      'Delivery events (CI runs, merges, speed stages, deploys, production errors), newest first, at most 100, each with a link. Use it after the summary to find the failing runs, then read their logs on GitHub.',
+      'Delivery events (CI runs, merges, speed stages, deploys, production errors and operations), newest first, at most 100, each with a link. Use it after the summary to find the failing runs, then read their logs on GitHub.',
     inputSchema: {
       type: 'object',
       properties: {
         source: { type: 'string', maxLength: 120, description: 'ci, git, speed, deploy or prod.' },
-        kind: { type: 'string', maxLength: 120, description: 'run, merge, deploy or error.' },
+        kind: { type: 'string', maxLength: 120, description: 'run, merge, deploy, error or operation. Use source prod and kind operation for Go.' },
         status: { type: 'string', maxLength: 120, description: 'For example failure, over or 500.' },
         name: { type: 'string', maxLength: 120, description: 'A workflow, stage, deploy target or route.' },
         since: { type: 'string', maxLength: 40, description: 'Only events at or after this ISO time.' },

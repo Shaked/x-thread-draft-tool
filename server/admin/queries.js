@@ -1,5 +1,7 @@
 // Admin reads (plan A7, issue #195). Account numbers and text of users, for the owner only.
 // No draft text, no token hash or prefix, no client name, no image URL: the SQL never selects them.
+import { describeOperation } from '../metrics/operations.js'
+import { SOURCES } from '../ops/sources.js'
 import { query } from '../db.js'
 import { cleanLogin, cleanName } from './clean.js'
 import { isProtectedGithubId } from './identity.js'
@@ -97,7 +99,6 @@ export async function userConnectedApps(id) {
   return rows
 }
 
-/** Totals, active users and signups per day (UTC, 30 days, zeros included), in one statement. */
 export async function statsRow() {
   const { rows } = await query(
     `select
@@ -130,9 +131,13 @@ export async function statsRow() {
        (select coalesce(json_agg(json_build_object('day', g.day::date::text, 'signups', coalesce(c.n, 0)) order by g.day), '[]'::json)
           from generate_series((now() at time zone 'utc')::date - 29, (now() at time zone 'utc')::date, interval '1 day') g(day)
           left join (select (created_at at time zone 'utc')::date as d, count(*)::int as n from users group by 1) c
-            on c.d = g.day::date) as signups_by_day`
+            on c.d = g.day::date) as signups_by_day,
+       (select coalesce(json_agg(o order by o.at desc), '[]'::json) from
+         (select at, name, status, attrs from ops_events
+          where repo_id = $1 and source = 'prod' and kind = 'operation' order by at desc limit 20) o) as recent_operations`,
+    [SOURCES[0].repository_id]
   )
-  return rows[0]
+  return { ...rows[0], recent_operations: rows[0].recent_operations.map(describeOperation) }
 }
 
 /** The newest audit rows before `before` (an ISO time, or null), `limit` at most. */

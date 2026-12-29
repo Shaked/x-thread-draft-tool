@@ -53,9 +53,14 @@ export function toolEventOf(store, status, ms, now = Date.now()) {
 
 /** Sends the event of one request, in production only. It never rejects. */
 export async function reportToolCall(store, status, ms, { load = loadAddress, send = fetch } = {}) {
+  const label = store.operation ? 'operation' : 'tool call'
   try {
     if (process.env.VERCEL_ENV !== 'production') return
-    const event = toolEventOf(store, status, ms)
+    const event = store.operation ? {
+      event: 'operation_result', uuid: uuidV7(Date.now()), distinct_id: randomUUID(),
+      timestamp: new Date().toISOString(), options: { process_person_profile: false },
+      properties: { ...store.operation, duration_ms: Math.round(ms), $geoip_disable: true }
+    } : toolEventOf(store, status, ms)
     const address = event && (await load())
     if (!address) return
     const sentAt = new Date().toISOString()
@@ -73,9 +78,9 @@ export async function reportToolCall(store, status, ms, { load = loadAddress, se
       },
       body: JSON.stringify({ created_at: sentAt, batch: [event] })
     })
-    if (!response.ok) console.warn(`[posthog] tool call not sent: ${response.status}`)
+    if (!response.ok) console.warn(`[posthog] ${label} not sent: ${response.status}`)
   } catch {
     // Logged without the error, as in record.js. The answer is already sent.
-    console.warn('[posthog] tool call not sent')
+    console.warn(`[posthog] ${label} not sent`)
   }
 }

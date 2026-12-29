@@ -1,7 +1,11 @@
-// What may leave the browser in an error or visit report. Draft text, titles, draft ids, share tokens and the key after
-// "#" never do: each function lists what is allowed, and anything else is replaced or dropped.
+import { goDetails } from './goDetails'
 
-// Every fixed word in the app's own addresses. Any other part of an address (an id, a token) becomes ":id".
+export const GO_FAILURE = 'Go failed'
+export const GO_EVENT = 'go_failed'
+export function isGoFailure(code) {
+  return typeof code === 'string' && Object.hasOwn(goDetails, code) && !['sent', 'reused', 'setup_saved'].includes(code)
+}
+
 const WORDS = new Set((
   'about admin api apps assets audit auth authorize callback challenge changelog device draft drafts duplicate encryption ' +
   'events flags from-url grants images keys lock login logout mark-kinds markers marks me metrics new oauth poll privacy providers publish ' +
@@ -10,7 +14,6 @@ const WORDS = new Set((
 ).split(' '))
 const APP_FILE = /^[\w.-]+\.(js|css|html|png|ico|svg|webmanifest)$/
 
-/** The address with only its fixed words: "/draft/1f0c?x=1#k=abc" gives "/draft/:id". Another site gives its origin only. */
 export function scrubUrl(address, origin = globalThis.location?.origin) {
   let url
   try {
@@ -28,8 +31,6 @@ export function scrubUrl(address, origin = globalThis.location?.origin) {
   return /^https?:/.test(address) ? origin + path : path
 }
 
-// Messages the browser and React write themselves, with at most a name from the code in them. Any other message can hold
-// what a person typed (JSON.parse quotes its input, for example), so it is not sent; the error's type and stack are.
 const NAME = String.raw`[\w$.[\]()]{1,80}`
 const SAFE_MESSAGES = [
   /^(Load failed|Failed to fetch|Script error\.?|Importing a module script failed\.?|NetworkError when attempting to fetch resource\.?)$/,
@@ -39,14 +40,13 @@ const SAFE_MESSAGES = [
   new RegExp(`^${NAME} is not (a function|defined|a constructor|iterable)$`),
   new RegExp(`^(Can't find variable: ${NAME}|Cannot access '[\\w$]{1,40}' before initialization\\.?)$`)
 ]
-/** The app's own two messages: it opened after one or two failed tries, or after more. */
 export const FAILED_START = { few: 'The app opened after a failed start', many: 'The app opened after three or more failed starts' }
 const REACT_ERROR = /^Minified React error #\d+/
 const LOAD_ERROR = /^(Failed to fetch dynamically imported module|error loading dynamically imported module|Unable to preload CSS for)(: | )(\S+)$/
 
 export function safeMessage(message, origin) {
   const text = String(message ?? '')
-  if (Object.values(FAILED_START).includes(text)) return text
+  if (text === GO_FAILURE || Object.values(FAILED_START).includes(text)) return text
   const load = LOAD_ERROR.exec(text)
   if (load) return `${load[1]}: ${scrubUrl(load[3], origin)}`
   return REACT_ERROR.exec(text)?.[0] ?? (SAFE_MESSAGES.some((safe) => safe.test(text)) ? text : '(message not sent)')
@@ -55,8 +55,6 @@ export function safeMessage(message, origin) {
 const words = (text) => text.split(/[^\w$]+/).filter(Boolean)
 const FUNCTION_NAME = /^(new )?[\w$.<>]{1,80}( \[as [\w$]{1,40}\])?$/
 
-/** The stack, in names and places from the code only. A stack starts with the error's message, and Sentry reads a message line
- *  that looks like a code line as one: a line without a place in a file is dropped, and so is a name the unsent message holds. */
 function scrubFrames(frames, message) {
   const unsent = new Set(safeMessage(message) === message ? [] : words(String(message ?? '')))
   return frames
@@ -68,9 +66,13 @@ function scrubFrames(frames, message) {
     }))
 }
 
-/** Sentry's error event, rebuilt from the allowed fields. */
 export function scrubSentryEvent(event) {
   const { event_id, timestamp, platform, level, release, environment, sdk, tags, contexts, exception, breadcrumbs, request } = event
+  if (event.message === GO_FAILURE) {
+    const code = tags?.['go.code']
+    if (!isGoFailure(code)) return null
+    return { event_id, timestamp, platform, level: 'warning', release, environment, sdk, message: GO_FAILURE, tags: { 'go.code': code } }
+  }
   return {
     event_id, timestamp, platform, level, release, environment, sdk, tags,
     contexts: contexts?.trace && { trace: { trace_id: contexts.trace.trace_id, span_id: contexts.trace.span_id } },
@@ -98,12 +100,10 @@ export function scrubSentryEvent(event) {
   }
 }
 
-// Numbers, and the few texts that say what a span is. Element names, page titles and query strings are not here.
 const SPAN_TEXT = /^(sentry\.(op|origin|source|sample_rate|release|environment|sdk\.(name|version)|segment\.id)|http\.(request\.)?method|browser\.(name|version)|type)$/
 const SPAN_DEVICE = /^(device|network|connection)\.|^(deviceMemory|hardwareConcurrency)$/
 const SPAN_URL = /^(url(\.(full|path))?|http\.url|http\.route)$/
 
-/** A timing (page load, API call): named after its kind and address, with its values limited to what is listed above. */
 export function scrubSpan(span) {
   const all = span.attributes ?? {}
   const attributes = {}
@@ -128,8 +128,13 @@ const VISIT_PROPERTIES = new Set((
   '$prev_pageview_duration $process_person_profile $is_identified $sdk_debug_retry_queue_size'
 ).split(' '))
 
-/** PostHog's page visit: which kind of page, which browser and which site it came from. Any other event is dropped. */
 export function scrubVisit(event) {
+  if (event?.event === GO_EVENT) {
+    const { token, distinct_id, $cookieless_mode, $cookieless_extra, code } = event.properties ?? {}
+    if (!isGoFailure(code) || !code.startsWith('client_')) return null
+    const properties = { token, distinct_id, $cookieless_mode, $cookieless_extra, code }
+    return { uuid: event.uuid, event: GO_EVENT, timestamp: event.timestamp, properties }
+  }
   if (event?.event !== '$pageview' && event?.event !== '$pageleave') return null
   const all = event.properties ?? {}
   const properties = Object.fromEntries(Object.entries(all).filter(([key]) => VISIT_PROPERTIES.has(key)))

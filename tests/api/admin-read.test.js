@@ -239,6 +239,20 @@ describe('counts: the users page, one user, the statistics (seeded numbers)', ()
     expect(stats.signups_by_day.at(-1).signups).toBe(4)
   })
 
+  it('returns recent Go outcomes through admin_stats without raw attributes', async () => {
+    await seedBaseline()
+    const { token } = await elevatedCaller()
+    await db.pg.query(`insert into ops_events (repo_id, source, kind, id, at, name, status, attrs)
+      values (1136002672, 'prod', 'operation', 'go-test', now(), 'Go', 'rejected_key',
+      '{"http_status":200,"webhook_status":401,"private":"DO_NOT_RETURN"}')`)
+    const { result } = await rpc(token, 'tools/call', { name: 'admin_stats', arguments: {} })
+    expect(result.isError).toBe(false)
+    const text = JSON.stringify(result)
+    expect(text).toContain('rejected_key')
+    expect(text).toContain('Check the sender key')
+    expect(text).not.toContain('DO_NOT_RETURN')
+  })
+
   it('the audit log holds the seeded row, with the login cleaned', async () => {
     await seedBaseline()
     const { caller } = await elevatedCaller()
