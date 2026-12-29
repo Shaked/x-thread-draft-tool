@@ -183,7 +183,7 @@ curl -s -X DELETE $BASE/api/drafts/DRAFT_ID/share-views -H "Authorization: Beare
 curl -s -X POST $BASE/api/drafts/DRAFT_ID/revisions/7/restore -H "Authorization: Bearer $TOKEN" -H 'If-Match: "21"'
 
 # Read by id (owner only: another user gets 404, no token or session gets 401). Each post has embeddedTweet: the tweet url or null, never "" or a missing key (#657)
-# MCP get_draft: the JSON part has every post; its markdown part is cut at about 8,000 characters, so a late post's embed can be missing there.
+# MCP get_draft: structuredContent has every post in full. In the text parts the post text is in the thread text only, or in the JSON too when the thread text is cut at about 8,000 characters.
 # The answer is { draft, has_marks }: has_marks is true when the owner has marks on and the draft is not locked and has an open mark (see Marks below); a locked draft's answer has no has_marks.
 curl -s $BASE/api/drafts/DRAFT_ID -H "Authorization: Bearer $TOKEN"
 

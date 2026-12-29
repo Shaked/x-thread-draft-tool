@@ -911,7 +911,24 @@ export async function callTool(name, args, { caller, origin }) {
 function threadTexts(name, result, origin, cardOnly) {
   if (cardOnly || !VIEW_OUTLINE[name] || !result._meta) return []
   if (!result.isError && result.structuredContent?.draft?.locked === true) return [name === 'get_draft' ? LOCKED_READ : LOCKED_SAVED]
-  return EDIT_TOOLS.includes(name) ? editTexts(name, result, origin) : [markdownOf(result)]
+  if (EDIT_TOOLS.includes(name)) return editTexts(name, result, origin)
+  return [name === 'get_draft' ? readOnce(result) : markdownOf(result)]
+}
+
+/**
+ * get_draft gives the text of each post once (docs/plans/draft-contract.md section 3.2): in the thread text, not also in the text JSON
+ * or a copy block. A thread too long for the thread text keeps its text in the JSON. `structuredContent` stays complete.
+ */
+function readOnce(result) {
+  const thread = markdownOf(result, false)
+  const { draft } = result.structuredContent
+  const total = draft.posts.length
+  // The last post's marker is there only when no post was left out; a post's own lines are quoted, so they cannot look like it.
+  if (thread.includes(`\n**${total}/${total}**\n`)) {
+    const posts = draft.posts.map(({ text: _, ...post }, i) => ({ index: i + 1, ...post }))
+    result.content[0].text = JSON.stringify({ ...result.structuredContent, draft: { ...draft, posts_text: 'quoted below', posts } })
+  }
+  return thread
 }
 
 /** #984: whether the flag mcp_write_card is every_write for this caller (read with the caller). Only the nine write tools use it. */
@@ -1151,10 +1168,10 @@ function threadMeta(ctx, outlineValue, posts) {
 }
 
 /** The markdown thread of a thread tool's result: the full posts from _meta when the result has them. */
-function markdownOf({ structuredContent: body, _meta: meta }) {
+function markdownOf({ structuredContent: body, _meta: meta }, copy = true) {
   const source = body.draft || body
   const posts = meta['x-thread/posts'] || source.posts
-  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft), appOrigin: meta['x-thread/appOrigin'] })
+  return threadText({ title: source.title, posts, url: body.url ?? source.url, saved: Boolean(body.draft), appOrigin: meta['x-thread/appOrigin'], copy })
 }
 
 /**

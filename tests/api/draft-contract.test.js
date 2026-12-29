@@ -219,13 +219,13 @@ describe('contract lint: draft results (state line, text, Hebrew, admin silence)
     }
   })
 
-  it('Hebrew post text comes back byte-identical in the markdown part, and in the JSON of get_draft (full text)', () => {
+  it('Hebrew post text comes back byte-identical in the markdown part, and in the structuredContent of get_draft (full text)', () => {
     for (const name of MARKDOWN_TOOLS) {
       const markdown = textParts(seen[name]).slice(1, -1).join('\n')
       expect(markdown, name).toContain(HE)
     }
     // The write results carry 40-character previews in JSON (the outline), so only get_draft has the full text there.
-    expect(textParts(seen.get_draft)[0]).toContain(HE)
+    expect(JSON.stringify(seen.get_draft.structuredContent)).toContain(HE)
   })
 
   it('no result text names an admin tool', () => {
