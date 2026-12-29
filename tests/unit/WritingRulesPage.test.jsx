@@ -263,7 +263,7 @@ describe('a preset', () => {
     await user.click(tickBox('בלי הייפ'))
     await savePreset(user)
     expect(await screen.findByRole('alert')).toHaveTextContent('Only part of the preset was saved.')
-    expect(writingRulesApi.list).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(writingRulesApi.list).toHaveBeenCalledTimes(2)) // the message shows just before the rules are read again
   })
 
   it('a name that is not a preset says that it is gone', async () => {
