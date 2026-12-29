@@ -7,7 +7,7 @@ import { createSession } from '../../../server/session.js'
 import { issuePair } from '../../../server/oauth/tokens.js'
 import { route } from '../../../server/router.js'
 
-export async function botApi(page) {
+export async function botApi(page, { weakEtag = false } = {}) {
   const origin = 'https://app.test'
   const mcp = origin + '/api/mcp'
   process.env.DRAFT_MASTER_KEY_1 = Buffer.alloc(32, 7).toString('base64')
@@ -41,7 +41,9 @@ export async function botApi(page) {
     const response = await route(new Request(origin + pathname + search, {
       method: req.method(), headers: { ...req.headers(), cookie, origin }, body: req.postData() ?? undefined
     }))
-    await intercepted.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) })
+    const headers = Object.fromEntries(response.headers)
+    if (weakEtag && pathname.endsWith('/marks') && headers.etag) headers.etag = 'W/' + headers.etag
+    await intercepted.fulfill({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) })
   })
   return {
     calls,

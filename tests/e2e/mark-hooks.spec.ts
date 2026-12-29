@@ -10,7 +10,7 @@ for (const width of [390, 1280]) {
       const touch = width < 768
       test.use({ viewport: { width, height: 844 }, hasTouch: touch })
       test('send one mark to another bot, then all remaining marks to the default', async ({ page }) => {
-        const api = await botApi(page)
+        const api = await botApi(page, { weakEtag: theme === 'dark' })
         const endpoint = 'https://api2.cursor.sh/automations/webhook/'
         const button = (name: string) => page.getByRole('button', { name, exact: true })
         const go = button('Go')

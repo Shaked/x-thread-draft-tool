@@ -272,7 +272,7 @@ async function listMarks({ request, params }) {
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))
   const markers = await markersOf(session, marks.map((mark) => mark.kind))
   const visible = marks.map((mark) => shown(mark, markers.get(mark.kind)))
-  return json({ draft_id: stored.id, version: stored.version, marks: linkSearches(visible), kinds: kindsOf(marks, markers) }, 200, { etag: tag })
+  return json({ draft_id: stored.id, version: stored.version, marks_etag: tag, marks: linkSearches(visible), kinds: kindsOf(marks, markers) }, 200, { etag: tag })
 }
 
 function linkSearches(marks) {

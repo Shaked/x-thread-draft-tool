@@ -292,10 +292,6 @@ export const draftsApi = {
  * `err.code` is the server's code (`marks_off`, `locked`, `too_many`, `stale_text`), `err.status` the HTTP status (404 is "already cleared").
  */
 export const marksApi = {
-  /**
-   * `etag` is the tag of the last answer: the server answers 304 with no body when nothing changed, so `{ changed: false }`.
-   * Otherwise `{ changed: true, marks, etag }`.
-   */
   async list(id, etag) {
     const response = await fetch(`/api/drafts/${encodeURIComponent(id)}/marks`, {
       credentials: 'same-origin',
@@ -309,7 +305,7 @@ export const marksApi = {
       error.code = data.code
       throw error
     }
-    return { changed: true, marks: data.marks, version: data.version, etag: response.headers.get('etag') }
+    return { changed: true, marks: data.marks, version: data.version, etag: data.marks_etag ?? response.headers.get('etag') }
   },
 
   /** `{ post_id, start, end, quote, kind, note? }`. Answers the new mark. */
