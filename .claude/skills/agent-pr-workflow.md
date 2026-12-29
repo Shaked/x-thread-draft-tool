@@ -14,6 +14,7 @@ skill's folder; `scripts/agent-pr.sh smoke` is this repo's.
 - Merge (merge commit) only when checks are green and Opus approved the pull request. The owner gave this as a
   standing permission (see AGENTS.md); the deploy to production follows.
 - Create the pull request only when the task says so, and check the pull request template first.
+- Before posting a Handoff or merge update, check the final comment including the footer with [the owner reply checks](../../docs/operations/reply-style.md#before-posting). After a merge with no remaining action, open with `Nothing needed from you.` and omit both action and result headings.
 
 ## Deployed smoke test
 - `scripts/agent-pr.sh smoke [sha]` prints the deployed smoke steps.

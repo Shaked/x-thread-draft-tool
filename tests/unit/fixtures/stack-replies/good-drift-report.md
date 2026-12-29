@@ -3,6 +3,9 @@ Nothing needed from you.
 
 <details><summary>Requirements drift: 4 of 11 rows need attention (0 fading, 4 with no check)</summary>
 
+R4 and R8 examined 1 Handoff.
+The R5 hook received 0 agent comments.
+
 | Row | Requirement | Value | Floor | Status |
 |---|---|---|---|---|
 | [R1 screenshot on visible change](https://github.com/Shaked/x-thread-draft-tool/blob/main/docs/operations/requirements.md) | A pull request that changes a visible file (the set in scripts/changelog-check.mjs) has, in each entry it adds, a Screenshot line, a `Screens: /<route>` line, or `Screenshot: not needed, <reason>` off a page. A page change cannot say not needed. | 0 | at most 0 | pass |
