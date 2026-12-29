@@ -748,7 +748,7 @@ export const OPENAPI = {
         security: BEARER,
         parameters: [ID, { ...IF_NONE_MATCH, description: 'The ETag of the last answer of this route. If it is still current the answer is 304 with no body.' }],
         responses: {
-          ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, marks: { type: 'array', items: { $ref: '#/components/schemas/Mark' } }, kinds: { type: 'object', description: 'For each kind present: { label, label_he, en, he }.' } } }),
+          ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, version: { type: 'integer' }, marks_etag: { type: 'string', description: 'Revision to return with Go, independent of HTTP header transformations.' }, marks: { type: 'array', items: { $ref: '#/components/schemas/Mark' } }, kinds: { type: 'object', description: 'For each kind present: { label, label_he, en, he }.' } } }),
           304: NOT_MODIFIED,
           401: UNAUTHORIZED,
           403: MARKS_OFF_RESPONSE,

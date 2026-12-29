@@ -34,10 +34,12 @@ describe('POST, GET, PATCH and resolve', () => {
       updated_at: expect.stringMatching(/Z$/)
     })
 
-    const got = await (await list()).json()
+    const response = await list()
+    const got = await response.json()
     expect(got).toEqual({
       draft_id: draft.id,
       version: 1,
+      marks_etag: response.headers.get('etag'),
       marks: [one],
       kinds: { hebrew: expect.objectContaining({ label: 'Fix the Hebrew', label_he: 'לתקן עברית', en: expect.stringContaining('Fix the Hebrew'), he: expect.stringContaining('לתקן') }) }
     })

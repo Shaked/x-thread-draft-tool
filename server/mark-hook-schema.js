@@ -14,7 +14,7 @@ const hook = object({ ...editable, id: uuid, updated_at: timestamp })
 const markIds = { ...array(uuid), minItems: 1, maxItems: 100, uniqueItems: true }
 const send = {
   bot_hook_id: uuid, request_id: uuid, version: { type: 'integer' }, mark_ids: markIds,
-  marks_etag: { type: 'string', description: 'Exact ETag from GET marks.' }, hook_updated_at: timestamp,
+  marks_etag: { type: 'string', description: 'Exact marks_etag from the GET marks response body.' }, hook_updated_at: timestamp,
   resend_of: { ...uuid, description: 'Only after explicit confirmation of an uncertain delivery.' }
 }
 const delivery = object({
