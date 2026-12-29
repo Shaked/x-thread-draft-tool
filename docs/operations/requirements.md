@@ -17,10 +17,26 @@ Rows with no number (`not counted`) are not findings; their check is named. A re
 | R5 | Agent comments to the owner pass the templated-responses lint | [#777](https://github.com/Shaked/x-thread-draft-tool/issues/777), Shaked, 2026-12-04 | `.github/workflows/reply-lint-comments.yml` | agent comments to the owner since the cutover that fail the lint | at most 0 | One such comment is the repeat Shaked complained about. |
 | R6 | A session that needs Shaked asks with the question tool | [#653](https://github.com/Shaked/x-thread-draft-tool/issues/653), Shaked, 2026-12-03 | none | not counted | none | The question tool call is not visible in GitHub. |
 | R7 | A free slot is filled, or its health line says why | [#776](https://github.com/Shaked/x-thread-draft-tool/issues/776), Shaked, 2026-12-04 | `evals/test_dispatcher_board.py` in Shaked/ai (dispatcher-board, stack) | health lines under full with no reason | at most 0 | An empty slot with no reason is the gap #776 describes. |
-| R8 | Every Handoff has a Models section | [reply-style.md, Models, 2026-11-26](https://github.com/Shaked/x-thread-draft-tool/commit/193fcccc); no quote of Shaked's words found | none | HANDOFF comments with no `## Models` | at most 0 | The stack's reply-style skill requires it on every Handoff. |
+| R8 | Every Handoff has a Models section | [reply-style.md, Models, 2026-11-26](https://github.com/Shaked/x-thread-draft-tool/commit/193fcccc); no quote of Shaked's words found | none | Handoffs with no `## Models` or `### Models` heading | at most 0 | The stack's reply-style skill requires it on every Handoff. |
 | R9 | Never-list items are denied or stopped | [permission-policy.md](./permission-policy.md) section 3, dated 2026-12-02 in #653 | `tests/unit/permission-policy-hook.test.js` | not counted | none | A denied command writes nothing to GitHub. |
 | R10 | Opus judges every pull request before merge | [stack-models.md, validator role (was AGENTS.md, Models), 2026-11-14](https://github.com/Shaked/x-thread-draft-tool/commit/c99f9398); no quote of Shaked's words found | none | not counted | none | The review is a session step with no file. |
 | R11 | Product code grows only with `Implements #n Task n` | [AGENTS.md, Shipping, net lines, 2026-11-14](https://github.com/Shaked/x-thread-draft-tool/commit/275454ad) | `tests/unit/net-lines.test.js` | not counted | none | `scripts/net-lines.mjs` fails the PR in CI. |
+
+## Reading the weekly report
+
+The report gives the number of Handoffs examined and the number of agent comments sent to the reply hook. A zero in R4, R5 or R8
+counts only misses among those inputs. An unmeasured row says `not counted`. The [December review](./requirements-drift-1165.md)
+explains the available evidence for R4, R6, R8 and R10. The standing requirements and floors are in the JSON below.
+
+The workflow uses `node scripts/requirements-drift.mjs fetch` for GitHub GET requests and the pinned reply hook. It reads merge
+commits on main, comments from the seven-day window and the current dispatcher board. It refuses a full twentieth page of 100
+results to avoid a misleading partial report. R1 checks picture lines in added changelogs without downloading images. R7 reads
+the board maximum (default five) and counts a free slot only if work is ready and the line gives no reason. Queue counts alone
+do not explain a free slot.
+
+For an offline replay, use `node scripts/requirements-drift.mjs report tests/unit/fixtures/requirements-drift/fading.json`.
+The report shows up to ten examples per row. Replace `report` with `count` for the number of fading rows that determines
+whether the workflow opens or updates the issue. The fixtures use local data only.
 
 ## Dated words (quotes checked 2026-12-04)
 - R1 (2026-11-28, [#628](https://github.com/Shaked/x-thread-draft-tool/issues/628)): "can we add [the changelog screenshots] also to the telegram notification when makes sense?"

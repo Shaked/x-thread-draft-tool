@@ -67,6 +67,10 @@ not finished while a check is pending. Fix a red check that the change caused, o
 
 ## 5. Finish
 
-Post the Handoff on the issue and close it, also when the answer is "nothing to clean". The Handoff names
-the parts of the range that were not read, because the next run does not list them again. Report to Shaked in at most five
-lines: each pull request with what it removes and the lines saved, then what was left alone on purpose, if it matters.
+Post the Handoff on the issue and close it, also when the answer is "nothing to clean". Put the unread parts of the range,
+anything left alone on purpose and the Models section in the collapsed Handoff. The next run does not list that range again.
+
+If Shaked needs to merge several pull requests, give each one a numbered action with its name and link on that line.
+Otherwise open with `Nothing needed from you.` when no action remains. Use up to three checked result lines with no
+result heading. Name what each pull request removes and the lines saved. Keep the separate chat report within five lines.
+Run [the owner reply checks](../../../docs/operations/reply-style.md#before-posting) on the final GitHub text including the footer.
