@@ -135,6 +135,7 @@ export const MIGRATED: { name: string; path: string; drafts?: Seed[]; menu?: boo
   { name: 'rules', path: '/settings/rules', rules: true, wait: '.ui-switch' },
   { name: 'rule', path: '/settings/rules/default%3Avoice', rules: true, wait: '.ui-textarea' },
   { name: 'rule-preset', path: '/settings/rules/preset', rules: true, wait: '.ui-checkbox' },
+  { name: 'bot-hooks', path: '/settings/bot-hooks', wait: '.ui-list' },
   { name: 'markers', path: '/settings/markers', markers: true, wait: '.marker-library__row' }
 ]
 
@@ -269,11 +270,15 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
         return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, writing_rules: 'on' } } } })
       })
     }
-    // The same for the markers (#1148): the flags marks and mark_kinds on, and one marker of the account.
-    if (extra.markers && new URL(route.request().url()).pathname === '/api/auth/me') {
+    const bots = pagePath === '/settings/bot-hooks'
+    if (bots && new URL(route.request().url()).pathname === '/api/bot-hooks') {
+      return route.fulfill({ json: { hooks: [{ id: 'editor', label: 'עורך', is_default: true }] } })
+    }
+    if ((extra.markers || bots) && new URL(route.request().url()).pathname === '/api/auth/me') {
+      const flag = bots ? 'mark_hooks' : 'mark_kinds'
       return route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } }).then(async (res) => {
         const body = await res.json()
-        return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, marks: 'on', mark_kinds: 'on' } } } })
+        return route.fulfill({ response: res, json: { ...body, user: { ...body.user, flags: { ...body.user.flags, marks: 'on', [flag]: 'on' } } } })
       })
     }
     if (extra.markers && new URL(route.request().url()).pathname === '/api/mark-kinds') {

@@ -32,6 +32,8 @@ import LockDraftButton from '../components/LockDraftButton'
 import { ModeBody } from '../components/MarkView'
 import MarkToolbar from '../components/MarkToolbar'
 import MarkActions from '../components/MarkActions'
+import MarkGo from '../components/MarkGo'
+import { hasMarkHooks } from '../utils/currentUser'
 import { useMarkMode } from '../utils/useMarkMode'
 import { MarksProvider } from '../utils/marksContext'
 import RuleCheck from '../components/RuleCheck'
@@ -717,6 +719,7 @@ function DraftEditorBody({ user }) {
   const saveStatus = saveStatusOf(notSavedOf(signedOut, conflict, refusedMessage), !synced || saving)
   const { locked, lockedId } = lockedViewOf(draft)
   const header = headerOf(user, marks.markMode, <Badge tone={saveStatus.tone} live>{saveStatus.text}</Badge>)
+  const goOptions = markGoOptions(user, marks.available, [conflict, swapping, refusedMessage, signedOut, uploadsPending()], versionRef)
 
   const editor = (
     <div className="draft-editor">
@@ -741,7 +744,12 @@ function DraftEditorBody({ user }) {
             <LockNotice show={locked} />
           </>
         }
-        below={<MarkToolbar mode={marks} slim={header.slim} />}
+        below={
+          <>
+            <MarkToolbar mode={marks} slim={header.slim} />
+            <MarkGo draftId={id} active={marks.markMode} />
+          </>
+        }
         actions={
           <MarkActions active={marks.markMode}>
             <IconButton icon="history" label="History" haspopup="dialog" onClick={openHistory} />
@@ -842,7 +850,7 @@ function DraftEditorBody({ user }) {
 
   return (
     <LockedDraftContext.Provider value={lockedId}>
-      <MarksProvider draftId={id} markerMode={marks} enabled={marks.available} posts={draft.posts} flush={flushForSwap} toast={toast}>
+      <MarksProvider key={goOptions.userId} draftId={id} markerMode={marks} enabled={marks.available} posts={draft.posts} flush={flushForSwap} toast={toast} goOptions={goOptions}>
         {editor}
       </MarksProvider>
     </LockedDraftContext.Provider>
@@ -850,6 +858,13 @@ function DraftEditorBody({ user }) {
 }
 
 const PUBLISHED_TEXT = 'This draft is published. Duplicate it to edit.'
+
+function markGoOptions(user, enabled, blocked, versionRef) {
+  return {
+    enabled: enabled && hasMarkHooks(user), userId: user?.id,
+    allowed: !blocked.some(Boolean), getVersion: () => versionRef.current
+  }
+}
 
 // The server's reason when it refused a save with 400, else null (#939).
 // A 409 is a publish that raced this save (#911).

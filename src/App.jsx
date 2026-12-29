@@ -31,6 +31,7 @@ import Stack from './ui/Stack'
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
 const WritingRulesPage = lazy(() => import('./pages/WritingRulesPage'))
 const MarkersPage = lazy(() => import('./pages/MarkersPage'))
+const BotHooksPage = lazy(() => import('./pages/BotHooksPage'))
 
 // A page in its own file. A deploy since this tab loaded removes the old file (#551): the page loads the new version by itself.
 const lazyPage = (page) => (
@@ -135,6 +136,10 @@ function App() {
           <Route
             path="/settings/tokens"
             element={user ? <TokensPage /> : <LoginPage suspended={suspended} signInError={signInError} />}
+          />
+          <Route
+            path="/settings/bot-hooks"
+            element={user ? lazyPage(<BotHooksPage key={user.id} user={user} />) : <LoginPage suspended={suspended} signInError={signInError} />}
           />
           <Route
             path="/settings/apps"

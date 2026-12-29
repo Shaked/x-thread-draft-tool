@@ -106,10 +106,8 @@ Which one should I use for post 1?
 
 ## Marks
 
-\`get_draft\` also lists the user's marks: words to fix, each with a kind and sometimes a note (the user's own request).
-Fix all marks of a post in one \`update_post\` and list their ids in resolve_marks.
-\`get_draft\` מציג גם את סימוני המשתמש: מילים לתיקון, לכל אחת סוג ולפעמים הערה (בקשה של המשתמש עצמו).
-לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם ב-resolve_marks.
+\`get_draft\` lists marks and notes. If given IDs, fix only those, even in pairs. Otherwise fix all marks of a post in one \`update_post\`. Put only fixed IDs in resolve_marks.
+סימוני המשתמש וההערות מופיעים בטיוטה. אם נמסרו מזהים, לטפל רק בהם גם בזוגות. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק מה שתוקן.
 
 ## Writing rules
 

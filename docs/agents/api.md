@@ -266,6 +266,10 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKE
   -d '{"url":"https://example.com/a.png","post_id":"p1"}'
 ```
 
+### Sending selected marks
+
+[Go and bot settings](../features/draft-marks.md#send-marks-to-a-grok-bot) require a browser session. Personal tokens, MCP and view-as sessions cannot access bot credentials, delivery status or sending. A routine reads the draft through its existing MCP connection. Apply only the explicitly selected IDs when a subset is provided.
+
 ### Marks: words the owner marked for you to fix (docs/features/draft-marks.md)
 
 The owner marks words of a draft (mostly in the browser) to say what an AI app should fix, with a kind and an optional note. Read the marks, fix the text, clear the marks. Marks are owner only, are not part of the draft (no version change, no revision, never in a share link, export or duplicate), and work only while the `marks` feature flag is on for the account and the draft is not locked. `GET /api/drafts/:id` answers `has_marks: true` beside `draft` when the draft has open marks, and while the flag is on every draft of `GET /api/drafts` (full and `view=summary`) has `mark_count`, its open marks (0 for none; absent with the flag off). Over MCP, `get_draft` reads them for you (an extra text part in English and Hebrew, and the keys `marks` and `mark_kinds`) and `update_post` and `update_draft` clear them with `resolve_marks` ([mcp.md](./mcp.md#marks-what-the-user-marked-for-you-to-fix)).

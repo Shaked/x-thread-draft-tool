@@ -3,6 +3,7 @@ import { MarkDialogHost } from '../components/MarkDialog'
 import { useMarks } from './useMarks'
 import { useMediaRequests } from './useMediaRequests'
 import useMarkUndo from './useMarkUndo'
+import { useMarkGo } from './useMarkGo'
 
 const NOTHING = async () => ({ ok: false })
 const NONE = {
@@ -25,9 +26,9 @@ const NONE = {
 }
 export const MarksContext = createContext(NONE)
 
-export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toast, children }) {
+export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toast, goOptions, children }) {
   const notify = (message, tone) => toast({ message, tone })
-  const marks = useMarks(draftId, { enabled, posts, notify, flush })
+  const marks = useMarks(draftId, { enabled, posts, notify, flush, trackSaves: goOptions?.enabled })
   const requests = useMediaRequests(marks, posts, draftId, enabled)
   const [dialog, setDialog] = useState(null)
   const openMark = (id, { word } = {}) =>
@@ -40,9 +41,10 @@ export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toas
   const [panel, setPanel] = useState(null)
   if (panel && !markerMode?.markMode) setPanel(null)
   const store = useMarkUndo({ ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify, panel, setPanel }, draftId, enabled)
+  const go = useMarkGo({ ...goOptions, draftId, active: markerMode?.markMode, store, dialog })
   return createElement(
     MarksContext.Provider,
-    { value: store },
+    { value: { ...store, go } },
     createElement(Fragment, null, children, dialog && enabled && createElement(MarkDialogHost, { key: dialog.seq, store, dialog, posts, onClose: () => setDialog(null) }))
   )
 }

@@ -14,10 +14,13 @@ const failureOf = (error, { creating = false } = {}) => {
   return [403, 409].includes(error?.status) && error?.code && error?.message ? error.message : NOT_SAVED
 }
 
-export function useMarks(draftId, { enabled, posts, notify, flush }) {
+export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = false }) {
   const [list, setList] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [epoch, setEpoch] = useState(0)
+  const [saveError, setSaveError] = useState(false)
+  const failures = useRef(new Set())
+  const direct = useRef(new Set())
   const confirmed = useRef(new Map())
   const cleared = useRef(new Set())
   const queues = useRef(new Map())
@@ -30,7 +33,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const paused = useRef(false)
   const latest = useRef({})
   useEffect(() => {
-    latest.current = { list, notify, draftId, flush }
+    latest.current = { list, notify, draftId, flush, trackSaves }
   })
 
   const resolveId = useCallback((id) => aliases.current.get(id) ?? id, [])
@@ -73,6 +76,8 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     const open = queues.current
     const renamed = aliases.current
     const done = cleared.current
+    const errors = failures.current
+    const immediate = direct.current
     return () => {
       stopped = true
       open.forEach((queue) => clearTimeout(queue.timer))
@@ -80,9 +85,12 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
       renamed.clear()
       confirmed.current = new Map()
       done.clear()
+      errors.clear()
+      immediate.clear()
       etag.current = null
       setList([])
       setLoaded(false)
+      setSaveError(false)
     }
   }, [enabled, draftId, take])
 
@@ -167,7 +175,16 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   const enqueue = (queue, job) => {
     queue.running += 1
     writes.current += 1
-    const run = queue.chain.then(() => (queue.dead ? skip(queue) : job())).finally(() => {
+    const run = queue.chain.then(async () => {
+      if (queue.dead) return skip(queue)
+      const result = await job()
+      if (latest.current.trackSaves) {
+        if (result.ok) failures.current.delete(queue)
+        else failures.current.add(queue)
+        setSaveError(failures.current.size > 0)
+      }
+      return result
+    }).finally(() => {
       queue.running -= 1
       writes.current += 1
     })
@@ -274,6 +291,30 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     })
   }
 
+  async function waitForWrites() {
+    while (busy() || direct.current.size > 0) {
+      const pending = [...queues.current.values()]
+      for (const queue of pending) {
+        if (queue.timer !== null) sendRange(queue)
+      }
+      await Promise.all([...pending.map(queue => queue.chain), ...direct.current])
+    }
+    return failures.current.size ? null : new Map(confirmed.current)
+  }
+
+  function reviewSaveError() {
+    failures.current.clear()
+    setSaveError(false)
+  }
+
+  async function readSnapshot() {
+    const seen = writes.current
+    const answer = await marksApi.list(draftId)
+    if (!answer.changed || writes.current !== seen || busy()) return null
+    take(answer.marks, answer.etag)
+    return answer
+  }
+
   const grow = (id, range) => {
     const queue = queueOf(id)
     setList((marks) => marks.map((mark) => (mark.id === queue.id ? { ...mark, ...range } : mark)))
@@ -327,7 +368,14 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
     return true
   }
 
-  const createNow = async (spec, { cancelled = () => false, keepServerWords = false, inline } = {}) => {
+  const createNow = (spec, options) => {
+    const task = createImmediately(spec, options)
+    direct.current.add(task)
+    task.then(() => direct.current.delete(task), () => direct.current.delete(task))
+    return task
+  }
+
+  const createImmediately = async (spec, { cancelled = () => false, keepServerWords = false, inline } = {}) => {
     writes.current += 1
     try {
       await latest.current.flush?.()
@@ -387,5 +435,5 @@ export function useMarks(draftId, { enabled, posts, notify, flush }) {
   }
 
   const marks = useMemo(() => marksOf(posts, list), [posts, list])
-  return { marks, loaded, create, grow, merge, restoreRange, createNow, clearQuietly, update, remove, resolveId, reload }
+  return { marks, loaded, create, grow, merge, restoreRange, createNow, clearQuietly, update, remove, resolveId, reload, readSnapshot, waitForWrites, saveError, reviewSaveError }
 }

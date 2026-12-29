@@ -14,7 +14,7 @@ import { anchorMark, marksOf } from '../../src/utils/markAnchor.js'
 import { PUBLISHED_ERROR, POST_NOT_FOUND } from './draft-edits.js'
 import { isUuid, notFound, notSealedLooking } from './drafts.js'
 
-const MAX_MARKS = 100
+export const MAX_MARKS = 100
 const MAX_QUOTE = 1000
 const MAX_NOTE = 1000
 const MAX_POST_ID = 200
@@ -37,7 +37,7 @@ export const MARKS_COLUMNS = `${FLAG},
     'start', case when m.target = 'text' then m.start_at end, 'end', case when m.target = 'text' then m.end_at end,
     'quote', m.quote, 'note', m.note, 'options', m.options, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.id)
     from draft_marks m where m.draft_id = d.id), '[]'::jsonb) as marks`
-const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS},
+export const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS},
   (select string_agg(k.id::text || ':' || k.updated_at::text, ',' order by k.id) from custom_mark_kinds k
     where k.user_id = d.user_id and 'custom:' || k.id::text in (select m.kind from draft_marks m where m.draft_id = d.id)) as markers_at
   from drafts d where d.id = $1 and d.user_id = $2`
@@ -225,7 +225,7 @@ function placeQuote(post, mark) {
   return mark.image
 }
 
-function tagOf(version, marks, markersAt) {
+export function marksTag(version, marks, markersAt) {
   const digest = createHash('md5')
     .update([...marks].sort((a, b) => (a.id < b.id ? -1 : 1)).map((mark) => `${mark.id}:${mark.updated_at}`).join('\n'))
     .update(markersAt ? `\n${markersAt}` : '')
@@ -266,7 +266,7 @@ async function listMarks({ request, params }) {
   if (!stored) throw notFound()
   refuseUnlessOn(stored)
   if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
-  const tag = tagOf(stored.version, stored.marks, stored.markers_at)
+  const tag = marksTag(stored.version, stored.marks, stored.markers_at)
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
   const marks = marksOf(draft.posts, await openMarks(session, params.id, stored.marks))

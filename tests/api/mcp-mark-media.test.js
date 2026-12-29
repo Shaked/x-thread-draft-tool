@@ -106,8 +106,8 @@ describe('get_draft with marks on media and whole posts', () => {
     const text = texts(result).find((part) => part.startsWith('Marks to fix: '))
     expect(text).toBe(
       [
-        "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.",
-        'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.',
+        "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.",
+        'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.',
         'For media requests, change what the post shows using remove_image, add_image_from_url, or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.',
         'בבקשות מדיה יש לשנות את מה שהפוסט מציג, למשל להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.',
         '',

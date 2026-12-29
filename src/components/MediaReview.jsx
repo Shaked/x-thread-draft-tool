@@ -71,7 +71,7 @@ function requestType(mark, kind) {
   return mark.options ? { kind, options: null } : { kind }
 }
 
-export function RequestRow({ mark, number }) {
+export function RequestRow({ mark, number, selection }) {
   const { media, markerMode } = useMarksContext()
   const { kindsFor, kindOf } = useKinds()
   const [writing, setWriting] = useState(null)
@@ -117,6 +117,7 @@ export function RequestRow({ mark, number }) {
 
   return (
     <li className="mark-media__row" aria-label={description}>
+      {selection}
       <div className="mark-media__edit">
         <Field label={`${number} · ${target}`}>
           <Select value={kind} options={choices} onChange={changeKind} disabled={mark.clearing} />

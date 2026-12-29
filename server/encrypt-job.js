@@ -685,9 +685,9 @@ async function restore(db, options, report) {
 // draft_marks.target and draft_marks.options (#1147) are app words: what the mark is on and a diagram's language and direction.
 // writing_rules.body and draft_rule_verdicts.body (#1053): sealed on write too, and like marks not touched by the job.
 // custom_mark_kinds.body and mark_history.note (#1148): sealed on write (a history note is the mark's note as it was stored).
-const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note', 'writing_rules.body', 'draft_rule_verdicts.body', 'custom_mark_kinds.body', 'mark_history.note'])
+const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note', 'writing_rules.body', 'draft_rule_verdicts.body', 'custom_mark_kinds.body', 'mark_history.note', 'bot_hooks.sender_key'])
 // Columns that hold text a person typed (not draft text) and are stored plain. A follow-up task decides what to seal.
-const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name'])
+const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name', 'bot_hooks.label', 'mark_hook_deliveries.bot_label'])
 // Text an admin wrote about an account or an action (not text of the account's owner).
 const ADMIN_TEXT_COLUMNS = new Set(['users.suspended_reason', 'admin_audit.details'])
 // Text or jsonb columns that hold no user text: identifiers, hashes, key material, counters, labels the app writes itself.
@@ -705,7 +705,8 @@ const NOT_USER_TEXT = new Set([
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
   'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value',
   'draft_marks.post_id', 'draft_marks.kind', 'draft_marks.target', 'draft_marks.options', 'writing_rules.default_key', 'writing_rules.test_result', 'draft_rule_verdicts.rule_ref', 'draft_rule_verdicts.judge',
-  'custom_mark_kinds.targets', 'mark_history.kind', 'mark_history.target'
+  'custom_mark_kinds.targets', 'mark_history.kind', 'mark_history.target', 'bot_hooks.url',
+  'mark_hook_deliveries.status', 'mark_hook_deliveries.error_code', 'mark_hook_deliveries.marks_etag', 'mark_hook_deliveries.mark_ids', 'mark_hook_requests.input'
 ])
 
 // The text, varchar, json, jsonb and array columns of the base tables (plain and partitioned) of the public schema: the list

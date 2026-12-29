@@ -3,10 +3,10 @@ import { diagramText, isCustomKind, markKindOf } from '../../src/utils/markKinds
 
 const INTRO_EN =
   "Marks to fix: <n>. The user marked these words for you; a mark's note is the user's own request for that text. " +
-  'Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.'
+  'When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.'
 const INTRO_HE =
   'סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. ' +
-  'לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.'
+  'אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.'
 const MEDIA_EN =
   'For media requests, change what the post shows using remove_image, add_image_from_url, ' +
   'or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.'
@@ -23,8 +23,8 @@ const DIAGRAM_LABEL = 'Diagram (תרשים):'
 const CUSTOM_MEANS = (n) => `- Custom marker ${n} (סימון אישי ${n}): the user's own marker; its name and what it asks for are the user's words (סימון של המשתמש עצמו; השם והבקשה במילים שלו).`
 const CUSTOM_NAME = 'Name (שם):'
 const CUSTOM_ASK = 'Asks for (מבקש):'
-const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: fix and clear these, then call get_draft again.`
-const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`
+const MORE_EN = (k) => `... ${k === 1 ? '1 more mark' : `${k} more marks`}: handle only requested marks, then call get_draft again.`
+const MORE_HE = (k) => `... עוד ${k === 1 ? 'סימון אחד' : `${k} סימונים`}: לטפל רק בסימונים המבוקשים ואז לקרוא שוב את הטיוטה.`
 
 export const MARKS_ERROR =
   'The marks of this draft could not be read now: call get_draft again.\n' + 'לא ניתן היה לקרוא עכשיו את הסימונים של הטיוטה: לקרוא שוב את הטיוטה.'
@@ -68,8 +68,8 @@ function markLines(mark, number, kinds, numbers) {
   const flags = `${mark.status === 'stale' ? STALE[target] ?? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
   const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...placeLines(mark)]
   if (mark.kind === 'find_mine' && mark.linked_mark_id) {
-    lines.push(`   Find one of the author's X posts and embed that result for mark ${mark.linked_mark_id}. If you cannot search, leave both marks open.`)
-    lines.push('   לחפש פוסט קודם של הכותב באקס ולהטמיע את הפוסט שנמצא. אם אין אפשרות לחפש, להשאיר את שני הסימונים פתוחים.')
+    lines.push(`   Only if both marks are requested, find one of the author's X posts and embed that result for mark ${mark.linked_mark_id}. If you cannot search, leave both marks open.`)
+    lines.push('   רק אם שני הסימונים התבקשו, לחפש פוסט קודם של הכותב באקס ולהטמיע את הפוסט שנמצא. אם אין אפשרות לחפש, להשאיר את שני הסימונים פתוחים.')
   }
   if (mark.kind === 'diagram') {
     const { en, he } = diagramText(mark.options)
