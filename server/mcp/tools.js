@@ -916,7 +916,7 @@ function threadTexts(name, result, origin, cardOnly) {
 }
 
 /**
- * get_draft gives the text of each post once (docs/plans/draft-contract.md section 3.3): in the thread text, not also in the text JSON
+ * get_draft gives the text of each post once (docs/plans/draft-contract.md section 3.2): in the thread text, not also in the text JSON
  * or a copy block. A thread too long for the thread text keeps its text in the JSON. `structuredContent` stays complete.
  */
 function readOnce(result) {
@@ -925,7 +925,7 @@ function readOnce(result) {
   const total = draft.posts.length
   // The last post's marker is there only when no post was left out; a post's own lines are quoted, so they cannot look like it.
   if (thread.includes(`\n**${total}/${total}**\n`)) {
-    const posts = draft.posts.map(({ text: _, ...post }) => post)
+    const posts = draft.posts.map(({ text: _, ...post }, i) => ({ index: i + 1, ...post }))
     result.content[0].text = JSON.stringify({ ...result.structuredContent, draft: { ...draft, posts_text: 'quoted below', posts } })
   }
   return thread

@@ -320,7 +320,7 @@ Task 3 puts these lines in the skill; #367 (d) puts them in its tool description
 `get_draft` gave each post's text three times in its text parts: in the JSON, quoted in the thread text and in the copy block.
 In the 7 days to 2026-12-29 it was the most expensive tool call: 122 reads, about 803,000 estimated tokens. Now:
 - The thread text has every post, quoted. A read has no copy block; a save (`create_*`) keeps it (R8).
-- The JSON in `content[0]` has the ids, images and quoted posts without `text`, and says `posts_text: "quoted below"`.
+- The JSON in `content[0]` has each post's number (`index`), id, images and quoted post without `text`, and says `posts_text: "quoted below"`.
 - A thread that does not fit in the thread text (8,000 characters) keeps its text in the JSON, so nothing is lost.
 - `structuredContent` and the thread view do not change. This replaces "`content[0]` stays the exact JSON" of section 3 for `get_draft`.
 

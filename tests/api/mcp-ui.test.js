@@ -320,7 +320,7 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
     expect(got.isError).not.toBe(true)
     const { draft } = got.structuredContent
     expect(draft.posts.map((post) => post.text)).toEqual(['Hello', 'Second post'])
-    expect(JSON.parse(got.content[0].text)).toEqual({ draft: { ...draft, posts_text: 'quoted below', posts: draft.posts.map(({ text: _, ...post }) => post) } })
+    expect(JSON.parse(got.content[0].text)).toEqual({ draft: { ...draft, posts_text: 'quoted below', posts: draft.posts.map(({ text: _, ...post }, i) => ({ index: i + 1, ...post })) } })
     expect(got._meta['x-thread/outline'].posts.map((post) => [post.index, post.chars])).toEqual([
       [1, 5],
       [2, 11]
