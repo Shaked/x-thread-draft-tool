@@ -70,7 +70,7 @@ describe('#405: get_draft, then update_post', () => {
     // The text: only the changed post as it is now, never the rest of the draft (the view has the text before).
     const text = edited.content.slice(1).map((part) => part.text).join('\n')
     expect(text).toMatch(/^\*\*Post 2\/6\*\*, edited/)
-    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say what changed\. When all writes are done, call get_draft once with view card to show the thread\.$/) // #390: the hint is in the state line (#984: the next step, by default)
+    expect(edited.content.at(-1).text).toMatch(/ Saved\. Say what changed\. Use this version for the next write, with no get_draft in between\. After the last write, call get_draft once with view card to show the thread\.$/) // #390: the hint is in the state line (#984: the next step, by default)
     expect(text).toContain('**Post 2/6**, edited\n> new post 2')
     expect(text).not.toMatch(/old post/)
     // A replay (the same text again) writes nothing: one short line, not the whole draft.
