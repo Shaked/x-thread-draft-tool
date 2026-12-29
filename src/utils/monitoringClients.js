@@ -1,9 +1,7 @@
-// Sentry (errors, and the speed of one page load in ten) and PostHog (page visits). A separate file, loaded after the app
-// has started (monitoring.js), so neither slows the first screen. Everything sent goes through monitoringScrub.js.
 import { breadcrumbsIntegration, browserTracingIntegration, captureException, captureMessage, init } from '@sentry/react'
 import posthog from 'posthog-js/dist/module.slim.no-external'
 import { AnalyticsExtensions } from 'posthog-js/dist/extension-bundles'
-import { FAILED_START, scrubSentryEvent, scrubSpan, scrubVisit } from './monitoringScrub'
+import { FAILED_START, GO_FAILURE, GO_EVENT, isGoFailure, scrubSentryEvent, scrubSpan, scrubVisit } from './monitoringScrub'
 import { localBuildInfo } from './version'
 
 const { VITE_SENTRY_DSN, VITE_POSTHOG_PROJECT_TOKEN, VITE_POSTHOG_HOST } = import.meta.env
@@ -16,14 +14,10 @@ function startSentry(environment) {
     dataCollection: {
       userInfo: false, cookies: false, httpHeaders: false, httpBodies: [], urlQueryParams: false, stackFrameVariables: false
     },
-    // The default adds the host to a failed request's own message, which many screens show.
     enhanceFetchErrorMessages: false,
-    // The default reports how many timings were left out, on nearly every page load.
     sendClientReports: false,
     integrations: (defaults) => [
-      // BrowserSession sends a report on every page load, also when nothing failed.
       ...defaults.filter(({ name }) => !['Breadcrumbs', 'BrowserSession', 'Console'].includes(name)),
-      // The last page changes and API calls before an error; never clicks (they name what was clicked) or console text.
       breadcrumbsIntegration({ console: false, dom: false, sentry: false }),
       browserTracingIntegration({ webVitals: { ignore: ['inp'] } })
     ],
@@ -38,7 +32,6 @@ function startPostHog() {
   posthog.init(VITE_POSTHOG_PROJECT_TOKEN, {
     api_host: VITE_POSTHOG_HOST,
     defaults: '2026-08-30',
-    // Counts visitors without a cookie or anything stored in the browser.
     cookieless_mode: 'always',
     capture_pageview: 'history_change',
     capture_pageleave: true,
@@ -52,8 +45,6 @@ function startPostHog() {
   })
 }
 
-// The app opens by itself after a failed start (index.html), so this goes out from the try that worked. From the third failure on
-// the person has waited for some seconds: that is an error.
 export function reportFailedStarts(causes) {
   const many = causes.length > 2
   captureMessage(many ? FAILED_START.many : FAILED_START.few, {
@@ -65,5 +56,14 @@ export function reportFailedStarts(causes) {
 export function start(environment, earlyErrors) {
   if (VITE_SENTRY_DSN) startSentry(environment)
   for (const error of earlyErrors) captureException(error)
-  if (VITE_POSTHOG_PROJECT_TOKEN && environment !== 'preview') startPostHog()
+  const analytics = VITE_POSTHOG_PROJECT_TOKEN && environment !== 'preview'
+  if (analytics) startPostHog()
+  return code => {
+    if (!isGoFailure(code)) return
+    try {
+      if (VITE_SENTRY_DSN) captureMessage(GO_FAILURE, { level: 'warning', fingerprint: [code], tags: { 'go.code': code } })
+    } finally {
+      if (analytics && code.startsWith('client_')) posthog.capture(GO_EVENT, { code })
+    }
+  }
 }

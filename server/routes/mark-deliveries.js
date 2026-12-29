@@ -1,3 +1,5 @@
+import { goDetails, webhookOutcome } from '../../src/utils/goDetails.js'
+import { noteGo } from '../perf.js'
 import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { sendWebhook } from '../mark-webhook.js'
@@ -5,7 +7,10 @@ import { isUuid, notFound } from './drafts.js'
 import { MAX_MARKS, READ_MARKS, marksTag } from './marks.js'
 
 const PUBLIC = 'id, draft_id, request_id, bot_hook_id, bot_label, mark_ids, version, status, http_status, error_code, created_at, finished_at'
-const stale = () => new HttpError(409, 'The draft, marks or bot changed. Review your selection and try again.', 'stale_selection')
+function stale(code = 'stale_selection') {
+  noteGo(code)
+  return new HttpError(409, goDetails[code], code)
+}
 
 function selection(body) {
   const { mark_ids: ids, request_id: requestId, bot_hook_id: hook, version, marks_etag, hook_updated_at, resend_of } = body
@@ -27,7 +32,7 @@ async function lockDraft(q, uid, id) {
   if (!isUuid(id)) throw notFound()
   const { rows: [draft] } = await q('select locked, is_published from drafts where id = $1 and user_id = $2 for update', [id, uid])
   if (!draft) throw notFound()
-  if (draft.locked || draft.is_published) throw new HttpError(409, 'Only editable drafts can send marks.')
+  if (draft.locked || draft.is_published) throw stale('read_only')
   await q(`update mark_hook_deliveries set status = 'unknown', error_code = 'interrupted', finished_at = now()
     where user_id = $1 and draft_id = $2 and status = 'pending' and created_at < clock_timestamp() - interval '15 seconds'`, [uid, id])
 }
@@ -64,7 +69,8 @@ async function deliver(session, delivery) {
   const { rows: [saved] } = await query(`update mark_hook_deliveries set status = $3, http_status = $4, error_code = $5, finished_at = clock_timestamp()
     where user_id = $1 and id = $2 and status = 'pending' returning ${PUBLIC}`,
   [session.uid, delivery.id, result.status, result.http ?? null, result.error ?? null])
-  if (!saved) throw stale()
+  if (!saved) throw stale('interrupted')
+  noteGo(webhookOutcome(saved), result.http)
   return json({ delivery: saved })
 }
 
@@ -78,7 +84,7 @@ export async function go({ q, session, params, body }) {
   const { rows: [existing] } = await q(`select delivery_id, input = $3::jsonb as matches from mark_hook_requests
     where user_id = $1 and request_id = $2`, [uid, request_id, input])
   if (existing) {
-    if (!existing.matches) throw new HttpError(409, 'That request ID has already been used for a different send.')
+    if (!existing.matches) throw stale('duplicate')
     const { rows: [delivery] } = await q(`select ${PUBLIC} from mark_hook_deliveries where user_id = $1 and draft_id = $2 and id = $3`, [uid, id, existing.delivery_id])
     if (!delivery) throw notFound()
     return json({ delivery })
@@ -89,7 +95,10 @@ export async function go({ q, session, params, body }) {
   const { rows: [draft] } = await q(READ_MARKS, [id, uid])
   const open = new Set(draft.marks.map(mark => mark.id))
   if (!mark_ids.every(mark => open.has(mark))) throw new HttpError(404, 'A selected mark was not found on this draft.')
-  if (draft.version !== version || marksTag(version, draft.marks, draft.markers_at) !== marks_etag || new Date(hook.updated_at).toISOString() !== hook_updated_at) throw stale()
+  if (draft.version !== version) throw stale('stale_draft')
+  const revision = marksTag(version, draft.marks, draft.markers_at)
+  if (revision !== marks_etag) throw stale(marks_etag === 'W/' + revision ? 'stale_tag' : 'stale_marks')
+  if (new Date(hook.updated_at).toISOString() !== hook_updated_at) throw stale('stale_bot')
 
   const prior = await priorDelivery(q, uid, id, spec)
   let delivery = prior

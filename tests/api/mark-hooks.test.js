@@ -4,6 +4,10 @@ import { beforeEach, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => ({ del: vi.fn(async () => {}) }))
 vi.mock('../../server/remote-image.js', () => ({ fetchRemoteImage: vi.fn() }))
 
+import { flushMetrics } from '../../server/metrics/record.js'
+import { eventsView, eventsParams } from '../../server/metrics/summary.js'
+import { describeOperation } from '../../server/metrics/operations.js'
+import { reportToolCall } from '../../server/metrics/posthog.js'
 import { resetSealingGate } from '../../server/data-keys.js'
 import { call, carol, carolToken, db } from './helpers/lock-draft.js'
 import { body, draft, list, made, marksPath, patch, POSTS, resolve, setFlag } from './helpers/marks.js'
@@ -98,14 +102,14 @@ it('rejects stale notes at the same version, stale hook revisions, wrong IDs and
     expect((await go({ ...spec, mark_ids })).status).toBe(400)
   }
   expect((await go({ ...spec, mark_ids: [crypto.randomUUID()] })).status).toBe(404)
-  expect((await go({ ...spec, version: spec.version + 1 })).status).toBe(409)
+  expect(await go({ ...spec, version: spec.version + 1 })).toMatchObject({ status: 409, code: 'stale_draft' })
   await patch(spec.mark_ids[0], { note: 'Updated' })
   expect((await (await list()).json()).version).toBe(spec.version)
-  expect((await go(spec)).status).toBe(409)
+  expect(await go(spec)).toMatchObject({ status: 409, code: 'stale_marks' })
   const h = (await send('/bot-hooks')).hooks[0]
   const updated = await select(h)
   await edit(h, { url: endpoint + 'new', sender_key: 'new-key' })
-  expect((await go(updated)).status).toBe(409)
+  expect(await go(updated)).toMatchObject({ status: 409, code: 'stale_bot' })
   expect(webhook).not.toHaveBeenCalled()
 })
 
@@ -183,4 +187,39 @@ it('restricts access to owner sessions on editable drafts and preserves removal 
   expect((await remove(hook)).status).toBe(200)
   expect((await send('/auth/me')).user).not.toHaveProperty('has_bot_hooks')
   expect(webhook).not.toHaveBeenCalled()
+})
+
+it('separates stale Go requests from webhook failures in private production diagnostics', async () => {
+  const spec = await ready()
+  const load = async () => ({ host: 'https://analytics.test', key: 'test-only' })
+  const capture = vi.fn(async () => new Response())
+  vi.stubEnv('VERCEL_ENV', 'production')
+  vi.stubEnv('METRICS_DISABLED', '0')
+  try {
+    const stale = await go({ ...spec, marks_etag: 'W/' + spec.marks_etag })
+    expect(stale).toMatchObject({ status: 409, code: 'stale_tag' })
+    await flushMetrics()
+    expect(webhook).not.toHaveBeenCalled()
+    webhook.mockResolvedValueOnce(new Response('private error', { status: 401 }))
+    expect((await go(fresh(spec))).delivery.status).toBe('failed')
+    await flushMetrics()
+    const { events } = await eventsView(eventsParams(new URLSearchParams({ source: 'prod', kind: 'operation' })))
+    const rows = events.map(describeOperation)
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Go', status: 'stale_tag', http_status: 409, webhook_status: null }),
+      expect.objectContaining({ name: 'Go', status: 'rejected_key', http_status: 200, webhook_status: 401 })
+    ]))
+    const rejected = events.find(e => e.status === 'rejected_key')
+    const operation = { name: rejected.name, status: rejected.status, ...rejected.attrs }
+    await reportToolCall({ operation }, 200, 5, { load, send: capture })
+    const [event] = JSON.parse(capture.mock.calls[0][1].body).batch
+    expect(event).toMatchObject({ event: 'operation_result', properties: { status: 'rejected_key', webhook_status: 401 } })
+    const exposed = JSON.stringify([event, events])
+    for (const secret of [input.url, input.sender_key, draft.id, input.label, spec.bot_hook_id, ...spec.mark_ids, 'private error', spec.marks_etag]) {
+      expect(exposed).not.toContain(secret)
+    }
+  } finally {
+    await flushMetrics()
+    vi.unstubAllEnvs()
+  }
 })

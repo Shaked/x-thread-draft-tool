@@ -44,21 +44,23 @@ function queuedWrite() {
 // Central metrics plan M4 (#450): one prod/error event per 5xx answer, with the detail of that error only.
 // Every 5xx count is metrics_hourly.n_5xx (decision D2). Production only, and only with the request's own
 // write (q > 0), so a health check never adds an event. Caps: 20 per instance per hour, 200 per UTC day.
-const ERROR_PER_HOUR = 20
-const ERROR_PER_DAY = 200
+const EVENTS_PER_KIND_PER_HOUR = 20
+const EVENTS_PER_KIND_PER_DAY = 200
 const TOOL_NAME = /^[A-Za-z0-9_.-]{1,60}$/
-let errorHour = null
-let errorsThisHour = 0
-
-function errorBudgetLeft(hour) {
-  if (hour !== errorHour) {
-    errorHour = hour
-    errorsThisHour = 0
+function eventBudget() {
+  let lastHour = null
+  let count = 0
+  return hour => {
+    if (hour !== lastHour) {
+      lastHour = hour
+      count = 0
+    }
+    return ++count <= EVENTS_PER_KIND_PER_HOUR
   }
-  if (errorsThisHour >= ERROR_PER_HOUR) return false
-  errorsThisHour += 1
-  return true
 }
+
+let errorBudgetLeft = eventBudget()
+let operationBudgetLeft = eventBudget()
 
 /** The one event of a 5xx answer, built by normalizeEvent (M1), or null. Keeps no message, path or id. */
 function errorEventOf(store, status, ms, now) {
@@ -84,15 +86,15 @@ function errorEventOf(store, status, ms, now) {
 }
 
 // $10 is the start of the UTC day, $11 the daily cap. The insert is skipped when the cap is reached.
-const ERROR_INSERT = `
+const EVENT_INSERT = `
   insert into ops_events (repo_id, source, kind, id, at, name, status, ms, attrs, link)
   select $1::bigint, $2::text, $3::text, $4::text, $5::timestamptz, $6::text, $7::text, $8::integer, $9::jsonb, null
   where (select count(*) from ops_events where repo_id = $1::bigint and source = $2::text and kind = $3::text and at >= $10::timestamptz) < $11
   on conflict (repo_id, source, kind, id) do nothing`
 
-async function writeError(event) {
+async function writeEvent(event) {
   const dayStart = `${event.at.slice(0, 10)}T00:00:00.000Z`
-  await query(ERROR_INSERT, [
+  await query(EVENT_INSERT, [
     event.repo_id,
     event.source,
     event.kind,
@@ -103,14 +105,14 @@ async function writeError(event) {
     event.ms,
     JSON.stringify(event.attrs),
     dayStart,
-    ERROR_PER_DAY
+    EVENTS_PER_KIND_PER_DAY
   ])
 }
 
 /** Test helper: the per-instance hourly budget starts again. */
 export function resetErrorBudgetForTests() {
-  errorHour = null
-  errorsThisHour = 0
+  errorBudgetLeft = eventBudget()
+  operationBudgetLeft = eventBudget()
 }
 
 /** METRICS_DISABLED=1 turns the write off. Read on every request, so a test can change it. */
@@ -220,9 +222,17 @@ function recordRequest(store, status, ms, now = Date.now()) {
   const writes = [queuedWrite()]
   const event = errorEventOf(store, status, ms, now)
   if (event) {
-    writes.push(writeError(event).catch(() => {
+    writes.push(writeEvent(event).catch(() => {
       console.warn('[metrics] error event write failed')
     }))
+  }
+  const op = store.operation
+  if (op && process.env.VERCEL_ENV === 'production' && operationBudgetLeft(hourStart(now))) {
+    const { name, status: outcome, ...attrs } = op
+    writes.push(writeEvent({
+      repo_id: SOURCES[0].repository_id, source: 'prod', kind: 'operation', id: randomUUID(),
+      at: new Date(now).toISOString(), name, status: outcome, ms: Math.round(ms), attrs
+    }).catch(() => console.warn('[metrics] operation write failed')))
   }
   return Promise.all(writes)
 }

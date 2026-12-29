@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
+import AdminStatsPage from '../../src/pages/admin/AdminStatsPage.jsx'
 import App from '../../src/App.jsx'
 
 const STATS = {
@@ -11,11 +12,11 @@ const STATS = {
   signups_by_day: [{ day: '2026-11-24', signups: 2 }, { day: '2026-11-25', signups: 0 }]
 }
 
-function answer(me) {
+function answer(me, stats = STATS) {
   return vi.fn(async (url) => {
     const path = String(url)
     if (path === '/api/auth/me') return { ok: true, json: async () => me }
-    if (path === '/api/admin/stats') return { ok: true, json: async () => ({ stats: STATS }) }
+    if (path === '/api/admin/stats') return { ok: true, json: async () => ({ stats }) }
     return { ok: false, status: 404, json: async () => ({}) }
   })
 }
@@ -38,6 +39,7 @@ describe('admin shell', () => {
       </MemoryRouter>
     )
     expect(await screen.findByText('Active users, 24 hours')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recent operations' })).not.toBeInTheDocument()
     const call = fetchMock.mock.calls.find(([url]) => url === '/api/admin/stats')
     expect(call[1].headers['x-xt-admin']).toBe('1')
     const chart = screen.getByRole('figure')
@@ -51,6 +53,34 @@ describe('admin shell', () => {
     for (const name of ['Metrics', 'Feature flags', 'Encryption keys', 'Changelog', 'Users', 'Audit log']) {
       expect(screen.getByRole('link', { name })).toBeInTheDocument()
     }
+  })
+
+  it('lists recent Go results with UTC seconds and only the available response codes', async () => {
+    const recent_operations = [
+      { at: '2026-11-25T14:13:12.345+02:00', name: 'Go', status: 'webhook_error', detail: 'The webhook failed. Try again.', http_status: 502, webhook_status: 503 },
+      { at: '2026-11-25T12:12:10Z', name: 'Go', status: 'not_configured', detail: 'Set up the webhook.', http_status: 409, webhook_status: null }
+    ]
+    vi.stubGlobal('fetch', answer({}, { ...STATS, recent_operations }))
+    render(<AdminStatsPage />)
+    const section = await screen.findByRole('region', { name: 'Recent operations' })
+    const rows = within(section).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    const latest = within(rows[0])
+    expect(latest.getByText('Go')).toBeVisible()
+    expect(latest.getByText('2026-11-25 12:13:12 UTC')).toHaveAttribute('datetime', recent_operations[0].at)
+    expect(latest.getByText('The webhook failed. Try again.')).toBeVisible()
+    expect(latest.getByText('App HTTP 502')).toBeVisible()
+    expect(latest.getByText('Webhook HTTP 503')).toBeVisible()
+    expect(within(rows[1]).getByText('App HTTP 409')).toBeVisible()
+    expect(rows[1]).not.toHaveTextContent('Webhook HTTP')
+    expect(section).not.toHaveTextContent(/webhook_error|not_configured/)
+  })
+
+  it('omits recent operations when no events have been recorded', async () => {
+    vi.stubGlobal('fetch', answer({}, { ...STATS, recent_operations: [] }))
+    render(<AdminStatsPage />)
+    expect(await screen.findByText('Active users, 24 hours')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recent operations' })).not.toBeInTheDocument()
   })
 
   it('the Changelog entry opens the changelog inside the admin shell (#484)', async () => {

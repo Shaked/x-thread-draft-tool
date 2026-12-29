@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { startMonitoring } from '../../src/utils/monitoring'
+import { reportGoFailure, startMonitoring } from '../../src/utils/monitoring'
 import { safeMessage, scrubSentryEvent, scrubSpan, scrubUrl, scrubVisit } from '../../src/utils/monitoringScrub'
 
 const ORIGIN = 'https://app.test'
@@ -80,7 +80,7 @@ describe('no report carries draft text', () => {
     expect(sent.attributes).toEqual({ 'sentry.op': 'http.client', 'http.request.method': 'GET', 'url.path': '/api/drafts/:id', size: 3 })
   })
 
-  it('a page visit, and any other PostHog event is dropped', () => {
+  it('a page visit, and autocapture is dropped', () => {
     const properties = { $browser: 'Safari', $current_url: '/draft/secret#k=secret', $pathname: '/draft/secret', title: DRAFT, $referrer: '/draft/secret' }
     const sent = scrubVisit({ event: '$pageview', uuid: 'u', properties, $set: { DRAFT }, $set_once: { $initial_current_url: DRAFT } })
     expect(JSON.stringify(sent)).not.toContain('secret')
@@ -152,5 +152,98 @@ describe('startMonitoring', () => {
     const load = vi.fn(() => Promise.reject(new Error('blocked')))
     startMonitoring({ environment: 'test', load })
     await vi.waitFor(() => expect(load).toHaveBeenCalled())
+  })
+})
+
+const { sentry, posthog } = vi.hoisted(() => ({
+  sentry: { init: vi.fn(), captureMessage: vi.fn() },
+  posthog: { init: vi.fn(), capture: vi.fn() }
+}))
+
+vi.mock('@sentry/react', () => sentry)
+vi.mock('posthog-js/dist/module.slim.no-external', () => ({ default: posthog }))
+vi.mock('posthog-js/dist/extension-bundles', () => ({ AnalyticsExtensions: {} }))
+
+describe('Go failure reports', () => {
+  beforeEach(() => {
+    vi.stubEnv('VITE_SENTRY_DSN', 'test')
+    vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'test')
+    vi.resetModules()
+    vi.clearAllMocks()
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('waits for page load and sends only the fixed code and warning', async () => {
+    vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive')
+    startMonitoring({ environment: 'production' })
+    const pending = reportGoFailure('client_snapshot')
+    expect(sentry.init).not.toHaveBeenCalled()
+    window.dispatchEvent(new Event('load'))
+    await pending
+    expect(sentry.captureMessage).toHaveBeenCalledExactlyOnceWith('Go failed', { level: 'warning', fingerprint: ['client_snapshot'], tags: { 'go.code': 'client_snapshot' } })
+    expect(posthog.capture).toHaveBeenCalledExactlyOnceWith('go_failed', { code: 'client_snapshot' })
+  })
+
+  it('drops unexpected fields and addresses before either SDK sends a report', () => {
+    const code = 'client_snapshot'
+    const sent = scrubSentryEvent({
+      message: 'Go failed', fingerprint: [DRAFT], tags: { 'go.code': code, label: DRAFT }, request: { url: '/draft/secret' }, extra: { DRAFT }
+    })
+    expect(sent).toEqual({ message: 'Go failed', level: 'warning', fingerprint: [code], tags: { 'go.code': code } })
+    const properties = { code, token: 'test', $cookieless_mode: true, $current_url: '/draft/secret', $pathname: '/draft/secret', label: DRAFT }
+    expect(scrubVisit({ event: 'go_failed', properties, $set: { DRAFT } })).toEqual({
+      event: 'go_failed', properties: { code, token: 'test', $cookieless_mode: true }
+    })
+  })
+
+  it('leaves server outcomes to the server in PostHog', async () => {
+    startMonitoring({ environment: 'production' })
+    for (const code of ['stale_marks', 'rejected', 'no_response']) {
+      await reportGoFailure(code)
+      expect(sentry.captureMessage).toHaveBeenCalledWith('Go failed', { level: 'warning', fingerprint: [code], tags: { 'go.code': code } })
+      expect(scrubVisit({ event: 'go_failed', properties: { code } })).toBeNull()
+    }
+    expect(posthog.capture).not.toHaveBeenCalled()
+  })
+
+  it('rejects free text, inherited names, coerced values and success codes', async () => {
+    startMonitoring({ environment: 'production' })
+    for (const code of [DRAFT, 'client_secret', 'constructor', '__proto__', ['client_snapshot'], 'sent', 'reused', 'setup_saved']) {
+      await reportGoFailure(code)
+      expect(scrubSentryEvent({ message: 'Go failed', tags: { 'go.code': code } })).toBeNull()
+      expect(scrubVisit({ event: 'go_failed', properties: { code } })).toBeNull()
+    }
+    expect(sentry.captureMessage).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+  })
+
+  it('skips PostHog in preview and both SDKs off deployed hosts', async () => {
+    startMonitoring({ environment: 'preview' })
+    await reportGoFailure('client_snapshot')
+    startMonitoring({ environment: '' })
+    await reportGoFailure('client_snapshot')
+    expect(sentry.captureMessage).toHaveBeenCalledTimes(1)
+    expect(posthog.init).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+  })
+
+  it('reports nothing without configured SDKs', async () => {
+    vi.stubEnv('VITE_SENTRY_DSN', '')
+    vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', '')
+    startMonitoring({ environment: 'production' })
+    await reportGoFailure('client_snapshot')
+    expect(sentry.captureMessage).not.toHaveBeenCalled()
+    expect(posthog.capture).not.toHaveBeenCalled()
+  })
+
+  it('contains failures in either SDK', async () => {
+    startMonitoring({ environment: 'production' })
+    sentry.captureMessage.mockImplementationOnce(() => { throw new Error('blocked') })
+    posthog.capture.mockImplementationOnce(() => { throw new Error('blocked') })
+    await expect(reportGoFailure('client_snapshot')).resolves.toBeUndefined()
+    expect(posthog.capture).toHaveBeenCalledOnce()
   })
 })

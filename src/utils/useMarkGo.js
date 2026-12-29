@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { goDetails, webhookOutcome } from './goDetails'
+import { reportGoFailure } from './monitoring'
 import { botHooksApi, marksApi } from './api'
 
 const statusOf = {
   pending: 'Sending',
   sent: 'Sent',
-  failed: 'Failed. Press Go to retry.',
   unknown: 'Delivery uncertain. The bot may already have received it.'
 }
 
@@ -47,6 +48,7 @@ const activeEditor = (place) => Boolean(place && [place.enabled, place.active, p
 
 function deliveryStatus(delivery, recovering, notice) {
   if (notice) return notice
+  if (delivery?.status === 'failed' || delivery?.status === 'unknown') return goDetails[webhookOutcome(delivery)]
   if (delivery?.status === 'sent') return `Sent to ${delivery.bot_label}`
   return statusOf[delivery?.status] ?? (recovering ? statusOf.unknown : '')
 }
@@ -189,28 +191,41 @@ export function useMarkGo({ enabled, active, userId, draftId, getVersion, allowe
     if (!busy) setSubset(null)
   }
 
-  function stale(wanted) {
+  function failure(code) {
+    reportGoFailure(code)
+    setNotice(goDetails[code])
+  }
+
+  function stale(wanted, code) {
     setSubset(wanted.map(store.resolveId))
-    setNotice('The draft, marks or bot changed. Review before sending.')
+    failure(code)
     store.setPanel('review')
   }
 
   async function prepare() {
     if (await store.flush() !== true) {
-      setNotice('Save the draft before sending.')
+      failure('client_save')
       return null
     }
     const version = getVersion()
     const mediaSaved = await store.waitForRequests()
     const confirmed = await store.waitForWrites()
     if (!mediaSaved || !confirmed) {
-      setNotice('Some marks could not be saved. Review them before sending.')
+      failure('client_writes')
       return null
     }
     if (!activeEditor(latest.current)) return null
     const snapshot = await store.readSnapshot()
-    if (!snapshot || !snapshot.etag || !Number.isInteger(version) || version !== snapshot.version || getVersion() !== version || !unchanged(open, snapshot.marks, confirmed, store.resolveId)) {
-      stale(ids)
+    if (!snapshot?.etag || !Number.isInteger(version)) {
+      stale(ids, 'client_snapshot')
+      return null
+    }
+    if (version !== snapshot.version || getVersion() !== version) {
+      stale(ids, 'client_version')
+      return null
+    }
+    if (!unchanged(open, snapshot.marks, confirmed, store.resolveId)) {
+      stale(ids, 'client_marks')
       return null
     }
     return activeEditor(latest.current) ? snapshot : null
@@ -219,12 +234,17 @@ export function useMarkGo({ enabled, active, userId, draftId, getVersion, allowe
   function reject(error, attempt) {
     if (attempt && error.status >= 400 && error.status < 500) keep(null)
     if (error.status === 409 || error.status === 404) {
-      stale(ids)
+      const fallback = error.status === 404 ? 'unavailable_target' : 'stale_selection'
+      stale(ids, Object.hasOwn(goDetails, error.code) ? error.code : fallback)
       store.reload()
       botHooksApi.list().then(updated => { setPicked(hook.id); setHooks(updated) }, () => {})
-    } else if (error.status === 429) setNotice(error.message)
-    else if (attempt && (!error.status || error.status >= 500)) setNotice('Delivery uncertain. Checking its status…')
-    else setNotice('Could not send. Review the draft and try again.')
+    } else if (!attempt) failure('client_snapshot')
+    else if (error.status === 429) {
+      reportGoFailure('rate_limited')
+      setNotice(error.message)
+    } else if (!error.status) failure('client_network')
+    else if (error.status >= 500) failure('server_error')
+    else failure(error.code === 'mark_hooks_off' ? 'disabled' : 'invalid')
   }
 
   async function send(resendOf) {
@@ -247,6 +267,7 @@ export function useMarkGo({ enabled, active, userId, draftId, getVersion, allowe
         ...(resendOf && { resend_of: resendOf })
       }, AbortSignal.timeout(12000))
       take(sent, attempt)
+      if (sent.status === 'failed' || sent.status === 'unknown') reportGoFailure(webhookOutcome(sent))
     } catch (error) {
       reject(error, attempt)
     } finally {

@@ -1,6 +1,7 @@
 // Request timing and query counts (plan P1, docs/plans/performance.md). One `[perf]` log line per
 // request and a `server-timing` header. The log holds the route TEMPLATE only (`/share/:token`),
 // never a real path, id, token, header, body or query string.
+import { operationOf } from './metrics/operations.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 const als = new AsyncLocalStorage()
@@ -52,6 +53,7 @@ export function measured(fn, done = null) {
     const start = performance.now()
     const response = await als.run(store, () => fn(request))
     const total = performance.now() - start
+    store.operation = operationOf(store, response.status)
     try {
       response.headers.set(
         'server-timing',
@@ -76,7 +78,8 @@ export function measured(fn, done = null) {
           cold: wasCold ? 1 : 0,
           region: process.env.VERCEL_REGION ?? null,
           rpc: store.rpc,
-          tool: store.tool
+          tool: store.tool,
+          ...(store.operation && { operation: store.operation })
         })
     )
     if (done) {
@@ -145,6 +148,13 @@ export function noteOutcome(flag) {
 export function noteTokens(tokens) {
   const store = current()
   if (store) store.tokens = tokens
+}
+
+export function noteGo(code, http) {
+  const store = current()
+  if (!store) return
+  store.goCode = code
+  store.webhookStatus = Number.isInteger(http) && http >= 100 && http <= 599 ? http : null
 }
 
 const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9]{0,39}$/

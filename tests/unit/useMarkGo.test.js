@@ -22,7 +22,7 @@ function start() {
     waitForWrites: vi.fn(async () => new Map([[first.id, first], [second.id, second]])),
     readSnapshot: vi.fn(async () => answer([first, second])),
     resolveId: id => id,
-    setPanel: vi.fn()
+    reload: vi.fn(), setPanel: vi.fn()
   }
   const page = renderHook(() => useMarkGo({ enabled: true, active: true, allowed: true, userId: 'u1', draftId: 'd1', getVersion: () => version, store }))
   return { ...page, store }
@@ -93,6 +93,17 @@ describe('Go preflight and recovery', () => {
     await act(async () => result.current.send())
     expect(marksApi.go).not.toHaveBeenCalled()
     expect(store.setPanel).toHaveBeenCalledWith('review')
+  })
+
+  it('distinguishes a rejected webhook from a bot change before dispatch', async () => {
+    const { result } = start()
+    await waitFor(() => expect(result.current.canSend).toBe(true))
+    marksApi.go.mockRejectedValueOnce({ status: 409, code: 'stale_bot' })
+    await act(async () => result.current.send())
+    expect(result.current.status).toContain('Bot settings changed')
+    marksApi.go.mockResolvedValueOnce({ bot_hook_id: hook.id, status: 'failed', http_status: 401, error_code: 'rejected' })
+    await act(async () => result.current.send())
+    expect(result.current.status).toContain('Check the sender key')
   })
 
   it('requires confirmation for the uncertain set only, including after reload', async () => {
