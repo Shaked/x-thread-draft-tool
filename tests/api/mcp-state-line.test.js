@@ -64,7 +64,7 @@ describe('the state line (#390)', () => {
       expect(result.isError, JSON.stringify(result.content)).toBe(false)
       const match = PATTERN.exec(lineOf(result))
       expect(match, lineOf(result)).not.toBeNull()
-      const json = JSON.parse(result.content[0].text)
+      const json = result.structuredContent
       const body = json.draft
       expect(match[1]).toBe(body.id)
       expect(Number(match[2])).toBe(body.version)

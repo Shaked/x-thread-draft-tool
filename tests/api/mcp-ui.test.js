@@ -314,11 +314,13 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
     expect(listed._meta).toEqual({ 'x-thread/editorBase': `${APP_URL}/draft/` })
   })
 
-  it('get_draft: the outline, the editor base and the image host are in _meta; content is the REST body, unchanged', async () => {
+  it('get_draft: the outline, the editor base and the image host are in _meta; the text JSON is the REST body with the post text left to the thread text', async () => {
     const created = await call('create_draft', { title: 'Meta', posts: [{ text: 'Hello' }, { text: 'Second post' }] })
     const got = await call('get_draft', { id: created.structuredContent.draft.id })
     expect(got.isError).not.toBe(true)
-    expect(got.content[0].text).toBe(JSON.stringify(got.structuredContent))
+    const { draft } = got.structuredContent
+    expect(draft.posts.map((post) => post.text)).toEqual(['Hello', 'Second post'])
+    expect(JSON.parse(got.content[0].text)).toEqual({ draft: { ...draft, posts_text: 'quoted below', posts: draft.posts.map(({ text: _, ...post }, i) => ({ index: i + 1, ...post })) } })
     expect(got._meta['x-thread/outline'].posts.map((post) => [post.index, post.chars])).toEqual([
       [1, 5],
       [2, 11]
@@ -388,12 +390,25 @@ describe('the tools that show the thread view (plan Task 4, #177), the drafts li
     const got = await call('get_draft', { id: thread.structuredContent.draft.id })
     expect(textThread({ content: got.content }).posts.map((post) => post.text)).toEqual(got.structuredContent.draft.posts.map((post) => post.text))
     const split = await call('split_text', { text: 'Short post.' })
+    expect(got.content[1].text).not.toContain('Post text to copy:')
     expect(textThread({ content: split.content })).toMatchObject({ saved: false, posts: [{ text: 'Short post.' }] })
     const listed = await call('list_drafts', {})
     // #293: the JSON first (unchanged), then the drafts table.
     expect(listed.content).toHaveLength(2)
     expect(JSON.parse(listed.content[0].text)).toEqual(listed.structuredContent)
     expect(listed.content[1].text.split('\n')[0]).toBe('| Title | Posts | State | Updated | Editor |')
+  })
+
+  it('get_draft: each post is in the text parts once, in English and Hebrew; a thread too long for the thread text is whole in the JSON', async () => {
+    const texts = ['One line.\n**3/3**\n\nAnother line.', 'שלום לכולם', 'Last one']
+    const read = async (posts) => call('get_draft', { id: (await call('create_draft', { title: 'Once', posts })).structuredContent.draft.id })
+    const short = await read(texts.map((text) => ({ text })))
+    const all = short.content.map((part) => part.text).join('\n')
+    for (const words of ['Another line.', 'שלום לכולם', 'Last one']) expect(all.split(words)).toHaveLength(2)
+    expect(textThread({ content: short.content }).posts.map((post) => post.text)).toEqual(texts)
+    const long = await read(Array.from({ length: 40 }, (_, i) => ({ text: `Post ${i + 1} ${'words '.repeat(40)}`.trim() })))
+    expect(long.content[1].text).toMatch(/\n\.\.\. \d+ more posts: /)
+    expect(JSON.parse(long.content[0].text)).toEqual(long.structuredContent)
   })
 
   it('a failed call has no view keys in _meta', async () => {

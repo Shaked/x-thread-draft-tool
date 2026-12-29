@@ -273,7 +273,9 @@ same answer it always got.
 
 The thread tools (`get_draft`, `create_draft`, `create_thread_from_text`, `split_text`) add a second text
 part after the JSON: the thread as markdown (title, editor link, each post quoted under its `n/N` line,
-then a fenced block of all the post text to copy). It is the fallback, in this order: the view, then this
+then, except in `get_draft`, a fenced block of all the post text to copy). `get_draft` gives the text of each post once:
+in this part, while the JSON text has the ids, images and quoted posts and says `posts_text: "quoted below"`. A thread too long for
+this part (8,000 characters) keeps its text in the JSON, and `structuredContent` always has all of it. It is the fallback, in this order: the view, then this
 markdown, then the link in it. The thread view reads its posts from this part when an app passes the text
 parts only or drops `_meta`, and it reports its size even when the app never answers `ui/initialize`
 (#352: Grok showed an empty grey box). How Grok loads views is not checked; the browser test uses a fake
