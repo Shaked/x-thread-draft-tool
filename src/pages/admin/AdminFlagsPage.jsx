@@ -28,7 +28,7 @@ const MARKS = SHARE_VIEWS
 
 const MARK_BRUSH = SHARE_VIEWS
 
-const OFF_ON = ['share_views', 'marks', 'mark_brush', 'mark_media', 'mark_kinds', 'slim_header', 'writing_rules']
+const OFF_ON = ['share_views', 'marks', 'mark_brush', 'mark_media', 'mark_kinds', 'mark_hooks', 'slim_header', 'writing_rules']
 const WRITE_CARD = [
   { value: 'get_draft_only', label: 'One card, at the end' },
   { value: 'every_write', label: 'A card after each save' }
@@ -163,6 +163,11 @@ export default function AdminFlagsPage() {
       {flagOf(state.flags, 'mark_kinds') && (
         <Section title="Markers" headingLevel={2} description="Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.">
           <FlagControls {...controls('mark_kinds')} legend="Markers" options={SHARE_VIEWS} />
+        </Section>
+      )}
+      {flagOf(state.flags, 'mark_hooks') && (
+        <Section title="Go in Mark mode" headingLevel={2} description="Save Grok Bots and send selected marks to one bot. Requires Marks.">
+          <FlagControls {...controls('mark_hooks')} legend="Go in Mark mode" options={MARKS} />
         </Section>
       )}
       {flagOf(state.flags, 'slim_header') && (
