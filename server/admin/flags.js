@@ -18,6 +18,7 @@ export const FLAGS = [
   { name: 'marks', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode in the editor: tap words to mark what the AI should fix, in five colours, with an optional note; AI apps read the marks with get_draft and clear them. off hides it and the marks routes answer 403.' },
   { name: 'mark_brush', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode: swipe a finger or the mouse across words to mark them in one stroke, and remove one word from a mark in its dialog. Needs marks on. off keeps mark mode tap only.' },
   { name: 'mark_media', chooser: 'admin', values: ['off', 'on'], meaning: 'Mark mode shows each post\'s images and embedded post: tap one to mark it (remove it, a note, or make it a diagram), and Add request asks the AI for an image, an embedded post, one of your X posts or a diagram. Needs marks on. off keeps mark mode to the words.' },
+  { name: 'mark_hooks', chooser: 'admin', values: ['off', 'on'], meaning: 'Save Grok Bots and use Go to send selected marks to one bot. Requires marks.' },
   { name: 'mark_kinds', chooser: 'admin', values: ['off', 'on'], meaning: 'Markers of your own: a Markers page to add, change and remove mark kinds with your own name and request, and Suggest markers, where Jev reads the notes of your past marks and suggests markers to add. Cleared marks are kept for that scan. Needs marks on. off keeps the fixed kinds only.' },
   { name: 'slim_header', chooser: 'admin', values: ['off', 'on'], meaning: 'A shorter top bar in the editor. on: the save status sits in the bar, mark mode shows the title in the bar too, and its button back to editing says Edit. off keeps the taller header, where that button says Done.' },
   { name: 'writing_rules', chooser: 'admin', values: ['off', 'on'], meaning: 'Writing rules: each account keeps its own list of rules, and a draft can be checked against them. off hides it and its routes answer 403.' },
@@ -80,11 +81,6 @@ export function isRemovable(flag, { audience, since }, now = Date.now()) {
   return audience === 'all' && flag.chooser === 'admin' && flag.name !== 'encryption' && Boolean(since) && now - Date.parse(since) >= REMOVE_AFTER_DAYS * DAY_MS
 }
 
-/**
- * The value of every flag for one account: `{ look, components, share_views, encryption, header, marks, mark_brush, mark_media, mark_kinds, slim_header, writing_rules, mcp_write_card }`. `githubId` decides who is an admin
- * (server/admin/role.js); `ownEncryption` is the value the admin set for this account (`users.ui_flags.encryption`), if any. That value
- * is an override for a normal account only: the admin always gets the flag's value.
- */
 export function effectiveFlags(config, { githubId, ownEncryption } = {}) {
   const isAdmin = roleOf(githubId) === 'admin'
   return Object.fromEntries(

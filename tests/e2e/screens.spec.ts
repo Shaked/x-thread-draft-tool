@@ -65,7 +65,7 @@ async function shoot(
   width: number,
   name: string,
   pagePath: string,
-  options: { token?: string; cookie?: string; theme?: 'dark'; ready?: (page: Page) => Locator; before?: (page: Page) => Promise<void>; viewportOnly?: boolean; viewAs?: boolean; marks?: boolean } = {}
+  options: { token?: string; cookie?: string; theme?: 'dark'; ready?: (page: Page) => Locator; before?: (page: Page) => Promise<void>; viewportOnly?: boolean; viewAs?: boolean; marks?: boolean; bots?: boolean } = {}
 ) {
   const context = await browser.newContext({
     viewport: { width, height: width < 800 ? 844 : 800 },
@@ -102,11 +102,17 @@ async function shoot(
     )
   }
   if (options.token && options.marks) {
-    // Mark mode is behind the flag `marks` (admin audience, off): answer as an account that has it on, and open the draft in mark mode.
+    if (options.bots) {
+      await context.route('**/api/bot-hooks', route => route.fulfill({ json: { hooks: [{ id: 'editor', label: 'Editor', is_default: true }] } }))
+      await context.route('**/marks/deliveries', route => route.fulfill({ json: { deliveries: [] } }))
+      await context.route('**/api/drafts/*/marks', route => route.fulfill({ json: { marks: [
+        { id: 'a', post_id: 'start', target: 'post', kind: 'post_length', note: 'Add five characters', quote: '' }
+      ] } }))
+    }
     await context.route(`${ORIGIN}/api/auth/me`, async (route) => {
       const res = await route.fetch({ headers: { ...route.request().headers(), authorization: `Bearer ${options.token}` } })
       const body = await res.json()
-      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, flags: { ...body.user.flags, marks: 'on' } } } })
+      return route.fulfill({ response: res, json: { ...body, user: body.user && { ...body.user, flags: { ...body.user.flags, marks: 'on', ...(options.bots && { mark_hooks: 'on' }) } } } })
     })
   }
   if (options.cookie) {
@@ -151,6 +157,10 @@ test.describe('screens', () => {
             await page.getByRole('button', { name: 'Focus post 2', exact: true }).click()
             await page.getByRole('button', { name: 'Return to draft' }).waitFor()
           }
+        })
+        await shoot(browser, width, 'editor-mark-go' + name, path, {
+          token, theme, marks: true, bots: true, viewportOnly: true,
+          ready: page => page.getByText('1 selected')
         })
         await shoot(browser, width, 'editor-post-length' + name, path, {
           token, theme, marks: true, viewportOnly: true,

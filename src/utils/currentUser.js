@@ -14,3 +14,5 @@ export const hasWritingRules = (user) => user?.flags?.writing_rules === 'on'
 
 /** The Markers page and its menu entry (#1148): the flag `mark_kinds`, on top of marks. The server answers 403 without `mark_kinds`. */
 export const hasMarkers = (user) => user?.flags?.marks === 'on' && user?.flags?.mark_kinds === 'on'
+
+export const hasMarkHooks = (user) => user?.flags?.marks === 'on' && user?.flags?.mark_hooks === 'on' && !user?.view_as

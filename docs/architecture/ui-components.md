@@ -495,6 +495,7 @@ In the draft editor, keep the title and actions on the same measure as the threa
 | `checked` | boolean | required | |
 | `onChange` | function | required | Gets the new boolean, not the event. |
 | `disabled` | boolean | `false` | |
+| `ariaLabel` | string | optional | Accessible name including the mark and post when the visible text repeats. |
 | `children` | node | | The label text; the whole row (44 px high) is the click target. |
 
 - States: native box (keyboard and screen readers work), accent colour, focus ring, disabled.

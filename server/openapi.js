@@ -1,3 +1,4 @@
+import { markHookPaths } from './mark-hook-schema.js'
 import { DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_KINDS, MARK_KIND_IDS, MARK_TARGETS, TEXT_KIND_IDS } from '../src/utils/markKinds.js'
 import { ASSERTS, CATEGORIES, CHECK_TYPES, RULE_LIMITS, SCOPES, SEVERITIES } from '../src/utils/writingRules/format.js'
 
@@ -479,7 +480,8 @@ export const OPENAPI = {
               user: {
                 type: ['object', 'null'],
                 properties: {
-                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, mark_media, mark_kinds, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  flags: { type: 'object', description: 'The value every feature flag gives this account (#956): look, components, share_views, encryption, header, marks, mark_brush, mark_media, mark_kinds, mark_hooks, slim_header, writing_rules and mcp_write_card. Who gets a flag is decided on the server, never by the client.', additionalProperties: { type: 'string' } },
+                  has_bot_hooks: { type: 'boolean', description: 'Present only for the owner browser session with saved bots, so removal stays accessible when sending is off.' },
                   flags_covered: { type: 'object', description: 'For each flag, whether its audience includes this account (#956).', additionalProperties: { type: 'boolean' } },
                   role: { type: 'string', description: 'Browser session only (#282). Absent for API token callers. While viewing as a user it stays the real session role.' },
                   view_as: {
@@ -794,6 +796,7 @@ export const OPENAPI = {
         }
       }
     },
+    ...markHookPaths,
     '/mark-kinds': {
       get: {
         summary: 'Read the active markers, overrides and usage of the signed-in account. The candidates field retains the legacy templates.',

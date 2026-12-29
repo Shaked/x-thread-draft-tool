@@ -70,7 +70,8 @@ const EXPECTED_MIGRATIONS = Object.freeze([
   '030_draft_rules_preset.sql',
   '031_mark_targets.sql',
   '032_mark_kinds.sql',
-  '033_mark_requests.sql'
+  '033_mark_requests.sql',
+  '034_mark_hooks.sql'
 ])
 
 const OAUTH_TABLES = ['oauth_clients', 'oauth_grants', 'oauth_codes', 'oauth_tokens']

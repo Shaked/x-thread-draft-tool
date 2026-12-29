@@ -7,7 +7,7 @@ import Dialog from '../ui/Dialog'
 import IconButton from '../ui/IconButton'
 import Section from '../ui/Section'
 import Stack from '../ui/Stack'
-import { hasMarkers, hasWritingRules, isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
+import { hasMarkHooks, hasMarkers, hasWritingRules, isAdmin as isAdminUser, useCurrentUser } from '../utils/currentUser'
 import { signOut } from './LogoutButton'
 import ThemeSetting from './ThemeSetting'
 import './AppMenu.css'
@@ -52,6 +52,7 @@ export default function AppMenu({ side = 'end' }) {
               <Button variant="ghost" fullWidth to="/settings/apps" onClick={close}>
                 Connected apps
               </Button>
+              {(hasMarkHooks(user) || user?.has_bot_hooks) && <Button variant="ghost" fullWidth to="/settings/bot-hooks" onClick={close}>Grok Bots</Button>}
               {hasWritingRules(user) && (
                 <Button variant="ghost" fullWidth to="/settings/rules" onClick={close}>
                   Writing rules

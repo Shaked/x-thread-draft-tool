@@ -135,8 +135,8 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     expect(thread.posts.map((post) => post.text)).toEqual([HE_POST, EN_POST, 'Third'])
     expect(parts[2]).toBe(
       [
-        "Marks to fix: 2. The user marked these words for you; a mark's note is the user's own request for that text. Fix all marks of a post in one update_post and list their ids in resolve_marks. A mark whose text changed: decide from its note, then clear it with resolve_marks.",
-        'סימונים לתיקון: 2. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. לתקן את כל הסימונים של פוסט בעדכון אחד ולשלוח את המזהים שלהם כדי לסגור אותם. סימון שהטקסט שלו השתנה: להחליט לפי ההערה ואז לסגור אותו.',
+        "Marks to fix: 2. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.",
+        'סימונים לתיקון: 2. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.',
         '',
         'What each mark means (מה כל סימון אומר):',
         `- ${markKindOf('hebrew').en} ${markKindOf('hebrew').he}`,
@@ -240,9 +240,9 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     expect(shown).toBeLessThan(40)
     expect(part.startsWith('Marks to fix: 40.')).toBe(true)
     const lines = part.split('\n')
-    expect(lines.at(-2)).toBe(`... ${40 - shown} more marks: fix and clear these, then call get_draft again.`)
+    expect(lines.at(-2)).toBe(`... ${40 - shown} more marks: handle only requested marks, then call get_draft again.`)
     expect(40 - shown).toBeGreaterThan(1)
-    expect(lines.at(-1)).toBe(`... עוד ${40 - shown} סימונים: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.`)
+    expect(lines.at(-1)).toBe(`... עוד ${40 - shown} סימונים: לטפל רק בסימונים המבוקשים ואז לקרוא שוב את הטיוטה.`)
     expect(result.structuredContent.marks).toHaveLength(40)
     expect(JSON.parse(result.content[0].text).marks).toHaveLength(40)
   })
@@ -411,8 +411,8 @@ describe('the sentences the server writes (I9)', () => {
     const lines = marksText(marks).split('\n')
     expect(marksText(marks).length).toBeLessThanOrEqual(MARKDOWN_LIMIT)
     expect(lines.filter((line) => /^\d+\. Post /.test(line))).toHaveLength(3)
-    expect(lines.at(-2)).toBe('... 1 more mark: fix and clear these, then call get_draft again.')
-    expect(lines.at(-1)).toBe('... עוד סימון אחד: לתקן ולסגור את אלה, ואז לקרוא שוב את הטיוטה.')
+    expect(lines.at(-2)).toBe('... 1 more mark: handle only requested marks, then call get_draft again.')
+    expect(lines.at(-1)).toBe('... עוד סימון אחד: לטפל רק בסימונים המבוקשים ואז לקרוא שוב את הטיוטה.')
     expect(lines.at(-1)).not.toMatch(/[A-Za-z0-9]/)
   })
 
@@ -656,7 +656,7 @@ describe('no new tool, and the descriptions', () => {
     const skill = readSkillResource('skill://x-thread-drafts/SKILL.md')[0].text
     const section = skill.slice(skill.indexOf('## Marks'), skill.indexOf('## Hebrew and RTL'))
     expect(section).toMatch(/resolve_marks/)
-    expect(section).toMatch(/Fix all marks of a post in one/)
+    expect(section).toMatch(/Otherwise fix all marks of a post in one/)
     expect(section).toMatch(/סימוני המשתמש/)
     expect(Buffer.byteLength(skill)).toBeLessThan(8192)
   })

@@ -3,13 +3,14 @@
  * Errors carry the server's message and the HTTP status (`err.status`).
  */
 
-async function request(path, { method = 'GET', body, headers = {}, keepalive = false } = {}) {
+async function request(path, { method = 'GET', body, headers = {}, keepalive = false, signal } = {}) {
   const isRaw = body instanceof Blob
   const init = {
     method,
     credentials: 'same-origin',
     headers: { ...headers },
-    keepalive
+    keepalive,
+    ...(signal && { signal })
   }
 
   if (isRaw) {
@@ -308,7 +309,7 @@ export const marksApi = {
       error.code = data.code
       throw error
     }
-    return { changed: true, marks: data.marks, etag: response.headers.get('etag') }
+    return { changed: true, marks: data.marks, version: data.version, etag: response.headers.get('etag') }
   },
 
   /** `{ post_id, start, end, quote, kind, note? }`. Answers the new mark. */
@@ -326,6 +327,33 @@ export const marksApi = {
   /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */
   resolve(id, ids) {
     return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids } })
+  },
+
+  async go(id, body, signal) {
+    return (await request(`/drafts/${encodeURIComponent(id)}/marks/go`, { method: 'POST', body, signal })).delivery
+  },
+
+  async deliveries(id, requestId, signal) {
+    const query = requestId ? `?request_id=${encodeURIComponent(requestId)}` : ''
+    return (await request(`/drafts/${encodeURIComponent(id)}/marks/deliveries${query}`, { signal })).deliveries
+  }
+}
+
+export const botHooksApi = {
+  async list(signal) {
+    return (await request('/bot-hooks', { signal })).hooks
+  },
+
+  async add(body) {
+    return (await request('/bot-hooks', { method: 'POST', body })).hook
+  },
+
+  async change(id, body) {
+    return (await request(`/bot-hooks/${encodeURIComponent(id)}`, { method: 'PATCH', body })).hook
+  },
+
+  remove(id) {
+    return request(`/bot-hooks/${encodeURIComponent(id)}`, { method: 'DELETE' })
   }
 }
 

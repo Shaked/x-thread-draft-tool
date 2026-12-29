@@ -1,7 +1,6 @@
 import './Checkbox.css'
 
-// One tick box with its label, a 44 px target. `onChange` gets the new boolean, not the event.
-export default function Checkbox({ checked, onChange, disabled = false, children }) {
+export default function Checkbox({ checked, onChange, disabled = false, ariaLabel, children }) {
   return (
     <label className="ui-checkbox">
       <input
@@ -9,6 +8,7 @@ export default function Checkbox({ checked, onChange, disabled = false, children
         className="ui-checkbox__input"
         checked={checked}
         disabled={disabled}
+        aria-label={ariaLabel}
         onChange={(event) => onChange(event.target.checked)}
       />
       <span className="ui-checkbox__label">{children}</span>

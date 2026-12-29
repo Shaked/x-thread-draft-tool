@@ -38,9 +38,13 @@ export function useMediaRequests(store, posts, draftId, enabled) {
     return false
   }
 
-  async function run(job) {
-    const { id } = job.mark
+  function run(job) {
     if (job.running) return show()
+    job.done = save(job)
+  }
+
+  async function save(job) {
+    const { id } = job.mark
     job.running = true
     show()
     while (waiting.current.get(id) === job) {
@@ -107,7 +111,16 @@ export function useMediaRequests(store, posts, draftId, enabled) {
     }
   }
 
+  async function waitForRequests() {
+    let jobs = [...waiting.current.values()]
+    while (jobs.some(job => job.running)) {
+      await Promise.all(jobs.filter(job => job.running).map(job => job.done))
+      jobs = [...waiting.current.values()]
+    }
+    return jobs.length === 0
+  }
+
   const ids = new Set(pending.map((mark) => mark.id))
   const marks = pending.length ? marksOf(posts, [...store.marks.filter((mark) => !ids.has(mark.id)), ...pending]) : store.marks
-  return { marks, media: { add, change, clear, retry } }
+  return { marks, media: { add, change, clear, retry }, waitForRequests }
 }

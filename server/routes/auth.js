@@ -161,8 +161,10 @@ async function me({ request }) {
     throw err
   }
   if (!caller) return json({ user: null, auth: null })
-  const { rows } = await query("select id, login, name, avatar_url, github_id, ui_flags->>'encryption' as own_encryption from users where id = $1", [caller.uid])
-  const { github_id: githubId, own_encryption: ownEncryption, ...profile } = rows[0] ?? {}
+  const { rows } = await query(`select id, login, name, avatar_url, github_id, ui_flags->>'encryption' as own_encryption,
+    exists(select 1 from bot_hooks where user_id = $1) as saved_bots from users where id = $1`, [caller.uid])
+  const { github_id: githubId, own_encryption: ownEncryption, saved_bots, ...profile } = rows[0] ?? {}
+  if (saved_bots && caller.via === 'session' && !caller.viewAs) profile.has_bot_hooks = true
   // What each feature flag gives this account (#956): the audience is decided here, never by the browser.
   const config = rows[0] ? await loadFlagConfig() : undefined
   const flags = config && effectiveFlags(config, { githubId, ownEncryption })

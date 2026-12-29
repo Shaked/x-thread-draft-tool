@@ -17,7 +17,7 @@ const drawn = (marks) => marks.filter((mark) => (mark.target ?? 'text') === 'tex
 
 export default function MarkView({ posts, kind, brush = false, media = false }) {
   const store = useMarksContext()
-  const waiting = store.markerMode?.catalog?.loading || store.markerMode?.catalog?.failed
+  const waiting = store.markerMode?.catalog?.loading || store.markerMode?.catalog?.failed || store.go?.preparing
   const shown = drawn(store.marks)
   const stage = useRef(null)
   const root = useRef(null)

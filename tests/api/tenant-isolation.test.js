@@ -41,6 +41,11 @@ const CASES = {
   'POST /drafts/:id/lock': { body: { title: null, posts: [], titles: [], versions: [] } },
   'POST /drafts/:id/unlock': { body: { title: 'hacked', posts: [], titles: [], versions: [] } },
   'GET /drafts/:id/marks': {},
+  'GET /drafts/:id/marks/deliveries': {},
+  'POST /drafts/:id/marks/go': { body: {
+    bot_hook_id: crypto.randomUUID(), request_id: crypto.randomUUID(), version: 1, marks_etag: '"1.test"',
+    hook_updated_at: '2026-12-29T00:00:00.000Z', mark_ids: [MARK_ID]
+  } },
   'POST /drafts/:id/marks': { body: { post_id: POST_ID, start: 0, end: 5, quote: 'hello', kind: 'hebrew' } },
   'POST /drafts/:id/marks/resolve': { body: { ids: ['00000000-0000-4000-8000-0000000000aa'] } },
   'PATCH /drafts/:id/marks/:markId': { body: { kind: 'voice' } },
@@ -105,8 +110,7 @@ describe('tenant isolation on /drafts/:id routes', () => {
       "insert into share_link_views (draft_id, owner_id, link_ref, format, dedupe_key) values ($1, $2, 'a1b2c3d4e5f60718', 'html', 'anon:-|-')",
       [draft.id, alice.id]
     )
-    // A mark of alice's with a known id, so a clear or a change by bob has a row to (wrongly) delete or update; the flag is on, so the 404 is not the flag.
-    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('marks', 'all', 'on'), ('mark_hooks', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
     await db.pg.query("insert into draft_marks (id, draft_id, user_id, post_id, kind, start_at, end_at, quote) values ($1, $2, $3, $4, 'hebrew', 0, 5, 'hello')", [MARK_ID, draft.id, alice.id, POST_ID])
     const marks = await db.pg.query('select * from draft_marks where draft_id = $1', [draft.id])
     // The same for an answer to one of alice's writing rules (#1053).

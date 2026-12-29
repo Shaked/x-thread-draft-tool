@@ -10,6 +10,7 @@ import { currentCaller } from './caller-context.js'
 import { noteCaller } from './perf.js'
 import { SUSPENDED_MESSAGE, admit } from './suspension.js'
 import { dataKeyColumns, dataKeysOf } from './data-keys.js'
+import { redactForViewAs } from './view-as-redact.js'
 import { roleOf } from './admin/role.js'
 import { isProtectedGithubId } from './admin/identity.js'
 import { openViewAs, viewAsCookieValue } from './admin/view-as.js'
@@ -265,9 +266,9 @@ export async function requirePersonalUser(request) {
   return user
 }
 
-/** Like requireUser, but a bearer token is refused (creating tokens needs a human browser session). */
-export async function requireSessionUser(request) {
+export async function requireSessionUser(request, { draft = false } = {}) {
   const user = await requireUser(request)
+  if (draft) redactForViewAs(user, 'open')
   refuseViewAs(user)
   if (user.via !== 'session') throw new HttpError(403, 'This action needs a signed-in browser session')
   return user
