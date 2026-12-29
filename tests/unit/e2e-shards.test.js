@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest'
 const shards = JSON.parse(readFileSync(new URL('../e2e-shards.json', import.meta.url), 'utf8'))
 const read = (name) => readFileSync(new URL(`../e2e/${name}`, import.meta.url), 'utf8')
 const specs = readdirSync(new URL('../e2e', import.meta.url), { recursive: true })
-  .filter((name) => name.endsWith('.spec.ts') && name !== 'screens.spec.ts')
+  .filter((name) => /\.(spec|test)\.[cm]?[jt]sx?$/.test(name) && name !== 'screens.spec.ts')
 const listed = Object.values(shards).flatMap((shard) => [...shard.first, ...shard.then])
 
 describe('E2E shards', () => {

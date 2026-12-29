@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 import shards from './tests/e2e-shards.json' with { type: 'json' }
 
-// One CI job runs the files of one shard (E2E_SHARD=1 to 4, tests/e2e-shards.json). The files in `first` take long: most run their
-// tests one after another in one worker. So they start before the others: started last, they keep one worker busy while the rest wait.
+// One CI job runs the files of one shard (E2E_SHARD=1 to 4, tests/e2e-shards.json). The files in `first` run their tests one
+// after another in one worker, so they start before the others: started last, they keep one worker busy while the rest wait.
 // Playwright starts projects in the order of the list. Without E2E_SHARD one project runs every file.
 const chromium = { name: 'chromium', use: { ...devices['Desktop Chrome'] } }
 const shardName = process.env.E2E_SHARD
