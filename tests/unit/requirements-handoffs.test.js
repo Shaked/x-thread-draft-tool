@@ -51,6 +51,36 @@ describe('Handoff coverage in the weekly report', () => {
     expect(found.R8.lines[0]).toContain('no Models section')
   })
 
+  it('ignores the surrounding reply and Models in a sibling Details section', () => {
+    const body = details('No follow-ups.')
+      .replace(head, head + '\n- Follow-up: outside the Handoff.')
+      .replace('---', '<details><summary>Details</summary>\n\n' + models + '\n\n</details>\n\n---')
+    const { byId, found, report } = review([comment(body)])
+    expect(byId.R4.value).toBe(0)
+    expect(byId.R8.value).toBe(1)
+    expect(found.R4).toBeUndefined()
+    expect(found.R8.total).toBe(1)
+    expect(report).not.toContain('outside the Handoff')
+  })
+
+  it('keeps the part of a Handoff after nested details and stops at its own closing tag', () => {
+    const inside = '<details><summary>Tests</summary>\n\nPassed.\n\n</details>\n\n- Follow-up: check the draft.\n\n' + models
+    const body = details(inside).replace('---', 'Follow-up: unrelated.\n\n---')
+    const { byId, found } = review([comment(body)])
+    expect(byId.R4.value).toBe(1)
+    expect(byId.R8.value).toBe(0)
+    expect(found.R4.lines[0]).toContain('check the draft')
+  })
+
+  it('measures each collapsed Handoff separately within one reply', () => {
+    const next = '<details><summary>Handoff</summary>\n\nFollow-up: verify the fix.\n\n</details>'
+    const { byId, found, report } = review([comment(details(models).replace('---', next + '\n\n---'))])
+    expect(report).toContain('R4 and R8 examined 2')
+    expect(byId.R4.value).toBe(1)
+    expect(byId.R8.value).toBe(1)
+    expect(found.R8.total).toBe(1)
+  })
+
   it('also counts an action-led Handoff and a legacy Handoff once each', () => {
     const action = details('## Models\n\nA validator reviewed this change.')
       .replace(head, '**What you need to do**\n1. Merge [the editor fix](https://github.com/Shaked/x-thread-draft-tool/pull/1166).')

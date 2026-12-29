@@ -75,14 +75,29 @@ function withoutExamples(body) {
   }).join('\n')
 }
 
-const HANDOFF_SUMMARY = /^ {0,3}<details>\s*<summary>\s*Handoff\s*<\/summary>/im
+const DETAILS_TAG = /(?<handoff>^ {0,3}<details>\s*<summary>\s*Handoff\s*<\/summary>)|<\/?details\b[^>]*>/gim
 const hasModels = (body) => /^ {0,3}#{2,3}[ \t]+Models[ \t]*$/m.test(body)
+
+function handoffBodies(body) {
+  const text = withoutExamples(body)
+  if (text.startsWith('HANDOFF ')) return [text]
+  const sections = []
+  let depth = 0
+  let start
+  for (const tag of text.matchAll(DETAILS_TAG)) {
+    if (!depth && !tag.groups.handoff) continue
+    if (!depth) start = tag.index + tag[0].length
+    depth += tag[0].startsWith('</') ? -1 : 1
+    if (!depth) sections.push(text.slice(start, tag.index))
+  }
+  if (depth) sections.push(text.slice(start))
+  return sections
+}
 
 function handoffs(data) {
   return data.comments
     .filter((c) => inWindow(c.createdAt, data) && /handoff/i.test(c.body))
-    .map((c) => ({ ...c, body: withoutExamples(c.body) }))
-    .filter((c) => c.body.startsWith('HANDOFF ') || HANDOFF_SUMMARY.test(c.body))
+    .flatMap((c) => handoffBodies(c.body).map((body) => ({ ...c, body })))
 }
 
 const SCREENS_LINE = /^Screens: (\/(?!\/)[a-z0-9/_-]*)\s*$/m
