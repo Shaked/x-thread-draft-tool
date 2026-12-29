@@ -312,7 +312,11 @@ async function openPage(browser: Browser, request: APIRequestContext, pagePath: 
         const flag = (name: string, value?: string, patch: Record<string, unknown> = {}) => ({ name, value: value ?? 'default', audience: 'admin', effective: value ?? 'default', values: ['default', 'rare'], default: 'default', meaning: '', chooser: 'admin', since: null, removable: false, ...patch })
         // `look` has had one value for 31 days, so the page shows the removal line (#975a) at every width, theme and direction.
         const thirtyOneDaysAgo = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000).toISOString()
-        return route.fulfill({ json: { flags: [flag('look', extra.skin, { since: thirtyOneDaysAgo, removable: true }), flag('components', extra.kit)] } })
+        return route.fulfill({ json: { flags: [
+          flag('look', extra.skin, { since: thirtyOneDaysAgo, removable: true }),
+          flag('components', extra.kit),
+          flag('mark_hooks', 'off', { values: ['off', 'on'], effective: 'off', default: 'off' })
+        ] } })
       }
     }
     return route.continue({ headers: { ...route.request().headers(), authorization: `Bearer ${token}` } })
