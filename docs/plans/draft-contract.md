@@ -323,6 +323,10 @@ In the 7 days to 2026-12-29 it was the most expensive tool call: 122 reads, abou
 - The JSON in `content[0]` has each post's number (`index`), id, images and quoted post without `text`, and says `posts_text: "quoted below"`.
 - A thread that does not fit in the thread text (8,000 characters) keeps its text in the JSON, so nothing is lost.
 - `structuredContent` and the thread view do not change. This replaces "`content[0]` stays the exact JSON" of section 3 for `get_draft`.
+- Between edits (2026-12-29): in the metrics, the client counted as `other` (almost surely Grok) read the whole draft about 0.3 seconds after most edits, 21
+  reads for 17 edits in one minute. So each write's state line now says to use its version for the next write, with no `get_draft` in between unless text, images or marks are missing, and
+  `check_writing_rules` asks for a read only when the text is missing. The tool descriptions keep their words, because a change lowers the discovery floors.
+  Whether Grok follows the new words: not checked.
 
 ## 4. When to call a tool without being told
 
