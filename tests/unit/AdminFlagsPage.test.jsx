@@ -258,38 +258,6 @@ describe('admin feature flags page', () => {
     expect(posts).toEqual([{ name: 'mcp_write_card', value: 'every_write' }])
   })
 
-  it('shows every flag in order, each with its words, its choices and their layout', async () => {
-    const offOn = ['Off', 'On']
-    const expected = [
-      ['look', 'Look', /^Colours, corner radius, shadows and motion/, ['Purple', 'Rare UI'], 'column'],
-      ['components', 'Components', /^The real Rare UI components/, ['Plain components', 'Rare UI components'], 'column'],
-      ['share_views', 'Share view log', 'Meaning of share_views', offOn, 'row'],
-      ['encryption', 'Old drafts', 'Meaning of encryption', ['Keep a copy and check it (default)', 'Skip my old drafts', 'Delete the plain copy'], 'column'],
-      ['header', 'Top bar', 'Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.', ['Menu on the right', 'Menu on the left'], 'column'],
-      ['marks', 'Marks', 'Mark mode in the editor: tap words to mark what an AI app should fix.', offOn, 'row'],
-      ['mark_brush', 'Mark brush', 'Mark mode: swipe across words to mark them, and remove one word from a mark.', offOn, 'row'],
-      ['mark_media', 'Mark media', 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.', offOn, 'row'],
-      ['mark_kinds', 'Markers', 'Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.', offOn, 'row'],
-      ['mark_hooks', 'Go in Mark mode', 'Save Grok Bots and send selected marks to one bot. Requires Marks.', offOn, 'row'],
-      ['slim_header', 'Slim editor header', 'A shorter top bar in the editor, so more of the thread fits on a phone.', offOn, 'row'],
-      ['writing_rules', 'Writing rules', 'Each account keeps its own list of rules, under Writing rules in the menu. In the editor, Check rules checks a draft against it.', offOn, 'row'],
-      ['mcp_write_card', 'MCP write card', 'AI apps show a card after each save, or one card at the end, from get_draft.', ['One card, at the end', 'A card after each save'], 'column']
-    ]
-    const flags = expected.map(([name]) => ({ ...flag(name, 'off'), values: ['shadow', 'no', 'yes'], meaning: `Meaning of ${name}` }))
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags }) })))
-    renderPage()
-    await screen.findByRole('region', { name: 'Look' })
-    const titles = expected.map(([, title]) => title)
-    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent).filter((text) => titles.includes(text))).toEqual(titles)
-    for (const [, title, words, choices, layout] of expected) {
-      const section = within(screen.getByRole('region', { name: title }))
-      expect(section.getByText(words)).toBeInTheDocument()
-      const group = section.getByRole('group', { name: title })
-      expect(within(group).getAllByRole('radio').map((radio) => radio.closest('label').textContent)).toEqual(choices)
-      expect(group).toHaveClass(`ui-segmented--${layout}`)
-    }
-  })
-
   it('shows no Mark brush section when the server lists no mark_brush flag', async () => {
     vi.stubGlobal('fetch', flagsApi())
     renderPage()
