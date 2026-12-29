@@ -3,6 +3,18 @@
  * Errors carry the server's message and the HTTP status (`err.status`).
  */
 
+async function dataOf(response) {
+  const data = await response.json().catch(() => ({}))
+  if (response.ok) return data
+  const error = new Error(data.error || `HTTP ${response.status}`)
+  error.status = response.status
+  error.code = data.code
+  // A 412 carries the current `version` and `draft` (nothing was written), so the editor can show them.
+  error.version = data.version
+  error.draft = data.draft
+  throw error
+}
+
 async function request(path, { method = 'GET', body, headers = {}, keepalive = false, signal } = {}) {
   const isRaw = body instanceof Blob
   const init = {
@@ -21,20 +33,7 @@ async function request(path, { method = 'GET', body, headers = {}, keepalive = f
     init.body = JSON.stringify(body)
   }
 
-  const response = await fetch(`/api${path}`, init)
-  const data = await response.json().catch(() => ({}))
-
-  if (!response.ok) {
-    const error = new Error(data.error || `HTTP ${response.status}`)
-    error.status = response.status
-    error.code = data.code
-    // A 412 carries the current `version` and `draft` (nothing was written), so the editor can show them.
-    error.version = data.version
-    error.draft = data.draft
-    throw error
-  }
-
-  return data
+  return dataOf(await fetch(`/api${path}`, init))
 }
 
 // The admin routes (#283) answer only the admin's browser session that sends this header; the server decides.
@@ -216,13 +215,7 @@ export const draftsApi = {
       headers: { 'if-none-match': `"${version}"` }
     })
     if (response.status === 304) return { changed: false }
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok) {
-      const error = new Error(data.error || `HTTP ${response.status}`)
-      error.status = response.status
-      throw error
-    }
-    return { changed: true, draft: data.draft }
+    return { changed: true, draft: (await dataOf(response)).draft }
   },
 
   /**
@@ -298,13 +291,7 @@ export const marksApi = {
       headers: etag ? { 'if-none-match': etag } : {}
     })
     if (response.status === 304) return { changed: false }
-    const data = await response.json().catch(() => ({}))
-    if (!response.ok) {
-      const error = new Error(data.error || `HTTP ${response.status}`)
-      error.status = response.status
-      error.code = data.code
-      throw error
-    }
+    const data = await dataOf(response)
     return { changed: true, marks: data.marks, version: data.version, etag: data.marks_etag ?? response.headers.get('etag') }
   },
 
