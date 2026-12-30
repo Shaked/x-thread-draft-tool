@@ -25,7 +25,7 @@ export function useMediaRequests(store, posts, draftId, enabled) {
 
   async function send(job, patch) {
     if (job.create) return store.createNow(job.create, { inline: true })
-    if (job.clear) return store.remove(job.mark.id, { inline: true })
+    if (job.clear) return store.remove(job.mark.id, { inline: true, as: job.as })
     return store.update(job.mark.id, patch, { inline: true })
   }
 
@@ -92,13 +92,14 @@ export function useMediaRequests(store, posts, draftId, enabled) {
     run(job)
   }
 
-  function clear(mark) {
+  function clear(mark, as) {
     const job = waiting.current.get(mark.id) ?? { mark }
     if (job.rejected) {
       waiting.current.delete(mark.id)
       return show()
     }
     job.clear = true
+    job.as = as
     waiting.current.set(mark.id, job)
     run(job)
   }

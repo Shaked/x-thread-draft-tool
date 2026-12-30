@@ -1141,7 +1141,7 @@ async function clearMarks(ctx, id, ids) {
  */
 async function withResolved(ctx, result, id, ids) {
   if (!ids || result.status >= 400) return result
-  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids, as: 'resolved' })
   return withText(result, res.status === 200 ? resolveText(await res.json()) : RESOLVE_FAILED)
 }
 

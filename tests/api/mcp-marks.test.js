@@ -504,6 +504,19 @@ describe('update_post with resolve_marks', () => {
   })
 })
 
+describe('how a mark was closed (#1170)', () => {
+  it('is resolved only when the same call saved an edit; a clear alone gives no reason, and a refused edit closes nothing', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const [post, title, alone, open] = [await addMark('p1', 'עולם'), await addMark('p1', 'מילה'), await addMark('p2', 'short'), await addMark('p3', 'Third')]
+    await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן ועוד מילה', resolve_marks: [post] })
+    await call('update_draft', { id: draft.id, title: 'New title', resolve_marks: [title] })
+    await call('update_post', { id: draft.id, post_id: 'p2', resolve_marks: [alone] })
+    expect((await call('update_post', { id: draft.id, post_id: 'p3', text: 'x'.repeat(300), resolve_marks: [open] })).isError).toBe(true)
+    const { rows } = await db.pg.query('select id, closed_as from mark_history')
+    expect(Object.fromEntries(rows.map((row) => [row.id, row.closed_as]))).toEqual({ [post]: 'resolved', [title]: 'resolved', [alone]: null })
+  })
+})
+
 describe('clearing only (update_post and update_draft with just resolve_marks)', () => {
   const same = async (run) => {
     const a = await addMark('p1', 'עולם')

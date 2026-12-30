@@ -254,7 +254,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
   const clearAbsorbed = async (others) => {
     await Promise.all(others.map((other) => other.chain))
     const ids = others.map((other) => other.id).filter((id) => !String(id).startsWith(LOCAL))
-    if (ids.length) await marksApi.resolve(latest.current.draftId, ids)
+    if (ids.length) await marksApi.resolve(latest.current.draftId, ids, 'cleanup')
     others.forEach(forget)
   }
 
@@ -355,7 +355,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
 
   const clearQuietly = async (id) => {
     try {
-      await marksApi.resolve(latest.current.draftId, [id])
+      await marksApi.resolve(latest.current.draftId, [id], 'cleanup')
     } catch {
       writes.current += 1
       await reload()
@@ -411,7 +411,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
     })
   }
 
-  const remove = (id, { inline } = {}) => {
+  const remove = (id, { inline, as = 'dismissed' } = {}) => {
     const queue = queueOf(id)
     clearTimeout(queue.timer)
     queue.timer = null
@@ -421,7 +421,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
       try {
         await Promise.all(others.map((other) => other.chain))
         const extra = others.map((other) => other.id).filter((other) => !String(other).startsWith(LOCAL))
-        await marksApi.resolve(latest.current.draftId, [queue.id, ...extra])
+        await marksApi.resolve(latest.current.draftId, [queue.id, ...extra], as)
         others.forEach(forget)
         forget(queue)
         if (!inline) say('Mark removed', 'neutral')
