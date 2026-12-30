@@ -51,11 +51,11 @@ To fix a Sentry issue, follow the skill `sentry-triage`.
 Shaked's decision for the daily run:
 
 - Pull requests of Dependabot follow the
-  [shared default](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md#merging): green checks and a
-  separate AI review at the head commit, then merge without asking.
+  [shared default](https://github.com/Shaked/shared-board/blob/main/docs/daily-check.md#merging): green checks, then merge
+  without asking and without an AI review. `merge-dependabot.yml` merges the package updates by itself.
 - The check "Codex review" stays red on them, because Codex does not start by itself for a bot. It is an AI review, not a
-  test, and it is optional here. The separate AI review takes its place, so this one check does not
-  block them while it says that Codex has not reviewed the commit. A finding of Codex does.
+  test, and it is optional here, so this one check does not block them while it says that Codex has not reviewed the
+  commit. A finding of Codex does.
 - A run also merges a pull request that it opened itself, after all its checks are green and the separate review that
   `AGENTS.md` asks for has passed at the current head commit.
 - A merge here deploys to production, so then check the live app as `observability.md` says.
