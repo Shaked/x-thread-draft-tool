@@ -1,6 +1,6 @@
 // @vitest-environment node
 // Plan H10 (issue #384), a locked draft (#394): its plain text never reaches the logs, any answer, a query parameter or any table. The drafts
-// that the server or the browser seals are in plaintext-leak-scan-sealed.test.js, the other drafts in plaintext-leak-scan.test.js.
+// that a token or an AI app writes as locked, and a draft locked later, are in plaintext-leak-scan-sealed.test.js, the other drafts in plaintext-leak-scan.test.js.
 // All share helpers/leak-scan.js.
 // The admin sweep runs after the locked drafts are written, so the scans cover the admin answers too. All data here is fake.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -136,7 +136,7 @@ describe('plaintext leak scan: a locked draft (#394)', () => {
   })
 
   it('no query parameter holds a piece of the locked marker while apps and tokens write locked drafts (#394 PR B)', () => {
-    // create, update_post, update_draft (title), add_post, images from a URL, and the refused calls, over REST and MCP.
+    // The reads, the edits (a post, a title, a new, moved or removed post, restore, publish) and the refused calls, over REST and MCP.
     expect(lockedParamsDone.length).toBeGreaterThan(50)
     expect(lockLeaksIn(lockedParamsDone.map((params, i) => [`query parameters ${i}`, params]))).toEqual([])
   })

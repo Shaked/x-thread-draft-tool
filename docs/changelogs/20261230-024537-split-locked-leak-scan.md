@@ -1,6 +1,6 @@
-# A privacy test no longer fails on a slow machine
+# The privacy test of locked drafts is faster
 
-- The test that looks for private text of locked drafts is now two files, so each stays under its time limit.
+- The test that looks for private text of locked drafts is now two files, so each has more room under its time limit.
 
 Use: Nothing to do.
 Area: Docs
