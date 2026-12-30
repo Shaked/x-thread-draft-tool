@@ -1,6 +1,6 @@
-// The shared part of the two plaintext leak scans (plaintext-leak-scan.test.js and plaintext-leak-scan-locked.test.js): the fake
+// The shared part of the plaintext leak scans (plaintext-leak-scan.test.js, -locked.test.js and -sealed.test.js): the fake
 // users, the calls that keep every answer and log line, the sweep over every admin route and tool, and the table scan.
-// Two files, because one file with both seeds ran close to the time budget of a test file (scripts/test-budget.mjs).
+// Three files, because one file with all the seeds ran close to the time budget of a test file (scripts/test-budget.mjs).
 // A test file mocks server/blob.js (and server/remote-image.js when it adds images from a URL) itself: vi.mock works only there.
 import { randomBytes } from 'node:crypto'
 import { format } from 'node:util'

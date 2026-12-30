@@ -4,7 +4,7 @@
 // here, so the draft and revision tables hold the text sealed with the server key and are no longer an exception.
 // Each draft carries a unique marker in English and in Hebrew, at the start of every field. Every 6-character
 // piece of each marker is searched for. All data here is fake. The test seeds once, then checks.
-// The locked drafts are in plaintext-leak-scan-locked.test.js; both files share helpers/leak-scan.js.
+// The locked drafts are in plaintext-leak-scan-locked.test.js and -sealed.test.js; all share helpers/leak-scan.js.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../server/blob.js', () => ({
