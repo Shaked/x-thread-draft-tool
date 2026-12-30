@@ -36,7 +36,5 @@ jobs:
             E2E tests shard
             audit
             dependency-review
-          after: |
-            tests.yml
           allow: |
             Codex review = Codex has not reviewed
