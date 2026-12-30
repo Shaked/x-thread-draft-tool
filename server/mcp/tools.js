@@ -15,7 +15,7 @@ import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
 import { CHECK_NEW_DRAFT, listRulesTools, rulesTool } from './rules-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
-import { PREVIOUS_POST, isUuid } from '../routes/drafts.js'
+import { PREVIOUS_POST, WROTE, isUuid } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
 import { changeMeta, changesText } from './edit-result.js'
 import { NO_CARD_WRITES, stateLine } from './state-line.js'
@@ -592,7 +592,8 @@ for (const tool of TOOLS) {
   if (EDIT_TOOLS.includes(tool.name)) {
     tool.resultMeta = (body, ctx, res) => {
       if (!body.draft) return undefined // only resolve_marks was given: the result is the resolve answer, with no view
-      const { before, after } = aroundEdit(body, res)
+      const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
+      const before = typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF]
       return { ...threadMeta(ctx, body.draft, after.posts), ...(body.draft.locked === true ? {} : { 'x-thread/changes': changeMeta(before ?? null, after) }) }
     }
   }
@@ -1137,13 +1138,11 @@ async function clearMarks(ctx, id, ids) {
 /**
  * An edit's result with the marks it fixed cleared, after a successful write (a failed one clears nothing). The resolve line goes
  * after the edit's text parts; when the clearing fails the line says the marks are still open (the write stays).
- * The marks are `resolved` only when the write made a new version: text that was already there gives no reason (#1170).
+ * The marks are `resolved` only when this call's own write saved a new version: text that was already there gives no reason (#1170).
  */
 async function withResolved(ctx, result, id, ids) {
   if (!ids || result.status >= 400) return result
-  const { before, after } = aroundEdit(await result.clone().json(), result)
-  const edited = before !== undefined && before.version !== after.version
-  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, edited ? { ids, as: 'resolved' } : { ids })
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, result[WROTE] ? { ids, as: 'resolved' } : { ids })
   return withText(result, res.status === 200 ? resolveText(await res.json()) : RESOLVE_FAILED)
 }
 
@@ -1258,6 +1257,7 @@ async function outlineResult(res, origin, extra = {}) {
   const link = editorUrl(origin, draft.id)
   const summary = extra.url === undefined ? outline(draft) : { ...outline(draft), url: link }
   const response = json({ draft: summary, url: link, ...extra }, res.status)
+  response[WROTE] = res[WROTE]
   return withBefore(withViewPosts(response, draft.posts), res[BEFORE_OF])
 }
 
@@ -1265,12 +1265,6 @@ async function outlineResult(res, origin, extra = {}) {
 function withText(response, text) {
   response[RESULT_TEXT] = text
   return response
-}
-
-/** The draft before (undefined when it could not be read) and after an edit, from the edit's result and its body. */
-function aroundEdit(body, res) {
-  const after = { title: body.draft.title, version: body.draft.version, posts: res[VIEW_POSTS_OF] }
-  return { before: typeof res[BEFORE_OF] === 'function' ? res[BEFORE_OF](after) : res[BEFORE_OF], after }
 }
 
 /** Keeps the draft from before an edit on a result's Response (see BEFORE_OF). */

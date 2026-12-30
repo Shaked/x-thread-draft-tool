@@ -522,6 +522,28 @@ describe('how a mark was closed (#1170)', () => {
   })
 })
 
+describe('how a mark was closed when somebody else saves at the same time (#1170)', () => {
+  it('is not resolved when only the other save made a new version', async () => {
+    await db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
+    const mark = await addMark('p2', 'short')
+    const { title, version } = await draftRow()
+    let raced = false
+    setQueryImpl(async (text, params = []) => {
+      // Between the tool's read of the draft and its write.
+      if (!raced && /^\s*update drafts\s+set title = coalesce/.test(text)) {
+        raced = true
+        await db.pg.query('update drafts set version = version + 1 where id = $1', [draft.id])
+      }
+      const result = await db.pg.query(text, params)
+      return { rows: result.rows, rowCount: result.affectedRows ?? result.rows.length }
+    })
+    expect((await call('update_draft', { id: draft.id, title, resolve_marks: [mark] })).isError).toBe(false)
+    expect(raced).toBe(true)
+    expect((await draftRow()).version).toBe(version + 1)
+    expect((await db.pg.query('select id, closed_as from mark_history')).rows).toEqual([{ id: mark, closed_as: null }])
+  })
+})
+
 describe('clearing only (update_post and update_draft with just resolve_marks)', () => {
   const same = async (run) => {
     const a = await addMark('p1', 'עולם')
