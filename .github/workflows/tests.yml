@@ -248,6 +248,7 @@ jobs:
         id: plan
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash # with pipefail, so a failed plan fails the job
         run: node scripts/changelog-screens.mjs --plan | tee -a "$GITHUB_OUTPUT"
 
       - name: Install dependencies

@@ -5,7 +5,7 @@
 
 Use: Nothing to do. Look at the next live message.
 Area: Admin
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1188
 
 ## Technical details
 
