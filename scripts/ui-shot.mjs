@@ -26,6 +26,8 @@ const HELP = `Usage: node scripts/ui-shot.mjs --routes <a,b,c> [options]
   --scale    device scale factor (default 1; use 2 for a shot a person will see)
   --inspect  CSS selector: its box and computed styles go in the report
   --allow    comma list of "<status> <path>" pairs that are not failures, e.g. "401 /api/auth/me"
+  --storage  one "key=value" for the page's localStorage, e.g. xt-draft-mode=mark
+  --fixed-times  show each time of the last hour as the start of the day (UTC), so two runs draw the same page
   --stale-chunk  after the first route, answer every script file with the page, as a host does after a deploy
   --trace    on | off (default off): Playwright trace into <out>/trace-<case>.zip
   --no-fail  exit 0 even when a case has a failure`
@@ -50,6 +52,11 @@ const parseScale = (value) => {
   if (![1, 2, 3].includes(Number(value))) throw new Error('--scale takes 1, 2 or 3')
   return Number(value)
 }
+const parseStorage = (value) => {
+  const at = value.indexOf('=')
+  if (at < 1) throw new Error('--storage takes key=value')
+  return [value.slice(0, at), value.slice(at + 1)]
+}
 const parseTrace = (value) => {
   if (!['on', 'off'].includes(value)) throw new Error('--trace takes on or off')
   return value === 'on'
@@ -68,15 +75,16 @@ const VALUE_OPTIONS = {
   '--scale': ['scale', parseScale],
   '--inspect': ['inspect', (v) => v],
   '--allow': ['allow', list],
+  '--storage': ['storage', parseStorage],
   '--trace': ['trace', parseTrace]
 }
-const FLAGS = { '--help': ['help', true], '-h': ['help', true], '--stale-chunk': ['staleChunk', true], '--no-fail': ['fail', false] }
+const FLAGS = { '--help': ['help', true], '-h': ['help', true], '--stale-chunk': ['staleChunk', true], '--fixed-times': ['fixedTimes', true], '--no-fail': ['fail', false] }
 
 export function parseArgs(argv) {
   const opts = {
     user: 'user', widths: [390, 1280], height: null, themes: ['light'], langs: ['en'], routes: [],
     base: process.env.XT_BASE_URL || 'http://127.0.0.1:4173', out: path.join('test-results', 'ui-shot'),
-    scale: 1, inspect: null, allow: [], staleChunk: false, trace: false, fail: true, help: false
+    scale: 1, inspect: null, storage: null, allow: [], staleChunk: false, fixedTimes: false, trace: false, fail: true, help: false
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -128,6 +136,15 @@ export function isAllowed(failure, allow) {
   return allow.some((entry) => {
     const [status, ...rest] = entry.trim().split(/\s+/)
     return status === String(failure.status) && rest.join(' ') === failure.path
+  })
+}
+
+// Pure: an API answer's text with each time of the hour before `now` moved to the start of its day. Older and later times
+// (an expiry) stay.
+export function fixTimes(text, now = Date.now()) {
+  return text.replace(/(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d(?:\.\d+)?Z/g, (time, day) => {
+    const age = now - Date.parse(time)
+    return age >= 0 && age < 3600000 ? `${day}T00:00:00.000Z` : time
   })
 }
 
@@ -240,7 +257,12 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
     if (opts.trace) await context.tracing.start({ screenshots: true, snapshots: true })
     await signIn(context, opts, opts.base)
     await context.route(`${origin}/api/**`, async (route) => {
-      if (route.request().method() === 'GET') return route.continue()
+      if (route.request().method() === 'GET') {
+        if (!opts.fixedTimes) return route.continue()
+        const answer = await route.fetch({ maxRedirects: 0 })
+        if (!/json/.test(answer.headers()['content-type'] ?? '')) return route.fulfill({ response: answer })
+        return route.fulfill({ response: answer, body: fixTimes(await answer.text()) })
+      }
       const response = await route.fetch({ headers: { ...route.request().headers(), origin: apiOrigin }, maxRedirects: 0 })
       return route.fulfill({ response })
     })
@@ -250,10 +272,10 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
     page.on('pageerror', (e) => entry.pageErrors.push(String(e.message || e).split('\n')[0].slice(0, 300)))
     page.on('requestfailed', (r) => entry.failedRequests.push({ status: 'failed', method: r.method(), path: new URL(r.url()).pathname }))
     page.on('response', (r) => { if (r.status() >= 400) entry.failedRequests.push({ status: r.status(), method: r.request().method(), path: new URL(r.url()).pathname }) })
-    await page.addInitScript(([theme, lang]) => {
-      try { localStorage.setItem('xt-theme', theme) } catch { /* storage can be blocked */ }
+    await page.addInitScript(([theme, lang, storage]) => {
+      try { localStorage.setItem('xt-theme', theme); if (storage) localStorage.setItem(...storage) } catch { /* storage can be blocked */ }
       if (lang === 'he') document.addEventListener('DOMContentLoaded', () => { document.documentElement.setAttribute('dir', 'rtl'); document.documentElement.setAttribute('lang', 'he') })
-    }, [c.theme, c.lang])
+    }, [c.theme, c.lang, opts.storage])
     if (opts.staleChunk) {
       // An old tab after a deploy: the entry loaded from "/", then the script files it asks for are gone and the host answers with the page.
       await page.goto(`${opts.base}/`, { waitUntil: 'networkidle' })

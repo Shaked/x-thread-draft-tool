@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { isPage, isVisible } from './changelog-check.mjs'
+import { parseScreens } from './screens-route.mjs'
 
 export const REPO = 'Shaked/x-thread-draft-tool'
 export const WINDOW_DAYS = 7
@@ -100,12 +101,11 @@ function handoffs(data) {
     .flatMap((c) => handoffBodies(c.body).map((body) => ({ ...c, body })))
 }
 
-const SCREENS_LINE = /^Screens: (\/(?!\/)[a-z0-9/_-]*)\s*$/m
 const pictureMissing = (m) => {
   if (!m.files.some((f) => isVisible(f.filename))) return false
   const pageChange = m.files.some((f) => isPage(f.filename))
   return !m.changelog.some((c) => {
-    if (SCREENS_LINE.test(c.text)) return true
+    if (parseScreens(/^Screens: (.*)$/m.exec(c.text)?.[1])) return true
     const shot = (/^Screenshot: (.*)$/m.exec(c.text)?.[1] ?? '').trim()
     if (/^not needed, \S/.test(shot)) return !pageChange
     return /^(img\/\S+|!\[[^\]]*\]\(img\/[^)\s]+\))$/.test(shot)

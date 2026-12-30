@@ -243,34 +243,51 @@ jobs:
           node-version: 24
           cache: npm
 
+      # Most pull requests name no page: then nothing below runs.
+      - name: Find the pages the entries name
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/changelog-screens.mjs --plan | tee -a "$GITHUB_OUTPUT"
+
       - name: Install dependencies
+        if: steps.plan.outputs.pages == 'true'
         run: npm ci
 
       - name: Build the app
+        if: steps.plan.outputs.pages == 'true'
         run: npm run build
 
       # Only the headless shell, as the E2E jobs do: every page is taken headless.
       - name: Install the browser (headless shell)
+        if: steps.plan.outputs.pages == 'true'
         run: npx playwright install chromium --only-shell
 
-      # Non-secret placeholders turn the X button on, so the pictures match production (#847). No real key is used.
-      - name: Start the local servers
-        env:
-          X_CLIENT_ID: ci-placeholder
-          X_CLIENT_SECRET: ci-placeholder
-        run: |
-          npm run dev:api > api.log 2>&1 &
-          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > preview.log 2>&1 &
-          for i in $(seq 1 60); do
-            curl -sf -o /dev/null -XPOST http://127.0.0.1:4173/api/dev/token -H 'content-type: application/json' -d '{"login":"ci-probe"}' && break
-            sleep 1
-          done
-
-      - name: Take the pictures the entries name
+      # The same pages of the app without this pull request. A picture that is the same there does not show the change, so
+      # it is dropped and the notice sends text only. When this step fails, every picture counts as changed.
+      - name: Take the pictures without the change
+        if: steps.plan.outputs.pages == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           XT_BASE_URL: http://127.0.0.1:4173
-        run: node scripts/changelog-screens.mjs --out test-results/changelog-screens
+          # Non-secret placeholders turn the X button on, so the pictures match production (#847). No real key is used.
+          X_CLIENT_ID: ci-placeholder
+          X_CLIENT_SECRET: ci-placeholder
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/before" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/before" && npm ci --prefer-offline && npm run build)
+          scripts/with-local-servers.sh "$RUNNER_TEMP/before" node scripts/changelog-screens.mjs --out "$RUNNER_TEMP/pictures-before"
+
+      - name: Take the pictures the entries name
+        if: steps.plan.outputs.pages == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          XT_BASE_URL: http://127.0.0.1:4173
+          X_CLIENT_ID: ci-placeholder
+          X_CLIENT_SECRET: ci-placeholder
+        run: scripts/with-local-servers.sh . node scripts/changelog-screens.mjs --out test-results/changelog-screens --before "$RUNNER_TEMP/pictures-before"
 
       - name: Upload the pictures
         if: always()
