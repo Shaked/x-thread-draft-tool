@@ -773,7 +773,7 @@ export const OPENAPI = {
     },
     '/drafts/{id}/marks/resolve': {
       post: {
-        summary: 'Clear marks by id after you fixed the text (owner only). Idempotent: ids that are already cleared come back in not_found. Works with marks turned off and on a locked or published draft. cleared and not_found hold the ids as sent (lower case); open is the number of marks left on the draft. as says why you clear them: resolved (you saved an edit that did what the mark asks), dismissed (the owner does not want it any more) or cleanup (the mark was joined into another one or made by mistake). It is kept with the history of cleared marks; leave it out when you do not know.',
+        summary: 'Clear marks by id after you fixed the text (owner only). Idempotent: ids that are already cleared come back in not_found. Works with marks turned off and on a locked or published draft. cleared and not_found hold the ids as sent (lower case); open is the number of marks left on the draft. as says why you clear them: resolved (you saved an edit that did what the mark asks), dismissed (the owner does not want it any more) or cleanup (the mark was joined into another one or made by mistake). It is kept with the history of cleared marks, only while mark_kinds is on and the draft is not locked; leave it out when you do not know.',
         security: BEARER,
         parameters: [ID],
         requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', format: 'uuid' } }, as: { type: 'string', enum: ['resolved', 'dismissed', 'cleanup'] } } } } } },

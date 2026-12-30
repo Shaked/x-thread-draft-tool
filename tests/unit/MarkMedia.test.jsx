@@ -121,7 +121,7 @@ describe('inline marking', () => {
     click('Undo removal of image 2 of post 1')
     expect(marksApi.resolve).not.toHaveBeenCalled()
     await act(async () => send())
-    expect(marksApi.resolve).toHaveBeenCalledWith('d1', [marksApi.create.mock.calls[0][1].request_id], 'dismissed')
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', [marksApi.create.mock.calls[0][1].request_id], 'cleanup')
     expect(button('Remove it · image 2 of post 1')).toHaveAttribute('aria-pressed', 'false')
     expect(document.querySelector('mark')).toBeNull()
   })

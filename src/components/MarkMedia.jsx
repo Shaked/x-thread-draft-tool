@@ -95,7 +95,7 @@ function Actions({ place, name }) {
   const count = (kind) => matching(kind).length
   const choose = (kind) => {
     const previous = matching(kind).at(-1)
-    if (previous && kind !== 'add_image') media.clear(previous)
+    if (previous && kind !== 'add_image') media.clear(previous, kind === 'remove' ? 'cleanup' : undefined) // The button says Undo for a removal.
     else media.add(place, kind)
   }
   const comment = <Comment name={name} place={place} canAdd={canAdd} onFinish={(note) => { setWriting(false); if (note) media.add(place, 'note', note) }} />

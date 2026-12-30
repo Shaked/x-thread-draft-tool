@@ -48,7 +48,7 @@ describe('markers', () => {
       expect(kept[mark.id]).toMatchObject({ closed_as: as, post_id: 'p1', start_at: mark.start, end_at: mark.end, kind: 'note', target: 'text', options: null })
     }
     expect(kept[unknown.id].closed_as).toBeNull()
-    expect(kept[diagram.id]).toMatchObject({ closed_as: null, post_id: 'p2', target: 'post', options: { language: 'he', direction: 'rtl' } })
+    expect(kept[diagram.id]).toMatchObject({ closed_as: null, post_id: 'p2', target: 'post', start_at: null, end_at: null, options: { language: 'he', direction: 'rtl' } })
     expect(JSON.stringify(kept)).not.toContain('brave')
     expect(JSON.stringify(kept)).not.toContain('quote')
   })

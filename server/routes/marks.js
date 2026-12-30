@@ -47,7 +47,8 @@ const RESOLVE_MARKS = `with owned as (select d.id, d.locked, (select ${flagValue
   removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid)
     returning m.*),
   kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, post_id, start_at, end_at, options, closed_as)
-    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at, r.post_id, r.start_at, r.end_at, r.options, $4 from removed r, owned o where o.kinds_flag = 'on' and not o.locked
+    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at, r.post_id,
+           case when r.target = 'text' then r.start_at end, case when r.target = 'text' then r.end_at end, r.options, $4 from removed r, owned o where o.kinds_flag = 'on' and not o.locked
     on conflict (id) do nothing)
   select (select count(*)::int from owned) as found,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
