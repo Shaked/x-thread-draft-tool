@@ -4,7 +4,7 @@
 
 Use: Nothing to do.
 Area: Docs
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1185
 
 ## Technical details
 
