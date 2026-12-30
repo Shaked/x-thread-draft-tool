@@ -5,7 +5,7 @@
 
 Use: Nothing to do. It works for accounts with Markers on.
 Area: Editor
-Link: https://github.com/Shaked/x-thread-draft-tool/pull/0
+Link: https://github.com/Shaked/x-thread-draft-tool/pull/1186
 
 ## Technical details
 
