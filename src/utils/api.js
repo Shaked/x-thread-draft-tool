@@ -320,9 +320,9 @@ export const marksApi = {
     return data.split_mark ? { ...data.mark, split_mark: data.split_mark } : data.mark
   },
 
-  /** Clears marks by id (1 to 100). Answers `{ cleared, not_found, open }`. */
-  resolve(id, ids) {
-    return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids } })
+  /** Clears marks by id (1 to 100). `as` says why: dismissed or cleanup. Answers `{ cleared, not_found, open }`. */
+  resolve(id, ids, as) {
+    return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids, as } })
   },
 
   async go(id, body, signal) {

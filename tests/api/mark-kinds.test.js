@@ -33,6 +33,33 @@ describe('markers', () => {
     expect(await history()).toEqual([])
   })
 
+  it('keep how a cleared mark was closed and where it was, and no words of the post (#1170)', async () => {
+    const at = async (word, extra) => made(body('p1', word, { kind: 'note', note: 'add a link', ...extra }))
+    const closed = { resolved: await at('brave'), dismissed: await at('new'), cleanup: await at('world') }
+    const unknown = await at('Hello')
+    const diagram = await made({ post_id: 'p2', target: 'post', kind: 'diagram', options: { language: 'he', direction: 'rtl' } })
+    for (const [as, mark] of Object.entries(closed)) expect((await resolve([mark.id], { as })).status).toBe(200)
+    expect((await resolve([unknown.id, diagram.id])).status).toBe(200)
+    // A repeated clear changes nothing: the first reason stays, and there is one row for each mark.
+    expect((await (await resolve([closed.resolved.id], { as: 'dismissed' })).json()).not_found).toEqual([closed.resolved.id])
+    const kept = Object.fromEntries((await history()).map((row) => [row.id, row]))
+    expect(Object.keys(kept)).toHaveLength(5)
+    for (const [as, mark] of Object.entries(closed)) {
+      expect(kept[mark.id]).toMatchObject({ closed_as: as, post_id: 'p1', start_at: mark.start, end_at: mark.end, kind: 'note', target: 'text', options: null })
+    }
+    expect(kept[unknown.id].closed_as).toBeNull()
+    expect(kept[diagram.id]).toMatchObject({ closed_as: null, post_id: 'p2', target: 'post', start_at: null, end_at: null, options: { language: 'he', direction: 'rtl' } })
+    expect(JSON.stringify(kept)).not.toContain('brave')
+    expect(JSON.stringify(kept)).not.toContain('quote')
+  })
+
+  it('refuse a reason that is not one of the three, and then clear nothing', async () => {
+    const mark = await made(body('p1', 'brave', { kind: 'note', note: 'add a link' }))
+    for (const as of ['done', '', null, 1]) expect((await resolve([mark.id], { as })).status).toBe(400)
+    expect((await (await list()).json()).marks).toHaveLength(1)
+    expect(await history()).toEqual([])
+  })
+
   it('are added sealed, listed, changed and removed, each with its own checks', async () => {
     const { status, marker } = await add(SOURCE)
     expect(status).toBe(201)

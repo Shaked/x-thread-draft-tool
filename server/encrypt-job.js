@@ -705,7 +705,7 @@ const NOT_USER_TEXT = new Set([
   'user_keys.public_key', 'user_keys.salt', 'user_keys.wrapped_private', 'user_keys.wrapped_private_recovery', 'users.avatar_url', 'users.login',
   'users.ui_flags', 'feature_flags.name', 'feature_flags.audience', 'feature_flags.value',
   'draft_marks.post_id', 'draft_marks.kind', 'draft_marks.target', 'draft_marks.options', 'writing_rules.default_key', 'writing_rules.test_result', 'draft_rule_verdicts.rule_ref', 'draft_rule_verdicts.judge',
-  'custom_mark_kinds.targets', 'mark_history.kind', 'mark_history.target', 'bot_hooks.url',
+  'custom_mark_kinds.targets', 'mark_history.kind', 'mark_history.target', 'mark_history.closed_as', 'mark_history.post_id', 'mark_history.options', 'bot_hooks.url',
   'mark_hook_deliveries.status', 'mark_hook_deliveries.error_code', 'mark_hook_deliveries.marks_etag', 'mark_hook_deliveries.mark_ids', 'mark_hook_requests.input'
 ])
 

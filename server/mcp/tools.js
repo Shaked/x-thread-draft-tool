@@ -15,7 +15,7 @@ import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
 import { CHECK_NEW_DRAFT, listRulesTools, rulesTool } from './rules-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
-import { PREVIOUS_POST, isUuid } from '../routes/drafts.js'
+import { PREVIOUS_POST, WROTE, isUuid } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
 import { changeMeta, changesText } from './edit-result.js'
 import { NO_CARD_WRITES, stateLine } from './state-line.js'
@@ -1138,10 +1138,11 @@ async function clearMarks(ctx, id, ids) {
 /**
  * An edit's result with the marks it fixed cleared, after a successful write (a failed one clears nothing). The resolve line goes
  * after the edit's text parts; when the clearing fails the line says the marks are still open (the write stays).
+ * The marks are `resolved` only when this call's own write saved a new version: text that was already there gives no reason (#1170).
  */
 async function withResolved(ctx, result, id, ids) {
   if (!ids || result.status >= 400) return result
-  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, { ids })
+  const res = await ctx.rest('POST', `/drafts/${enc(id)}/marks/resolve`, result[WROTE] ? { ids, as: 'resolved' } : { ids })
   return withText(result, res.status === 200 ? resolveText(await res.json()) : RESOLVE_FAILED)
 }
 
@@ -1256,6 +1257,7 @@ async function outlineResult(res, origin, extra = {}) {
   const link = editorUrl(origin, draft.id)
   const summary = extra.url === undefined ? outline(draft) : { ...outline(draft), url: link }
   const response = json({ draft: summary, url: link, ...extra }, res.status)
+  response[WROTE] = res[WROTE]
   return withBefore(withViewPosts(response, draft.posts), res[BEFORE_OF])
 }
 

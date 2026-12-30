@@ -16,6 +16,7 @@ import { isUuid, notFound, notSealedLooking } from './drafts.js'
 
 export const MAX_MARKS = 100
 const MAX_QUOTE = 1000
+const CLOSED_AS = ['resolved', 'dismissed', 'cleanup']
 const MAX_NOTE = 1000
 const MAX_POST_ID = 200
 const MAX_OFFSET = 2_000_000_000
@@ -44,9 +45,10 @@ export const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_publish
 const RESOLVE_MARKS = `with owned as (select d.id, d.locked, (select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = d.user_id) as kinds_flag
     from drafts d where d.id = $1 and d.user_id = $2 for key share of d),
   removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid)
-    returning m.id, m.user_id, m.draft_id, m.kind, m.target, m.note, m.created_at),
-  kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at)
-    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at from removed r, owned o where o.kinds_flag = 'on' and not o.locked
+    returning m.*),
+  kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, post_id, start_at, end_at, options, closed_as)
+    select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at, r.post_id,
+           case when r.target = 'text' then r.start_at end, case when r.target = 'text' then r.end_at end, r.options, $4 from removed r, owned o where o.kinds_flag = 'on' and not o.locked
     on conflict (id) do nothing)
   select (select count(*)::int from owned) as found,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
@@ -472,8 +474,9 @@ async function resolveMarks({ request, params }) {
   const body = checkedBody(await readJson(request))
   const valid = Array.isArray(body.ids) && body.ids.length >= 1 && body.ids.length <= MAX_MARKS && body.ids.every(isUuid)
   if (!valid) throw bad(`ids must be a list of 1 to ${MAX_MARKS} mark ids`)
+  if (body.as !== undefined && !CLOSED_AS.includes(body.as)) throw bad(`as must be one of ${CLOSED_AS.join(', ')}`)
   const ids = [...new Set(body.ids.map((id) => id.toLowerCase()))]
-  const { rows } = await query(RESOLVE_MARKS, [params.id, session.uid, JSON.stringify(ids)])
+  const { rows } = await query(RESOLVE_MARKS, [params.id, session.uid, JSON.stringify(ids), body.as ?? null])
   if (rows[0].found !== 1) throw notFound()
   const cleared = new Set(rows[0].cleared)
   return json({ cleared: ids.filter((id) => cleared.has(id)), not_found: ids.filter((id) => !cleared.has(id)), open: Number(rows[0].open) })

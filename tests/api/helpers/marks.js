@@ -39,7 +39,7 @@ export const marksPath = (id = draft.id) => `/drafts/${id}/marks`
 export const post = (data, { id = draft.id, ...options } = {}) => call(marksPath(id), { method: 'POST', body: data, ...options })
 export const patch = (markId, data, { id = draft.id, ...options } = {}) => call(`${marksPath(id)}/${markId}`, { method: 'PATCH', body: data, ...options })
 export const list = (options = {}) => call(marksPath(options.id ?? draft.id), options)
-export const resolve = (ids, { id = draft.id, ...options } = {}) => call(`${marksPath(id)}/resolve`, { method: 'POST', body: { ids }, ...options })
+export const resolve = (ids, { id = draft.id, as, ...options } = {}) => call(`${marksPath(id)}/resolve`, { method: 'POST', body: { ids, as }, ...options })
 export const made = async (data, options) => {
   const res = await post(data, options)
   expect(res.status, JSON.stringify(await res.clone().json())).toBe(201)
