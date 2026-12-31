@@ -6,6 +6,7 @@ import Inline from '../ui/Inline'
 import Stack from '../ui/Stack'
 import SwatchPicker from '../ui/SwatchPicker'
 import { swatchOptions } from '../utils/markKinds'
+import { useMarksContext } from '../utils/marksContext'
 import { useKinds } from '../utils/customKinds'
 import './MarkToolbar.css'
 
@@ -23,6 +24,7 @@ export default function MarkToolbar({ mode, slim = false }) {
 
 function ActiveToolbar({ mode, slim }) {
   const { kindOf, kindsFor } = useKinds()
+  const { placing } = useMarksContext()
   const [adding, setAdding] = useState(false)
   if (mode.catalog?.loading || mode.catalog?.failed) {
     return (
@@ -47,7 +49,7 @@ function ActiveToolbar({ mode, slim }) {
         </Button>
       </Inline>
       <p className="mark-toolbar__hint">
-        {mode.brush ? 'Swipe or tap words' : 'Tap words'}: {kindOf(mode.kind)?.label}
+        {placing ? `Tap new words: ${placing.label}` : `${mode.brush ? 'Swipe or tap words' : 'Tap words'}: ${kindOf(mode.kind)?.label}`}
       </p>
       {mode.catalog?.ready && !text.some(kind => kind.id === 'note') && <Button size="sm" onClick={() => mode.setKind('note')}>Free note</Button>}
       {mode.catalog?.ready && adding && (

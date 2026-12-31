@@ -6,6 +6,11 @@
   gap: var(--space-1);
 }
 
+.mark-actions--placing {
+  padding-inline-start: var(--space-4);
+  gap: var(--space-3);
+}
+
 .mark-actions .ui-button,
 .mark-summary,
 .mark-summary__more {

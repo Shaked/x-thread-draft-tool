@@ -114,6 +114,17 @@ it('rejects stale notes at the same version, stale hook revisions, wrong IDs and
   expect(webhook).not.toHaveBeenCalled()
 })
 
+it('sends the same marks again within a minute when one of them changed', async () => {
+  const spec = await ready()
+  expect((await go(spec)).delivery.status).toBe('sent')
+  expect((await go(fresh(spec))).delivery.status).toBe('sent')
+  expect(webhook).toHaveBeenCalledTimes(1)
+  await patch(spec.mark_ids[1], { note: 'Ten more characters' })
+  const [hook] = (await send('/bot-hooks')).hooks
+  expect((await go(await select(hook, spec.mark_ids))).delivery.status).toBe('sent')
+  expect(webhook).toHaveBeenCalledTimes(2)
+})
+
 it('serializes a concurrent double tap, remembers aliases and replays after resolution', async () => {
   const spec = await ready()
   const other = fresh({ ...spec, mark_ids: spec.mark_ids.toReversed() })

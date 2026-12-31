@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useMarksContext } from '../utils/marksContext'
 import { useKinds } from '../utils/customKinds'
 import Button from '../ui/Button'
@@ -8,11 +9,26 @@ import Stack from '../ui/Stack'
 import MarkerPanel from './MarkerPanel'
 import { MarkRow } from './PostMarks'
 import { RequestRow } from './MediaReview'
+import MarkHistory from './MarkHistory'
+import SegmentedControl from '../ui/SegmentedControl'
 import './MarkActions.css'
+
+const VIEWS = [{ value: 'open', label: 'Open' }, { value: 'history', label: 'History' }]
 
 const onWords = mark => (mark.target ?? 'text') === 'text'
 
-function Review({ close }) {
+function Review({ close, history }) {
+  const [view, setView] = useState('open')
+  return (
+    <MarkerPanel title="Review marks" onClose={close}>
+      <Button size="sm" onClick={close}>Back to thread</Button>
+      {history && <SegmentedControl legend="Show" value={view} options={VIEWS} onChange={setView} />}
+      {history && view === 'history' ? <MarkHistory close={close} /> : <OpenMarks close={close} />}
+    </MarkerPanel>
+  )
+}
+
+function OpenMarks({ close }) {
   const { marks, openMark, go } = useMarksContext()
   const { kindOf } = useKinds()
   const groups = new Map()
@@ -32,11 +48,8 @@ function Review({ close }) {
       onChange={checked => go.toggle(mark.id, checked)}>Send</Checkbox>
   )
   return (
-    <MarkerPanel title="Review marks" onClose={close}>
-      <Inline>
-        <Button size="sm" onClick={close}>Back to thread</Button>
-        {selecting && go.subset && <Button size="sm" disabled={go.busy} onClick={go.useAll}>Use all marks</Button>}
-      </Inline>
+    <>
+      {selecting && go.subset && <Button size="sm" disabled={go.busy} onClick={go.useAll}>Use all marks</Button>}
       {selecting && <p aria-live="polite">{go.count} selected</p>}
       {selecting && go.saveError && (
         <Stack gap={2}>
@@ -44,7 +57,7 @@ function Review({ close }) {
           <Button size="sm" onClick={go.reviewSaveError}>Use saved marks</Button>
         </Stack>
       )}
-      {!marks.length && <p>No marks left.</p>}
+      {!marks.length && <p>No open marks</p>}
       {[...groups].map(([number, entries]) => {
         const words = entries.filter(onWords)
         const media = entries.filter(mark => !onWords(mark))
@@ -64,26 +77,42 @@ function Review({ close }) {
           </section>
         )
       })}
-    </MarkerPanel>
+    </>
+  )
+}
+
+function Placing({ cancel }) {
+  useEffect(() => {
+    const escape = (event) => { if (event.key === 'Escape') cancel() }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  })
+  return (
+    <div className="mark-actions mark-actions--placing">
+      <span role="status">Tap new words</span>
+      <Button size="sm" onClick={cancel}>Cancel</Button>
+    </div>
   )
 }
 
 export default function MarkActions({ active, children }) {
-  const { marks, canUndo, undoing, undo, panel, setPanel, go } = useMarksContext()
+  const { marks, canUndo, undoing, undo, panel, setPanel, go, markerMode, placing, setPlacing } = useMarksContext()
   if (!active) return children
   const count = marks.length
   const label = count === 1 ? '1 mark' : count + ' marks'
   const close = () => setPanel(null)
+  const history = Boolean(markerMode?.catalog?.ready)
+  if (placing) return <Placing cancel={() => setPlacing(null)} />
   return (
     <>
       <div className="mark-actions">
         <Button icon="undo" size="sm" onClick={undo} disabled={!canUndo || undoing || go?.preparing} ariaLabel="Undo last mark">Undo</Button>
-        <Button icon="rules" size="sm" onClick={() => setPanel('review')} disabled={!count} expanded={panel === 'review'} ariaLabel={'Review ' + label}>
+        <Button icon="rules" size="sm" onClick={() => setPanel('review')} disabled={!count && !history} expanded={panel === 'review'} ariaLabel={'Review ' + label}>
           <span aria-live="polite">{label}</span>
         </Button>
         <IconButton icon="more" label="Draft actions" expanded={panel === 'actions'} onClick={() => setPanel('actions')} />
       </div>
-      {panel === 'review' && <Review close={close} />}
+      {panel === 'review' && <Review close={close} history={history} />}
       {panel === 'actions' && (
         <MarkerPanel title="Draft actions" onClose={close}>
           <Stack gap={3}>
