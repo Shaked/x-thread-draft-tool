@@ -1,57 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import App from '../../src/App.jsx'
-import AdminLayout from '../../src/pages/admin/AdminLayout.jsx'
-import { ToastProvider } from '../../src/ui/Toast'
-import { applyFlags, KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
-
-const flag = (name, value, audience = 'admin') => ({ name, value, audience, audiences: ['none', 'admin', 'all'], effective: audience === 'none' ? 'default' : value, values: ['default', 'rare'], default: 'default', meaning: '' })
-
-function flagsApi({ failPost = false, staleFirstPost = false, staleAlways = false } = {}) {
-  let stale = staleFirstPost || staleAlways
-  const state = { look: 'default', components: 'default', look_audience: 'admin', components_audience: 'admin' }
-  const view = () => ({ flags: [flag('look', state.look, state.look_audience), flag('components', state.components, state.components_audience)] })
-  return vi.fn(async (url, init = {}) => {
-    if (String(url) !== '/api/admin/flags') return { ok: false, status: 404, json: async () => ({}) }
-    if (init.method === 'POST') {
-      if (stale) {
-        stale = staleAlways
-        return { ok: false, status: 403, json: async () => ({ error: 'Sign in again: admin changes on the web need a sign-in from the last 7 days.', code: 'sign_in_again' }) }
-      }
-      if (failPost) return { ok: false, status: 500, json: async () => ({ error: 'no' }) }
-      const body = JSON.parse(init.body)
-      if (body.value !== undefined) state[body.name] = body.value
-      if (body.audience !== undefined) state[`${body.name}_audience`] = body.audience
-    }
-    return { ok: true, json: async () => view() }
-  })
-}
-
-function renderPage() {
-  render(
-    <ToastProvider>
-      <MemoryRouter initialEntries={['/admin/flags']}>
-        <Routes>
-          <Route path="/admin/*" element={<AdminLayout />} />
-        </Routes>
-      </MemoryRouter>
-    </ToastProvider>
-  )
-}
+import { KIT_KEY, SKIN_KEY } from '../../src/utils/skin.js'
+import { flag, flagsApi, renderPage, useFlagsPage } from './helpers/flagsPage.jsx'
 
 describe('admin feature flags page', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    applyFlags(null)
-    delete document.documentElement.dataset.skin
-  })
-  afterEach(() => {
-    cleanup()
-    vi.unstubAllGlobals()
-    localStorage.clear()
-  })
+  useFlagsPage()
 
   it('shows the current look and components as chosen by default', async () => {
     vi.stubGlobal('fetch', flagsApi())
@@ -289,68 +243,6 @@ describe('admin feature flags page', () => {
     expect(screen.getByRole('link', { name: 'Rare UI' })).toHaveAttribute('href', 'https://rareui.com')
   })
 
-  it('an old sign-in opens the sign-in pop-up; signing in saves the flag once by itself and a toast says saved (#552)', async () => {
-    const fetchMock = flagsApi({ staleFirstPost: true })
-    vi.stubGlobal('fetch', fetchMock)
-    const popup = { closed: false }
-    const open = vi.fn(() => popup)
-    vi.stubGlobal('open', open)
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Sign in again to save' })
-    expect(document.body.textContent).not.toMatch(/Could not save the flag|Nothing changed/)
-    await user.click(screen.getByRole('button', { name: 'Sign in with GitHub' }))
-    expect(open).toHaveBeenCalledWith('/api/auth/login?popup=1', 'xt-signin', expect.any(String))
-    popup.closed = true
-    expect(await screen.findByText('Flag saved.')).toBeInTheDocument()
-    expect(dialog).not.toBeInTheDocument()
-    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
-    expect(posts).toHaveLength(2)
-    expect(JSON.parse(posts[1][1].body)).toEqual({ name: 'look', value: 'rare' })
-    expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
-    expect(document.body.textContent).not.toMatch(/Sign in again: admin changes/)
-  })
-
-  it('cancelling the sign-in pop-up saves nothing and shows a plain message, not the server text', async () => {
-    const fetchMock = flagsApi({ staleFirstPost: true })
-    vi.stubGlobal('fetch', fetchMock)
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText(/You did not sign in, so nothing changed/)).toBeInTheDocument()
-    expect(document.body.textContent).not.toMatch(/last 7 days/)
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1)
-    expect(localStorage.getItem(SKIN_KEY)).not.toBe('rare')
-  })
-
-  it('closing the pop-up without signing in (the repeat is refused again) shows a plain message, never the server text', async () => {
-    const fetchMock = flagsApi({ staleAlways: true })
-    vi.stubGlobal('fetch', fetchMock)
-    const popup = { closed: false }
-    vi.stubGlobal('open', vi.fn(() => popup))
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
-    popup.closed = true
-    expect(await screen.findByText('You did not sign in, so nothing changed.')).toBeInTheDocument()
-    expect(document.body.textContent).not.toMatch(/last 7 days|Could not save the flag/)
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2)
-  })
-
-  it('a blocked pop-up keeps the dialog open with a plain notice', async () => {
-    vi.stubGlobal('fetch', flagsApi({ staleFirstPost: true }))
-    vi.stubGlobal('open', vi.fn(() => null))
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }))
-    expect(await screen.findByText(/blocked the pop-up/)).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Sign in again to save' })).toBeInTheDocument()
-  })
-
   it('shows a failed audience change beside its flag and keeps the saved audience checked while waiting', async () => {
     const initial = flagsApi()
     let finish
@@ -375,88 +267,6 @@ describe('admin feature flags page', () => {
     expect(within(screen.getByRole('region', { name: 'Look' })).queryByRole('alert')).toBeNull()
   })
 
-  it('changes nothing on this device when the account save fails', async () => {
-    vi.stubGlobal('fetch', flagsApi({ failPost: true }))
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    expect(await screen.findByText('Could not save the flag (no). Nothing changed.')).toBeInTheDocument()
-    expect(localStorage.getItem(SKIN_KEY)).not.toBe('rare')
-    expect(document.documentElement.dataset.skin).toBe('default')
-  })
-
-  const appWith = (user) => {
-    window.history.pushState({}, '', '/')
-    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user }) } : { ok: true, json: async () => ({ drafts: [] }) })))
-    render(<App />)
-  }
-
-  it('a signed-in normal user gets the default look and /settings/flags goes to the drafts page, whatever is stored on the device', async () => {
-    localStorage.setItem(SKIN_KEY, 'rare')
-    localStorage.setItem(KIT_KEY, 'rare')
-    window.history.pushState({}, '', '/settings/flags')
-    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url) === '/api/auth/me' ? { ok: true, json: async () => ({ user: { login: 'bob', role: 'user', flags: { look: 'default', components: 'default' } } }) } : { ok: true, json: async () => ({ drafts: [] }) })))
-    render(<App />)
-    await waitFor(() => expect(window.location.pathname).toBe('/'))
-    expect(document.documentElement.dataset.skin).toBe('default')
-    expect(localStorage.getItem(SKIN_KEY)).toBe('default')
-    expect(document.body.textContent).not.toMatch(/Feature flags/)
-    window.history.pushState({}, '', '/')
-  })
-
-  it('a normal user whose flags audience is all gets the Rare UI look from the server', async () => {
-    localStorage.setItem(SKIN_KEY, 'default')
-    appWith({ login: 'bob', role: 'user', flags: { look: 'rare', components: 'rare' } })
-    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
-    expect(localStorage.getItem(SKIN_KEY)).toBe('rare')
-    expect(localStorage.getItem(KIT_KEY)).toBe('rare')
-  })
-
-  it('the admin gets the look the server gives, over an older stored value', async () => {
-    localStorage.setItem(SKIN_KEY, 'rare')
-    appWith({ login: 'shaked', role: 'admin', admin: true, flags: { look: 'default', components: 'default' } })
-    await waitFor(() => expect(localStorage.getItem(SKIN_KEY)).toBe('default'))
-    expect(document.documentElement.dataset.skin).toBe('default')
-  })
-
-  it('an admin viewing as a normal account gets the default look and components of that account, not the admin\'s (#956)', async () => {
-    localStorage.setItem(SKIN_KEY, 'rare')
-    localStorage.setItem(KIT_KEY, 'rare')
-    appWith({
-      login: 'alice',
-      role: 'admin',
-      view_as: { login: 'alice', user_id: 'u1', expires_at: '2099-01-01T00:00:00.000Z' },
-      actor: { login: 'shaked' },
-      flags: { look: 'default', components: 'default' }
-    })
-    await waitFor(() => expect(localStorage.getItem(SKIN_KEY)).toBe('default'))
-    expect(document.documentElement.dataset.skin).toBe('default')
-    expect(localStorage.getItem(KIT_KEY)).toBe('default')
-  })
-
-  it('asks /api/auth/me again after a flag is saved, so the Viewers panel sees the new flags (#956)', async () => {
-    let me = 0
-    const state = { look: 'default', components: 'default' }
-    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
-      if (String(url) === '/api/auth/me') {
-        me += 1
-        return { ok: true, json: async () => ({ user: { login: 'shaked', role: 'admin', admin: true, flags: { look: me > 1 ? 'rare' : 'default', components: 'default' } } }) }
-      }
-      if (String(url) === '/api/admin/flags') {
-        if (init.method === 'POST') state.look = JSON.parse(init.body).value ?? state.look
-        return { ok: true, json: async () => ({ flags: [flag('look', state.look), flag('components', 'default')] }) }
-      }
-      return { ok: true, json: async () => ({ drafts: [] }) }
-    }))
-    window.history.pushState({}, '', '/admin/flags')
-    const user = userEvent.setup()
-    render(<ToastProvider><App /></ToastProvider>)
-    await user.click(await screen.findByRole('radio', { name: 'Rare UI' }))
-    await waitFor(() => expect(me).toBeGreaterThan(1))
-    await waitFor(() => expect(document.documentElement.dataset.skin).toBe('rare'))
-    window.history.pushState({}, '', '/')
-  })
-
   it('sets the audience of the look from the page and says nothing else changed', async () => {
     const fetchMock = flagsApi()
     vi.stubGlobal('fetch', fetchMock)
@@ -468,21 +278,6 @@ describe('admin feature flags page', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
     expect(JSON.parse(post[1].body)).toEqual({ name: 'look', audience: 'all' })
     expect(screen.getByRole('radio', { name: 'Purple' }).checked).toBe(true)
-  })
-
-  it('the admin gets the default look on this device when the audience is none, though the stored value is rare', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [flag('look', 'rare', 'none'), flag('components', 'default')] }) })))
-    renderPage()
-    expect((await screen.findByRole('radio', { name: 'Rare UI' })).checked).toBe(true)
-    expect(document.documentElement.dataset.skin).toBe('default')
-  })
-
-  it('applies the account values to this device when the page loads', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ flags: [flag('look', 'rare'), flag('components', 'rare')] }) })))
-    renderPage()
-    expect((await screen.findByRole('radio', { name: 'Rare UI' })).checked).toBe(true)
-    expect(document.documentElement.dataset.skin).toBe('rare')
-    expect(localStorage.getItem(KIT_KEY)).toBe('rare')
   })
 
   it('a flag everyone has had for 30 days shows one line under its audience, with the label of its value (#975a)', async () => {
