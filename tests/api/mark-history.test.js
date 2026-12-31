@@ -66,6 +66,7 @@ describe('the history of a draft', () => {
       return [place, quote]
     }
     expect(await placeAfter(media('Well, hello brave new world'))).toEqual(['moved', 'brave new'])
+    expect(await placeAfter(media('Well, hellobrave new world'))).toEqual(['moved', 'brave new'])
     expect(await placeAfter(media('Hello bold new world'))).toEqual(['stale', null])
     expect(await placeAfter(media().slice(1))).toEqual(['gone', null])
     await db.pg.query('update mark_history set quote_check = null')
@@ -108,8 +109,9 @@ describe('opening a cleared mark again', () => {
     expect(await history()).toEqual([])
     expect(await reopen(mark.id)).toMatchObject({ status: 200, mark: { id: mark.id } })
     expect(await rows()).toHaveLength(1)
-    const usage = (await send('/mark-kinds')).usage
-    if (usage) expect(JSON.stringify(usage)).toContain('note')
+    const used = await send('/mark-kinds')
+    expect(used).toMatchObject({ marks: 1 })
+    expect(JSON.stringify(used.kinds_used)).toContain('note')
     await patch(mark.id, { note: 'Quieter' })
     await resolve([mark.id], { as: 'dismissed' })
     expect((await closed()).marks).toMatchObject([{ id: mark.id, note: 'Quieter', closed_as: 'dismissed' }])

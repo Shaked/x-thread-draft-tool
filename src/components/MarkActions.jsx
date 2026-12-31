@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMarksContext } from '../utils/marksContext'
 import { useKinds } from '../utils/customKinds'
 import Button from '../ui/Button'
@@ -81,6 +81,20 @@ function OpenMarks({ close }) {
   )
 }
 
+function Placing({ cancel }) {
+  useEffect(() => {
+    const escape = (event) => { if (event.key === 'Escape') cancel() }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  })
+  return (
+    <div className="mark-actions mark-actions--placing">
+      <span role="status">Tap new words</span>
+      <Button size="sm" onClick={cancel}>Cancel</Button>
+    </div>
+  )
+}
+
 export default function MarkActions({ active, children }) {
   const { marks, canUndo, undoing, undo, panel, setPanel, go, markerMode, placing, setPlacing } = useMarksContext()
   if (!active) return children
@@ -88,14 +102,7 @@ export default function MarkActions({ active, children }) {
   const label = count === 1 ? '1 mark' : count + ' marks'
   const close = () => setPanel(null)
   const history = Boolean(markerMode?.catalog?.ready)
-  if (placing) {
-    return (
-      <div className="mark-actions mark-actions--placing">
-        <span role="status">Tap new words</span>
-        <Button size="sm" onClick={() => setPlacing(null)}>Cancel</Button>
-      </div>
-    )
-  }
+  if (placing) return <Placing cancel={() => setPlacing(null)} />
   return (
     <>
       <div className="mark-actions">

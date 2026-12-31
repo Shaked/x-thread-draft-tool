@@ -1,3 +1,9 @@
+.mark-history__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .mark-history {
   margin: var(--space-0);
   padding: var(--space-0);

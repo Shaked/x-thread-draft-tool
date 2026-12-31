@@ -27,10 +27,16 @@ export async function openKept(session, draftId, rows, run = query) {
 const imagesOf = (post) => (Array.isArray(post.images) ? post.images.map((image) => (typeof image === 'string' ? image : image?.url)) : [])
 const isAt = (row) => (value) => typeof value === 'string' && value !== '' && digest(value) === row.quote_check
 
+// Every offset this near the old one is tried, so a mark that starts inside a word is found too; further away only the starts of words are.
+const NEAR = 2000
+
 function wordsPlace(text, row) {
   const length = row.end_at - row.start_at
-  const near = wordsOf(text).map((word) => word.start).sort((a, b) => Math.abs(a - row.start_at) - Math.abs(b - row.start_at) || a - b)
-  const at = [row.start_at, ...near].find((start) => start + length <= text.length && isAt(row)(text.slice(start, start + length)))
+  const first = Math.max(0, row.start_at - NEAR)
+  const offsets = Array.from({ length: Math.max(0, Math.min(text.length - length, row.start_at + NEAR) - first + 1) }, (_, i) => first + i)
+  const near = [...new Set([...offsets, ...wordsOf(text).map((word) => word.start)])]
+    .sort((a, b) => Math.abs(a - row.start_at) - Math.abs(b - row.start_at) || a - b)
+  const at = near.find((start) => start + length <= text.length && isAt(row)(text.slice(start, start + length)))
   if (at === undefined) return { place: 'stale' }
   return { place: at === row.start_at ? 'ok' : 'moved', start: at, end: at + length, quote: text.slice(at, at + length) }
 }

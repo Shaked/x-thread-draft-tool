@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import Field from '../ui/Field'
@@ -14,7 +14,8 @@ const CLOSED = { resolved: ['Fixed', 'success'], dismissed: ['Dismissed', 'neutr
 const PLACE = {
   text: { stale: 'The words changed', none: 'Choose new words' },
   image: { stale: 'The image was removed', none: 'No images in this draft' },
-  embed: { stale: 'The embedded post changed', none: 'No embedded posts in this draft' }
+  embed: { stale: 'The embedded post changed', none: 'No embedded posts in this draft' },
+  post: { none: 'No posts in this draft' }
 }
 const urlOf = (image) => (typeof image === 'string' ? image : image?.url)
 
@@ -35,10 +36,11 @@ function lostWords(mark) {
 }
 
 function whereWas(mark) {
+  if (!mark.post_id) return 'Post not saved'
   const post = mark.post_index ? `Post ${mark.post_index}` : 'Removed post'
   if (mark.target === 'image') return mark.image_index ? `${post}, image ${mark.image_index}` : `${post}, an image`
   if (mark.target === 'embed') return `${post}, embedded post`
-  return mark.post_id ? post : 'Post not saved'
+  return post
 }
 
 function NewPlace({ mark, name, busy, reopen, chooseWords }) {
@@ -90,6 +92,7 @@ function ClosedRow({ mark, onReopened, close }) {
       {kind?.custom && <p dir="auto">{kind.en}</p>}
       {mark.quote && mark.target === 'text' && <p dir="auto" className="mark-history__words">{mark.quote}</p>}
       {mark.note && <p dir="auto" className="mark-history__words">{mark.note}</p>}
+      {mark.place === 'moved' && !lost && <p className="mark-history__soft">The words moved. Check the place after you reopen.</p>}
       {lost && <p className="mark-history__soft" role="status">{lostWords({ ...mark, place: ['ok', 'moved'].includes(mark.place) ? 'stale' : mark.place })}</p>}
       {error && <p role="alert">{error}</p>}
       {lost
@@ -103,6 +106,7 @@ export default function MarkHistory({ close }) {
   const { draftId } = useMarksContext()
   const [pages, setPages] = useState({ marks: [], more: false, state: 'loading' })
   const [asked, setAsked] = useState({ offset: 0, seq: 0 })
+  const root = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -122,13 +126,18 @@ export default function MarkHistory({ close }) {
     setPages((now) => ({ ...now, state: 'loading' }))
     setAsked(({ seq }) => ({ offset: pages.marks.length, seq: seq + 1 }))
   }
+  // The row goes away with its button, so the focus moves to the list.
+  const reopened = (id) => {
+    root.current?.focus({ preventScroll: true })
+    setPages((now) => ({ ...now, marks: now.marks.filter((one) => one.id !== id) }))
+  }
   const { marks, more, state } = pages
   return (
-    <>
+    <div ref={root} className="mark-history__list" tabIndex={-1} role="group" aria-label="Cleared marks">
       {marks.length > 0 && (
         <ul className="mark-history">
           {marks.map((mark) => (
-            <ClosedRow key={mark.id} mark={mark} close={close} onReopened={(id) => setPages((now) => ({ ...now, marks: now.marks.filter((one) => one.id !== id) }))} />
+            <ClosedRow key={mark.id} mark={mark} close={close} onReopened={reopened} />
           ))}
         </ul>
       )}
@@ -137,6 +146,6 @@ export default function MarkHistory({ close }) {
       {state === 'failed' && <p role="alert">The history did not load.</p>}
       {state === 'failed' && <Button size="sm" icon="sync" onClick={ask}>Try again</Button>}
       {state === 'ready' && more && <Button size="sm" onClick={ask}>Show older marks</Button>}
-    </>
+    </div>
   )
 }
