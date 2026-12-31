@@ -99,6 +99,11 @@ export default function useMarkUndo(store, draftId, enabled) {
       clear()
       return store.update(...args)
     },
+    // Undo would clear a reopened mark for good, as if it had just been made.
+    reopen(...args) {
+      clear()
+      return store.reopen(...args)
+    },
     remove(...args) {
       clear()
       return store.remove(...args)
