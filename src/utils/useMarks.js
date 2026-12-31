@@ -40,7 +40,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
   const say = (message, tone = 'danger') => latest.current.notify?.(message, tone)
   const failedWrite = (error, inline, message = failureOf(error)) => {
     if (!inline) say(message)
-    return { ok: false, status: error?.status, ...(inline && { message }) }
+    return { ok: false, status: error?.status, ...(inline && { message, code: error?.code }) }
   }
   const busy = () => [...queues.current.values()].some((queue) => queue.timer !== null || queue.running > 0)
 
@@ -375,7 +375,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
     return task
   }
 
-  const createImmediately = async (spec, { cancelled = () => false, keepServerWords = false, inline } = {}) => {
+  const createImmediately = async (spec, { cancelled = () => false, keepServerWords = false, inline, send = marksApi.create } = {}) => {
     writes.current += 1
     try {
       await latest.current.flush?.()
@@ -383,7 +383,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
         writes.current += 1
         return { ok: false, cancelled: true }
       }
-      const saved = await marksApi.create(latest.current.draftId, spec)
+      const saved = await send(latest.current.draftId, spec)
       if (cancelled()) {
         await clearQuietly(saved.id)
         return { ok: false, cancelled: true }
@@ -395,6 +395,12 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
     } catch (error) {
       return failedWrite(error, inline, error?.code === 'stale_text' && !keepServerWords ? SELECT_AGAIN : failureOf(error, { creating: true }))
     }
+  }
+
+  const reopen = async (id, place) => {
+    const result = await createNow(place, { inline: true, send: (draft, where) => marksApi.reopen(draft, id, where) })
+    if (result.ok) cleared.current.delete(id)
+    return result
   }
 
   const restoreRange = (id, { before, range, kind, note, restore }) => {
@@ -435,5 +441,5 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
   }
 
   const marks = useMemo(() => marksOf(posts, list), [posts, list])
-  return { marks, loaded, create, grow, merge, restoreRange, createNow, clearQuietly, update, remove, resolveId, reload, readSnapshot, waitForWrites, saveError, reviewSaveError }
+  return { marks, loaded, create, grow, merge, restoreRange, createNow, reopen, clearQuietly, update, remove, resolveId, reload, readSnapshot, waitForWrites, saveError, reviewSaveError }
 }

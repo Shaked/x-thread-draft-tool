@@ -42,10 +42,18 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
     const post = posts.find((candidate) => candidate.id === postId)
     if (!post || store.undoPending?.(postId)) return
     setActive(postId)
+    if (store.placing) return placeMark(post, range)
     const outcome = strokeOutcome({ text: post.text, marks: shown.filter((mark) => mark.post_id === postId), range, kind })
     if (outcome.type === 'merge') {
       store.merge(outcome.id, { start: outcome.start, end: outcome.end, quote: post.text.slice(outcome.start, outcome.end) }, outcome.absorb)
     } else if (outcome.type === 'create') act(post, outcome)
+  }
+
+  async function placeMark(post, { start, end }) {
+    const { id } = store.placing
+    store.setPlacing(null)
+    const result = await store.reopen(id, { post_id: post.id, start, end, quote: post.text.slice(start, end) })
+    store.notify(result.ok ? 'Mark reopened' : result.message, result.ok ? 'neutral' : 'danger')
   }
 
   function act(post, outcome, word) {
@@ -62,6 +70,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
     if (!post || store.undoPending?.(post.id)) return
     setActive(post.id)
     const word = { start: Number(spot.dataset.start), end: Number(spot.dataset.end) }
+    if (store.placing) return placeMark(post, word)
     const outcome = tapOutcome({ text: post.text, marks: shown.filter((mark) => mark.post_id === post.id), word, kind })
     if (outcome.type !== 'none') act(post, outcome, word)
   }
