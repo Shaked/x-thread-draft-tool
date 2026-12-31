@@ -64,7 +64,7 @@ Dependency changes of every size wait for Shaked under the [weekly rules](../../
 
 - [Discovery](../../tests/eval/discovery/) uses the English and Hebrew corpus. The [client matrix](../../docs/architecture/client-matrix.md) had 34 stale language rows on 2026-12-29 (`node tests/eval/client-matrix.mjs --stale`).
 - `npm audit --json` reported zero findings across all severities on 2026-12-29. [The dependency review](../../docs/operations/weekly-review-2026-12-29.md#dependency-decisions) separates the installed tree from advisory checks for candidate versions.
-- `claude plugin list --json` showed `pstack@shaked-ai-deps` enabled at `0.15.48+ai-deps.2613dbc5cbd55bf0` on this machine on 2026-12-29. The list did not include the [weekly guide’s](../../docs/operations/weekly-review.md) `pstack@cursor-plugins` entry.
+- `claude plugin list --json` showed `pstack@shaked-ai-deps` enabled at `0.15.48+ai-deps.2613dbc5cbd55bf0` on this machine on 2026-12-29. That version is Shaked/ai-deps' build of `cursor/plugins` commit `b7b93c36`: the build's own fingerprint formula gives `2613dbc5cbd55bf0` for that pin (checked 2026-12-31). The [weekly guide](../../docs/operations/weekly-review.md) accepts it.
 - The [deployment smoke workflow](../../.github/workflows/smoke-deployed.yml) uses [the smoke script](../../scripts/smoke.mjs), checked 2026-12-29.
 
 ## How to update this skill

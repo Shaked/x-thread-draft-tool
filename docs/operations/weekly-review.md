@@ -46,7 +46,10 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
    the speed rules of #306, not these.
 5. **Reply style.** The templated-responses skill is the stack's (Shaked/ai, pinned in `.github/workflows/`). A change to it is a change in Shaked/ai, not in this repository; this repository's pin moves in the same "skill" PR, as the skill itself says.
 6. **pstack.** The writing skills come from the pstack plugin of the `cursor/plugins` marketplace (no copies in this repo).
-   Check that `claude plugin list` shows `pstack@cursor-plugins` enabled; if it does not, open an issue. Never copy plugin files into the repo.
+   Two installs fulfil this: `pstack@cursor-plugins`, and `pstack@shaked-ai-deps`, which [Shaked/ai-deps](https://github.com/Shaked/ai-deps)
+   builds from a pinned commit of `cursor/plugins` (`revisions.cursor` in its `dependencies.lock.json`, folder `harness/pstack/claude-code`).
+   Check that `claude plugin list` shows one of them enabled, with the skills `ketchup`, `unslop` and `technical-writing`. If it does not, open an issue.
+   A cloud session lists the same plugin as `pstack@synced`; that alone says nothing about the owner's computer. Never copy plugin files into the repo.
 
 ## What the agent may decide and merge
 
