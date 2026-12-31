@@ -6,8 +6,7 @@
       "app-bar.spec.ts",
       "audit-early.spec.ts",
       "consent-copy.spec.ts",
-      "draft-conflict-banner.spec.ts",
-      "ui-shot.spec.ts"
+      "draft-conflict-banner.spec.ts"
     ]
   },
   "2": {
@@ -57,7 +56,8 @@
     "marks": ["own-media.spec.ts"],
     "first": [],
     "then": [
-      "ui-audit.spec.ts"
+      "ui-audit.spec.ts",
+      "ui-shot.spec.ts"
     ]
   }
 }
