@@ -30,14 +30,24 @@ function getPool() {
   return pool
 }
 
-/** Times one statement for the [perf] line (perf.js). `fresh` means it opened a connection. */
-async function counted(fresh, run) {
+/** Times one step on the database for the [perf] line (perf.js). `fresh` means it opened a connection. */
+async function timed(note, fresh, run) {
   const start = performance.now()
   try {
     return await run()
   } finally {
-    noteQuery(performance.now() - start, fresh)
+    note(performance.now() - start, fresh)
   }
+}
+const counted = (run) => timed(noteQuery, false, run)
+// What pg and pg-pool say when no connection opened in time. Then nothing was sent, so a second try runs nothing twice.
+const NOT_CONNECTED = /^(Connection terminated due to connection timeout|timeout exceeded when trying to connect|timeout expired)$/
+
+/** Times `run(pool)`, and runs it once more when no connection opened in time: Neon can take seconds to wake up. */
+function connecting(note, run) {
+  // Read before getPool(), which creates the pool: a pool with no client opens a new connection (the cold path).
+  const fresh = pool === null || pool.totalCount === 0
+  return timed(note, fresh, () => run(getPool()).catch((err) => (NOT_CONNECTED.test(err.message) ? run(getPool()) : Promise.reject(err))))
 }
 
 /**
@@ -45,10 +55,8 @@ async function counted(fresh, run) {
  * Uses a lazily created pool with a single connection per function instance.
  */
 export async function query(text, params = []) {
-  if (impl) return counted(false, () => impl(text, params))
-  // Read before getPool(), which creates the pool: a pool with no idle client opens a new connection.
-  const fresh = pool === null || pool.totalCount === 0
-  return counted(fresh, () => getPool().query(text, params))
+  if (impl) return counted(() => impl(text, params))
+  return connecting(noteQuery, (open) => open.query(text, params))
 }
 
 /**
@@ -60,7 +68,7 @@ export async function query(text, params = []) {
 export async function transaction(fn) {
   if (impl) {
     const run = implTail.then(async () => {
-      const q = (text, params = []) => counted(false, () => impl(text, params))
+      const q = (text, params = []) => counted(() => impl(text, params))
       await q('BEGIN', [])
       try {
         const result = await fn(q)
@@ -74,24 +82,16 @@ export async function transaction(fn) {
     implTail = run.catch(() => {})
     return run
   }
-  // Read before connect(): an idle pool with no client opens a new connection (the cold path).
-  const fresh = pool === null || pool.totalCount === 0
-  const connectStart = performance.now()
-  let client
-  try {
-    client = await getPool().connect()
-  } finally {
-    noteConnect(performance.now() - connectStart, fresh)
-  }
+  const client = await connecting(noteConnect, (open) => open.connect())
   let broken = false
   try {
-    await counted(false, () => client.query('BEGIN'))
-    const result = await fn((text, params = []) => counted(false, () => client.query(text, params)))
-    await counted(false, () => client.query('COMMIT'))
+    await counted(() => client.query('BEGIN'))
+    const result = await fn((text, params = []) => counted(() => client.query(text, params)))
+    await counted(() => client.query('COMMIT'))
     return result
   } catch (err) {
     try {
-      await counted(false, () => client.query('ROLLBACK'))
+      await counted(() => client.query('ROLLBACK'))
     } catch {
       broken = true
     }
