@@ -19,16 +19,11 @@ const KITS = [
   { value: 'rare', label: 'Rare UI components' }
 ]
 
-const SHARE_VIEWS = [
+const OFF_ON = [
   { value: 'off', label: 'Off' },
   { value: 'on', label: 'On' }
 ]
 
-const MARKS = SHARE_VIEWS
-
-const MARK_BRUSH = SHARE_VIEWS
-
-const OFF_ON = ['share_views', 'marks', 'mark_brush', 'mark_media', 'mark_kinds', 'mark_hooks', 'slim_header', 'writing_rules']
 const WRITE_CARD = [
   { value: 'get_draft_only', label: 'One card, at the end' },
   { value: 'every_write', label: 'A card after each save' }
@@ -46,6 +41,18 @@ const AUDIENCES = [
 ]
 
 const ENCRYPTION_LABELS = { shadow: 'Keep a copy and check it (default)', no: 'Skip my old drafts', yes: 'Delete the plain copy' }
+
+const SECTIONS = [
+  { name: 'header', title: 'Top bar', options: HEADERS, description: 'Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.' },
+  { name: 'marks', title: 'Marks', options: OFF_ON, description: 'Mark mode in the editor: tap words to mark what an AI app should fix.' },
+  { name: 'mark_brush', title: 'Mark brush', options: OFF_ON, description: 'Mark mode: swipe across words to mark them, and remove one word from a mark.' },
+  { name: 'mark_media', title: 'Mark media', options: OFF_ON, description: 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.' },
+  { name: 'mark_kinds', title: 'Markers', options: OFF_ON, description: 'Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.' },
+  { name: 'mark_hooks', title: 'Go in Mark mode', options: OFF_ON, description: 'Save Grok Bots and send selected marks to one bot. Requires Marks.' },
+  { name: 'slim_header', title: 'Slim editor header', options: OFF_ON, description: 'A shorter top bar in the editor, so more of the thread fits on a phone.' },
+  { name: 'writing_rules', title: 'Writing rules', options: OFF_ON, description: 'Each account keeps its own list of rules, under Writing rules in the menu. In the editor, Check rules checks a draft against it.' },
+  { name: 'mcp_write_card', title: 'MCP write card', options: WRITE_CARD, description: 'AI apps show a card after each save, or one card at the end, from get_draft.' }
+]
 
 const flagOf = (flags, name) => flags.find((item) => item.name === name)
 
@@ -107,6 +114,12 @@ export default function AdminFlagsPage() {
     choose: (field) => (next) => save(name, field, next)
   })
 
+  const flagSection = ({ name, title, options, description }) => flagOf(state.flags, name) && (
+    <Section key={name} title={title} headingLevel={2} description={description}>
+      <FlagControls {...controls(name)} legend={title} options={options} />
+    </Section>
+  )
+
   if (state.status === 'loading') return <Skeleton variant="card" lines={3} />
   if (state.status === 'error') {
     return (
@@ -134,57 +147,9 @@ export default function AdminFlagsPage() {
           </Banner>
         </Stack>
       </Section>
-      {flagOf(state.flags, 'share_views') && (
-        <Section title="Share view log" headingLevel={2} description={flagOf(state.flags, 'share_views').meaning}>
-          <FlagControls {...controls('share_views')} legend="Share view log" options={SHARE_VIEWS} />
-        </Section>
-      )}
+      {flagSection({ name: 'share_views', title: 'Share view log', options: OFF_ON, description: flagOf(state.flags, 'share_views')?.meaning })}
       <EncryptionSection {...controls('encryption')} />
-      {flagOf(state.flags, 'header') && (
-        <Section title="Top bar" headingLevel={2} description="Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.">
-          <FlagControls {...controls('header')} legend="Top bar" options={HEADERS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'marks') && (
-        <Section title="Marks" headingLevel={2} description="Mark mode in the editor: tap words to mark what an AI app should fix.">
-          <FlagControls {...controls('marks')} legend="Marks" options={MARKS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'mark_brush') && (
-        <Section title="Mark brush" headingLevel={2} description="Mark mode: swipe across words to mark them, and remove one word from a mark.">
-          <FlagControls {...controls('mark_brush')} legend="Mark brush" options={MARK_BRUSH} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'mark_media') && (
-        <Section title="Mark media" headingLevel={2} description="Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.">
-          <FlagControls {...controls('mark_media')} legend="Mark media" options={SHARE_VIEWS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'mark_kinds') && (
-        <Section title="Markers" headingLevel={2} description="Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.">
-          <FlagControls {...controls('mark_kinds')} legend="Markers" options={SHARE_VIEWS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'mark_hooks') && (
-        <Section title="Go in Mark mode" headingLevel={2} description="Save Grok Bots and send selected marks to one bot. Requires Marks.">
-          <FlagControls {...controls('mark_hooks')} legend="Go in Mark mode" options={MARKS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'slim_header') && (
-        <Section title="Slim editor header" headingLevel={2} description="A shorter top bar in the editor, so more of the thread fits on a phone.">
-          <FlagControls {...controls('slim_header')} legend="Slim editor header" options={SHARE_VIEWS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'writing_rules') && (
-        <Section title="Writing rules" headingLevel={2} description="Each account keeps its own list of rules, under Writing rules in the menu. In the editor, Check rules checks a draft against it.">
-          <FlagControls {...controls('writing_rules')} legend="Writing rules" options={SHARE_VIEWS} />
-        </Section>
-      )}
-      {flagOf(state.flags, 'mcp_write_card') && (
-        <Section title="MCP write card" headingLevel={2} description="AI apps show a card after each save, or one card at the end, from get_draft.">
-          <FlagControls {...controls('mcp_write_card')} legend="MCP write card" options={WRITE_CARD} />
-        </Section>
-      )}
+      {SECTIONS.map(flagSection)}
     </Stack>
   )
 }
@@ -196,7 +161,7 @@ function FlagControls({ flags, name, legend, options, choose, saving, error }) {
   const flag = flagOf(flags, name)
   return (
     <Stack gap={4}>
-      <SegmentedControl disabled={saving} legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && !OFF_ON.includes(name)) || name === 'encryption' ? 'column' : 'row'} />
+      <SegmentedControl disabled={saving} legend={legend} value={valueOf(flags, name)} options={options} onChange={choose('value')} orientation={(options.length === 2 && options !== OFF_ON) || name === 'encryption' ? 'column' : 'row'} />
       <SegmentedControl disabled={saving} legend="Who gets it" value={flag?.audience ?? 'admin'} options={AUDIENCES} onChange={choose('audience')} help={flag?.removable ? removableText(options, flag.value) : undefined} />
       {error && <Banner tone="danger" role="alert">{error}</Banner>}
     </Stack>
