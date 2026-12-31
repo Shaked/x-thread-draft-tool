@@ -205,7 +205,7 @@ jobs:
       - name: Run E2E tests
         env:
           E2E_SHARD: ${{ matrix.shard }}
-        run: npm run test:e2e -- --project=chromium-first
+        run: npm run test:e2e -- --project=chromium-marks --project=chromium-first
 
       - name: Upload E2E artifacts
         if: always()

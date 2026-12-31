@@ -413,3 +413,13 @@ The CI stage was over its limit in 5 merges from 2026-12-28 01:24 to 23:36 UTC (
 - The warning about two mark files in one shard now comes after a wait of 20 s, because two short ones share shard 3 on purpose. It is a log line; nothing reads it.
 
 No test, rule, limit or measurement changed.
+
+### Update 2026-12-31: mark files share one worker
+
+After the change above, the longest browser test job still took 93, 99 and 101 s on the first run of #1187, #1191 and #1195, and shard 4 took 96 and 97 s on `main` after #1193 and #1195.
+
+- Cause: `own-media.spec.ts` (#1193, 47 s) joined `mark-length` and `mark-history` in shard 4. The mark files take turns on the flags of one API. `mark-history` has 6 s of tests, but it held a worker for 52 s while it waited for its turn, so two workers were left for the 125 audit tests.
+- Change: the mark files of a shard are in `marks` of `tests/e2e-shards.json`, a third Playwright project with one worker. They run one after another there, and none waits in a worker of its own. `mark-length`, `mark-history` and `history` moved to shard 3, the shortest one. `tests/unit/e2e-shards.test.js` fails when a file that takes turns is not in `marks`.
+- Measured on one machine with 4 workers, from the first test to the last, before and after: shard 1 51 and 50 s, shard 3 39 and 46 s, shard 4 61 and 49 s. Shard 2 has the same files: 51 and 49 s.
+
+No test, rule, limit or measurement changed.

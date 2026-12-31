@@ -1,17 +1,18 @@
 {
   "1": {
-    "first": ["draft-marks.spec.ts", "writing-rules.spec.ts"],
+    "marks": ["draft-marks.spec.ts"],
+    "first": ["writing-rules.spec.ts"],
     "then": [
       "app-bar.spec.ts",
       "audit-early.spec.ts",
       "consent-copy.spec.ts",
       "draft-conflict-banner.spec.ts",
-      "history.spec.ts",
       "ui-shot.spec.ts"
     ]
   },
   "2": {
-    "first": ["mark-brush.spec.ts", "editor-posts.spec.ts"],
+    "marks": ["mark-brush.spec.ts"],
+    "first": ["editor-posts.spec.ts"],
     "then": [
       "app-menu.spec.ts",
       "editor-width.spec.ts",
@@ -23,7 +24,8 @@
     ]
   },
   "3": {
-    "first": ["mark-kinds.spec.ts", "mark-media.spec.ts"],
+    "marks": ["mark-kinds.spec.ts", "mark-media.spec.ts", "mark-length.spec.ts", "mark-history.spec.ts"],
+    "first": [],
     "then": [
       "admin-area.spec.ts",
       "admin-sign-in-again.spec.ts",
@@ -31,6 +33,7 @@
       "draft-list.spec.ts",
       "draft-live-updates.spec.ts",
       "first-paint.spec.ts",
+      "history.spec.ts",
       "image-upload.spec.ts",
       "legal-pages.spec.ts",
       "locked-editor.spec.ts",
@@ -51,7 +54,8 @@
     ]
   },
   "4": {
-    "first": ["mark-length.spec.ts", "mark-history.spec.ts", "own-media.spec.ts"],
+    "marks": ["own-media.spec.ts"],
+    "first": [],
     "then": [
       "ui-audit.spec.ts"
     ]
