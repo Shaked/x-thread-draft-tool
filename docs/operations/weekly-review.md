@@ -48,8 +48,10 @@ Task #294 wrote these rules. Task #295 added the workflow `.github/workflows/wee
 6. **pstack.** The writing skills come from the pstack plugin of the `cursor/plugins` marketplace (no copies in this repo).
    Two installs fulfil this: `pstack@cursor-plugins`, and `pstack@shaked-ai-deps`, which [Shaked/ai-deps](https://github.com/Shaked/ai-deps)
    builds from a pinned commit of `cursor/plugins` (`revisions.cursor` in its `dependencies.lock.json`, folder `harness/pstack/claude-code`).
-   Check that `claude plugin list` shows one of them enabled, with the skills `ketchup`, `unslop` and `technical-writing`. If it does not, open an issue.
-   A cloud session lists the same plugin as `pstack@synced`; that alone says nothing about the owner's computer. Never copy plugin files into the repo.
+   On the owner's computer, check that `claude plugin list` shows one of them enabled, then that `claude plugin details <its id>` names the
+   skills `ketchup`, `unslop` and `technical-writing`. If either check fails there, open an issue.
+   A cloud session lists only `pstack@synced`, a copy of the account's plugins: write "owner's computer: not checked" and open no issue.
+   Never copy plugin files into the repo.
 
 ## What the agent may decide and merge
 
