@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { pictureProblem, PICTURE_MAX, screenPlan } from '../../scripts/changelog-screens.mjs'
+import { pictureProblem, PICTURE_MAX, samePicture, screenPlan } from '../../scripts/changelog-screens.mjs'
 import { safePictureName } from '../../scripts/changelog-pictures.mjs'
 import { findScreenshot } from '../../scripts/deploy-message.mjs'
+import { fixTimes, parseArgs } from '../../scripts/ui-shot.mjs'
 import { parseScreens, SCREENS_ROUTE } from '../../scripts/screens-route.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
@@ -62,10 +63,44 @@ describe('parseScreens (#805, #814 review): a route, and an optional signed-out 
     expect(parseScreens('/ signed out')).toEqual({ route: '/', user: 'out' })
   })
 
+  it('reads " mark mode" on the sample draft only', () => {
+    expect(parseScreens('/draft/sample')).toEqual({ route: '/draft/sample', user: 'admin' })
+    expect(parseScreens('/draft/sample mark mode')).toEqual({ route: '/draft/sample', user: 'admin', mark: true })
+    expect(parseScreens('/ mark mode')).toBeNull()
+  })
+
   it('refuses a bad route, extra words and a protocol-relative route with the suffix', () => {
     for (const bad of ['//evil.com signed out', '/a b', '/x signed out extra', '/x signed', '']) {
       expect(parseScreens(bad)).toBeNull()
     }
+  })
+})
+
+describe('a picture that does not show the change is not sent', () => {
+  it('compares the picture with the one taken without the pull request', () => {
+    expect(samePicture(Buffer.from('a'), Buffer.from('a'))).toBe(true)
+    expect(samePicture(Buffer.from('a'), Buffer.from('b'))).toBe(false)
+    expect(samePicture(null, Buffer.from('b'))).toBe(false)
+  })
+
+  it('takes the pictures without the change first, and a failure there never fails the job', () => {
+    const tests = read('.github/workflows/tests.yml')
+    const block = tests.slice(tests.indexOf('\n  changelog-screens:'), tests.indexOf('\n  screens:'))
+    const before = block.indexOf('--out "$RUNNER_TEMP/pictures-before"')
+    expect(before).toBeGreaterThan(-1)
+    expect(before).toBeLessThan(block.indexOf('--before "$RUNNER_TEMP/pictures-before"'))
+    expect(block.slice(block.indexOf('- name: Take the pictures without the change'), before)).toMatch(/continue-on-error: true/)
+  })
+
+  it('shows the times of the last hour the same in both pictures, and leaves other times', () => {
+    const now = Date.parse('2026-12-30T20:45:00.000Z')
+    expect(fixTimes('{"updated_at":"2026-12-30T20:44:59.123Z","expires_at":"2027-01-30T20:44:59Z","old":"2026-12-01T10:00:00Z"}', now))
+      .toBe('{"updated_at":"2026-12-30T00:00:00.000Z","expires_at":"2027-01-30T20:44:59Z","old":"2026-12-01T10:00:00Z"}')
+  })
+
+  it('reads --storage as key=value', () => {
+    expect(parseArgs(['--routes', '/', '--storage', 'a=b=c']).storage).toEqual(['a', 'b=c'])
+    expect(() => parseArgs(['--routes', '/', '--storage', 'a'])).toThrow('key=value')
   })
 })
 

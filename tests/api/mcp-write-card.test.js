@@ -14,7 +14,7 @@ import { getPrompt } from '../../server/mcp/prompts.js'
 import { APP_URL, setupTestDb } from './helpers/db.js'
 
 const MCP = `${APP_URL}/api/mcp`
-const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
+const NEXT = ' Use this version for the next write, with no get_draft in between unless you lack text, images or marks. After the last write, call get_draft once with view card to show the thread.'
 const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 const THREAD_URI = uiResourceUri('thread')
 const DRAFT_ID = '00000000-0000-4000-8000-000000000001'
@@ -145,7 +145,7 @@ describe('#984: a write result is the same with either value, except the next st
     const postId = made.structuredContent.draft.posts[1].id
     const edited = await call('update_post', { id: made.structuredContent.draft.id, post_id: postId, text: 'Second, edited', version: made.structuredContent.draft.version })
     expect(edited.isError).not.toBe(true)
-    expect(lastText(edited)).toMatch(/ When all writes are done, call get_draft once with view card to show the thread\.$/)
+    expect(lastText(edited)).toMatch(/ Use this version for the next write, with no get_draft in between unless you lack text, images or marks\. After the last write, call get_draft once with view card to show the thread\.$/)
     expect(edited._meta['x-thread/posts'].map((post) => post.text)).toEqual(['First', 'Second, edited'])
     expect(edited.structuredContent.draft.version).toBe(made.structuredContent.draft.version + 1)
   })
@@ -184,7 +184,7 @@ describe('#1021: get_draft with view card, the card after the last write', () =>
     expect(textsOf(card).join('')).not.toContain('words')
     expect(lastText(card)).toMatch(/version 1, 20 posts, 0 over 280, 0 images\..* the user now sees the thread: do not repeat its posts\. If they cannot see it, call get_draft without view for the text\.$/)
     expect(textsOf(card).join('').length).toBeLessThan(800)
-    expect(textsOf(full).join('').length).toBeGreaterThan(9000)
+    expect(textsOf(full).join('').length).toBeGreaterThan(20 * 38 * 'words '.length)
   })
 
   it('a host that does not pass on _meta: the view knows it must read the posts itself', async () => {

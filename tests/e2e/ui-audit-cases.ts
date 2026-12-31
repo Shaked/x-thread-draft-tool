@@ -461,8 +461,8 @@ async function scaleAndColourProblems(page: Page, scope = '[class*="ui-"]', radi
   )
 }
 
-// The page cases and the component cases are registered from two spec files, so Playwright's --shard (an even count of
-// tests per shard, in file order) spreads the slow audit tests over the E2E shards (#576).
+// The page cases and the component cases are registered from two spec files, so tests/e2e-shards.json can put the
+// slow audit tests in two E2E shards (#576).
 export function registerPageAudit(pages: typeof MIGRATED) {
   test.describe('UI audit', () => {
     test.setTimeout(180_000)

@@ -30,7 +30,7 @@ const PUSHY = /\b(must|always|ignore|IMPORTANT|MUST)\b/
 // The state line (server/mcp/state-line.js, plan section 3): only server words, the id, numbers and the editor link.
 const STATE = /^Draft [0-9a-f-]{36}, version \d+, \d+ posts?, \d+ over 280, \d+ images?\. Editor: https:\/\/\S+\/draft\/[0-9a-f-]{36}\. .+$/
 // #984: the next step a write's hint ends with by default (its card is not shown), and the nine write tools it applies to.
-const NEXT = ' When all writes are done, call get_draft once with view card to show the thread.'
+const NEXT = ' Use this version for the next write, with no get_draft in between unless you lack text, images or marks. After the last write, call get_draft once with view card to show the thread.'
 const NO_CARD = ['create_draft', 'create_thread_from_text', 'update_draft', 'add_post', 'update_post', 'remove_post', 'move_post', 'remove_image', 'add_image_from_url']
 // The fixed hint sentence of each tool group (plan section 3).
 const HINT = {
@@ -219,13 +219,13 @@ describe('contract lint: draft results (state line, text, Hebrew, admin silence)
     }
   })
 
-  it('Hebrew post text comes back byte-identical in the markdown part, and in the JSON of get_draft (full text)', () => {
+  it('Hebrew post text comes back byte-identical in the markdown part, and in the structuredContent of get_draft (full text)', () => {
     for (const name of MARKDOWN_TOOLS) {
       const markdown = textParts(seen[name]).slice(1, -1).join('\n')
       expect(markdown, name).toContain(HE)
     }
     // The write results carry 40-character previews in JSON (the outline), so only get_draft has the full text there.
-    expect(textParts(seen.get_draft)[0]).toContain(HE)
+    expect(JSON.stringify(seen.get_draft.structuredContent)).toContain(HE)
   })
 
   it('no result text names an admin tool', () => {

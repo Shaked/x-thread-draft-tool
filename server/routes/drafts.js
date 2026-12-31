@@ -143,6 +143,8 @@ export function tagOf(expected) {
  * version from before it on its Response under this key; the JSON body is the same as without it.
  */
 export const PREVIOUS_POST = Symbol('previous post')
+/** #1170: true on the Response of a PATCH that saved a new version. A replay has none: another writer may have moved the version. */
+export const WROTE = Symbol('wrote')
 
 async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
   for (let attempt = 1; ; attempt++) {
@@ -152,6 +154,7 @@ async function writeOrAnswer(session, tag, write, answer, { postId } = {}) {
       const { previous, ...written } = row
       const draft = await openDraft(session, written)
       const response = json({ draft: shownDraft(session, draft) }, 200, etagHeaders(draft.version))
+      response[WROTE] = true
       if (previous) {
         const at = (field) => ({ userId: session.uid, draftId: draft.id, postId, field })
         const [text, embeddedTweet] = await readValues(session, [[previous.text, at('text')], [previous.embeddedTweet, at('embeddedTweet')]])

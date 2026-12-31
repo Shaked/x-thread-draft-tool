@@ -64,7 +64,7 @@ describe('the state line (#390)', () => {
       expect(result.isError, JSON.stringify(result.content)).toBe(false)
       const match = PATTERN.exec(lineOf(result))
       expect(match, lineOf(result)).not.toBeNull()
-      const json = JSON.parse(result.content[0].text)
+      const json = result.structuredContent
       const body = json.draft
       expect(match[1]).toBe(body.id)
       expect(Number(match[2])).toBe(body.version)
@@ -89,7 +89,7 @@ describe('the state line (#390)', () => {
 
   it('the image hint after remove_image names the post and its count', async () => {
     const result = await call('remove_image', { draftId: draft.id, post_id: 'p1' })
-    expect(lineOf(result)).toMatch(/, 0 images\. Editor: \S+\. Saved\. Post 1 has 0 of 4 images\. Say this in one line\. When all writes are done, call get_draft once with view card to show the thread\.$/) // #984: the next step, by default
+    expect(lineOf(result)).toMatch(/, 0 images\. Editor: \S+\. Saved\. Post 1 has 0 of 4 images\. Say this in one line\. Use this version for the next write, with no get_draft in between unless you lack text, images or marks\. After the last write, call get_draft once with view card to show the thread\.$/) // #984: the next step, by default
   })
 
   it('errors, including a 412, have no state line', async () => {

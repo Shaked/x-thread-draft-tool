@@ -195,7 +195,7 @@ describe('PostMarks with the mark dialog', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Remove mark' }))
     })
-    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m1'])
+    expect(marksApi.resolve).toHaveBeenCalledWith('d1', ['m1'], 'dismissed')
     expect(await screen.findByText('Mark removed')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('.post-marks__row')).toBeNull()

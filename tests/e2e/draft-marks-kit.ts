@@ -55,10 +55,11 @@ export async function setNamedFlag(name: FlagName, value: 'on' | 'off') {
 }
 export const setFlag = (value: 'on' | 'off') => setNamedFlag('marks', value)
 
-// The flags are global to the local API, so each of the two files runs in one worker, in order, and the files take turns: one that starts while the
-// other runs waits for it. In CI they are in different shards, each with its own API, so there they run at the same time (#576).
+// The flags are global to the local API, so each file that uses them runs in one worker, in order, and the files take turns: one that starts while
+// another runs waits for it. In CI the long ones are in different shards, each with its own API (tests/e2e-shards.json, #576).
 async function takeTurn() {
   mkdirSync('test-results', { recursive: true })
+  const start = Date.now()
   let warned = false
   for (;;) {
     try {
@@ -66,8 +67,8 @@ async function takeTurn() {
       return
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-      if (process.env.CI && !warned) {
-        console.log('\n::warning title=Slow E2E shard::draft-marks.spec.ts and mark-brush.spec.ts are in the same shard, so one waits for the other. Change PWTEST_SHARD_WEIGHTS in .github/workflows/tests.yml.')
+      if (process.env.CI && !warned && Date.now() - start > 20_000) {
+        console.log('\n::warning title=Slow E2E shard::A mark test file waited more than 20 s for another one in the same shard. Move one of them in tests/e2e-shards.json.')
         warned = true
       }
       await new Promise((resolve) => setTimeout(resolve, 200))

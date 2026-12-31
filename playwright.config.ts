@@ -1,4 +1,20 @@
 import { defineConfig, devices } from '@playwright/test'
+import shards from './tests/e2e-shards.json' with { type: 'json' }
+
+// One CI job runs the files of one shard (E2E_SHARD=1 to 4, tests/e2e-shards.json). The files in `first` run their tests one
+// after another in one worker, so they start before the others: started last, they keep one worker busy while the rest wait.
+// Playwright starts projects in the order of the list. Without E2E_SHARD one project runs every file.
+const chromium = { name: 'chromium', use: { ...devices['Desktop Chrome'] } }
+const shardName = process.env.E2E_SHARD
+if (shardName && !Object.hasOwn(shards, shardName)) throw new Error(`E2E_SHARD=${shardName} is not in tests/e2e-shards.json`)
+const shard = shardName ? shards[shardName as keyof typeof shards] : null
+const files = (names: string[]) => names.map((name) => `**/tests/e2e/${name}`)
+const chromiumProjects = shard
+  ? [
+      { ...chromium, name: 'chromium-first', testMatch: files(shard.first) },
+      { ...chromium, testMatch: files(shard.then) }
+    ]
+  : [{ ...chromium, testIgnore: /screens\.spec\.ts/ }]
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -29,11 +45,7 @@ export default defineConfig({
         }
       ],
   projects: [
-    {
-      name: 'chromium',
-      testIgnore: /screens\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'] }
-    },
+    ...chromiumProjects,
     // Screenshot harness for UI work. Not part of the default run; see `npm run screens`.
     {
       name: 'screens',
