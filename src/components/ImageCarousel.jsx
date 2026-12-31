@@ -2,13 +2,14 @@ import { displayImageUrl } from '../utils/image-src'
 import { useEffect, useRef, useState } from 'react'
 import { downloadImage, useOpenedImage } from '../utils/lockedImages'
 import IconButton from '../ui/IconButton'
+import ImageThumbs from './ImageThumbs'
 import './ImageCarousel.css'
 
 // The image carousel for one post's images. Moved out of PostBox.jsx (plan Task 10); the behaviour is the same:
-// next and previous (wrapping), one dot per image, remove the shown image, and a counter. In a locked draft (#398) `sealed`
+// next and previous (wrapping), a row of small pictures, and replace or remove the shown image. In a locked draft (#398) `sealed`
 // is its id: the file is opened in this browser and drawn on a canvas (no address of it is put in the page), and Download
 // gives the plain file.
-export default function ImageCarousel({ images, imageIndex, readOnly, copied, onCopy, onRemoveCurrent, onPrev, onNext, onSelect, sealed = false, postId }) {
+export default function ImageCarousel({ images, imageIndex, readOnly, copied, onCopy, onReplaceCurrent, onRemoveCurrent, onAdd, onPrev, onNext, onSelect, sealed = false, postId }) {
   const img = images[imageIndex]
   const storedUrl = typeof img === 'string' ? img : img.url
   const opened = useOpenedImage(sealed, postId, sealed ? storedUrl : null)
@@ -29,6 +30,7 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
         )}
 
         <div className="image-carousel-remove">
+          {!readOnly && <IconButton icon="sync" label="Replace image" onClick={onReplaceCurrent} />}
           {sealed ? (
             <IconButton icon="export" label="Download image" disabled={!opened.blob} onClick={() => downloadImage(opened.blob, `image-${imageIndex + 1}`)} />
           ) : (
@@ -50,27 +52,17 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
         )}
       </div>
 
-      {many && (
-        <div className="image-carousel-footer">
-          <div className="image-carousel-dots">
-            {images.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                className={`image-carousel-dot${idx === imageIndex ? ' is-active' : ''}`}
-                title={`Image ${idx + 1}`}
-                aria-label={`Image ${idx + 1}`}
-                aria-current={idx === imageIndex ? 'true' : undefined}
-                onClick={() => onSelect(idx)}
-              >
-                <span className="image-carousel-dot-mark" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-          <span className="image-carousel-counter">
-            <bdi>{imageIndex + 1} / {images.length}</bdi>
-          </span>
-        </div>
+      {(many || !readOnly) && (
+        <ImageThumbs
+          images={images}
+          selected={imageIndex}
+          onSelect={onSelect}
+          sealed={Boolean(sealed)}
+          label="Images of this post"
+          nameOf={(index) => `Image ${index + 1}`}
+          onAdd={readOnly ? undefined : onAdd}
+          addLabel="Add another image"
+        />
       )}
     </div>
   )

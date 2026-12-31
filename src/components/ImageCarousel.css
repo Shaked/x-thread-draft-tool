@@ -22,7 +22,7 @@
   object-fit: contain;
 }
 
-/* Copy image and Remove image are two 44 px icon buttons over the picture, at the block start and the inline end. */
+/* Replace, Copy and Remove image are 44 px icon buttons over the picture, at the block start and the inline end. */
 .image-carousel-remove {
   position: absolute;
   inset-block-start: var(--space-2);
@@ -71,66 +71,6 @@
   .image-carousel-remove .ui-icon-button--danger:not([aria-disabled='true']):not(:disabled):hover {
     background-color: var(--color-danger-hover);
   }
-}
-
-.image-carousel-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  margin-block-start: var(--space-2);
-}
-
-.image-carousel-dots {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-/* Each dot is a 44 px button (the touch target); the visible mark is 8 px inside it. */
-.image-carousel-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: var(--control-h-md);
-  block-size: var(--control-h-md);
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-
-.image-carousel-dot-mark {
-  display: block;
-  inline-size: var(--space-2);
-  block-size: var(--space-2);
-  border-radius: var(--radius-full);
-  background-color: var(--color-border);
-  transition: inline-size var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
-}
-
-@media (hover: hover) {
-  .image-carousel-dot:hover .image-carousel-dot-mark {
-    background-color: var(--color-text-soft);
-  }
-}
-
-.image-carousel-dot.is-active .image-carousel-dot-mark {
-  inline-size: calc(var(--space-2) * 3);
-  background-color: var(--color-accent);
-}
-
-.image-carousel-dot:focus-visible {
-  outline: var(--focus-ring-width) solid var(--color-focus);
-  outline-offset: calc(var(--focus-ring-offset) * -1);
-  border-radius: var(--radius-full);
-}
-
-.image-carousel-counter {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-soft);
-  font-weight: var(--font-weight-semibold);
-  margin-inline-start: var(--space-2);
 }
 
 /* The "Copied" announcement for screen readers: visually hidden, still in the page. */

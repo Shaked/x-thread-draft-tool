@@ -10,6 +10,7 @@ import Input from '../ui/Input'
 import Field from '../ui/Field'
 import { isTweetUrl } from '../../server/tweet-url.js'
 import LoadBoundary from '../ui/LoadBoundary'
+import { MAX_IMAGES } from '../utils/imageFiles'
 import { MAX_CHARS } from '../utils/postLimit'
 import { xLength } from '../utils/xLength.js'
 import { detectRTL } from '../utils/textDir.js'
@@ -293,7 +294,9 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, o
             readOnly: locked,
             copied: copiedImage === imageIndex,
             onCopy: () => copyShown(imageIndex, () => copyImage(imageUrlOf(images[imageIndex]))),
+            onReplaceCurrent: () => imageUploadRef.current?.replace({ url: imageUrlOf(images[imageIndex]), index: imageIndex }),
             onRemoveCurrent: removeCurrentImage,
+            onAdd: () => imageUploadRef.current?.triggerFileSelect(),
             onPrev: prevImage,
             onNext: nextImage,
             onSelect: setCurrentImageIndex
@@ -337,8 +340,8 @@ function FocusPostButton({ onFocusPost, index }) {
 function PostImages({ sealed, readOnly, uploadRef, images, upload, postId, carousel }) {
   return (
     <>
-      {!readOnly && <ImageUpload ref={uploadRef} images={images} onAdd={upload.add} open={upload.open} dragging={upload.dragging} postId={postId} />}
       {images.length > 0 && <ImageCarousel images={images} sealed={sealed} postId={postId} {...carousel} />}
+      {!readOnly && <ImageUpload ref={uploadRef} images={images} onAdd={upload.add} onReplace={upload.replace} open={upload.open} dragging={upload.dragging} postId={postId} />}
     </>
   )
 }
@@ -407,7 +410,7 @@ function ToolbarActions({
       <IconButton
         icon="image"
         label="Add image"
-        disabled={imageCount >= 4}
+        disabled={imageCount >= MAX_IMAGES}
         disabledReason={reason}
         expanded={upload.open}
         onClick={upload.choose}
