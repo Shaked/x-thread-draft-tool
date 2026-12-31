@@ -60,12 +60,12 @@ for (const width of [390, 1280]) {
           expect(Math.abs(await y() - initial)).toBeLessThanOrEqual(1)
           if (!touch) await expect(go).toBeFocused()
           expect(await noSidewaysScroll(page)).toBe(true)
-          expect(api.calls).toEqual([{ url: endpoint + 'Copy', payload: { draft_id: id, bot_label: 'Copy', version: draft.version, mark_ids: [length] } }])
+          expect(api.calls).toEqual([{ url: endpoint + 'Copy', payload: { draft_id: id, bot_label: 'Copy', version: draft.version, mark_ids: [length], marks: [expect.stringMatching(length + '@')] } }])
           const read = () => api.tool('get_draft', { id })
           const initialDraft = await read()
           expect(initialDraft.draft.version).toBe(api.calls[0].payload.version)
           expect(initialDraft.marks).toHaveLength(3)
-          await api.tool('update_post', { id, version: draft.version, post_id: 'p1', text: text + ' more', resolve_marks: api.calls[0].payload.mark_ids })
+          await api.tool('update_post', { id, version: draft.version, post_id: 'p1', text: text + ' more', resolve_marks: api.calls[0].payload.marks })
           const edited = await read()
           expect(edited.draft.posts[0].text).toBe(text + ' more')
           const remaining = [voice, diagram].sort()
@@ -75,7 +75,7 @@ for (const width of [390, 1280]) {
           await send()
           await expect(page.getByText('Sent to Editor', { exact: true })).toBeVisible()
           expect(api.calls).toHaveLength(2)
-          expect(api.calls[1]).toEqual({ url: endpoint + 'Editor', payload: { draft_id: id, bot_label: 'Editor', version: edited.draft.version, mark_ids: remaining } })
+          expect(api.calls[1]).toEqual({ url: endpoint + 'Editor', payload: { draft_id: id, bot_label: 'Editor', version: edited.draft.version, mark_ids: remaining, marks: remaining.map(item => expect.stringMatching(item + '@')) } })
           await page.goto(BASE + '/settings/bot-hooks')
           await button('Delete Editor').click()
           await button('Delete bot').click()
@@ -93,4 +93,47 @@ for (const width of [390, 1280]) {
       })
     })
   }
+}
+
+for (const readFirst of [true, false]) {
+  test(`a request changed ${readFirst ? 'after' : 'before'} the bot reads it stays open with the new words`, async ({ page }) => {
+    const api = await botApi(page)
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    try {
+      await page.addInitScript(() => localStorage.setItem('xt-draft-mode', 'mark'))
+      await page.goto(BASE + '/settings/bot-hooks')
+      await button('New bot').click()
+      await page.getByLabel('Bot label').fill('Editor')
+      await page.getByLabel('Webhook URL').fill('https://api2.cursor.sh/automations/webhook/Editor')
+      await page.getByLabel('Sender key').fill('fake-key')
+      await button('Add bot').click()
+      await expect(button('Edit Editor')).toBeVisible()
+      const { draft } = await api.post('/drafts', { title: 'Changed request', posts: [{ id: 'p1', text: 'Hello world', images: [], embeddedTweet: null }] })
+      const mark = async note => (await api.post('/drafts/' + draft.id + '/marks', { post_id: 'p1', target: 'post', kind: 'note', note })).mark.id
+      const a = await mark('Old words')
+      const b = await mark('Leave me')
+      await page.goto(BASE + '/draft/' + draft.id)
+      await expect(button('Go')).toBeEnabled()
+      await button('Review 2 marks').click()
+      await page.getByRole('checkbox', { name: /Leave me/ }).uncheck()
+      await button('Back to thread').first().click()
+      await button('Go').click()
+      await expect(page.getByText('Sent to Editor', { exact: true })).toBeVisible()
+      const { payload } = api.calls[0]
+      expect(payload.mark_ids).toEqual([a])
+      const read = () => api.tool('get_draft', { id: draft.id })
+      if (readFirst) expect((await read()).marks.map(item => item.id + '@' + item.revision)).toContain(payload.marks[0])
+      await api.patch('/drafts/' + draft.id + '/marks/' + a, { note: 'New words' })
+      expect((await read()).draft.version).toBe(payload.version)
+      const answer = await api.tool('update_post', { id: draft.id, version: payload.version, post_id: 'p1', text: 'Hello there', resolve_marks: payload.marks })
+      expect(answer.draft.version).toBe(payload.version + 1)
+      const after = await read()
+      expect(after.draft.posts[0].text).toBe('Hello there')
+      expect(after.marks.map(item => [item.id, item.note]).sort()).toEqual([[a, 'New words'], [b, 'Leave me']].sort())
+      await page.reload()
+      await expect(button('Review 2 marks')).toBeVisible()
+    } finally {
+      await api.close()
+    }
+  })
 }

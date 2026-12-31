@@ -4,7 +4,7 @@ import { query } from '../db.js'
 import { HttpError, json } from '../http.js'
 import { sendWebhook } from '../mark-webhook.js'
 import { isUuid, notFound } from './drafts.js'
-import { MAX_MARKS, READ_MARKS, marksTag } from './marks.js'
+import { MAX_MARKS, READ_MARKS, markRef, marksTag } from './marks.js'
 
 const PUBLIC = 'id, draft_id, request_id, bot_hook_id, bot_label, mark_ids, version, status, http_status, error_code, created_at, finished_at'
 function stale(code = 'stale_selection') {
@@ -49,9 +49,9 @@ export async function deliveries({ q, session, params, url }) {
 }
 
 async function priorDelivery(q, uid, id, spec) {
-  const { rows: [prior] } = await q(`select ${PUBLIC}, created_at > clock_timestamp() - interval '60 seconds' as recent
+  const { rows: [prior] } = await q(`select ${PUBLIC}, created_at > clock_timestamp() - interval '60 seconds' and (status = 'pending' or marks_etag = $5) as recent
     from mark_hook_deliveries where user_id = $1 and draft_id = $2 and bot_hook_id = $3 and mark_ids = $4::uuid[]
-    order by created_at desc limit 1`, [uid, id, spec.bot_hook_id, spec.mark_ids])
+    order by created_at desc limit 1`, [uid, id, spec.bot_hook_id, spec.mark_ids, spec.marks_etag])
   if (spec.resend_of) {
     if (prior?.id !== spec.resend_of || prior.status !== 'unknown') throw stale()
     return null
@@ -61,11 +61,11 @@ async function priorDelivery(q, uid, id, spec) {
   return prior
 }
 
-async function deliver(session, delivery) {
+async function deliver(session, delivery, marks) {
   const { rows: [hook] } = await query(`select h.id, h.url, h.sender_key from bot_hooks h
     join mark_hook_deliveries d on h.id = d.bot_hook_id and h.user_id = d.user_id and h.updated_at = d.hook_updated_at
     where d.user_id = $1 and d.id = $2 and d.status = 'pending'`, [session.uid, delivery.id])
-  const result = hook ? await sendWebhook(session, hook, delivery) : { status: 'failed', error: 'bot_changed' }
+  const result = hook ? await sendWebhook(session, hook, { ...delivery, marks }) : { status: 'failed', error: 'bot_changed' }
   const { rows: [saved] } = await query(`update mark_hook_deliveries set status = $3, http_status = $4, error_code = $5, finished_at = clock_timestamp()
     where user_id = $1 and id = $2 and status = 'pending' returning ${PUBLIC}`,
   [session.uid, delivery.id, result.status, result.http ?? null, result.error ?? null])
@@ -93,7 +93,7 @@ export async function go({ q, session, params, body }) {
   const { rows: [hook] } = await q('select label, updated_at from bot_hooks where user_id = $1 and id = $2 for share', [uid, bot_hook_id])
   if (!hook) throw new HttpError(404, 'Bot not found.')
   const { rows: [draft] } = await q(READ_MARKS, [id, uid])
-  const open = new Set(draft.marks.map(mark => mark.id))
+  const open = new Map(draft.marks.map(mark => [mark.id, mark]))
   if (!mark_ids.every(mark => open.has(mark))) throw new HttpError(404, 'A selected mark was not found on this draft.')
   if (draft.version !== version) throw stale('stale_draft')
   const revision = marksTag(version, draft.marks, draft.markers_at)
@@ -117,5 +117,5 @@ export async function go({ q, session, params, body }) {
     delivery = made.rows[0]
   }
   await q('insert into mark_hook_requests (user_id, request_id, delivery_id, input) values ($1,$2,$3,$4)', [uid, request_id, delivery.id, input])
-  return prior ? json({ delivery }) : () => deliver(session, delivery)
+  return prior ? json({ delivery }) : () => deliver(session, delivery, mark_ids.map(mark => markRef(open.get(mark))))
 }

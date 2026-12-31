@@ -15,8 +15,9 @@ import { draftsTable, exportBlock, shareLine } from './render/markdown.js'
 import { adminTool, listAdminTools } from './admin-tools.js'
 import { CHECK_NEW_DRAFT, listRulesTools, rulesTool } from './rules-tools.js'
 import { mcpAdminReason } from '../admin/role.js'
-import { PREVIOUS_POST, WROTE, isUuid } from '../routes/drafts.js'
+import { PREVIOUS_POST, WROTE } from '../routes/drafts.js'
 import { DRAFT_BEFORE } from '../routes/draft-edits.js'
+import { isMarkRef } from '../routes/marks.js'
 import { changeMeta, changesText } from './edit-result.js'
 import { NO_CARD_WRITES, stateLine } from './state-line.js'
 import { listText, restoreText, revisionText } from './revision-result.js'
@@ -57,9 +58,9 @@ const VERSION = { type: 'integer', minimum: 1, maximum: 2147483647, description:
 // docs/plans/draft-marks.md section 6: the marks an edit fixes, cleared after the save.
 const RESOLVE_MARKS = {
   type: 'array',
-  items: UUID,
+  items: { type: 'string', pattern: '^[0-9a-fA-F-]{36}(@[0-9a-f]{8})?$' },
   maxItems: 100,
-  description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.'
+  description: 'Ids of marks from get_draft that this edit fixes, each as id@revision; they are cleared after the save.'
 }
 const ID_ONLY = { type: 'object', properties: { id: UUID }, required: ['id'] }
 // #1021: list_drafts gives the latest drafts and says when there are more.
@@ -1115,7 +1116,7 @@ async function readMarks(ctx, id) {
   return Array.isArray(marks) && marks.length > 0 ? { marks, kinds } : null
 }
 
-const MARK_IDS_PROBLEM = 'resolve_marks must be 1 to 100 mark ids from get_draft.'
+const MARK_IDS_PROBLEM = 'resolve_marks must be 1 to 100 mark ids from get_draft, each as id@revision.'
 
 /**
  * The ids of resolve_marks: null when none were given (an empty list counts as none), the ids, or { error } for a value the resolve
@@ -1124,7 +1125,7 @@ const MARK_IDS_PROBLEM = 'resolve_marks must be 1 to 100 mark ids from get_draft
 function markIdsOf(args) {
   const ids = args.resolve_marks
   if (ids === undefined || (Array.isArray(ids) && ids.length === 0)) return null
-  if (ids.length > 100 || !ids.every((one) => typeof one === 'string' && isUuid(one))) return { error: json({ error: MARK_IDS_PROBLEM }, 400) }
+  if (ids.length > 100 || !ids.every((one) => isMarkRef(one))) return { error: json({ error: MARK_IDS_PROBLEM }, 400) }
   return ids
 }
 

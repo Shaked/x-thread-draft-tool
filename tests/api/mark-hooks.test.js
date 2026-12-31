@@ -83,10 +83,11 @@ it('sends only the selected pointers with the replacement key, never follows red
   const selected = await select(changed, spec.mark_ids.slice(1))
   const result = await go(selected)
   expect(result).toMatchObject({ status: 200, delivery: { status: 'sent', http_status: 200, bot_label: 'Copy' } })
+  const { marks: saved } = await (await list()).json()
   const [url, init] = webhook.mock.calls[0]
   expect(url).toBe(changed.url)
   expect(init).toMatchObject({ method: 'POST', redirect: 'manual', headers: { Authorization: 'Bearer replacement', 'Content-Type': 'application/json' } })
-  expect(JSON.parse(init.body)).toEqual({ draft_id: draft.id, bot_label: 'Copy', mark_ids: selected.mark_ids, version: spec.version })
+  expect(JSON.parse(init.body)).toEqual({ draft_id: draft.id, bot_label: 'Copy', mark_ids: selected.mark_ids, marks: selected.mark_ids.map(id => `${id}@${saved.find(mark => mark.id === id).revision}`), version: spec.version })
   expect((await (await list()).json()).marks).toHaveLength(2)
   webhook.mockResolvedValueOnce(new Response('should never leak', { status: 302, headers: { Location: 'https://other.test' } }))
   const failed = await go(spec)

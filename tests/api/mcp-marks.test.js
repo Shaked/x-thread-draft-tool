@@ -133,19 +133,20 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     const thread = textThread(result)
     expect(thread.title).toBe('Marks over MCP')
     expect(thread.posts.map((post) => post.text)).toEqual([HE_POST, EN_POST, 'Third'])
+    const ref = (id) => `${id}@${result.structuredContent.marks.find((mark) => mark.id === id).revision}`
     expect(parts[2]).toBe(
       [
-        "Marks to fix: 2. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.",
-        'סימונים לתיקון: 2. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.',
+        "Marks to fix: 2. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed marks in resolve_marks, each as id@revision.",
+        'סימונים לתיקון: 2. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו, כל אחד עם המזהה המלא כמו שהוא כתוב כאן.',
         '',
         'What each mark means (מה כל סימון אומר):',
         `- ${markKindOf('hebrew').en} ${markKindOf('hebrew').he}`,
         `- My note: ${markKindOf('note').en} ${markKindOf('note').he}`,
         '',
-        `1. Post 1, Fix the Hebrew (לתקן עברית), mark ${hebrew}`,
+        `1. Post 1, Fix the Hebrew (לתקן עברית), mark ${ref(hebrew)}`,
         '   > עולם',
         '',
-        `2. Post 2, My note (הערה שלי), mark ${note}`,
+        `2. Post 2, My note (הערה שלי), mark ${ref(note)}`,
         '   > short and clear',
         '   Note (הערה):',
         '   > make it punchier'
@@ -223,8 +224,9 @@ describe('get_draft with marks: the text part (every client, no view)', () => {
     ])
     const result = await call('get_draft', { id: draft.id })
     const part = texts(result).find((text) => text.startsWith('Marks to fix: '))
-    expect(part).toContain(`1. Post 1, Fix the Hebrew (לתקן עברית), mark ${stale}, the text changed (הטקסט השתנה)\n   > עולם`)
-    expect(part).toContain(`2. Post -, Fix the Hebrew (לתקן עברית), mark ${gone}, its post was removed (הפוסט נמחק)\n   > Third`)
+    const ref = (id) => `${id}@${result.structuredContent.marks.find((mark) => mark.id === id).revision}`
+    expect(part).toContain(`1. Post 1, Fix the Hebrew (לתקן עברית), mark ${ref(stale)}, the text changed (הטקסט השתנה)\n   > עולם`)
+    expect(part).toContain(`2. Post -, Fix the Hebrew (לתקן עברית), mark ${ref(gone)}, its post was removed (הפוסט נמחק)\n   > Third`)
     expect(result.structuredContent.marks.map((mark) => [mark.id, mark.status, mark.post_index])).toEqual([[stale, 'stale', 1], [gone, 'gone', null]])
   })
 
@@ -508,17 +510,62 @@ describe('how a mark was closed (#1170)', () => {
   it('is resolved only when the same call saved an edit; the same text again and a clear alone give no reason, and a refused edit closes nothing', async () => {
     await db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'")
     const [post, title, alone, open] = [await addMark('p1', 'עולם'), await addMark('p1', 'מילה'), await addMark('p2', 'short'), await addMark('p3', 'Third')]
-    await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן ועוד מילה', resolve_marks: [post] })
-    await call('update_draft', { id: draft.id, title: 'New title', resolve_marks: [title] })
-    await call('update_post', { id: draft.id, post_id: 'p2', resolve_marks: [alone] })
+    const refOf = async (id) => `${id}@${(await call('get_draft', { id: draft.id })).structuredContent.marks.find((mark) => mark.id === id).revision}`
+    await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן ועוד מילה', resolve_marks: [await refOf(post)] })
+    await call('update_draft', { id: draft.id, title: 'New title', resolve_marks: [await refOf(title)] })
+    await call('update_post', { id: draft.id, post_id: 'p2', resolve_marks: [await refOf(alone)] })
     expect((await call('update_post', { id: draft.id, post_id: 'p3', text: 'x'.repeat(300), resolve_marks: [open] })).isError).toBe(true)
     const [sameText, sameTitle] = [await addMark('p2', 'short'), await addMark('p2', 'short')]
     const { version } = await draftRow()
-    await call('update_post', { id: draft.id, post_id: 'p2', text: POSTS()[1].text, resolve_marks: [sameText] })
-    await call('update_draft', { id: draft.id, title: 'New title', resolve_marks: [sameTitle] })
+    await call('update_post', { id: draft.id, post_id: 'p2', text: POSTS()[1].text, resolve_marks: [await refOf(sameText)] })
+    await call('update_draft', { id: draft.id, title: 'New title', resolve_marks: [await refOf(sameTitle)] })
     expect((await draftRow()).version).toBe(version)
     const { rows } = await db.pg.query('select id, closed_as from mark_history')
     expect(Object.fromEntries(rows.map((row) => [row.id, row.closed_as]))).toEqual({ [post]: 'resolved', [title]: 'resolved', [alone]: null, [sameText]: null, [sameTitle]: null })
+  })
+})
+
+describe('a mark that changes while an app works on it (#1170 Task 2)', () => {
+  const refs = async () => Object.fromEntries((await call('get_draft', { id: draft.id })).structuredContent.marks.map((mark) => [mark.id, `${mark.id}@${mark.revision}`]))
+  const revise = (id, note) => db.pg.query('update draft_marks set note = $2, updated_at = clock_timestamp() where id = $1', [id, note])
+
+  beforeEach(() => db.pg.query("insert into feature_flags (name, audience, value) values ('mark_kinds', 'all', 'on') on conflict (name) do update set audience = 'all', value = 'on'"))
+
+  it('stays open with the new wording, the edit stays saved, the other mark is untouched, and nothing is in the history', async () => {
+    const [a, b] = [await addMark('p1', 'עולם', { note: 'old' }), await addMark('p2', 'short')]
+    const seen = await refs()
+    await revise(a, 'new')
+    const result = await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן', resolve_marks: [seen[a]] })
+    expect(result.isError).toBe(false)
+    const line = texts(result).find((part) => part.startsWith('Cleared '))
+    expect(line).toBe('Cleared 0 marks; 2 left on this draft. The user changed 1 mark after you read it, so it stays open: call get_draft for the new request. Any edit in this call was saved; do not repeat it.\nנסגרו 0 סימונים; נשארו 2 בטיוטה. סימון אחד השתנה אחרי הקריאה ולכן נשאר פתוח: לקרוא שוב את הטיוטה כדי לראות את הבקשה החדשה. אם נשמרה עריכה, לא לחזור עליה.')
+    expect(isCleanServerText(line)).toBe(true)
+    expect((await draftRow()).posts[0].text).toBe('שלום עולם מתוקן')
+    const { marks } = (await call('get_draft', { id: draft.id })).structuredContent
+    expect(marks.map((mark) => [mark.id, mark.note]).sort()).toEqual([[a, 'new'], [b, '']].sort())
+    expect((await db.pg.query('select id from mark_history')).rows).toEqual([])
+    const alone = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [seen[a]] })
+    expect(alone.structuredContent).toEqual({ cleared: [], not_found: [], changed: [a], open: 2 })
+  })
+
+  it('clears once with the wording that was read: a retry changes nothing, and an id alone never says that an edit handled it', async () => {
+    const [bound, bare] = [await addMark('p1', 'עולם'), await addMark('p2', 'short')]
+    const seen = await refs()
+    expect(texts(await call('get_draft', { id: draft.id })).join('\n')).toContain(`mark ${seen[bound]}`)
+    await call('update_post', { id: draft.id, post_id: 'p1', text: 'שלום עולם מתוקן', resolve_marks: [seen[bound], bare] })
+    const history = async () => (await db.pg.query('select id, closed_as, resolved_at from mark_history order by closed_as nulls last')).rows
+    const first = await history()
+    expect(first.map((row) => [row.id, row.closed_as])).toEqual([[bound, 'resolved'], [bare, null]])
+    const again = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [seen[bound]] })
+    expect(again.structuredContent).toEqual({ cleared: [], not_found: [bound], open: 0 })
+    expect(await history()).toEqual(first)
+  })
+
+  it('refuses two revisions of one mark', async () => {
+    const a = await addMark('p1', 'עולם')
+    const result = await call('update_post', { id: draft.id, post_id: 'p1', resolve_marks: [`${a}@00000000`, `${a}@11111111`] })
+    expect(result.isError).toBe(true)
+    expect(await markCount()).toBe(1)
   })
 })
 
@@ -681,7 +728,7 @@ describe('no new tool, and the descriptions', () => {
     expect(get.description).toMatch(/^Read one of your drafts by id: the text of every post and its marks\. Use get_draft_outline to count posts and characters\. Also: open or show a thread, read marked words, on X\/Twitter\. Hebrew: לפתוח טיוטה, להציג שרשור, סימונים שסימנתי \(X\/טוויטר\)\./)
     for (const name of ['update_post', 'update_draft']) {
       const tool = tools.find((one) => one.name === name)
-      expect(tool.inputSchema.properties.resolve_marks).toEqual({ type: 'array', items: { type: 'string', format: 'uuid' }, maxItems: 100, description: 'Ids of marks from get_draft that this edit fixes; they are cleared after the save.' })
+      expect(tool.inputSchema.properties.resolve_marks).toEqual({ type: 'array', items: { type: 'string', pattern: '^[0-9a-fA-F-]{36}(@[0-9a-f]{8})?$' }, maxItems: 100, description: 'Ids of marks from get_draft that this edit fixes, each as id@revision; they are cleared after the save.' })
       expect(tool.inputSchema.required).not.toContain('resolve_marks')
     }
     expect(tools.find((tool) => tool.name === 'update_post').inputSchema.required).toEqual(['id', 'post_id'])

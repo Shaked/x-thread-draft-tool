@@ -104,10 +104,11 @@ describe('get_draft with marks on media and whole posts', () => {
     const result = await call('get_draft', { id: draft.id })
     expect(result.isError).toBe(false)
     const text = texts(result).find((part) => part.startsWith('Marks to fix: '))
+    const ref = (id) => `${id}@${result.structuredContent.marks.find((mark) => mark.id === id).revision}`
     expect(text).toBe(
       [
-        "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.",
-        'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.',
+        "Marks to fix: 4. The user marked these words for you; a mark's note is the user's own request for that text. When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed marks in resolve_marks, each as id@revision.",
+        'סימונים לתיקון: 4. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו, כל אחד עם המזהה המלא כמו שהוא כתוב כאן.',
         'For media requests, change what the post shows using remove_image, add_image_from_url, or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.',
         'בבקשות מדיה יש לשנות את מה שהפוסט מציג, למשל להסיר או להוסיף תמונה, או להחליף את הפוסט המוטמע. אחר כך לסגור אותו.',
         '',
@@ -117,22 +118,22 @@ describe('get_draft with marks on media and whole posts', () => {
         meaning('diagram'),
         meaning('find_mine'),
         '',
-        `1. Post 1, image 2 (תמונה 2), Remove it (להסיר), mark ${image}`,
+        `1. Post 1, image 2 (תמונה 2), Remove it (להסיר), mark ${ref(image)}`,
         '   Image (תמונה):',
         `   > ${IMAGE}`,
         '',
-        `2. Post 1, the embedded post (הפוסט המוטמע), My note (הערה שלי), mark ${embed}`,
+        `2. Post 1, the embedded post (הפוסט המוטמע), My note (הערה שלי), mark ${ref(embed)}`,
         '   Embedded post (פוסט מוטמע):',
         `   > ${EMBED}`,
         '   Note (הערה):',
         '   > is this the right post?',
         '',
-        `3. Post 2, the whole post (כל הפוסט), Make a diagram (ליצור תרשים), mark ${diagram}`,
+        `3. Post 2, the whole post (כל הפוסט), Make a diagram (ליצור תרשים), mark ${ref(diagram)}`,
         '   Diagram (תרשים): words in Hebrew, flow right to left (מילים בעברית, זרימה מימין לשמאל)',
         '   Note (הערה):',
         '   > idea → draft → post',
         '',
-        `4. Post 2, the whole post (כל הפוסט), Find in my X posts (לחפש בפוסטים שלי), mark ${mine}`,
+        `4. Post 2, the whole post (כל הפוסט), Find in my X posts (לחפש בפוסטים שלי), mark ${ref(mine)}`,
         '   Note (הערה):',
         '   > my post about drafts from last year'
       ].join('\n')

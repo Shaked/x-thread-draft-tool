@@ -12,7 +12,7 @@ export function checkDestination(url) {
 }
 
 export async function sendWebhook(session, hook, delivery) {
-  const { draft_id, version, mark_ids, bot_label } = delivery
+  const { draft_id, version, mark_ids, marks, bot_label } = delivery
   let key
   try {
     checkDestination(hook.url)
@@ -29,7 +29,7 @@ export async function sendWebhook(session, hook, delivery) {
       redirect: 'manual',
       signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ draft_id, version, mark_ids, bot_label })
+      body: JSON.stringify({ draft_id, version, mark_ids, marks, bot_label })
     })
     response.body?.cancel().catch(() => {})
     return response.status === 200

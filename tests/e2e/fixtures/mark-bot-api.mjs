@@ -45,13 +45,15 @@ export async function botApi(page, { weakEtag = false } = {}) {
     if (weakEtag && pathname.endsWith('/marks') && headers.etag) headers.etag = 'W/' + headers.etag
     await intercepted.fulfill({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) })
   })
+  const send = async (method, path, data) => {
+    const response = await route(new Request(origin + '/api' + path, { method, headers, body: JSON.stringify(data) }))
+    if (!response.ok) throw Error(path + ': ' + await response.text())
+    return response.json()
+  }
   return {
     calls,
-    async post(path, data) {
-      const response = await route(new Request(origin + '/api' + path, { method: 'POST', headers, body: JSON.stringify(data) }))
-      if (!response.ok) throw Error(path + ': ' + await response.text())
-      return response.json()
-    },
+    post: (path, data) => send('POST', path, data),
+    patch: (path, data) => send('PATCH', path, data),
     async tool(name, args) {
       const response = await route(new Request(mcp, {
         method: 'POST',

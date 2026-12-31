@@ -294,8 +294,9 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks -H "Authorization: Bearer $TOKEN
 curl -s -X PATCH $BASE/api/drafts/DRAFT_ID/marks/MARK_ID -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"kind":"note","note":"say it twice"}'
 
 # Clear marks after you fixed the text: 1 to 100 ids. Idempotent. Works with marks off and on a locked or published draft.
-curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ids":["MARK_ID"]}'
-# → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/resolve -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"ids":["MARK_ID@REVISION"]}'
+# → { "cleared": [ids], "not_found": [ids], "open": <marks left on the draft> }, and "changed": [ids] for marks the owner changed since you read them (they stay open)
+# MARK_ID alone works too: it clears the mark whatever it asks now, and its history never says that an edit handled it
 ```
 
 Use a new `request_id` UUID for each mark, including marks on words. A completed request cannot be reopened by replaying it. Its ID stays reserved for the life of the draft even if marker history is off. This field is optional. Retry with the same ID and body to get the same open mark, including after a lost response. Reusing the ID for different input returns `409 request_conflict`. Include `embed` with the expected embedded X post URL when retrying embed marks this way. An unexpected URL returns `409 stale_media`.
