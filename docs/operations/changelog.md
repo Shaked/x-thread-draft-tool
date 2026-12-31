@@ -70,18 +70,20 @@ and the server files that show text to a person, listed as `SERVER_TEXT` in `scr
 `server/remote-image.js`, `server/suspension.js`, `server/image-safety.js`, `server/locked-drafts.js`, `server/data-keys.js`,
 `server/session.js`, `server/sealed-writes.js`, `server/http.js`, `server/view-as-redact.js`, `server/data-crypto.js`, everything
 under `server/admin/` and everything under `server/routes/`. Backend, test, doc and config changes need no line. A new server
-file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screens:` entry the validator opens the picture (the `changelog-screens` artifact of the pull request's `Tests` run) and checks that it shows the change; with no picture, it checks that nobody can see the change.
+file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screens:` entry the validator opens the picture (the `changelog-screens` artifact of the pull request's `Tests` run) and checks that it shows the change; with `, nothing to see`, it checks that nobody can see the change.
 
 - A change to a page names the page: `Screens: /<route>`, for example `Screens: /settings/privacy`. The route is a plain
   path: one leading `/`, lower case letters, digits, `/`, `_` and `-`. Add ` signed out` (`Screens: / signed out`) for a page
   that a person sees only signed out, such as the login page: the picture is then taken without a session. A page is `src/pages/`, `src/components/`,
   `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these.
   Name the page where a person sees the change, not `/` by habit. For a change in the editor, `Screens: /draft/sample` opens a
-  sample draft with two marks, and `Screens: /draft/sample mark mode` opens it in Mark mode. When the changed state needs a tap
-  (a dialog, a menu, an error), take the picture yourself and use a `Screenshot:` line.
-- CI takes each named page twice, with and without the pull request. When both are the same, the change cannot be seen there:
-  the job prints a warning, keeps no picture, and the live notice sends text only. That is right for a change nobody can see.
-  When a person can see the change, name the page that shows it.
+  sample draft with two marks, and `Screens: /draft/sample mark mode` opens it in Mark mode. When the change shows only after a tap, add each button, tab or
+  link by its name on the screen: `Screens: /draft/sample mark mode > 2 marks > History`. The picture is then the screen after
+  the last tap. For a state that taps cannot reach (an error, an upload), or a change of text colour only, which the job can miss, take the picture yourself and use a `Screenshot:` line.
+- CI takes each named page twice, with and without the pull request. When a person sees no difference between them, the job
+  fails: name the page and the buttons that show the change. When nobody can see the change, end the line with
+  `, nothing to see` (`Screens: /draft/sample, nothing to see`): the job passes when the pictures match, and the live notice
+  sends text only. When they do not match, the picture is sent.
 - The picture of that page is taken by CI, not by the task session: the `changelog-screens` job of `Tests` runs
   `scripts/changelog-screens.mjs` for each entry with a valid route (`Screens: /settings/privacy`), and uploads
   `<entry name>.png` as an artifact. The live notice of the deploy downloads it (`docs/operations/telegram.md`). A page

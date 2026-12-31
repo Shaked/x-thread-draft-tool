@@ -27,6 +27,7 @@ const HELP = `Usage: node scripts/ui-shot.mjs --routes <a,b,c> [options]
   --inspect  CSS selector: its box and computed styles go in the report
   --allow    comma list of "<status> <path>" pairs that are not failures, e.g. "401 /api/auth/me"
   --storage  one "key=value" for the page's localStorage, e.g. xt-draft-mode=mark
+  --tap      buttons, tabs, links or labels to tap before the shot, by name, e.g. "2 marks > History"
   --fixed-times  show each time of the last hour as the start of the day (UTC), so two runs draw the same page
   --stale-chunk  after the first route, answer every script file with the page, as a host does after a deploy
   --trace    on | off (default off): Playwright trace into <out>/trace-<case>.zip
@@ -75,6 +76,7 @@ const VALUE_OPTIONS = {
   '--scale': ['scale', parseScale],
   '--inspect': ['inspect', (v) => v],
   '--allow': ['allow', list],
+  '--tap': ['taps', (v) => v.split(' > ').map((name) => name.trim()).filter(Boolean)],
   '--storage': ['storage', parseStorage],
   '--trace': ['trace', parseTrace]
 }
@@ -84,7 +86,7 @@ export function parseArgs(argv) {
   const opts = {
     user: 'user', widths: [390, 1280], height: null, themes: ['light'], langs: ['en'], routes: [],
     base: process.env.XT_BASE_URL || 'http://127.0.0.1:4173', out: path.join('test-results', 'ui-shot'),
-    scale: 1, inspect: null, storage: null, allow: [], staleChunk: false, fixedTimes: false, trace: false, fail: true, help: false
+    scale: 1, inspect: null, storage: null, taps: [], allow: [], staleChunk: false, fixedTimes: false, trace: false, fail: true, help: false
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -237,7 +239,7 @@ async function measure(page, inspect) {
 
 // Playwright's own browser when it is installed; else the pre-installed Chromium (never run `playwright install`).
 const PREINSTALLED_CHROMIUM = '/opt/pw-browsers/chromium'
-async function launchBrowser(chromium) {
+export async function launchBrowser(chromium) {
   const explicit = process.env.UI_SHOT_CHROMIUM
   if (explicit) return chromium.launch({ executablePath: explicit, args: ['--no-sandbox'] })
   try {
@@ -291,8 +293,16 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
       if (providers) await providers
       if (providers) await page.waitForLoadState('networkidle').catch(() => {})
     }
+    for (const name of opts.taps) { // after a tap the shot is the screen, where the opened panel is, not the whole page
+const dialog = page.getByRole('dialog')
+      const area = (await dialog.count()) ? dialog.last() : page
+      const target = ['button', 'tab', 'link'].reduce((all, role) => all.or(area.getByRole(role, { name })), area.locator('label').filter({ hasText: name }))
+      await target.first().click({ timeout: 5000 })
+      await page.waitForLoadState('networkidle')
+    }
+    if (opts.taps.length) await page.waitForTimeout(500) // a panel slides in
     Object.assign(entry, await measure(page, opts.inspect))
-    await page.screenshot({ path: path.join(opts.out, c.file), fullPage: true })
+    await page.screenshot({ path: path.join(opts.out, c.file), fullPage: opts.taps.length === 0 })
     return entry
   } finally {
     if (opts.trace) await context.tracing.stop({ path: path.join(opts.out, `trace-${c.file.replace(/\.png$/, '')}.zip`) }).catch(() => {})
