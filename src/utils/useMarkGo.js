@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { goDetails, webhookOutcome } from './goDetails'
 import { reportGoFailure } from './monitoring'
 import { botHooksApi, marksApi } from './api'
+import { uploadsPending } from './pendingUploads'
 
 const statusOf = {
   pending: 'Sending',
@@ -203,6 +204,10 @@ export function useMarkGo({ enabled, active, userId, draftId, getVersion, allowe
   }
 
   async function prepare() {
+    if (uploadsPending()) {
+      setNotice('An image is still uploading. Send again when it is done.')
+      return null
+    }
     if (await store.flush() !== true) {
       failure('client_save')
       return null

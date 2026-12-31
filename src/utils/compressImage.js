@@ -1,7 +1,9 @@
 // The editor's resize: at most 1600 px wide, re-drawn on a canvas (which also drops EXIF). Shared with the upload page (#418).
+// A GIF is sent as it is: a canvas keeps only its first frame (#1169).
 const MAX_IMAGE_WIDTH = 1600
 
 export const compressImage = (file) => {
+  if (file.type === 'image/gif') return Promise.resolve(file)
   return new Promise((resolve, reject) => {
     const objectUrl = URL.createObjectURL(file)
     const img = new Image()

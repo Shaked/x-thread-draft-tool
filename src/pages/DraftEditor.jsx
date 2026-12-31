@@ -42,6 +42,7 @@ import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
+import { forgetUploads } from '../utils/imageFiles'
 import { screenStateOf } from '../utils/editorScreen'
 import { restoreSwapText } from '../utils/restoreText'
 import { isTweetUrl } from '../../server/tweet-url.js'
@@ -263,8 +264,9 @@ function DraftEditorBody({ user }) {
   useEffect(() => {
     loadCurrentDraft()
   }, [id, user])
-  // The opened image files of a locked draft (#398) are freed when the editor closes.
+  // The opened image files of a locked draft (#398) and files waiting for a retry are freed when the editor closes.
   useEffect(() => forgetOpenedImages, [])
+  useEffect(() => forgetUploads, [id])
 
   // A locked draft opens once the key is unlocked (now or later, from the unlock screen). A value that does not open shows
   // an error: the editor never shows ciphertext or half a draft.
@@ -632,6 +634,12 @@ function DraftEditorBody({ user }) {
     setDraft({ ...draft, posts: newPosts })
   }
 
+  // A change to one post from Mark mode, where the writer's own images go on a post (#1169).
+  const changePost = (postId, update) => {
+    if (swappingRef.current) return
+    setDraft((now) => ({ ...now, posts: now.posts.map((post) => (post.id === postId ? { ...post, ...update(post) } : post)) }))
+  }
+
   // #400: before a lock or unlock, the pending edits are saved (no autosave waits), so the swap reads the newest version.
   const flushForSwap = async () => {
     if (conflictRef.current) return 'conflict' // the banner's choice comes first: no save runs while it is open
@@ -774,7 +782,7 @@ function DraftEditorBody({ user }) {
             {signedOut && <SignedOutBanner />}
             <RefusedBanner message={refusedMessage} />
 
-            <ModeBody mode={marks} posts={draft.posts} swapping={swapping} conflict={Boolean(conflict)}
+            <ModeBody mode={marks} posts={draft.posts} frozen={frozen} onPostChange={changePost} swapping={swapping} conflict={Boolean(conflict)}
               lockButton={
                 <>
                   <RuleCheck draftId={id} posts={draft.posts} locked={locked} off={[viewAs, published, fromCache].some(Boolean)} disabled={swapping} conflict={Boolean(conflict)} flush={flushForSwap} />

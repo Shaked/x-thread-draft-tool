@@ -1,5 +1,8 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
+import ImageThumbs from './ImageThumbs'
+import ImageUpload from './ImageUpload'
 import MarkerPanel, { QuickMarker } from './MarkerPanel'
+import usePostImages from './usePostImages'
 import { MarkerSample } from '../ui/MarkerColor'
 import Button from '../ui/Button'
 import Icon from '../ui/Icon'
@@ -10,7 +13,9 @@ import Stack from '../ui/Stack'
 import { imageUrlOf } from '../utils/clipboard'
 import { imageSrcOf } from '../utils/image-src'
 import { useKinds } from '../utils/customKinds'
+import { replaceImage } from '../utils/imageFiles'
 import { useMarksContext } from '../utils/marksContext'
+import './ImageCarousel.css'
 import './MarkMedia.css'
 
 const TweetEmbed = lazy(() => import('./TweetEmbed'))
@@ -141,41 +146,73 @@ function Actions({ place, name }) {
   )
 }
 
-function Images({ images, postId, number }) {
+function Images({ images, postId, number, own, children }) {
   const { marks } = useMarksContext()
   const [selected, setSelected] = useState(null)
   const url = images.includes(selected) ? selected : images[0]
-  const name = `image ${images.indexOf(url) + 1} of post ${number}`
+  const index = images.indexOf(url)
+  const name = `image ${index + 1} of post ${number}`
+  const marked = (image) => marks.filter((mark) => mark.post_id === postId && mark.target === 'image' && mark.quote === image && mark.status === 'ok').length
   return (
     <Stack gap={2}>
-      <img className="mark-media__preview" src={imageSrcOf(url)} alt={`Image ${images.indexOf(url) + 1} of post ${number}`} loading="lazy" decoding="async" />
-      {images.length > 1 && (
-        <ul className="mark-media__images" aria-label={`Images of post ${number}`}>
-          {images.map((image, index) => {
-            const count = marks.filter((mark) => mark.post_id === postId && mark.target === 'image' && mark.quote === image && mark.status === 'ok').length
-            return (
-              <li key={`${index}-${image}`}>
-                <button type="button" className="mark-media__image" aria-pressed={image === url} aria-label={`View image ${index + 1} of post ${number}${count ? ` · ${count} marked` : ''}`} onClick={() => setSelected(image)}>
-                  <img src={imageSrcOf(image)} alt="" loading="lazy" decoding="async" />
-                  {count > 0 && <span className="mark-media__check" aria-hidden="true">{count}</span>}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+      <div className="mark-media__frame">
+        <img className="mark-media__preview" src={imageSrcOf(url)} alt={`Image ${index + 1} of post ${number}`} loading="lazy" decoding="async" />
+        {own && (
+          <div className="image-carousel-remove">
+            <IconButton icon="image" label={`Replace ${name} with my file`} onClick={() => own.replace({ url, index })} />
+            <IconButton icon="trash" variant="danger" label={`Take ${name} out now`} onClick={() => own.remove({ url, index })} />
+          </div>
+        )}
+      </div>
+      {(own || images.length > 1) && (
+        <ImageThumbs
+          images={images}
+          selected={index}
+          onSelect={(at) => setSelected(images[at])}
+          label={`Images of post ${number}`}
+          nameOf={(at) => `View image ${at + 1} of post ${number}${marked(images[at]) ? ` · ${marked(images[at])} marked` : ''}`}
+          countOf={(at) => marked(images[at])}
+          onAdd={own?.pick}
+          addLabel={`Add more of my images to post ${number}`}
+        />
       )}
+      {children}
       <Actions key={url} place={{ post_id: postId, target: 'image', quote: url }} name={name} />
     </Stack>
   )
 }
 
-export default function MarkMedia({ post, index }) {
-  const images = (post.images ?? []).map(imageUrlOf).filter((url) => typeof url === 'string' && url !== '')
+const urlsOf = (post) => (post.images ?? []).map(imageUrlOf).filter((url) => typeof url === 'string' && url !== '')
+
+/** The writer's own files in Mark mode: they go on the post at once and make no AI request. */
+function OwnImages({ post, number, onPostChange }) {
+  const upload = useRef(null)
+  const images = urlsOf(post)
+  const files = usePostImages(upload, (update) => onPostChange(post.id, update), false, images.length)
+  const own = {
+    pick: () => upload.current?.triggerFileSelect(),
+    replace: (target) => upload.current?.replace(target),
+    remove: (target) => onPostChange(post.id, (latest) => ({ images: replaceImage(latest.images, target, null).filter(Boolean) }))
+  }
+  const picker = <ImageUpload ref={upload} images={images} postId={post.id} onAdd={files.add} onReplace={files.replace} dragging={files.dragging} />
+  return (
+    <div className="mark-media__own" {...files.events}>
+      {images.length > 0
+        ? <Images images={images} postId={post.id} number={number} own={own}>{picker}</Images>
+        : <><Button icon="image" fullWidth ariaLabel={`Add my image or GIF to post ${number}`} onClick={own.pick}>Add my image or GIF</Button>{picker}</>}
+    </div>
+  )
+}
+
+export default function MarkMedia({ post, index, onPostChange }) {
+  const images = urlsOf(post)
   const embed = typeof post.embeddedTweet === 'string' && post.embeddedTweet !== '' ? post.embeddedTweet : null
   const number = index + 1
   return (
     <Stack gap={3}>
-      {images.length > 0 && <Images images={images} postId={post.id} number={number} />}
+      {onPostChange
+        ? <OwnImages post={post} number={number} onPostChange={onPostChange} />
+        : images.length > 0 && <Images images={images} postId={post.id} number={number} />}
       {embed && (
         <Stack gap={2}>
           <LoadBoundary>

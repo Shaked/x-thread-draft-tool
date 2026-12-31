@@ -51,7 +51,7 @@
     ]
   },
   "4": {
-    "first": ["mark-length.spec.ts", "mark-history.spec.ts"],
+    "first": ["mark-length.spec.ts", "mark-history.spec.ts", "own-media.spec.ts"],
     "then": [
       "ui-audit.spec.ts"
     ]

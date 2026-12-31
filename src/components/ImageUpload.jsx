@@ -1,156 +1,96 @@
-import { useState, useRef, forwardRef, useImperativeHandle, useContext } from 'react'
-import { useParams } from 'react-router-dom'
-import { uploadImage, uploadImageFromUrl } from '../utils/images'
-import { beginUpload, endUpload } from '../utils/pendingUploads'
-import { compressImage } from '../utils/compressImage'
+import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react'
 import Banner from '../ui/Banner'
+import Button from '../ui/Button'
 import Icon from '../ui/Icon'
+import IconButton from '../ui/IconButton'
 import { useViewAsReason } from '../utils/viewAs'
-import { LockedDraftContext } from '../utils/lockedDrafts'
-import { uploadSealedImage } from '../utils/lockedImages'
+import { MAX_IMAGES } from '../utils/imageFiles'
+import useImageFiles from './useImageFiles'
 import './ImageUpload.css'
 
-const MAX_IMAGES = 4
-const MAX_FILE_SIZE = 5 * 1024 * 1024
-const NOT_LOGGED_IN = 'You must be logged in to upload images'
+function Question({ ask, onConfirm, onCancel }) {
+  const count = ask.files.length
+  const box = useRef(null)
+  useEffect(() => { box.current.scrollIntoView?.({ block: 'nearest', behavior: 'instant' }) }, [ask])
+  const label = ask.all ? 'Add anyway' : `Add the first ${count === 1 ? 'one' : count}`
+  return (
+    <div ref={box} className="image-upload-question">
+      <Banner tone="warning" role="alert" actions={
+        <>
+          {count > 0 && <Button size="sm" variant="primary" onClick={onConfirm}>{ask.options.replace ? 'Replace anyway' : label}</Button>}
+          <Button size="sm" onClick={onCancel}>{count > 0 ? 'Cancel' : 'Close'}</Button>
+        </>
+      }>
+        {ask.notes.join(' ')}
+      </Banner>
+    </div>
+  )
+}
 
-const uploadErrorMessage = (err) => (err.status === 401 ? NOT_LOGGED_IN : err.message || 'Failed to upload images')
+function Failed({ rows, onRetry, onDiscard }) {
+  if (rows.length === 0) return null
+  return (
+    <ul className="image-upload-failed" aria-label="Files not added">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <p role="alert"><bdi>{row.file.name}</bdi>: {row.message}</p>
+          <Button size="sm" icon="sync" ariaLabel={`Retry ${row.file.name}`} onClick={() => onRetry(row)}>Retry</Button>
+          <IconButton icon="close" label={`Discard ${row.file.name}`} onClick={() => onDiscard(row)} />
+        </li>
+      ))}
+    </ul>
+  )
+}
 
-const ImageUpload = forwardRef(({ images = [], onAdd, postId, open, dragging }, ref) => {
-  const [uploading, setUploading] = useState(false)
-  const [error, setError] = useState(null)
-  const [urlLoading, setUrlLoading] = useState(false)
-  const fileInputRef = useRef(null)
-  const { id: draftId } = useParams()
+/** The files of one post: picker, drop area, upload state, questions before a limit and files to try again. Shared by Edit and Mark mode. */
+const ImageUpload = forwardRef(({ images = [], onAdd, onReplace, postId, open, dragging }, ref) => {
+  const input = useRef(null)
+  const replacing = useRef(null)
   const reason = useViewAsReason()
-  const lockedDraftId = useContext(LockedDraftContext)
-
+  const files = useImageFiles({ images, postId, onAdd, onReplace, off: Boolean(reason) })
   const canAddMore = images.length < MAX_IMAGES
 
-  const handleFiles = async (files, uploadMethod = 'file') => {
-    if (reason) return
-    setError(null)
-
-    const fileArray = Array.from(files)
-    const remainingSlots = MAX_IMAGES - images.length
-
-    if (fileArray.length > remainingSlots) {
-      setError(`You can only upload ${remainingSlots} more image(s)`)
-      return
-    }
-
-    for (const file of fileArray) {
-      if (!file.type.startsWith('image/')) {
-        setError('Only image files are allowed')
-        return
-      }
-      if (file.size > MAX_FILE_SIZE) {
-        setError('Image size must be less than 5MB')
-        return
-      }
-    }
-
-    setUploading(true)
-    beginUpload()
-
-    try {
-      const uploadPromises = fileArray.map(async (file) => {
-        const compressedFile = await compressImage(file)
-        const url = lockedDraftId
-          ? await uploadSealedImage(compressedFile, lockedDraftId, postId)
-          : await uploadImage(compressedFile, draftId || 'temp')
-        return {
-          url,
-          uploadMethod
-        }
-      })
-
-      const imageObjects = await Promise.all(uploadPromises)
-      onAdd(imageObjects)
-    } catch (err) {
-      setError(uploadErrorMessage(err))
-    } finally {
-      endUpload()
-      setUploading(false)
-    }
-  }
-
-  const handleImageFromUrl = async (imageUrl) => {
-    setError(null)
-    const remainingSlots = MAX_IMAGES - images.length
-
-    if (remainingSlots <= 0) {
-      const errorMsg = 'Maximum 4 images reached'
-      setError(errorMsg)
-      return null
-    }
-
-    setUrlLoading(true)
-    beginUpload()
-
-    try {
-      const imageObject = await uploadImageFromUrl(imageUrl, draftId || 'temp')
-      onAdd([imageObject])
-      return imageObject
-    } catch (err) {
-      const errorMsg = err.status === 401 ? NOT_LOGGED_IN : err.message || 'Failed to fetch image from URL'
-      setError(`${errorMsg} - URL: ${imageUrl.substring(0, 50)}...`)
-
-      setTimeout(() => setError(null), 5000)
-
-      return null
-    } finally {
-      endUpload()
-      setUrlLoading(false)
-    }
+  const pick = (target = null) => {
+    if (reason || files.busy || (!target && !canAddMore)) return
+    replacing.current = target
+    input.current.multiple = !target
+    input.current.click()
   }
 
   useImperativeHandle(ref, () => ({
-    addFiles: (files, method = 'clipboard') => handleFiles(files, method),
-    addImageFromUrl: (url) => (reason ? undefined : handleImageFromUrl(url)),
-    triggerFileSelect: () => handleClick()
+    addFiles: (list, method = 'clipboard') => files.start(list, { method }),
+    addImageFromUrl: files.addFromUrl,
+    triggerFileSelect: () => pick(),
+    replace: pick
   }))
 
-  const handleChange = (e) => {
-    const files = e.target.files
-    if (files && files.length > 0) {
-      handleFiles(files)
-      e.target.value = ''
-    }
+  const handleChange = (event) => {
+    const chosen = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (chosen.length > 0) files.start(chosen, { replace: replacing.current })
   }
 
-  const handleClick = () => {
-    if (canAddMore && !uploading && !urlLoading && !reason) {
-      fileInputRef.current?.click()
-    }
+  const handleKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    pick()
   }
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      handleClick()
-    }
-  }
-
-  if (!canAddMore) return null
-  const busy = uploading || urlLoading
-  const visible = open || dragging || busy
 
   return (
     <>
-      <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleChange} hidden />
-      {visible && (
+      <input ref={input} type="file" accept="image/*" multiple onChange={handleChange} hidden />
+      {(files.busy || (canAddMore && (open || dragging))) && (
         <div
-          className={`image-upload-area${dragging ? ' is-drag-active' : ''}${busy ? ' is-uploading' : ''}`}
+          className={`image-upload-area${dragging ? ' is-drag-active' : ''}${files.busy ? ' is-uploading' : ''}`}
           role="button"
           tabIndex={0}
-          aria-disabled={busy || Boolean(reason)}
-          onClick={handleClick}
+          aria-disabled={files.busy || Boolean(reason)}
+          onClick={() => pick()}
           onKeyDown={handleKeyDown}
         >
-          {busy ? (
+          {files.busy ? (
             <div className="image-upload-status" role="status" aria-live="polite">
-              {uploading ? 'Uploading…' : 'Fetching image…'}
+              {files.fetching ? 'Fetching image…' : 'Uploading…'}
             </div>
           ) : (
             <div className="image-upload-prompt">
@@ -160,7 +100,9 @@ const ImageUpload = forwardRef(({ images = [], onAdd, postId, open, dragging }, 
           )}
         </div>
       )}
-      {error && <Banner tone="danger" role="alert">{error}</Banner>}
+      {files.ask && <Question ask={files.ask} onConfirm={files.confirm} onCancel={files.cancel} />}
+      <Failed rows={files.failed} onRetry={files.retry} onDiscard={files.discard} />
+      {files.error && <Banner tone="danger" role="alert">{files.error}</Banner>}
     </>
   )
 })

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { MAX_IMAGES, replaceImage } from '../utils/imageFiles'
 
 export function usePostChange(post, onChange, locked) {
   const current = useRef(null)
@@ -23,20 +24,22 @@ export default function usePostImages(upload, change, locked, count) {
   const [dragging, setDragging] = useState(false)
 
   const choose = () => {
-    if (locked || count >= 4) return
+    if (locked || count >= MAX_IMAGES) return
     setOpen(!open)
     if (!open) upload.current?.triggerFileSelect()
   }
 
   const add = (images) => {
     setOpen(false)
-    change((post) => ({ images: [...(post.images ?? []), ...images].slice(0, 4) }))
+    change((post) => ({ images: [...(post.images ?? []), ...images].slice(0, MAX_IMAGES) }))
   }
+
+  const replace = (target, image) => change((post) => ({ images: replaceImage(post.images ?? [], target, image) }))
 
   const over = (event) => {
     if (!hasFiles(event)) return
     event.preventDefault()
-    if (!locked && count < 4) setDragging(true)
+    if (!locked && count < MAX_IMAGES) setDragging(true)
   }
 
   const leave = (event) => {
@@ -47,10 +50,10 @@ export default function usePostImages(upload, change, locked, count) {
     setDragging(false)
     if (!hasFiles(event)) return
     event.preventDefault()
-    if (!locked && count < 4 && event.dataTransfer.files.length) {
+    if (!locked && event.dataTransfer.files.length) {
       upload.current?.addFiles(event.dataTransfer.files, 'file')
     }
   }
 
-  return { open, dragging, choose, add, events: { onDragEnter: over, onDragOver: over, onDragLeave: leave, onDrop: drop } }
+  return { open, dragging, choose, add, replace, events: { onDragEnter: over, onDragOver: over, onDragLeave: leave, onDrop: drop } }
 }

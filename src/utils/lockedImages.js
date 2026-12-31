@@ -83,6 +83,12 @@ function openOnce(draftId, postId, url) {
   return opened.get(key)
 }
 
+/** Which of these sealed files are GIFs: their address does not say it, so they are opened. One that does not open is left out. */
+export async function sealedGifs(draftId, postId, urls) {
+  const blobs = await Promise.allSettled(urls.map((url) => openOnce(draftId, postId, url)))
+  return urls.filter((_, index) => blobs[index].value?.type === 'image/gif')
+}
+
 // Download addresses still alive: revoked after a delay (a revoke right after the click can drop the download in Safari and
 // Firefox), or when the editor closes.
 const downloads = new Set()

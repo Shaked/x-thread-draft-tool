@@ -1,0 +1,71 @@
+/* The row of small pictures under a post's image (ImageThumbs.jsx), in Edit and in Mark mode. */
+.image-thumbs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+
+.image-thumbs ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.image-thumbs__item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: var(--space-12);
+  block-size: var(--space-12);
+  padding: var(--border-width-strong);
+  border: var(--border-width-strong) solid transparent;
+  border-radius: var(--radius-md);
+  background-color: transparent;
+  color: var(--color-text-soft);
+  font: inherit;
+  cursor: pointer;
+}
+
+.image-thumbs__item img,
+.image-thumbs__item > span:first-child:not(.mark-media__check) {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-2);
+  object-fit: cover;
+}
+
+.image-thumbs__item[aria-pressed='true'] {
+  border-color: var(--color-accent);
+}
+
+.image-thumbs__item--add {
+  flex: none;
+  border: var(--border-width-strong) dashed var(--color-border);
+}
+
+@media (hover: hover) {
+  .image-thumbs__item:hover {
+    border-color: var(--color-accent);
+  }
+}
+
+.image-thumbs__item:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-width);
+}
+
+.image-thumbs__count {
+  flex: none;
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+}

@@ -17,6 +17,11 @@
   flex-shrink: 0;
 }
 
+.mark-media__own,
+.mark-media__frame {
+  position: relative;
+}
+
 .mark-media__preview {
   display: block;
   inline-size: 100%;
@@ -27,7 +32,6 @@
   object-fit: contain;
 }
 
-.mark-media__images,
 .mark-media__actions,
 .mark-media__title,
 .mark-media__comment,
@@ -37,38 +41,6 @@
   align-items: center;
   gap: var(--space-2);
   min-inline-size: 0;
-}
-
-.mark-media__images {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  justify-content: center;
-  flex-wrap: wrap;
-}
-
-.mark-media__image {
-  display: block;
-  position: relative;
-  inline-size: var(--space-12);
-  block-size: var(--space-12);
-  padding: var(--border-width-strong);
-  border-radius: var(--radius-md);
-  border: var(--border-width-strong) solid transparent;
-  background-color: transparent;
-  cursor: pointer;
-}
-
-.mark-media__image[aria-pressed='true'] {
-  border-color: var(--color-accent);
-}
-
-.mark-media__image img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
 }
 
 .mark-media__title {
@@ -187,15 +159,13 @@
   color: var(--color-text-on-danger);
 }
 
-.mark-media__image:focus-visible,
 .mark-media__action:focus-visible {
   outline: var(--focus-ring-width) solid var(--color-focus);
   outline-offset: var(--focus-ring-width);
 }
 
 @media (hover: hover) {
-  .mark-media__action:hover,
-  .mark-media__image:hover {
+  .mark-media__action:hover {
     border-color: var(--color-accent);
   }
 }

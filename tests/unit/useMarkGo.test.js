@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { botHooksApi, marksApi } from '../../src/utils/api'
+import { beginUpload, endUpload } from '../../src/utils/pendingUploads'
 import { useMarkGo } from '../../src/utils/useMarkGo'
 
 vi.mock('../../src/utils/api', () => ({
@@ -69,6 +70,18 @@ describe('Go preflight and recovery', () => {
     await act(async () => result.current.send())
     expect(marksApi.go).not.toHaveBeenCalled()
     expect(store.readSnapshot).not.toHaveBeenCalled()
+  })
+
+  it('waits while an image is still uploading, and says so', async () => {
+    const { result } = start()
+    await waitFor(() => expect(result.current.canSend).toBe(true))
+    beginUpload()
+    await act(async () => result.current.send())
+    endUpload()
+    expect(marksApi.go).not.toHaveBeenCalled()
+    expect(result.current.status).toMatch(/still uploading/)
+    await act(async () => result.current.send())
+    expect(marksApi.go).toHaveBeenCalledOnce()
   })
 
   it('holds the subset when remote notes change and opens Review without sending', async () => {

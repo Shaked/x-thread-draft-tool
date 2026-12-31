@@ -15,7 +15,7 @@ import './MarkView.css'
 
 const drawn = (marks) => marks.filter((mark) => (mark.target ?? 'text') === 'text' && (mark.status === 'ok' || mark.status === 'moved'))
 
-export default function MarkView({ posts, kind, brush = false, media = false }) {
+export default function MarkView({ posts, kind, brush = false, media = false, onPostChange }) {
   const store = useMarksContext()
   const waiting = store.markerMode?.catalog?.loading || store.markerMode?.catalog?.failed || store.go?.preparing
   const shown = drawn(store.marks)
@@ -87,7 +87,7 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
                     <Stack gap={2}>
                       <MarkSummary postId={post.id} text={post.text} number={index + 1} total={posts.length} />
                       <MarkedText text={post.text} marks={marksOf(post)} brush={brush} />
-                      {media && <MarkMedia post={post} index={index} />}
+                      {media && <MarkMedia post={post} index={index} onPostChange={onPostChange} />}
                       <PostMarks requestsOnly postId={post.id} media={media} number={index + 1} />
                     </Stack>
                   </Card>
@@ -105,11 +105,11 @@ export default function MarkView({ posts, kind, brush = false, media = false }) 
   )
 }
 
-export function ModeBody({ mode, posts, swapping, conflict, lockButton, children }) {
+export function ModeBody({ mode, posts, swapping, conflict, lockButton, frozen, onPostChange, children }) {
   return (
     <EditorSession
       mode={mode}
-      reading={<MarkView posts={posts} kind={mode.kind} brush={mode.brush} media={mode.media} />}
+      reading={<MarkView posts={posts} kind={mode.kind} brush={mode.brush} media={mode.media} onPostChange={frozen ? undefined : onPostChange} />}
       swapping={swapping}
       lockButton={lockButton}
       conflict={conflict}

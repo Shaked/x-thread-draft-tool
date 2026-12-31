@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { compressImage } from '../utils/compressImage'
+import { MAX_FILE_BYTES } from '../utils/imageFiles'
 import Banner from '../ui/Banner'
 import Button from '../ui/Button'
 import UploadArea from '../components/UploadArea'
 import Page from '../ui/Page'
 import Stack from '../ui/Stack'
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024
 const DEAD = 'This link has expired or was already used. Ask for a new one.'
 
 async function call(token, path, init = {}) {
@@ -100,7 +100,6 @@ function UploadLink({ token }) {
       setNotice('')
       if (list.length > remaining) return setError(`You can add ${remaining} more ${remaining === 1 ? 'image' : 'images'}.`)
       if (list.some((file) => !file.type.startsWith('image/'))) return setError('Only image files are allowed.')
-      if (list.some((file) => file.size > MAX_FILE_SIZE)) return setError('Image size must be less than 5MB.')
       sending.current = true
       setBusy(true)
       let submitted = false
@@ -108,6 +107,7 @@ function UploadLink({ token }) {
         for (const file of list) {
           const small = await compressImage(file)
           if (signal.aborted) return
+          if (small.size > MAX_FILE_BYTES) return setError('This file is over 4 MB. Choose a smaller one.')
           if (Date.now() >= expires) return setDead(true)
           submitted = true
           const sent = await call(token, '/upload-links/images', { signal, method: 'POST', headers: { 'content-type': small.type }, body: small })
