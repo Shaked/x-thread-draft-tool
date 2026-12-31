@@ -17,6 +17,7 @@ const HELP = {
   diagram: 'Steps (optional)',
   find_mine: 'What to look for (optional)',
   add_image: 'Describe the image (optional)',
+  add_gif: 'Describe the GIF (optional)',
   add_embed: 'Which post? (optional)'
 }
 const option = ({ id, label }) => ({ value: id, label })
@@ -30,6 +31,7 @@ function hint(marks) {
   const requests = marks.filter((mark) => mark.target === 'post').map((mark) => mark.kind)
   const count = (kind) => requests.filter((one) => one === kind).length
   if (count('find_mine') === 1 && count('add_embed') === 1) return 'AI will find and embed one of my posts.'
+  if (requests.includes('add_gif')) return requests.includes('add_image') || requests.includes('diagram') ? 'X shows a GIF only when it is alone in a post.' : 'AI will add a GIF.'
   if (requests.includes('diagram') && requests.includes('add_image')) return 'AI will add an image and a diagram.'
   if (requests.includes('diagram')) return 'AI will infer the steps and language.'
   if (requests.includes('find_mine')) return 'AI will search my past X posts.'

@@ -81,6 +81,16 @@ export const MARK_KINDS = [
     labelHe: 'להוסיף תמונה'
   },
   {
+    id: 'add_gif',
+    label: 'Add a GIF',
+    short: 'GIF',
+    underline: null,
+    targets: ['post'],
+    en: 'Add a GIF: this post should have an animated GIF. Find one that fits what the post says and add it with the address of the .gif file itself (at most 4 MB), not of a page about it. The note, if there is one, says what it should show. X shows a GIF only when it is alone in a post, so if the post has images, ask before you remove any. If you cannot find a GIF, say so and leave the mark open.',
+    he: 'להוסיף גיף: לפוסט הזה מתאים גיף מונפש. למצוא אחד שמתאים למה שהפוסט אומר ולהוסיף אותו לפי הכתובת של קובץ הגיף עצמו (עד 4 מגה), לא של דף שמציג אותו. ההערה, אם יש, אומרת מה הוא צריך להראות. אקס מציג גיף רק כשהוא לבד בפוסט, ולכן אם יש בפוסט תמונות, לשאול לפני שמסירים אותן. אם לא נמצא גיף, לומר את זה ולהשאיר את הסימון פתוח.',
+    labelHe: 'להוסיף גיף'
+  },
+  {
     id: 'add_embed',
     label: 'Embed a post',
     short: 'Embed',
