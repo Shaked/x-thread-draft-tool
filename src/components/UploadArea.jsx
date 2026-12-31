@@ -35,7 +35,7 @@ export default function UploadArea({ busy, remaining, thumbs, onFiles }) {
             }}
           />
           <Button variant="primary" icon="image" onClick={() => inputRef.current?.click()} loading={busy} loadingLabel="Uploading…">Add images</Button>
-          <p>Drag or paste images up to 5 MB each.</p>
+          <p>Drag or paste images up to 4 MB each.</p>
         </div>
       )}
       <div role="status">
