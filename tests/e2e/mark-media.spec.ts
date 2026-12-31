@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 import path from 'node:path'
 import { adminHeaders, api, BASE, box, marksOn, noSidewaysScroll, open, OUT, standStill, useMarks, writesFromAppOrigin } from './draft-marks-kit'
 
@@ -194,6 +194,7 @@ test('Undo cancels a pending media request or clears a confirmed one without mov
   const saved = [['post', 'add_embed', '', '', null]]
   await expect.poll(summary).toEqual(saved)
   let release!: () => void
+  let cleared!: Promise<Request>
   const waiting = new Promise<void>(resolve => { release = resolve })
   await page.route(`**/api/drafts/${mediaDraftId}/marks`, async route => {
     const response = await route.fetch({ headers: { ...route.request().headers(), origin: adminHeaders().origin } })
@@ -204,12 +205,15 @@ test('Undo cancels a pending media request or clears a confirmed one without mov
     await diagram.tap()
     await expect.poll(summary).toHaveLength(2)
     await expect(page.getByRole('button', { name: 'Review 2 marks' })).toBeEnabled()
+    cleared = page.waitForRequest(request => request.url().endsWith('/marks/resolve'))
     await undo.tap()
     await expect(undo).toBeDisabled()
     expect(Math.abs(await position(words) - initial)).toBeLessThanOrEqual(1)
   } finally {
     release()
   }
+  // #1170: the history of cleared marks must not count an undone request as dismissed or resolved.
+  expect((await cleared).postDataJSON()).toMatchObject({ as: 'cleanup' })
   await expect.poll(summary).toEqual(saved)
   await expect(embed).toHaveAttribute('aria-pressed', 'true')
   await expect(diagram).toHaveAttribute('aria-pressed', 'false')

@@ -204,8 +204,8 @@ function answerStep({ count, draftId, version, attempt, same, last }) {
   // No fix is left and the text already fails: the answers go in the report, with no call for them.
   if (last) return [`Open questions: ${count}. Answer them yourself (yes is pass, no is fail) and put each no in your report; do not send them.`, `שאלות פתוחות: ${count}. לענות עליהן בעצמך (כן הוא pass, לא הוא fail) ולכלול כל לא בדיווח; לא לשלוח אותן.`]
   return [
-    `Open questions: ${count}. Answer each yourself (yes is pass, no is fail) for the posts in its scope, or only for unsure_posts when it has them (get_draft, view compact, has the text). Then call check_writing_rules with id${same[0]}, version ${version}${counted} and verdicts. A fail needs failures: post_id, evidence (the exact words, or empty) and feedback.`,
-    `שאלות פתוחות: ${count}. לענות על כל אחת בעצמך (כן הוא pass, לא הוא fail) לגבי הפוסטים בתחום שלה, או רק לגבי unsure_posts כשיש (הטקסט ב-get_draft, view compact). ואז לשלוח לאותו כלי את המזהה${same[1]}, גרסה ${version}${counted} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
+    `Open questions: ${count}. Answer each yourself (yes is pass, no is fail) for the posts in its scope, or only for unsure_posts when it has them (get_draft, view compact, only if you do not have the text). Then call check_writing_rules with id${same[0]}, version ${version}${counted} and verdicts. A fail needs failures: post_id, evidence (the exact words, or empty) and feedback.`,
+    `שאלות פתוחות: ${count}. לענות על כל אחת בעצמך (כן הוא pass, לא הוא fail) לגבי הפוסטים בתחום שלה, או רק לגבי unsure_posts כשיש (get_draft, view compact, רק אם הטקסט לא אצלך). ואז לשלוח לאותו כלי את המזהה${same[1]}, גרסה ${version}${counted} ו-verdicts. תשובת fail צריכה failures: מזהה הפוסט, ציטוט מדויק (או ריק) והסבר.`
   ]
 }
 

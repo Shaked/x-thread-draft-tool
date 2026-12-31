@@ -1,0 +1,59 @@
+{
+  "1": {
+    "first": ["draft-marks.spec.ts", "writing-rules.spec.ts"],
+    "then": [
+      "app-bar.spec.ts",
+      "audit-early.spec.ts",
+      "consent-copy.spec.ts",
+      "draft-conflict-banner.spec.ts",
+      "history.spec.ts",
+      "ui-shot.spec.ts"
+    ]
+  },
+  "2": {
+    "first": ["mark-brush.spec.ts", "editor-posts.spec.ts"],
+    "then": [
+      "app-menu.spec.ts",
+      "editor-width.spec.ts",
+      "header-left.spec.ts",
+      "load-failure.spec.ts",
+      "thread-focus.spec.ts",
+      "thread-reading.spec.ts",
+      "upload-link.spec.ts"
+    ]
+  },
+  "3": {
+    "first": ["mark-kinds.spec.ts", "mark-media.spec.ts"],
+    "then": [
+      "admin-area.spec.ts",
+      "admin-sign-in-again.spec.ts",
+      "ai-apps-card.spec.ts",
+      "draft-list.spec.ts",
+      "draft-live-updates.spec.ts",
+      "first-paint.spec.ts",
+      "image-upload.spec.ts",
+      "legal-pages.spec.ts",
+      "locked-editor.spec.ts",
+      "locked-images-history.spec.ts",
+      "locked-share.spec.ts",
+      "mark-hooks.spec.ts",
+      "mcp-drafts-view.spec.ts",
+      "mcp-grok-view.spec.ts",
+      "mcp-share-view.spec.ts",
+      "mcp-thread-view.spec.ts",
+      "mcp-ui-hebrew.spec.ts",
+      "mcp-ui.spec.ts",
+      "sign-in-failure.spec.ts",
+      "sign-in-one-screen.spec.ts",
+      "signed-out-editor.spec.ts",
+      "thread-library.spec.ts",
+      "x-thread-page.spec.ts"
+    ]
+  },
+  "4": {
+    "first": ["mark-length.spec.ts"],
+    "then": [
+      "ui-audit.spec.ts"
+    ]
+  }
+}

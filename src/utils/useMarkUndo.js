@@ -56,14 +56,14 @@ export default function useMarkUndo(store, draftId, enabled) {
     if (!canUndo || undoing) return
     const operation = generation.current.value
     if (last.media) {
-      store.media.clear(current)
+      store.media.clear(current, 'cleanup')
       clear()
       return
     }
     setPending(active => [...active, current])
     const result = last.before
       ? await store.restoreRange(current.id, last)
-      : await store.remove(current.id, { inline: true })
+      : await store.remove(current.id, { inline: true, as: 'cleanup' })
     setPending(active => active.filter(mark => mark !== current))
     if (operation !== generation.current.value) return
     if (result.ok) clear()
