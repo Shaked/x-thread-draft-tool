@@ -11,6 +11,7 @@ function start() {
     resolveId: (id) => id,
     create: () => 'm1',
     remove: vi.fn(async () => ({ ok: true })),
+    reopen: vi.fn(async () => ({ ok: true })),
     notify: vi.fn(),
     media: { add: () => mark, clear: vi.fn() }
   }
@@ -31,4 +32,13 @@ it('undoing a new media request clears it as cleanup', async () => {
   act(() => { hook.result.current.media.add({}, 'shorter') })
   await act(async () => hook.result.current.undo())
   expect(store.media.clear).toHaveBeenCalledWith(mark, 'cleanup')
+})
+
+it('undo does not clear a mark that was reopened from the history', async () => {
+  const { store, hook } = start()
+  act(() => hook.result.current.create({ kind: 'shorter', start: 0, end: 3, quote: 'one' }))
+  expect(hook.result.current.canUndo).toBe(true)
+  await act(async () => hook.result.current.reopen('m1'))
+  expect(store.reopen).toHaveBeenCalledWith('m1')
+  expect(hook.result.current.canUndo).toBe(false)
 })

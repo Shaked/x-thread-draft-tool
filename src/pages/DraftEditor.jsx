@@ -42,6 +42,7 @@ import { useXEnabled } from '../components/LoginPage'
 import { getUnlocked, subscribe as onKeyChange } from '../utils/privateKeySession'
 import { isLockedDraft, LockedDraftContext, openLockedDraft, sealChanges } from '../utils/lockedDrafts'
 import { forgetOpenedImages } from '../utils/lockedImages'
+import { forgetUploads } from '../utils/imageFiles'
 import { screenStateOf } from '../utils/editorScreen'
 import { restoreSwapText } from '../utils/restoreText'
 import { isTweetUrl } from '../../server/tweet-url.js'
@@ -263,8 +264,9 @@ function DraftEditorBody({ user }) {
   useEffect(() => {
     loadCurrentDraft()
   }, [id, user])
-  // The opened image files of a locked draft (#398) are freed when the editor closes.
+  // The opened image files of a locked draft (#398) and files waiting for a retry are freed when the editor closes.
   useEffect(() => forgetOpenedImages, [])
+  useEffect(() => forgetUploads, [id])
 
   // A locked draft opens once the key is unlocked (now or later, from the unlock screen). A value that does not open shows
   // an error: the editor never shows ciphertext or half a draft.

@@ -296,7 +296,7 @@ test('narrow touch screen keeps actions and the next line still across check, un
   const words = post(page, 2).locator('.marked-text')
   const original = await position(words)
   const choices = first.getByRole('group', { name: 'Ask AI about post 1' })
-  await expect(choices.getByRole('button')).toHaveCount(4)
+  await expect(choices.getByRole('button')).toHaveCount(5)
   for (const choice of await choices.getByRole('button').all()) {
     const bounds = await box(choice)
     expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44)

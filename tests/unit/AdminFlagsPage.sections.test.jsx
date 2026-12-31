@@ -18,7 +18,7 @@ const expected = [
   ['header', 'Top bar', 'Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.', ['Menu on the right', 'Menu on the left'], 'column'],
   ['marks', 'Marks', 'Mark mode in the editor: tap words to mark what an AI app should fix.', offOn, 'row'],
   ['mark_brush', 'Mark brush', 'Mark mode: swipe across words to mark them, and remove one word from a mark.', offOn, 'row'],
-  ['mark_media', 'Mark media', 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.', offOn, 'row'],
+  ['mark_media', 'Mark media', 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram. Edit mode: ask the AI for a GIF.', offOn, 'row'],
   ['mark_kinds', 'Markers', 'Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.', offOn, 'row'],
   ['mark_hooks', 'Go in Mark mode', 'Save Grok Bots and send selected marks to one bot. Requires Marks.', offOn, 'row'],
   ['slim_header', 'Slim editor header', 'A shorter top bar in the editor, so more of the thread fits on a phone.', offOn, 'row'],

@@ -266,6 +266,22 @@ curl -s -X POST $BASE/api/drafts/DRAFT_ID/images -H "Authorization: Bearer $TOKE
   -d '{"url":"https://example.com/a.png","post_id":"p1"}'
 ```
 
+### Cleared marks and opening one again
+
+Both need `marks` and `mark_kinds` on (else `403`). They are not open requests: do not act on them unless the owner asks.
+
+```bash
+# The cleared marks of a draft, the last cleared first. limit 1 to 100 (default 20), offset for the next page.
+curl -s "$BASE/api/drafts/DRAFT_ID/marks/history?limit=20" -H "Authorization: Bearer $TOKEN"
+# → { "draft_id", "marks": [{ "id", "closed_as": "resolved|dismissed|unknown", "place": "ok|moved|stale|gone|unknown", "quote", "note", "kind", ... }], "kinds", "total", "more" }
+# Open one again at its old place. 409 {"code":"place_needed"} when what it was on changed or was not recorded.
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/MARK_ID/reopen -H "Authorization: Bearer $TOKEN"
+# Or at a new place of the same kind: words, {"post_id","image"}, {"post_id","embed"} or {"post_id"}
+curl -s -X POST $BASE/api/drafts/DRAFT_ID/marks/MARK_ID/reopen -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"post_id":"p1","start":6,"end":11,"quote":"brave"}'
+```
+
+`quote` is there only while the words, the image or the embedded post are still in the post: the history does not keep them.
+
 ### Sending selected marks
 
 [Go and bot settings](../features/draft-marks.md#send-marks-to-a-grok-bot) require a browser session. Personal tokens, MCP and view-as sessions cannot access bot credentials, delivery status or sending. A routine reads the draft through its existing MCP connection. Apply only the explicitly selected IDs when a subset is provided.

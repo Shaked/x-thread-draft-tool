@@ -34,6 +34,7 @@ const BAD_REQUEST = { description: 'Invalid input', content: errorContent() }
 const ALLOW_LONG_PARAM = { type: 'boolean', description: 'Send true only after the user agreed to keep a post over 280 characters as X counts them (X shows Show more; posting it needs Premium). Default false: such a post is refused with 400. The browser editor needs no opt-in on POST /drafts and PATCH /drafts/{id}.' }
 const BEARER = [{ bearerAuth: [] }, { cookieAuth: [] }]
 const MARKS_OFF_RESPONSE = { description: 'Marks are not turned on for this account (code marks_off), or the caller is viewing as another user.', content: errorContent() }
+const HISTORY_OFF_RESPONSE = { description: 'Marks (code marks_off) or markers (code mark_kinds_off) are not turned on for this account, or the caller is viewing as another user.', content: errorContent() }
 const MARK_CONFLICT = { description: 'The draft is locked (code locked) or published; the post text changed and no longer holds the quote (code stale_text); the post no longer holds the image, or has a missing or changed embed (code stale_media); the request ID was used for another mark (code request_conflict); or the draft already has 100 marks (code too_many).', content: errorContent() }
 const MARK_TARGET = { type: 'string', enum: MARK_TARGETS, description: 'What the mark is on: text (words of the post, the default), image (one image of the post), embed (its embedded post) or post (the whole post, a request such as add_image or diagram). Each kind is for some targets: hebrew, voice, shorter and clearer for text; remove for image and embed; add_image, add_gif, add_embed, find_mine and post_length for post; diagram for post and image; note for all.' }
 const MARK_OPTIONS = { type: ['object', 'null'], description: 'Only for kind diagram: { language: post | he | en, direction: reading | rtl | ltr | ttb }. Missing values take post and reading. null for every other kind.', properties: { language: { type: 'string', enum: DIAGRAM_LANGUAGES.map((one) => one.id) }, direction: { type: 'string', enum: DIAGRAM_DIRECTIONS.map((one) => one.id) } } }
@@ -258,6 +259,26 @@ export const OPENAPI = {
           version: { type: 'integer', minimum: 1, description: 'Goes up by one on every write. Send it as the If-Match entity tag on a write.' },
           post_count: { type: 'integer', minimum: 0, description: 'Present on GET /drafts/:id: the number of posts.' },
           locked: { type: 'boolean', description: 'A locked draft (#394): the browser gets a sealed title and LockedPost posts; any other caller gets only { id, locked, message, version, times, post_count, posts: [{ id, index, x_length, image_count }] }.' }
+        }
+      },
+      ClosedMark: {
+        type: 'object',
+        description: 'A cleared mark, as the history keeps it. The words it was on are not kept: quote is filled only while they are still in the post.',
+        properties: {
+          id: { type: 'string', format: 'uuid' },
+          closed_as: { type: 'string', enum: ['resolved', 'dismissed', 'unknown'], description: 'resolved: an edit handled it. dismissed: the owner removed it. unknown: not recorded.' },
+          post_id: { type: ['string', 'null'] },
+          post_index: { type: ['integer', 'null'], minimum: 1 },
+          target: MARK_TARGET,
+          kind: MARK_KIND,
+          marker: MARKER,
+          note: { type: 'string', maxLength: 1000 },
+          options: MARK_OPTIONS,
+          place: { type: 'string', enum: ['ok', 'moved', 'stale', 'gone', 'unknown'], description: 'Where the mark would be now. ok or moved: it can be reopened there. stale: what it was on changed. gone: the post is not in the draft. unknown: the place was not recorded.' },
+          quote: { type: ['string', 'null'], description: 'What the mark was on, when it is still there.' },
+          image_index: { type: ['integer', 'null'], minimum: 1 },
+          created_at: { type: 'string', format: 'date-time' },
+          closed_at: { type: 'string', format: 'date-time' }
         }
       },
       Mark: {
@@ -794,6 +815,37 @@ export const OPENAPI = {
           403: MARKS_OFF_RESPONSE,
           404: { description: 'Draft not found, the post of a new range is not in the draft, or the mark was already cleared ("This mark was already cleared.").', content: errorContent() },
           409: MARK_CONFLICT
+        }
+      }
+    },
+    '/drafts/{id}/marks/history': {
+      get: {
+        summary: 'The cleared marks of a draft (owner only), the last cleared first: what each one asked for, how it was closed and whether its place is still there. These are not open requests. Marks the editor removed itself are left out. Needs marks and mark_kinds on for the account.',
+        security: BEARER,
+        parameters: [ID, { name: 'limit', in: 'query', required: false, description: 'How many marks to list. Default 20.', schema: { type: 'integer', minimum: 1, maximum: 100 } }, { name: 'offset', in: 'query', required: false, description: 'How many of the last cleared marks to skip. Default 0.', schema: { type: 'integer', minimum: 0 } }],
+        responses: {
+          ...json({ type: 'object', properties: { draft_id: { type: 'string', format: 'uuid' }, marks: { type: 'array', items: { $ref: '#/components/schemas/ClosedMark' } }, kinds: { type: 'object', description: 'For each kind present: { label, label_he, en, he }.' }, total: { type: 'integer', minimum: 0 }, more: { type: 'boolean' } } }),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: HISTORY_OFF_RESPONSE,
+          404: NOT_FOUND,
+          409: { description: 'The draft is locked (code locked).', content: errorContent() }
+        }
+      }
+    },
+    '/drafts/{id}/marks/{markId}/reopen': {
+      post: {
+        summary: 'Open a cleared mark again (owner only), with the same id, kind, note and options. Without a body it goes back to its old place, if that is still there; else the answer is 409 place_needed. With a body it goes to the place you send. A mark that is already open comes back as it is.',
+        security: BEARER,
+        parameters: [ID, { name: 'markId', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+        requestBody: { required: false, content: { 'application/json': { schema: { type: 'object', description: 'A new place of the same target: post_id, with start, end and quote for words, image for an image, or embed for the embedded post.', properties: { post_id: { type: 'string', minLength: 1, maxLength: 200 }, start: { type: 'integer', minimum: 0 }, end: { type: 'integer' }, quote: { type: 'string', minLength: 1, maxLength: 1000 }, image: { type: 'string', minLength: 1, maxLength: 1000 }, embed: { type: 'string', minLength: 1, maxLength: 1000 } } } } } },
+        responses: {
+          ...json({ type: 'object', properties: { mark: { $ref: '#/components/schemas/Mark' } } }),
+          400: BAD_REQUEST,
+          401: UNAUTHORIZED,
+          403: HISTORY_OFF_RESPONSE,
+          404: { description: 'Draft not found, the new post is not in the draft, or the mark is not in the history of this draft.', content: errorContent() },
+          409: { description: `What the mark was on changed or was not recorded (code place_needed): send a new place. ${MARK_CONFLICT.description}`, content: errorContent() }
         }
       }
     },

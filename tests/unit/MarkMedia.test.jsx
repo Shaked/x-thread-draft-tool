@@ -68,6 +68,7 @@ async function show(marks = [], props = {}) {
   saved = [...marks]
   render(<ToastProvider><Screen {...props} /></ToastProvider>)
   await waitFor(() => expect(marksApi.list).toHaveBeenCalled())
+  await act(async () => {}) // the marks of that answer are on the screen
 }
 const button = (name) => screen.getByRole('button', { name })
 const click = (name) => fireEvent.click(button(name))
@@ -154,6 +155,8 @@ describe('inline marking', () => {
     await waitFor(() => expect(saved.map((mark) => mark.kind)).toEqual(['add_gif', 'add_image']))
     click('Add a GIF on post 2')
     await waitFor(() => expect(saved.map((mark) => mark.kind)).toEqual(['add_image']))
+    click('Add a GIF on post 1')
+    expect(screen.getAllByText('X shows a GIF only when it is alone in a post.')).toHaveLength(1)
   })
 
   it('lets AI choose the steps and defaults, limiting language and direction to that request', async () => {

@@ -41,6 +41,8 @@ const CASES = {
   'POST /drafts/:id/lock': { body: { title: null, posts: [], titles: [], versions: [] } },
   'POST /drafts/:id/unlock': { body: { title: 'hacked', posts: [], titles: [], versions: [] } },
   'GET /drafts/:id/marks': {},
+  'GET /drafts/:id/marks/history': {},
+  'POST /drafts/:id/marks/:markId/reopen': { body: { post_id: POST_ID, start: 0, end: 5, quote: 'hello' } },
   'GET /drafts/:id/marks/deliveries': {},
   'POST /drafts/:id/marks/go': { body: {
     bot_hook_id: crypto.randomUUID(), request_id: crypto.randomUUID(), version: 1, marks_etag: '"1.test"',

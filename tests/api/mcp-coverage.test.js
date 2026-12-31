@@ -35,6 +35,8 @@ const EXCLUDED = {
   'POST /drafts/:id/unlock': '#400: no tool: unlocking needs the user\'s key, which only the browser has',
   'POST /drafts/:id/marks': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
   'PATCH /drafts/:id/marks/:markId': 'docs/plans/draft-marks.md section 6: the user adds marks in the browser; an AI app fixes and clears them',
+  'GET /drafts/:id/marks/history': '#1170: the owner reviews cleared marks in the browser; an AI app works from the open marks only',
+  'POST /drafts/:id/marks/:markId/reopen': '#1170: only the owner decides that a request is open again, in the browser',
   '/bot-hooks': 'Only the writer can list and save bot credentials in a browser session',
   '/bot-hooks/:hookId': 'Only the writer can edit or delete a saved bot in the browser',
   'POST /drafts/:id/marks/go': 'Only the writer may trigger a routine in the browser',

@@ -11,6 +11,6 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/1193
 
 ## Technical details
 
-Implements #1169 Task 1 and the upload half of Task 2. `ImageUpload.jsx`, `useImageFiles.js` and `src/utils/imageFiles.js` serve both modes; `ImageThumbs.jsx` replaces the dots of the carousel. `compressImage` returns a GIF unchanged. The client now checks 4 MB after the resize, which is the server's limit, instead of 5 MB before it, so a large phone photo works. No API change.
+Implements #1169 Task 1 and the upload half of Task 2. `ImageUpload.jsx`, `useImageFiles.js` and `src/utils/imageFiles.js` serve both modes; `ImageThumbs.jsx` replaces the dots of the carousel. `compressImage` returns a GIF unchanged. The client now checks 4 MB after the resize, which is the server's limit, instead of 5 MB before it, so a large phone photo works; the upload link page does the same. A Go waits for a running upload. No API change.
 
 Screens: /draft/sample

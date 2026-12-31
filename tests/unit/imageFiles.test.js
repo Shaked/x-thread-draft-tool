@@ -28,8 +28,13 @@ describe('files chosen for a post', () => {
     expect(planOf([], [gif, file('2')]).notes).toEqual([GIF])
     expect(planOf(['a.png'], [gif]).notes).toEqual([GIF])
     expect(planOf(['https://x.test/a-1b.gif?v=1'], [file('2')]).notes).toEqual([GIF])
+    expect(planOf(['/f/1.sealed'], [file('2')], { gifs: ['/f/1.sealed'] }).notes).toEqual([GIF])
     expect(planOf(['a.gif'], [file('2')], { replace: { url: 'a.gif', index: 0 } })).toMatchObject({ notes: [] })
     expect(planOf(['a', 'b', 'c', 'd'], [file('2')], { replace: { url: 'a', index: 0 } }).notes).toEqual([])
+  })
+
+  it('asks for room when the image to replace has left a full post', () => {
+    expect(planOf(['b', 'c', 'd', 'e'], [file('1')], { replace: { url: 'a', index: 0 } })).toEqual({ kept: [], notes: ['This post already has 4 images, the most X allows.'] })
   })
 
   it('replaces the chosen one of two equal images, and finds an image that moved', () => {

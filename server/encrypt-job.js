@@ -684,8 +684,8 @@ async function restore(db, options, report) {
 // draft_marks.quote and draft_marks.note: sealed on write by server/routes/marks.js; the job does not seal old plain marks, which are short-lived.
 // draft_marks.target and draft_marks.options (#1147) are app words: what the mark is on and a diagram's language and direction.
 // writing_rules.body and draft_rule_verdicts.body (#1053): sealed on write too, and like marks not touched by the job.
-// custom_mark_kinds.body and mark_history.note (#1148): sealed on write (a history note is the mark's note as it was stored).
-const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note', 'writing_rules.body', 'draft_rule_verdicts.body', 'custom_mark_kinds.body', 'mark_history.note', 'bot_hooks.sender_key'])
+// custom_mark_kinds.body and mark_history.note (#1148): sealed on write (a history note is the mark's note as it was stored; quote_check is a digest).
+const SEALED_COLUMNS = new Set(['drafts.title', 'drafts.posts', 'draft_revisions.title', 'draft_post_versions.body', 'draft_marks.quote', 'draft_marks.note', 'writing_rules.body', 'draft_rule_verdicts.body', 'custom_mark_kinds.body', 'mark_history.note', 'mark_history.quote_check', 'bot_hooks.sender_key'])
 // Columns that hold text a person typed (not draft text) and are stored plain. A follow-up task decides what to seal.
 const USER_TEXT_COLUMNS = new Set(['drafts.last_label', 'draft_revisions.label', 'drafts.last_actor_name', 'draft_revisions.actor_name', 'api_tokens.name', 'oauth_clients.client_name', 'users.name', 'bot_hooks.label', 'mark_hook_deliveries.bot_label'])
 // Text an admin wrote about an account or an action (not text of the account's owner).

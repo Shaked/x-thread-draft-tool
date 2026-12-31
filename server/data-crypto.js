@@ -12,7 +12,7 @@ const dec = new TextDecoder('utf-8', { ignoreBOM: true })
 export const SEALED_RE = /^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$/
 /** The same pattern for Postgres (the collision scan and the keep-unchanged function use it). */
 const SEALED_SQL_RE = '^xenc1:[1-9][0-9]{0,5}:[A-Za-z0-9_-]{22}:[A-Za-z0-9_-]{38,}$'
-const FIELDS = ['title', 'text', 'embeddedTweet', 'markQuote', 'markNote', 'ruleBody', 'ruleVerdict', 'markKind', 'botSenderKey']
+const FIELDS = ['title', 'text', 'embeddedTweet', 'markQuote', 'markNote', 'markCheck', 'ruleBody', 'ruleVerdict', 'markKind', 'botSenderKey']
 
 /** What a field belongs to, for error texts: a writing rule and a marker have no draft. */
 export const ownerOf = (field) => (field === 'ruleBody' ? 'rule' : field === 'markKind' ? 'marker' : field === 'botSenderKey' ? 'bot hook' : 'draft')

@@ -46,7 +46,7 @@ const SECTIONS = [
   { name: 'header', title: 'Top bar', options: HEADERS, description: 'Where the menu button sits on signed-in pages. The audience says who gets the choice; everyone else has the menu on the right.' },
   { name: 'marks', title: 'Marks', options: OFF_ON, description: 'Mark mode in the editor: tap words to mark what an AI app should fix.' },
   { name: 'mark_brush', title: 'Mark brush', options: OFF_ON, description: 'Mark mode: swipe across words to mark them, and remove one word from a mark.' },
-  { name: 'mark_media', title: 'Mark media', options: OFF_ON, description: 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram.' },
+  { name: 'mark_media', title: 'Mark media', options: OFF_ON, description: 'Mark mode: mark images and embedded posts, and ask the AI for media or a diagram. Edit mode: ask the AI for a GIF.' },
   { name: 'mark_kinds', title: 'Markers', options: OFF_ON, description: 'Markers of your own next to the fixed mark kinds, and markers suggested from the notes of past marks.' },
   { name: 'mark_hooks', title: 'Go in Mark mode', options: OFF_ON, description: 'Save Grok Bots and send selected marks to one bot. Requires Marks.' },
   { name: 'slim_header', title: 'Slim editor header', options: OFF_ON, description: 'A shorter top bar in the editor, so more of the thread fits on a phone.' },

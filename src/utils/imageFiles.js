@@ -8,12 +8,13 @@ const isGifUrl = (url) => /^data:image\/gif/i.test(url) || /\.gif(?:[?#]|$)/i.te
 
 /**
  * What adding `files` to a post does, before anything is uploaded: `kept` are the files that fit, and `notes` say what the
- * writer must know first (files that do not fit, a GIF next to other images). `replace` is the `{ url }` of the image one file takes the place of.
+ * writer must know first (files that do not fit, a GIF next to other images). `gifs` are the GIFs whose address does not say so. `replace` is the `{ url }` of the image one file takes the place of; when it has left the post, the file needs room like any other.
  */
-export function planOf(images, files, { replace = null, sending = 0 } = {}) {
+export function planOf(images, files, { replace = null, sending = 0, gifs = [] } = {}) {
   const urls = images.map(imageUrlOf)
-  const others = replace ? urls.filter((url) => url !== replace.url) : urls
-  const free = replace ? 1 : Math.max(0, MAX_IMAGES - urls.length - sending)
+  const swap = Boolean(replace) && urls.includes(replace.url)
+  const others = swap ? urls.filter((url) => url !== replace.url) : urls
+  const free = swap ? 1 : Math.max(0, MAX_IMAGES - urls.length - sending)
   const kept = files.slice(0, free)
   const notes = []
   if (files.length > free) {
@@ -21,7 +22,7 @@ export function planOf(images, files, { replace = null, sending = 0 } = {}) {
       ? `This post already has ${MAX_IMAGES} images, the most X allows.`
       : `This post has room for ${free} more ${free === 1 ? 'image' : 'images'}. You chose ${files.length}.`)
   }
-  const gif = kept.some((file) => file.type === 'image/gif') || others.some((url) => isGifUrl(String(url)))
+  const gif = kept.some((file) => file.type === 'image/gif') || others.some((url) => gifs.includes(url) || isGifUrl(String(url)))
   if (kept.length > 0 && gif && kept.length + others.length > 1) notes.push('X shows a GIF only when it is alone in a post, with no other image.')
   return { kept, notes }
 }
@@ -33,9 +34,19 @@ export function replaceImage(images, target, image) {
 }
 
 // Uploads of each post on this page, outside React: switching between Edit and Mark mode keeps an upload that runs and a file that failed.
-const EMPTY = { sending: 0, fetching: false, failed: [], ask: null, error: null }
+const EMPTY = { checking: 0, sending: 0, fetching: false, failed: [], ask: null, error: null }
 const uploads = new Map()
 const listeners = new Set()
+
+let session = 0
+
+/** Which editor is open: an upload that ends after `forgetUploads` changes nothing. */
+export const uploadSession = () => session
+/** Drops the files and messages of the editor that closes. */
+export function forgetUploads() {
+  session += 1
+  uploads.clear()
+}
 
 export const uploadsOf = (key) => uploads.get(key) ?? EMPTY
 export function setUploads(key, update) {

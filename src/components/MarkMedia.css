@@ -221,20 +221,15 @@
 
 @container marked-post (width < 27rem) {
   .mark-media__choices {
-    gap: var(--space-1);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .mark-media__choices .mark-media__action {
     padding-inline: 0;
-    font-size: var(--font-size-xs);
   }
 }
 
 @media (width < 360px) {
-  .mark-media__choices {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .mark-media__actions .mark-media__action > .ui-icon,
   .mark-media__title .mark-media__action > .ui-icon,
   .mark-media__review .ui-button .ui-icon {

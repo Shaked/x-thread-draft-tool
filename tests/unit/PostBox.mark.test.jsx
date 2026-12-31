@@ -61,6 +61,24 @@ describe('Mark text button', () => {
     expect(screen.queryByRole('button', { name: /Mark text/ })).toBeNull()
   })
 
+  it('asks for a GIF from the toolbar with Mark media on, and takes it back on a second press', () => {
+    const media = { add: vi.fn(), clear: vi.fn() }
+    const store = { enabled: true, openNew: vi.fn(), media, markerMode: { media: true } }
+    const gif = () => screen.queryByRole('button', { name: 'Ask AI for a GIF on post 1' })
+    withStore(store)
+    fireEvent.click(gif())
+    expect(media.add).toHaveBeenCalledWith({ post_id: 'p1', target: 'post', quote: '' }, 'add_gif')
+    cleanup()
+    const mark = { id: 'm1', post_id: 'p1', target: 'post', kind: 'add_gif', status: 'ok' }
+    withStore({ ...store, marks: [mark] })
+    expect(gif()).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(gif())
+    expect(media.clear).toHaveBeenCalledWith(mark)
+    cleanup()
+    withStore({ ...store, markerMode: { media: false } })
+    expect(gif()).toBeNull()
+  })
+
   it('is hidden outside a marks provider', () => {
     render(
       <MemoryRouter>
