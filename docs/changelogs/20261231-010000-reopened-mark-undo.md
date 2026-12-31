@@ -12,4 +12,4 @@ Link: https://github.com/Shaked/x-thread-draft-tool/pull/1194
 
 Implements #1170 Task 1, from the review of #1192. `useMarkUndo` wraps `reopen` and forgets the last action, as it does for `update` and `remove`.
 
-Screens: none
+Screens: /draft/sample mark mode

@@ -68,6 +68,7 @@ async function show(marks = [], props = {}) {
   saved = [...marks]
   render(<ToastProvider><Screen {...props} /></ToastProvider>)
   await waitFor(() => expect(marksApi.list).toHaveBeenCalled())
+  await act(async () => {}) // the marks of that answer are on the screen
 }
 const button = (name) => screen.getByRole('button', { name })
 const click = (name) => fireEvent.click(button(name))
