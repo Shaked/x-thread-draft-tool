@@ -39,7 +39,7 @@ export default function useImageFiles({ images, postId, onAdd, onReplace, off })
 
   const send = async (files, { replace = null, method = 'file', retry = null } = {}) => {
     const opened = uploadSession()
-    set((now) => ({ ask: null, error: null, sending: now.sending + files.length, failed: now.failed.filter((one) => one.id !== retry) }))
+    set((now) => ({ ask: null, sending: now.sending + files.length, failed: now.failed.filter((one) => one.id !== retry) }))
     beginUpload()
     const results = await Promise.allSettled(files.map(upload))
     const added = results.filter((one) => one.status === 'fulfilled').map(({ value }) => ({ url: value, uploadMethod: method }))
@@ -54,17 +54,39 @@ export default function useImageFiles({ images, postId, onAdd, onReplace, off })
     set((now) => ({ sending: now.sending - files.length, failed: [...now.failed, ...failed] }))
   }
 
+  // Opening sealed files takes a moment on a phone, so it counts as an upload.
+  const gifsOfLocked = async () => {
+    const opened = uploadSession()
+    beginUpload()
+    set((now) => ({ checking: now.checking + 1 }))
+    const gifs = await sealedGifs(lockedDraftId, postId, images.map(imageUrlOf))
+    endUpload()
+    if (opened === uploadSession()) set((now) => ({ checking: now.checking - 1 }))
+    return gifs
+  }
+
   const start = async (files, options = {}) => {
     if (off) return
     if (uploadsOf(key).ask) return set(() => ({ error: ANSWER_FIRST }))
     const pictures = Array.from(files).filter((file) => file.type.startsWith('image/'))
     set(() => ({ error: pictures.length < files.length ? 'Only image files are allowed' : null }))
     if (pictures.length === 0) return
-    const gifs = lockedDraftId ? await sealedGifs(lockedDraftId, postId, images.map(imageUrlOf)) : []
+    const opened = uploadSession()
+    const gifs = lockedDraftId ? await gifsOfLocked() : []
+    if (opened !== uploadSession()) return
     if (options.retry && !uploadsOf(key).failed.some((one) => one.id === options.retry)) return
     const { kept, notes } = planOf(images, pictures, { ...options, gifs, sending: running() })
     if (notes.length > 0) return set(() => ({ ask: { files: kept, notes, options, all: kept.length === pictures.length } }))
     return send(kept, options)
+  }
+
+  // Another image may have arrived while the question was open.
+  const confirm = () => {
+    const { files, options } = state.ask
+    const { kept, notes } = planOf(images, files, { ...options, sending: running() })
+    set((now) => ({ error: now.error === ANSWER_FIRST ? null : now.error }))
+    if (kept.length < files.length) return set(() => ({ ask: { files: kept, notes, options, all: false } }))
+    return send(files, options)
   }
 
   const discard = (row) => set((now) => ({ failed: now.failed.filter((one) => one.id !== row.id) }))
@@ -96,9 +118,9 @@ export default function useImageFiles({ images, postId, onAdd, onReplace, off })
 
   return {
     ...state,
-    busy: state.sending > 0 || state.fetching,
+    busy: state.checking > 0 || state.sending > 0 || state.fetching,
     start,
-    confirm: () => send(state.ask.files, state.ask.options),
+    confirm,
     cancel: () => set(() => ({ ask: null, error: null })),
     // The row stays until the file is really sent: a question about the limit may still be cancelled.
     retry: (row) => start([row.file], { replace: row.replace, method: row.method, retry: row.id }),

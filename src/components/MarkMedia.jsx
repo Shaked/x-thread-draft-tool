@@ -159,7 +159,7 @@ function Images({ images, postId, number, own, children }) {
         <img className="mark-media__preview" src={imageSrcOf(url)} alt={`Image ${index + 1} of post ${number}`} loading="lazy" decoding="async" />
         {own && (
           <div className="image-carousel-remove">
-            <IconButton icon="replace" label={`Replace ${name} with my file`} onClick={() => own.replace({ url, index })} />
+            <IconButton icon="image" label={`Replace ${name} with my file`} onClick={() => own.replace({ url, index })} />
             <IconButton icon="trash" variant="danger" label={`Take ${name} out now`} onClick={() => own.remove({ url, index })} />
           </div>
         )}

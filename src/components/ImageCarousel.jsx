@@ -30,7 +30,7 @@ export default function ImageCarousel({ images, imageIndex, readOnly, copied, on
         )}
 
         <div className="image-carousel-remove">
-          {!readOnly && <IconButton icon="replace" label="Replace image" onClick={onReplaceCurrent} />}
+          {!readOnly && <IconButton icon="image" label="Replace image" onClick={onReplaceCurrent} />}
           {sealed ? (
             <IconButton icon="export" label="Download image" disabled={!opened.blob} onClick={() => downloadImage(opened.blob, `image-${imageIndex + 1}`)} />
           ) : (

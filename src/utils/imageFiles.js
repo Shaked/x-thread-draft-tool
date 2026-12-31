@@ -34,7 +34,7 @@ export function replaceImage(images, target, image) {
 }
 
 // Uploads of each post on this page, outside React: switching between Edit and Mark mode keeps an upload that runs and a file that failed.
-const EMPTY = { sending: 0, fetching: false, failed: [], ask: null, error: null }
+const EMPTY = { checking: 0, sending: 0, fetching: false, failed: [], ask: null, error: null }
 const uploads = new Map()
 const listeners = new Set()
 

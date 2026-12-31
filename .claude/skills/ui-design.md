@@ -106,7 +106,7 @@ Apply [DESIGN.md](../../DESIGN.md) with the shared [UI components](../../docs/ar
 
 ## Buttons: icon, icon + text, or text
 Pick the form by the control's job, not by the space left over.
-1. Icon only (IconButton): a tool pressed often that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is a known one: copy, duplicate, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus, sync, replace (another file in the place of this one). Per-row actions in a list (Duplicate draft, Delete draft, Revoke token) are icon only with a label. `duplicate` copies a draft; `copy` copies text.
+1. Icon only (IconButton): a tool pressed often that repeats on the screen or sits in a toolbar, a row, a card header or over media, AND whose icon is a known one: copy, duplicate, trash, close, menu, history, share, export, emoji, image, link, drag, prev, next, more, plus, sync. Per-row actions in a list (Duplicate draft, Delete draft, Revoke token) are icon only with a label. `duplicate` copies a draft; `copy` copies text.
 2. Icon + text (Button with icon): page-level actions in the header from 768 px, and the one primary action.
 3. Text only (Button): an action that happens once on the screen and has no known icon, every button in a dialog, banner or empty state, and a destructive action that cannot be undone (Delete user). A retry or reload button in a banner is text plus the `sync` icon.
 4. Never a text button on top of a picture: over media use IconButton only.

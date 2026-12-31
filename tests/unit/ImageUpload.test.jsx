@@ -7,6 +7,7 @@ import ImageUpload from '../../src/components/ImageUpload.jsx'
 import { LockedDraftContext } from '../../src/utils/lockedDrafts'
 import { sealedGifs, uploadSealedImage } from '../../src/utils/lockedImages'
 import { forgetUploads } from '../../src/utils/imageFiles'
+import { uploadsPending } from '../../src/utils/pendingUploads'
 import { uploadImage, uploadImageFromUrl } from '../../src/utils/images'
 
 vi.mock('../../src/utils/images', async (original) => ({ ...(await original()), uploadImage: vi.fn(), uploadImageFromUrl: vi.fn() }))
@@ -92,4 +93,35 @@ it('forgets messages and files when the editor closes, also of an upload that en
   render(view(['a']))
   expect(screen.queryByText('Uploading…')).toBeNull()
   expect(screen.queryByText(/No connection/)).toBeNull()
+})
+
+it('says so when one of the files is not an image, and adds the others', async () => {
+  uploadImage.mockResolvedValue('/f/ok.png')
+  render(view(['a']))
+  act(() => { upload.current.addFiles([png, new File(['x'], 'IMG_1.HEIC')]) })
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
+  expect(screen.getByText('Only image files are allowed')).toBeTruthy()
+})
+
+it('asks again when another image took the last place before the answer', async () => {
+  const { rerender } = render(view(['a', 'b', 'c']))
+  act(() => { upload.current.addFiles([png, new File(['x'], 'two.png', { type: 'image/png' })]) })
+  await screen.findByText(/room for 1 more/)
+  rerender(view(['a', 'b', 'c', 'd']))
+  click('Add the first one')
+  await screen.findByText(/already has 4 images/)
+  expect(uploadImage).not.toHaveBeenCalled()
+})
+
+it('is busy while it opens the images of a locked draft', async () => {
+  let open
+  sealedGifs.mockReturnValue(new Promise((resolve) => { open = resolve }))
+  uploadSealedImage.mockResolvedValue('/f/2.sealed')
+  render(view(['/f/1.sealed'], 'd1'))
+  act(() => { upload.current.addFiles([png]) })
+  expect(screen.getByText('Uploading…')).toBeTruthy()
+  expect(uploadsPending()).toBe(true)
+  await act(async () => open([]))
+  await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
+  expect(uploadsPending()).toBe(false)
 })
