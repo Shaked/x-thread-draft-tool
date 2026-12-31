@@ -1,0 +1,53 @@
+.mark-history {
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.mark-history__row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+  border-block-start: var(--border-width) solid var(--color-border-soft);
+}
+
+.mark-history__row > .ui-button,
+.mark-history__place {
+  margin-block-start: var(--space-2);
+}
+
+.mark-history__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+}
+
+.mark-history__place {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  inline-size: 100%;
+}
+
+.mark-history__place > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.mark-history__words {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.mark-history__soft {
+  color: var(--color-text-soft);
+  font-size: var(--font-size-sm);
+}
+
+.mark-history__place > .ui-button {
+  align-self: flex-end;
+}

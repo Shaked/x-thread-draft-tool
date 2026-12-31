@@ -39,8 +39,10 @@ export function MarksProvider({ draftId, markerMode, enabled, posts, flush, toas
   const openNew = (fresh) => setDialog((open) => ({ fresh, seq: (open?.seq ?? 0) + 1 }))
   if (!enabled && dialog) setDialog(null)
   const [panel, setPanel] = useState(null)
+  const [placing, setPlacing] = useState(null)
   if (panel && !markerMode?.markMode) setPanel(null)
-  const store = useMarkUndo({ ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify, panel, setPanel }, draftId, enabled)
+  if (placing && !(enabled && markerMode?.markMode)) setPlacing(null)
+  const store = useMarkUndo({ ...marks, ...requests, enabled, markerMode, flush, openMark, openNew, notify, panel, setPanel, placing, setPlacing, posts, draftId }, draftId, enabled)
   const go = useMarkGo({ ...goOptions, draftId, active: markerMode?.markMode, store, dialog })
   return createElement(
     MarksContext.Provider,

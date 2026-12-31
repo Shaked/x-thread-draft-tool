@@ -320,7 +320,18 @@ export const marksApi = {
     return data.split_mark ? { ...data.mark, split_mark: data.split_mark } : data.mark
   },
 
-  /** Clears marks by id (1 to 100). `as` says why: dismissed or cleanup. Answers `{ cleared, not_found, open }`. */
+  /** The cleared marks of a draft, the last cleared first, 20 from `offset`. Answers `{ marks, total, more }`. */
+  history(id, offset = 0) {
+    return request(`/drafts/${encodeURIComponent(id)}/marks/history?offset=${offset}`)
+  },
+
+  /** Opens a cleared mark again, at its old place or at `place`. Answers the mark. */
+  async reopen(id, markId, place) {
+    const data = await request(`/drafts/${encodeURIComponent(id)}/marks/${encodeURIComponent(markId)}/reopen`, { method: 'POST', body: place ?? {} })
+    return data.mark
+  },
+
+  /** Clears marks by id (1 to 100). `as` says why: dismissed or cleanup. Answers `{ cleared, not_found, changed?, open }`. */
   resolve(id, ids, as) {
     return request(`/drafts/${encodeURIComponent(id)}/marks/resolve`, { method: 'POST', body: { ids, as } })
   },

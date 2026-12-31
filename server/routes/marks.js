@@ -7,6 +7,7 @@ import { canonicalId, openDraft, readValues, sealerFor } from '../data-keys.js'
 import { seal } from '../data-crypto.js'
 import { flagJoin, flagValueSql } from '../admin/flag-sql.js'
 import { DIAGRAM_DEFAULTS, DIAGRAM_DIRECTIONS, DIAGRAM_LANGUAGES, MARK_TARGETS, isCustomKind, kindsFor, markKindOf } from '../../src/utils/markKinds.js'
+import { keepPlaces } from '../mark-history.js'
 import { checkMarkerKind, markersOf } from './mark-kinds.js'
 import { wordsOf } from '../../src/utils/markWords.js'
 import { withoutWord } from '../../src/utils/markStroke.js'
@@ -35,7 +36,7 @@ const MARK_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 
 const MARK_COLUMNS = `id, post_id, target, kind, start_at, end_at, quote, note, options, created_at, updated_at, ${revisionOf('')} as revision`
 
-const FLAG = `(select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = d.user_id) as marks_flag`
+export const FLAG = `(select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = d.user_id) as marks_flag`
 const LOCK_DRAFT = `select d.id, d.title, d.posts, d.locked, d.is_published, ${FLAG} from drafts d where d.id = $1 and d.user_id = $2 for update of d`
 export const MARKS_COLUMNS = `${FLAG},
   coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'post_id', m.post_id, 'target', m.target, 'kind', m.kind,
@@ -54,11 +55,16 @@ const RESOLVE_MARKS = `with owned as (select d.id, d.locked, (select ${flagValue
   kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, post_id, start_at, end_at, options, closed_as)
     select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at, r.post_id,
            case when r.target = 'text' then r.start_at end, case when r.target = 'text' then r.end_at end, r.options, case when $4::text = 'resolved' and r.seen is null then null else $4::text end from removed r, owned o where o.kinds_flag = 'on' and not o.locked
-    on conflict (id) do nothing)
+    on conflict (id) do nothing returning id, target, closed_as)
   select (select count(*)::int from owned) as found,
+         (select jsonb_agg(jsonb_build_object('id', r.id, 'quote', r.quote)) from kept k join removed r on r.id = k.id where k.target <> 'post' and k.closed_as is distinct from 'cleanup') as kept,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
          coalesce((select jsonb_agg(m.id) from draft_marks m join wanted w on w.id = m.id where m.draft_id = $1 and m.user_id = $2 and m.id not in (select id from removed)), '[]'::jsonb) as changed,
          (select count(*)::int from draft_marks m where m.draft_id = $1 and m.user_id = $2) - (select count(*)::int from removed) as open`
+
+// A mark that RESOLVE_MARKS did not clear is changed only if it is still there: another call can clear it while that statement waits for its lock.
+const STILL_OPEN = `select coalesce(jsonb_agg(id) filter (where id = any($3::uuid[])), '[]'::jsonb) as changed, count(*)::int as open
+  from draft_marks where draft_id = $1 and user_id = $2`
 
 const bad = (message) => new HttpError(400, message)
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -127,7 +133,7 @@ function checkedPlace(body, target) {
   return { image: notSealedLooking(body.image) }
 }
 
-function checkedCreate(body) {
+export function checkedCreate(body) {
   checkedBody(body)
   const { post_id: postId } = body
   if (typeof postId !== 'string' || postId.length < 1 || postId.length > MAX_POST_ID) throw bad(`post_id must be a string of 1 to ${MAX_POST_ID} characters`)
@@ -163,18 +169,22 @@ function checkedAgainst(change, target, current) {
   return { kind, options }
 }
 
-async function lockedDraft(q, params, session) {
+export async function lockedDraft(q, params, session) {
   const { rows } = await q(LOCK_DRAFT, [params.id, session.uid])
   const stored = rows[0]
   if (!stored) throw notFound()
   refuseUnlessOn(stored)
-  if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
+  refuseLocked(stored)
   if (stored.is_published) throw new HttpError(409, PUBLISHED_ERROR)
   return stored
 }
 
-function refuseUnlessOn(stored) {
+export function refuseUnlessOn(stored) {
   if (stored.marks_flag !== 'on') throw new HttpError(403, MARKS_OFF, 'marks_off')
+}
+
+export function refuseLocked(stored) {
+  if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
 }
 
 const shown = (mark, marker) => ({
@@ -250,7 +260,7 @@ async function shownWithMarker(session, mark, q, marker) {
   return shown(mark, snapshot)
 }
 
-function kindsOf(marks, markers) {
+export function kindsOf(marks, markers) {
   const kinds = {}
   for (const { kind } of marks) {
     const one = markKindOf(kind)
@@ -274,7 +284,7 @@ async function listMarks({ request, params }) {
   const stored = rows[0]
   if (!stored) throw notFound()
   refuseUnlessOn(stored)
-  if (stored.locked) throw new HttpError(409, LOCKED, 'locked')
+  refuseLocked(stored)
   const tag = marksTag(stored.version, stored.marks, stored.markers_at)
   if (matchesTag(request, tag)) return new Response(null, { status: 304, headers: { etag: tag, 'cache-control': 'no-store' } })
   const draft = await openDraft(session, stored)
@@ -311,6 +321,13 @@ function samePlace(draft, prior, mark) {
   return wanted.status !== 'stale' && wanted.start === saved.start && wanted.end === saved.end
 }
 
+export async function openMark(q, session, draft, id) {
+  const { rows } = await q(`select ${MARK_COLUMNS} from draft_marks where id = $1 and draft_id = $2 and user_id = $3`, [id, draft.id, session.uid])
+  if (!rows.length) return null
+  const [mark] = marksOf(draft.posts, await openMarks(session, draft.id, [rowMark(rows[0])], q))
+  return shownWithMarker(session, mark, q)
+}
+
 async function claimRequest(q, draftId, requestId) {
   const claim = await q('insert into mark_requests (request_id, draft_id) values ($1, $2) on conflict (request_id) do nothing returning request_id', [requestId, draftId])
   if (!claim.rows.length) throw requestConflict()
@@ -336,14 +353,14 @@ async function requireRoom(q, draftId, count) {
   if (Number(rows[0].mark_count) + count > MAX_MARKS) throw new HttpError(409, TOO_MANY, 'too_many')
 }
 
-async function insertMark(q, session, draft, sealer, id, mark, marker) {
+export async function insertMark(q, session, draft, sealer, id, mark, marker) {
   await requireRoom(q, draft.id, 1)
   const post = postOf(draft, mark.postId)
   const range = mark.target === 'text' ? anchoredRange(post, mark) : { ...NO_RANGE, quote: placeQuote(post, mark) }
   const { rows } = await q(
-    `insert into draft_marks (id, draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb)
+    `insert into draft_marks (id, draft_id, user_id, post_id, target, kind, start_at, end_at, quote, note, options, created_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, coalesce($12::timestamptz, now()))
      on conflict (id) do nothing returning ${MARK_COLUMNS}`,
-    [id, draft.id, session.uid, mark.postId, mark.target, mark.kind, range.start, range.end, await sealedValue(sealer, session, draft.id, id, 'markQuote', range.quote), await sealedValue(sealer, session, draft.id, id, 'markNote', mark.note), jsonOrNull(mark.options)]
+    [id, draft.id, session.uid, mark.postId, mark.target, mark.kind, range.start, range.end, await sealedValue(sealer, session, draft.id, id, 'markQuote', range.quote), await sealedValue(sealer, session, draft.id, id, 'markNote', mark.note), jsonOrNull(mark.options), mark.createdAt ?? null]
   )
   if (!rows.length) throw requestConflict()
   const [made] = marksOf(draft.posts, [{ ...rowMark(rows[0]), quote: range.quote, note: mark.note }])
@@ -491,6 +508,15 @@ function wantedMarks(refs) {
   return [...wanted.values()]
 }
 
+async function rememberPlaces(session, draftId, kept) {
+  try {
+    const quotes = await readValues(session, kept.map((mark) => [mark.quote, where(session, draftId, mark.id, 'markQuote')]))
+    await keepPlaces(session, draftId, kept.map((mark, i) => ({ id: mark.id, quote: quotes[i] })))
+  } catch (error) {
+    console.error('[marks] the place of a cleared mark was not kept', error)
+  }
+}
+
 async function resolveMarks({ request, params }) {
   const session = await ownerSession(request, params)
   const body = checkedBody(await readJson(request))
@@ -500,14 +526,16 @@ async function resolveMarks({ request, params }) {
   const wanted = wantedMarks(body.ids)
   const { rows } = await query(RESOLVE_MARKS, [params.id, session.uid, JSON.stringify(wanted), body.as ?? null])
   if (rows[0].found !== 1) throw notFound()
+  if (rows[0].kept) await rememberPlaces(session, params.id, rows[0].kept)
   const cleared = new Set(rows[0].cleared)
-  const changed = new Set(rows[0].changed)
+  const left = rows[0].changed.length > 0 ? (await query(STILL_OPEN, [params.id, session.uid, rows[0].changed])).rows[0] : rows[0]
+  const changed = new Set(left.changed)
   const ids = wanted.map((one) => one.id)
   return json({
     cleared: ids.filter((id) => cleared.has(id)),
     not_found: ids.filter((id) => !cleared.has(id) && !changed.has(id)),
     ...(changed.size > 0 ? { changed: ids.filter((id) => changed.has(id)) } : {}),
-    open: Number(rows[0].open)
+    open: Number(left.open)
   })
 }
 

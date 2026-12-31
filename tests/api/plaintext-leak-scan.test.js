@@ -366,11 +366,12 @@ describe('plaintext leak scan (issue #384)', () => {
     expect(others.map(([, answer]) => statusOf(answer))).toEqual([200, 200, 404, 200, 403, 403])
     expect(leaksIn(others)).toEqual([])
     const { rows: kinds } = await db.pg.query('select body from custom_mark_kinds where id = $1', [savedKind.slice('custom:'.length)])
-    const { rows: history } = await db.pg.query('select note from mark_history where id = $1', [clearedId])
+    const { rows: history } = await db.pg.query('select note, quote_check from mark_history where id = $1', [clearedId])
     expect(kinds).toHaveLength(1)
     expect(history).toHaveLength(1)
     expect(looksSealed(kinds[0].body)).toBe(true)
     expect(looksSealed(history[0].note)).toBe(true)
+    expect(looksSealed(history[0].quote_check)).toBe(true)
   })
 
   it('the mark is stored sealed and reads back plain to its owner (a control), and no query parameter of the mark calls holds a piece of a marker', async () => {
