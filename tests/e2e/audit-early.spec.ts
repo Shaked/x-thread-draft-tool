@@ -2,6 +2,6 @@
 // different E2E shards (tests/e2e-shards.json), so the slow audit tests are spread over them (#576).
 import { MIGRATED, registerPageAudit } from './ui-audit-cases'
 
-// The split index 15 is shared with ui-audit.spec.ts (MIGRATED.slice(15)). The balance between the E2E shards drifts as pages
-// are added: re-measure the four shards (`E2E_SHARD=n npm run test:e2e -- --project=chromium-first`) and move the number in BOTH files.
-registerPageAudit(MIGRATED.slice(0, 15))
+// The split index 19 is shared with ui-audit.spec.ts (MIGRATED.slice(19)). The balance between the E2E shards drifts as pages
+// are added: re-measure the four shards (`E2E_SHARD=n npm run test:e2e -- --project=chromium-marks --project=chromium-first`) and move the number in BOTH files.
+registerPageAudit(MIGRATED.slice(0, 19))

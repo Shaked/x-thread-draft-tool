@@ -46,11 +46,11 @@ describe('tests workflow: every shard is a check of its own', () => {
     expect(block).toMatch(/XT_TOKEN="\$token" npm run smoke$/m)
   })
 
-  it('runs E2E in four shards, each one with both of its projects', () => {
+  it('runs E2E in four shards, each one with its three projects', () => {
     const shard = jobBlock('e2e-shard')
     expect(shard).toMatch(/^ {6}matrix:\n\s{8}shard: \[1, 2, 3, 4\]$/m)
     expect(shard).toMatch(/^ {10}E2E_SHARD: \$\{\{ matrix\.shard \}\}$/m)
-    expect(shard).toMatch(/npm run test:e2e -- --project=chromium-first$/m)
+    expect(shard).toMatch(/npm run test:e2e -- --project=chromium-marks --project=chromium-first$/m)
     const script = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts['test:e2e']
     expect(script).toBe('playwright test --project=chromium')
   })

@@ -56,7 +56,8 @@ export async function setNamedFlag(name: FlagName, value: 'on' | 'off') {
 export const setFlag = (value: 'on' | 'off') => setNamedFlag('marks', value)
 
 // The flags are global to the local API, so each file that uses them runs in one worker, in order, and the files take turns: one that starts while
-// another runs waits for it. In CI the long ones are in different shards, each with its own API (tests/e2e-shards.json, #576).
+// another runs waits for it. In CI the ones of a shard share one worker, so none waits, and the long ones are in
+// different shards, each with its own API (tests/e2e-shards.json, #576).
 async function takeTurn() {
   mkdirSync('test-results', { recursive: true })
   const start = Date.now()
