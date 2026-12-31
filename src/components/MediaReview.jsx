@@ -17,6 +17,7 @@ const HELP = {
   diagram: 'Steps (optional)',
   find_mine: 'What to look for (optional)',
   add_image: 'Describe the image (optional)',
+  add_gif: 'Describe the GIF (optional)',
   add_embed: 'Which post? (optional)'
 }
 const option = ({ id, label }) => ({ value: id, label })
@@ -24,11 +25,12 @@ const languages = DIAGRAM_LANGUAGES.map(option)
 const directions = DIAGRAM_DIRECTIONS.map(option)
 const staleWords = (mark) => mark.target === 'image' ? 'Image removed' : 'Embed changed'
 
-function hint(marks) {
+function hint(marks, hasImages) {
   const stale = marks.find((mark) => mark.status === 'stale')
   if (stale) return staleWords(stale)
   const requests = marks.filter((mark) => mark.target === 'post').map((mark) => mark.kind)
   const count = (kind) => requests.filter((one) => one === kind).length
+  if (requests.includes('add_gif')) return hasImages || requests.includes('add_image') || requests.includes('diagram') ? 'X shows a GIF only when it is alone in a post.' : 'AI will add a GIF.'
   if (count('find_mine') === 1 && count('add_embed') === 1) return 'AI will find and embed one of my posts.'
   if (requests.includes('diagram') && requests.includes('add_image')) return 'AI will add an image and a diagram.'
   if (requests.includes('diagram')) return 'AI will infer the steps and language.'
@@ -156,12 +158,13 @@ export function RequestRow({ mark, number, selection }) {
 }
 
 export default function MediaReview({ marks, number }) {
-  const { media } = useMarksContext()
+  const { media, posts = [] } = useMarksContext()
   const [expanded, setExpanded] = useState(false)
   const id = useId()
   const count = marks.length
   const open = count > 0 && expanded
   const failed = marks.find((mark) => mark.failed)
+  const hasImages = posts.find((post) => post.id === marks[0]?.post_id)?.images?.length > 0
   const title = `${count} ${count === 1 ? 'request' : 'requests'}`
   const where = number ? ` on post ${number}` : ''
   return (
@@ -170,7 +173,7 @@ export default function MediaReview({ marks, number }) {
         <div className="mark-media__muted" role="status">
           {failed && !open
             ? <Button size="sm" icon="sync" onClick={() => media.retry(failed)}>{failed.clearing ? 'Retry clearing' : 'Retry saving'}</Button>
-            : failed ? 'Changes not saved' : hint(marks)}
+            : failed ? 'Changes not saved' : hint(marks, hasImages)}
         </div>
         <Button size="sm" variant="ghost" icon="rules" expanded={open} controls={id} ariaLabel={`${open ? 'Hide' : 'Review'} ${title}${where}`} disabled={!count} onClick={() => setExpanded(!open)}>
           {title}

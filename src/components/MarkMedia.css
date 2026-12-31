@@ -69,7 +69,7 @@
 .mark-media__choices {
   min-inline-size: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-2);
 }
 
@@ -219,15 +219,17 @@
   gap: var(--space-2);
 }
 
-@media (width < 360px) {
+@container marked-post (width < 27rem) {
   .mark-media__choices {
-    gap: var(--space-1);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .mark-media__choices .mark-media__action {
-    font-size: var(--font-size-xs);
+    padding-inline: 0;
   }
+}
 
+@media (width < 360px) {
   .mark-media__actions .mark-media__action > .ui-icon,
   .mark-media__title .mark-media__action > .ui-icon,
   .mark-media__review .ui-button .ui-icon {

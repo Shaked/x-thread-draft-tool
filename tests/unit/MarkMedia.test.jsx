@@ -146,12 +146,25 @@ describe('inline marking', () => {
     noDialog()
   })
 
+  it('asks for one GIF, takes it back on a second press, and says when X would not show it', async () => {
+    await show()
+    click('Add a GIF on post 2')
+    expect(screen.getByText('AI will add a GIF.')).toBeVisible()
+    click('Add an image on post 2')
+    expect(screen.getByText('X shows a GIF only when it is alone in a post.')).toBeVisible()
+    await waitFor(() => expect(saved.map((mark) => mark.kind)).toEqual(['add_gif', 'add_image']))
+    click('Add a GIF on post 2')
+    await waitFor(() => expect(saved.map((mark) => mark.kind)).toEqual(['add_image']))
+    click('Add a GIF on post 1')
+    expect(screen.getAllByText('X shows a GIF only when it is alone in a post.')).toHaveLength(1)
+  })
+
   it('lets AI choose the steps and defaults, limiting language and direction to that request', async () => {
     await show()
     click('Add an image on post 2')
     click('Make a diagram on post 2')
     review(2, 2)
-    expect(options('1 · Whole post')).toEqual(['add_image', 'add_embed', 'find_mine', 'diagram', 'post_length', 'note'])
+    expect(options('1 · Whole post')).toEqual(['add_image', 'add_gif', 'add_embed', 'find_mine', 'diagram', 'post_length', 'note'])
     expect(screen.getByLabelText('Language')).toHaveValue('post')
     expect(screen.getByLabelText('Flow direction')).toHaveValue('reading')
     await waitFor(() => expect(saved[1]).toMatchObject({ target: 'post', kind: 'diagram', note: '', options: { language: 'post', direction: 'reading' } }))

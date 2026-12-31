@@ -69,6 +69,21 @@ describe('get_draft with marks on media and whole posts', () => {
     expect((await call('get_draft', { id: draft.id })).structuredContent.marks ?? []).toEqual([])
   })
 
+  it('asks for a GIF in English and Hebrew, apart from the image request on the same post', async () => {
+    const image = await addMark('p2', 'post', 'add_image')
+    const gif = await addMark('p2', 'post', 'add_gif', { note: 'חתול מוחא כפיים' })
+    const result = await call('get_draft', { id: draft.id })
+    const text = texts(result).find((part) => part.startsWith('Marks to fix: 2'))
+    expect(text).toContain(meaning('add_gif'))
+    expect(text).toContain('the address of the .gif file itself (at most 4 MB)')
+    expect(text).toContain(`Post 2, the whole post (כל הפוסט), Add a GIF (להוסיף גיף), mark ${gif}`)
+    expect(text).toContain('   > חתול מוחא כפיים')
+    expect(isCleanServerText(text.split('\n').filter((line) => !line.startsWith('   >')).join('\n'))).toBe(true)
+    const cleared = await call('update_post', { id: draft.id, post_id: 'p2', resolve_marks: [gif] })
+    expect(cleared.structuredContent).toEqual({ cleared: [gif], not_found: [], open: 1 })
+    expect((await call('get_draft', { id: draft.id })).structuredContent.marks).toMatchObject([{ id: image, kind: 'add_image' }])
+  })
+
   it('links search and embed in both languages and JSON while keeping two descriptions and a removal separate', async () => {
     const remove = await addMark('p1', 'image', 'remove', { quote: IMAGE })
     const first = await addMark('p1', 'post', 'add_image', { note: 'Launch photo' })

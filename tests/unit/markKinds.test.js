@@ -9,7 +9,7 @@ const UNDERLINES = ['solid', 'wavy', 'dashed', 'dotted', 'double']
 describe('mark kinds (docs/plans/draft-marks.md section 2, docs/plans/mark-media.md section 2)', () => {
   it('has the five kinds on words in the order of the plan, then the kinds for media and requests', () => {
     expect(TEXT_KIND_IDS).toEqual(['hebrew', 'voice', 'shorter', 'clearer', 'note'])
-    expect(MARK_KIND_IDS).toEqual(['hebrew', 'voice', 'shorter', 'clearer', 'note', 'remove', 'add_image', 'add_embed', 'find_mine', 'diagram', 'post_length'])
+    expect(MARK_KIND_IDS).toEqual(['hebrew', 'voice', 'shorter', 'clearer', 'note', 'remove', 'add_image', 'add_gif', 'add_embed', 'find_mine', 'diagram', 'post_length'])
   })
 
   it('gives every kind every text, a different underline to each kind drawn on words, and none to the others', () => {
@@ -31,7 +31,7 @@ describe('mark kinds (docs/plans/draft-marks.md section 2, docs/plans/mark-media
   it('gives every target "My note" and at least one more kind', () => {
     expect(kindsFor('image').map((kind) => kind.id)).toEqual(['note', 'remove', 'diagram'])
     expect(kindsFor('embed').map((kind) => kind.id)).toEqual(['note', 'remove'])
-    expect(kindsFor('post').map((kind) => kind.id)).toEqual(['note', 'add_image', 'add_embed', 'find_mine', 'diagram', 'post_length'])
+    expect(kindsFor('post').map((kind) => kind.id)).toEqual(['note', 'add_image', 'add_gif', 'add_embed', 'find_mine', 'diagram', 'post_length'])
     expect(targetOf({})).toBe('text')
     expect(targetOf({ target: 'image' })).toBe('image')
   })

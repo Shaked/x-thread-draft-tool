@@ -163,3 +163,43 @@ for (const [width, theme] of [[390, 'light'], [320, 'dark'], [1280, 'light']] as
     }
   })
 }
+
+for (const [width, theme] of [[390, 'dark'], [1280, 'light']] as const) {
+  test(`asks AI for a GIF from Edit without losing the cursor, and from Mark mode with a note and Undo at ${width} px`, async ({ browser }) => {
+    const { page, context } = await show(browser, width, { mode: 'edit', theme })
+    const asked = async () => (await marksOn(id)).map((mark) => [mark.post_id, mark.kind, mark.note])
+    try {
+      const text = page.getByLabel('Post 2 text')
+      await text.click()
+      await text.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(2, 6))
+      const ask = page.getByRole('button', { name: 'Ask AI for a GIF on post 2' })
+      await ask.click()
+      await expect(ask).toHaveAttribute('aria-pressed', 'true')
+      await expect(text).toBeFocused()
+      expect(await text.evaluate((node: HTMLTextAreaElement) => [node.selectionStart, node.selectionEnd])).toEqual([2, 6])
+      await expect(page.locator('[data-thread-post="o2"]').getByText('AI will add a GIF.')).toBeVisible()
+      await expect.poll(asked).toEqual([['o2', 'add_gif', '']])
+      await noSidewaysScroll(page)
+      await shot(page, `ask-edit-${width}`)
+
+      await page.getByRole('button', { name: 'Mark words' }).click()
+      await page.getByRole('group', { name: 'Mark colour' }).waitFor()
+      const post = page.locator('.mark-view__post')
+      await expect(post.nth(1).getByRole('button', { name: 'Add a GIF on post 2' })).toHaveAttribute('aria-pressed', 'true')
+      await post.nth(0).getByRole('button', { name: 'Add a GIF on post 1' }).click()
+      await expect.poll(asked).toHaveLength(2)
+      await page.getByRole('button', { name: 'Undo last mark' }).click()
+      await expect.poll(asked).toEqual([['o2', 'add_gif', '']])
+      await post.nth(1).getByRole('button', { name: 'Review 1 request on post 2' }).click()
+      const note = post.nth(1).getByRole('textbox', { name: /Note for Add a GIF/ })
+      await note.fill('חתול מוחא כפיים')
+      await note.blur()
+      await expect.poll(asked).toEqual([['o2', 'add_gif', 'חתול מוחא כפיים']])
+      await noSidewaysScroll(page)
+      await shot(page, `ask-mark-${width}`)
+      expect(await imagesOf(2)).toEqual([])
+    } finally {
+      await context.close()
+    }
+  })
+}

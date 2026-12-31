@@ -253,6 +253,7 @@ export default function PostBox({ post, index, totalPosts, onChange, onRemove, o
             showEmbedInput={showEmbedInput}
             setShowEmbedInput={setShowEmbedInput}
             embedActive={Boolean(showEmbedInput || embeddedTweet)}
+            askGif={<AskGifButton postId={post.id} index={index} />}
             markText={<MarkTextButton post={post} index={index} textareaRef={textareaRef} />}
           />
 
@@ -384,6 +385,7 @@ function ToolbarActions({
   showEmbedInput,
   setShowEmbedInput,
   embedActive,
+  askGif,
   markText
 }) {
   if (readOnly) return null
@@ -424,6 +426,7 @@ function ToolbarActions({
         onClick={() => setShowEmbedInput(!showEmbedInput)}
       />
 
+      {askGif}
       {markText}
     </div>
   )
@@ -465,6 +468,22 @@ function MarkTextButton({ post, index, textareaRef }) {
         Mark text
       </Button>
     </span>
+  )
+}
+
+// The same request as "GIF" in Mark mode; a second press takes it back. The text keeps its cursor and its keyboard.
+function AskGifButton({ postId, index }) {
+  const { enabled, markerMode, marks, media } = useMarksContext()
+  if (!enabled || !markerMode?.media) return null
+  const asked = marks.find((mark) => mark.post_id === postId && mark.kind === 'add_gif' && mark.status === 'ok')
+  return (
+    <IconButton
+      icon="gif"
+      label={`Ask AI for a GIF on post ${index + 1}`}
+      pressed={Boolean(asked)}
+      handleProps={{ onMouseDown: (event) => event.preventDefault() }}
+      onClick={() => (asked ? media.clear(asked) : media.add({ post_id: postId, target: 'post', quote: '' }, 'add_gif'))}
+    />
   )
 }
 

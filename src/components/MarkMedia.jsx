@@ -22,6 +22,7 @@ const TweetEmbed = lazy(() => import('./TweetEmbed'))
 
 const actions = [
   ['add_image', 'Image', 'image', 'Add an image'],
+  ['add_gif', 'GIF', 'gif', 'Add a GIF'],
   ['add_embed', 'Embed', 'link', 'Embed a post'],
   ['find_mine', 'My posts', 'search', 'My posts · Find in my X posts'],
   ['diagram', 'Diagram', 'diagram', 'Make a diagram']
