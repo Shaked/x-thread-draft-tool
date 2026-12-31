@@ -7,6 +7,7 @@ const GROW_DELAY_MS = 400
 const NOT_SAVED = 'Mark not saved. Check your connection.'
 const CLEARED = 'This mark was already cleared.'
 const SELECT_AGAIN = 'The post changed. Select the text again.'
+const NOT_REOPENED = 'This mark cannot be reopened. Open History again to see what changed.'
 const LOCAL = 'local-'
 
 const failureOf = (error, { creating = false } = {}) => {
@@ -400,7 +401,7 @@ export function useMarks(draftId, { enabled, posts, notify, flush, trackSaves = 
   const reopen = async (id, place) => {
     const result = await createNow(place, { inline: true, send: (draft, where) => marksApi.reopen(draft, id, where) })
     if (result.ok) cleared.current.delete(id)
-    return result
+    return !result.ok && !result.code && [404, 409].includes(result.status) ? { ...result, message: NOT_REOPENED } : result
   }
 
   const restoreRange = (id, { before, range, kind, note, restore }) => {

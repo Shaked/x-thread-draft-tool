@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import MarkHistory from '../../src/components/MarkHistory.jsx'
 import { MarksContext } from '../../src/utils/marksContext.js'
 import { marksApi } from '../../src/utils/api'
@@ -23,6 +23,14 @@ describe('the history of cleared marks', () => {
     const row = await show(closed({ target: 'image', post_id: null, place: 'unknown', kind: 'remove' }))
     expect(row).toHaveTextContent('Post not saved')
     expect(row).toHaveTextContent('The old place was not saved')
+  })
+
+  it('keeps the keyboard focus in the list when older marks load', async () => {
+    marksApi.history.mockResolvedValue({ marks: [closed()], more: true })
+    render(<MarksContext.Provider value={{ draftId: 'd1', posts: [], marks: [] }}><MarkHistory close={() => {}} /></MarksContext.Provider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show older marks' }))
+    expect(screen.getByRole('group', { name: 'Cleared marks' })).toHaveFocus()
+    await screen.findByRole('button', { name: 'Show older marks' })
   })
 
   it('says when the words moved, before the mark is opened again', async () => {

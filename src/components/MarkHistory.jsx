@@ -122,13 +122,15 @@ export default function MarkHistory({ close }) {
     }
   }, [draftId, asked])
 
+  // These buttons go away when pressed, so the focus moves to the list.
+  const focusList = () => root.current?.focus({ preventScroll: true })
   const ask = () => {
+    focusList()
     setPages((now) => ({ ...now, state: 'loading' }))
     setAsked(({ seq }) => ({ offset: pages.marks.length, seq: seq + 1 }))
   }
-  // The row goes away with its button, so the focus moves to the list.
   const reopened = (id) => {
-    root.current?.focus({ preventScroll: true })
+    focusList()
     setPages((now) => ({ ...now, marks: now.marks.filter((one) => one.id !== id) }))
   }
   const { marks, more, state } = pages
