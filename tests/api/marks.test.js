@@ -31,6 +31,7 @@ describe('POST, GET, PATCH and resolve', () => {
       options: null,
       status: 'ok',
       created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
+      revision: expect.stringMatching(/^[0-9a-f]{8}$/),
       updated_at: expect.stringMatching(/Z$/)
     })
 

@@ -29,14 +29,18 @@ const TOO_MANY = `This draft has ${MAX_MARKS} marks. Clear some first.`
 const NO_IMAGE = 'The post does not hold this image any more.'
 const NO_EMBED = 'The post has no embedded post.'
 
-const MARK_COLUMNS = 'id, post_id, target, kind, start_at, end_at, quote, note, options, created_at, updated_at'
+/** Which wording of a mark this is (#1170): eight characters that change with every edit of the mark. */
+const revisionOf = (row) => `left(md5(${row}id::text || to_char(${row}updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS')), 8)`
+const MARK_REF = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:@([0-9a-f]{8}))?$/i
+
+const MARK_COLUMNS = `id, post_id, target, kind, start_at, end_at, quote, note, options, created_at, updated_at, ${revisionOf('')} as revision`
 
 const FLAG = `(select ${flagValueSql('off')} from users u ${flagJoin('marks')} where u.id = d.user_id) as marks_flag`
 const LOCK_DRAFT = `select d.id, d.title, d.posts, d.locked, d.is_published, ${FLAG} from drafts d where d.id = $1 and d.user_id = $2 for update of d`
 export const MARKS_COLUMNS = `${FLAG},
   coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'post_id', m.post_id, 'target', m.target, 'kind', m.kind,
     'start', case when m.target = 'text' then m.start_at end, 'end', case when m.target = 'text' then m.end_at end,
-    'quote', m.quote, 'note', m.note, 'options', m.options, 'created_at', m.created_at, 'updated_at', m.updated_at) order by m.id)
+    'quote', m.quote, 'note', m.note, 'options', m.options, 'created_at', m.created_at, 'updated_at', m.updated_at, 'revision', ${revisionOf('m.')}) order by m.id)
     from draft_marks m where m.draft_id = d.id), '[]'::jsonb) as marks`
 export const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_published, d.version, ${MARKS_COLUMNS},
   (select string_agg(k.id::text || ':' || k.updated_at::text, ',' order by k.id) from custom_mark_kinds k
@@ -44,14 +48,16 @@ export const READ_MARKS = `select d.id, d.title, d.posts, d.locked, d.is_publish
   from drafts d where d.id = $1 and d.user_id = $2`
 const RESOLVE_MARKS = `with owned as (select d.id, d.locked, (select ${flagValueSql('off')} from users u ${flagJoin('mark_kinds')} where u.id = d.user_id) as kinds_flag
     from drafts d where d.id = $1 and d.user_id = $2 for key share of d),
-  removed as (delete from draft_marks m using owned where m.draft_id = owned.id and m.id in (select jsonb_array_elements_text($3::jsonb)::uuid)
-    returning m.*),
+  wanted as (select (w->>'id')::uuid as id, w->>'revision' as revision from jsonb_array_elements($3::jsonb) w),
+  removed as (delete from draft_marks m using owned, wanted w where m.draft_id = owned.id and m.id = w.id and (w.revision is null or w.revision = ${revisionOf('m.')})
+    returning m.*, w.revision as seen),
   kept as (insert into mark_history (id, user_id, draft_id, kind, target, note, created_at, post_id, start_at, end_at, options, closed_as)
     select r.id, r.user_id, r.draft_id, r.kind, r.target, r.note, r.created_at, r.post_id,
-           case when r.target = 'text' then r.start_at end, case when r.target = 'text' then r.end_at end, r.options, $4 from removed r, owned o where o.kinds_flag = 'on' and not o.locked
+           case when r.target = 'text' then r.start_at end, case when r.target = 'text' then r.end_at end, r.options, case when $4::text = 'resolved' and r.seen is null then null else $4::text end from removed r, owned o where o.kinds_flag = 'on' and not o.locked
     on conflict (id) do nothing)
   select (select count(*)::int from owned) as found,
          coalesce((select jsonb_agg(id) from removed), '[]'::jsonb) as cleared,
+         coalesce((select jsonb_agg(m.id) from draft_marks m join wanted w on w.id = m.id where m.draft_id = $1 and m.user_id = $2 and m.id not in (select id from removed)), '[]'::jsonb) as changed,
          (select count(*)::int from draft_marks m where m.draft_id = $1 and m.user_id = $2) - (select count(*)::int from removed) as open`
 
 const bad = (message) => new HttpError(400, message)
@@ -186,7 +192,8 @@ const shown = (mark, marker) => ({
   options: mark.options ?? null,
   status: mark.status,
   created_at: isoOf(mark.created_at),
-  updated_at: isoOf(mark.updated_at)
+  updated_at: isoOf(mark.updated_at),
+  revision: mark.revision
 })
 
 export async function openMarks(session, draftId, marks, run = query) {
@@ -197,7 +204,7 @@ export async function openMarks(session, draftId, marks, run = query) {
 const sealedValue = (sealer, session, draftId, markId, field, value) => (sealer && value !== '' ? seal(sealer, where(session, draftId, markId, field), value) : value)
 
 const onWords = (row) => row.target === 'text'
-const rowMark = (row) => ({ id: row.id, post_id: row.post_id, target: row.target, kind: row.kind, start: onWords(row) ? row.start_at : null, end: onWords(row) ? row.end_at : null, quote: row.quote, note: row.note, options: row.options, created_at: row.created_at, updated_at: row.updated_at })
+const rowMark = (row) => ({ id: row.id, post_id: row.post_id, target: row.target, kind: row.kind, start: onWords(row) ? row.start_at : null, end: onWords(row) ? row.end_at : null, quote: row.quote, note: row.note, options: row.options, created_at: row.created_at, updated_at: row.updated_at, revision: row.revision })
 
 const NO_RANGE = { start: 0, end: 1 }
 const jsonOrNull = (value) => (value === null || value === undefined ? null : JSON.stringify(value))
@@ -469,17 +476,39 @@ async function updateMark({ request, params }) {
   }))
 }
 
+/** A mark as a client names it: its id, or id@revision for the wording the client read. */
+export const isMarkRef = (value) => typeof value === 'string' && MARK_REF.test(value)
+export const markRef = (mark) => `${mark.id}@${mark.revision}`
+
+function wantedMarks(refs) {
+  const wanted = new Map()
+  for (const ref of refs) {
+    const [, id, revision = null] = ref.toLowerCase().match(MARK_REF)
+    const seen = wanted.get(id)?.revision
+    if (seen && revision && seen !== revision) throw bad('ids names two revisions of the same mark.')
+    wanted.set(id, { id, revision: revision ?? seen ?? null })
+  }
+  return [...wanted.values()]
+}
+
 async function resolveMarks({ request, params }) {
   const session = await ownerSession(request, params)
   const body = checkedBody(await readJson(request))
-  const valid = Array.isArray(body.ids) && body.ids.length >= 1 && body.ids.length <= MAX_MARKS && body.ids.every(isUuid)
+  const valid = Array.isArray(body.ids) && body.ids.length >= 1 && body.ids.length <= MAX_MARKS && body.ids.every(isMarkRef)
   if (!valid) throw bad(`ids must be a list of 1 to ${MAX_MARKS} mark ids`)
   if (body.as !== undefined && !CLOSED_AS.includes(body.as)) throw bad(`as must be one of ${CLOSED_AS.join(', ')}`)
-  const ids = [...new Set(body.ids.map((id) => id.toLowerCase()))]
-  const { rows } = await query(RESOLVE_MARKS, [params.id, session.uid, JSON.stringify(ids), body.as ?? null])
+  const wanted = wantedMarks(body.ids)
+  const { rows } = await query(RESOLVE_MARKS, [params.id, session.uid, JSON.stringify(wanted), body.as ?? null])
   if (rows[0].found !== 1) throw notFound()
   const cleared = new Set(rows[0].cleared)
-  return json({ cleared: ids.filter((id) => cleared.has(id)), not_found: ids.filter((id) => !cleared.has(id)), open: Number(rows[0].open) })
+  const changed = new Set(rows[0].changed)
+  const ids = wanted.map((one) => one.id)
+  return json({
+    cleared: ids.filter((id) => cleared.has(id)),
+    not_found: ids.filter((id) => !cleared.has(id) && !changed.has(id)),
+    ...(changed.size > 0 ? { changed: ids.filter((id) => changed.has(id)) } : {}),
+    open: Number(rows[0].open)
+  })
 }
 
 export const markRoutes = [
