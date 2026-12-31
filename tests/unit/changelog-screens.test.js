@@ -89,10 +89,12 @@ describe('a picture that does not show the change is not sent', () => {
 
   it('compares the picture with the one taken without the pull request', async () => {
     const browser = (count) => ({ newPage: async () => ({ evaluate: async () => count, close: async () => {} }) })
-    expect(await samePicture(Buffer.from('a'), Buffer.from('a'))).toBe(true)
-    expect(await samePicture(null, Buffer.from('b'))).toBe(false)
-    expect(await samePicture(Buffer.from('a'), Buffer.from('b'), browser(2))).toBe(true)
-    expect(await samePicture(Buffer.from('a'), Buffer.from('b'), browser(3))).toBe(false)
+    const shot = (bytes, text = '2 marks') => ({ bytes: Buffer.from(bytes), text })
+    expect(await samePicture(shot('a'), shot('a'))).toBe(true)
+    expect(await samePicture(null, shot('b'))).toBe(false)
+    expect(await samePicture(shot('a'), shot('b'), browser(29))).toBe(true)
+    expect(await samePicture(shot('a'), shot('b'), browser(30))).toBe(false)
+    expect(await samePicture(shot('a'), shot('b', '3 marks'), browser(0))).toBe(false)
   })
 
   it('counts new marks on the page, and not text drawn a part of a pixel to the side', () => {

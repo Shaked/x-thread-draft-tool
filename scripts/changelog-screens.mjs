@@ -88,15 +88,15 @@ async function compareInBrowser([source, ...pictures]) {
   return new Function(`return ${source}`)()(a, b)
 }
 
-const CHANGED_MIN = 3 // pixels: one other digit changes 3, the same text moved a part of a pixel changes none
+const CHANGED_MIN = 30 // pixels: more than the same text moved by a part of a pixel. A small change of words is found by the text.
 
-/** True when a person sees no difference between two pictures (PNG bytes). A missing picture differs. Uses `browser`. */
+/** True when a person sees no difference between two pictures, each { bytes, text }: the PNG and the words on the page. A missing one differs. */
 export async function samePicture(before, after, browser) {
-  if (!before || !after) return false
-  if (Buffer.compare(before, after) === 0) return true
+  if (!before || !after || before.text !== after.text) return false
+  if (Buffer.compare(before.bytes, after.bytes) === 0) return true
   const page = await browser.newPage()
   try {
-    return (await page.evaluate(compareInBrowser, [changedPixels.toString(), before.toString('base64'), after.toString('base64')])) < CHANGED_MIN
+    return (await page.evaluate(compareInBrowser, [changedPixels.toString(), before.bytes.toString('base64'), after.bytes.toString('base64')])) < CHANGED_MIN
   } finally {
     await page.close()
   }
@@ -112,7 +112,8 @@ const SAMPLES = [
   ]],
 ]
 
-// Makes the sample drafts, with two marks on the last one, in the local dev API. Returns that draft's id.
+// Makes the sample drafts, with two marks on the last one, in the local dev API. Returns { id, clear }:
+// that draft's id, and a function that deletes them, because a tap can change a draft and the next entry needs it unchanged.
 async function seedSamples(base) {
   const local = ['http://127.0.0.1:4173', 'http://localhost:4173'].includes(new URL(base).origin)
   const headers = { origin: local ? 'http://127.0.0.1:8787' : new URL(base).origin, 'content-type': 'application/json', 'x-xt-admin': '1' }
@@ -124,8 +125,9 @@ async function seedSamples(base) {
   const session = await send('/api/dev/session', { login: 'ui-shot-admin', admin: true })
   headers.cookie = session.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
   for (const name of ['marks', 'mark_brush', 'mark_media', 'mark_kinds']) await send('/api/admin/flags', { name, value: 'on' })
-  let id = ''
-  for (const [title, posts] of SAMPLES) id = (await (await send('/api/drafts', { title, posts })).json()).draft.id
+  const ids = []
+  for (const [title, posts] of SAMPLES) ids.push((await (await send('/api/drafts', { title, posts })).json()).draft.id)
+  const id = ids.at(-1)
   const [first, second] = SAMPLES.at(-1)[1]
   const mark = ({ id: post_id, text }, quote, kind, note) => {
     const start = text.indexOf(quote)
@@ -136,7 +138,10 @@ async function seedSamples(base) {
   // One cleared mark, so that the History of the marks is not empty.
   const cleared = await (await mark(first, 'plan a text', 'note', 'Too long.')).json()
   await send(`/api/drafts/${id}/marks/resolve`, { ids: [cleared.mark.id], as: 'resolved' })
-  return id
+  const clear = async () => {
+    for (const one of ids) await fetch(`${base}/api/drafts/${one}`, { method: 'DELETE', headers })
+  }
+  return { id, clear }
 }
 
 // Takes one entry's picture into <out>/<name>.png. Throws when the page fails, the picture is not usable, or it does not show the change.
@@ -158,12 +163,15 @@ async function takePicture({ name, route: named, user, mark, taps, same }, { out
     }
     const problem = pictureProblem(bytes.length, bytes.subarray(0, 4))
     if (problem) throw new Error(problem)
-    const old = before && existsSync(join(before, `${name}.png`)) ? readFileSync(join(before, `${name}.png`)) : null
-    if (await samePicture(old, bytes, browser)) {
+    const text = JSON.parse(readFileSync(join(work, 'report.json'), 'utf8')).cases[0].text
+    const at = join(before, name)
+    const old = before && existsSync(`${at}.png`) ? { bytes: readFileSync(`${at}.png`), text: readFileSync(`${at}.txt`, 'utf8') } : null
+    if (await samePicture(old, { bytes, text }, browser)) {
       if (!same) throw new Error('it looks the same without this pull request. Name the page and the buttons that show the change (Screens: /draft/sample mark mode > 2 marks > History), or end the line with ", nothing to see"')
       console.log(`changelog-screens: ${name}: nothing to see, no picture`)
       return
     }
+    writeFileSync(join(out, `${name}.txt`), text)
     writeFileSync(join(out, `${name}.png`), bytes)
     console.log(`changelog-screens: ${named} (${user}) -> ${name}.png (${bytes.length} bytes)`)
   } finally {
@@ -199,13 +207,13 @@ async function main() {
     console.log('changelog-screens: no changelog entry names a page; nothing to picture')
     return
   }
-  const sampleId = await seedSamples(process.env.XT_BASE_URL || 'http://127.0.0.1:4173')
   const { chromium } = await import('@playwright/test')
   const browser = before ? await launchBrowser(chromium) : null
   let failed = 0
   for (const one of plan) {
     try {
-      await takePicture(one, { out, before, browser, sampleId })
+      const samples = await seedSamples(process.env.XT_BASE_URL || 'http://127.0.0.1:4173')
+      await takePicture(one, { out, before, browser, sampleId: samples.id }).finally(samples.clear)
     } catch (error) {
       failed += 1
       console.log(`${before ? '::error title=No picture of the change::' : 'no picture: '}${one.name} (${one.route}): ${String(error.message).split('\n')[0]}`)

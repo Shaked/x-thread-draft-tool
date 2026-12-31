@@ -78,8 +78,8 @@ file that shows text to a person joins `SERVER_TEXT`, with a test. For a `Screen
   `src/ui/`, `src/styles/`, `server/mcp/ui/`, `server/share/` or `server/oauth/`. "not needed" is refused for these.
   Name the page where a person sees the change, not `/` by habit. For a change in the editor, `Screens: /draft/sample` opens a
   sample draft with two marks, and `Screens: /draft/sample mark mode` opens it in Mark mode. When the change shows only after a tap, add each button, tab or
-  link by its name on the screen: `Screens: /draft/sample mark mode > 2 marks > History`. The picture is then the screen after
-  the last tap. For a state that taps cannot reach (an error, an upload), or a change of text colour only, which the job can miss, take the picture yourself and use a `Screenshot:` line.
+  link by the text on it (an icon button by its label): `Screens: /draft/sample mark mode > 2 marks > History`. The picture is then the screen after
+  the last tap. For a state that taps cannot reach (an error, an upload), or a very small change without words (the colour of a text, a dot), which the job can miss, take the picture yourself and use a `Screenshot:` line.
 - CI takes each named page twice, with and without the pull request. When a person sees no difference between them, the job
   fails: name the page and the buttons that show the change. When nobody can see the change, end the line with
   `, nothing to see` (`Screens: /draft/sample, nothing to see`): the job passes when the pictures match, and the live notice
