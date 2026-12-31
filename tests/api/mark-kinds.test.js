@@ -38,8 +38,8 @@ describe('markers', () => {
     const closed = { resolved: await at('brave'), dismissed: await at('new'), cleanup: await at('world') }
     const unknown = await at('Hello')
     const diagram = await made({ post_id: 'p2', target: 'post', kind: 'diagram', options: { language: 'he', direction: 'rtl' } })
-    for (const [as, mark] of Object.entries(closed)) expect((await resolve([mark.id], { as })).status).toBe(200)
-    expect((await resolve([unknown.id, diagram.id])).status).toBe(200)
+    for (const [as, mark] of Object.entries(closed)) expect((await resolve([`${mark.id}@${mark.revision}`], { as })).status).toBe(200)
+    expect((await resolve([unknown.id, diagram.id], { as: 'resolved' })).status).toBe(200)
     // A repeated clear changes nothing: the first reason stays, and there is one row for each mark.
     expect((await (await resolve([closed.resolved.id], { as: 'dismissed' })).json()).not_found).toEqual([closed.resolved.id])
     const kept = Object.fromEntries((await history()).map((row) => [row.id, row]))

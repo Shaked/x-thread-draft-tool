@@ -42,7 +42,7 @@ describe('resolve', () => {
     expect(own).toHaveLength(1)
     expect(seen.map(({ text }) => text)).not.toContain('BEGIN')
     // The draft row first, as a lock takes it (`for update`, then its marks), so a resolve and a lock cannot wait on each other.
-    expect(own[0].text).toMatch(/with owned as \(select d\.id, d\.locked, .* from drafts d where d\.id = \$1 and d\.user_id = \$2 for key share of d\),\s*removed as \(delete from draft_marks/s)
+    expect(own[0].text).toMatch(/with owned as \(select d\.id, d\.locked, .* from drafts d where d\.id = \$1 and d\.user_id = \$2 for key share of d\),\s*wanted as .*removed as \(delete from draft_marks/s)
   })
 })
 

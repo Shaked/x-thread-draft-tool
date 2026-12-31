@@ -3,10 +3,10 @@ import { diagramText, isCustomKind, markKindOf } from '../../src/utils/markKinds
 
 const INTRO_EN =
   "Marks to fix: <n>. The user marked these words for you; a mark's note is the user's own request for that text. " +
-  'When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed IDs in resolve_marks.'
+  'When given mark IDs, handle only those IDs, even for linked marks. Leave missing or uncertain targets open. Otherwise fix all marks of a post in one update_post. List only completed marks in resolve_marks, each as id@revision.'
 const INTRO_HE =
   'סימונים לתיקון: <n>. המשתמש סימן את המילים האלה בשבילך; הערה בסימון היא בקשה של המשתמש עצמו לגבי הטקסט הזה. ' +
-  'אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו.'
+  'אם נבחרו מזהי סימונים, לטפל רק בהם גם אם יש סימונים מקושרים. להשאיר פתוחים סימונים שהיעד שלהם חסר או לא ברור. אחרת לתקן את כל הסימונים של פוסט בעדכון אחד. לסגור רק סימונים שטופלו, כל אחד עם המזהה המלא כמו שהוא כתוב כאן.'
 const MEDIA_EN =
   'For media requests, change what the post shows using remove_image, add_image_from_url, ' +
   'or embeddedTweet of update_post. Then clear it with update_post and resolve_marks.'
@@ -66,7 +66,7 @@ function markLines(mark, number, kinds, numbers) {
   const { label, labelHe } = kindOf(mark.kind, kinds, numbers)
   const target = mark.target ?? 'text'
   const flags = `${mark.status === 'stale' ? STALE[target] ?? CHANGED : ''}${mark.status === 'gone' ? REMOVED : ''}`
-  const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${flags}`, ...placeLines(mark)]
+  const lines = [`${number}. Post ${mark.post_index ?? '-'}${placeWords(mark)}, ${label} (${labelHe}), mark ${mark.id}${mark.revision ? `@${mark.revision}` : ''}${flags}`, ...placeLines(mark)]
   if (mark.kind === 'find_mine' && mark.linked_mark_id) {
     lines.push(`   Only if both marks are requested, find one of the author's X posts and embed that result for mark ${mark.linked_mark_id}. If you cannot search, leave both marks open.`)
     lines.push('   רק אם שני הסימונים התבקשו, לחפש פוסט קודם של הכותב באקס ולהטמיע את הפוסט שנמצא. אם אין אפשרות לחפש, להשאיר את שני הסימונים פתוחים.')
@@ -99,10 +99,13 @@ export function marksText(marks, kinds = {}) {
   }
 }
 
-export function resolveText({ cleared, not_found: notFound, open }) {
+const CHANGED_MARKS_EN = (n) => ` The user changed ${n === 1 ? '1 mark' : `${n} marks`} after you read ${n === 1 ? 'it, so it stays' : 'them, so they stay'} open: call get_draft for the new request. Any edit in this call was saved; do not repeat it.`
+const CHANGED_MARKS_HE = (n) => ` ${n === 1 ? 'סימון אחד השתנה' : `${n} סימונים השתנו`} אחרי הקריאה ולכן ${n === 1 ? 'נשאר פתוח' : 'נשארו פתוחים'}: לקרוא שוב את הטיוטה כדי לראות את הבקשה החדשה. אם נשמרה עריכה, לא לחזור עליה.`
+
+export function resolveText({ cleared, not_found: notFound, changed = [], open }) {
   const gone = notFound.length
   const k = cleared.length
-  const en = `Cleared ${k === 1 ? '1 mark' : `${k} marks`}; ${open} left on this draft.${gone ? ` ${gone === 1 ? '1 was' : `${gone} were`} already cleared.` : ''}`
-  const he = `${k === 1 ? 'נסגר סימון אחד' : `נסגרו ${k} סימונים`}; ${open === 1 ? 'נשאר אחד' : `נשארו ${open}`} בטיוטה.${gone ? ` ${gone === 1 ? 'אחד כבר נסגר' : `${gone} כבר נסגרו`}.` : ''}`
+  const en = `Cleared ${k === 1 ? '1 mark' : `${k} marks`}; ${open} left on this draft.${gone ? ` ${gone === 1 ? '1 was' : `${gone} were`} already cleared.` : ''}${changed.length ? CHANGED_MARKS_EN(changed.length) : ''}`
+  const he = `${k === 1 ? 'נסגר סימון אחד' : `נסגרו ${k} סימונים`}; ${open === 1 ? 'נשאר אחד' : `נשארו ${open}`} בטיוטה.${gone ? ` ${gone === 1 ? 'אחד כבר נסגר' : `${gone} כבר נסגרו`}.` : ''}${changed.length ? CHANGED_MARKS_HE(changed.length) : ''}`
   return `${en}\n${he}`
 }

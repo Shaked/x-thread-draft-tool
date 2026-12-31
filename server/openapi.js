@@ -272,6 +272,7 @@ export const OPENAPI = {
           marker: MARKER,
           quote: { type: 'string', maxLength: 1000, description: 'target text: the marked text. image: the image\'s address as the post holds it (remove_image and replace take it). embed: the embedded post\'s address. post: empty.' },
           note: { type: 'string', maxLength: 1000, description: 'The owner\'s own request for this text; always present for kind note.' },
+          revision: { type: 'string', description: 'Changes with every edit of the mark. Send id@revision to resolve, so only the wording you read is cleared.' },
           start: { type: ['integer', 'null'], minimum: 0 },
           end: { type: ['integer', 'null'], minimum: 1 },
           linked_mark_id: { type: 'string', format: 'uuid', description: 'On GET, a single find_mine and add_embed on the same post link to each other. Find one of the author’s X posts and embed that result.' },
@@ -773,11 +774,11 @@ export const OPENAPI = {
     },
     '/drafts/{id}/marks/resolve': {
       post: {
-        summary: 'Clear marks by id after you fixed the text (owner only). Idempotent: ids that are already cleared come back in not_found. Works with marks turned off and on a locked or published draft. cleared and not_found hold the ids as sent (lower case); open is the number of marks left on the draft. as says why you clear them: resolved (you saved an edit that did what the mark asks), dismissed (the owner does not want it any more) or cleanup (the mark was joined into another one or made by mistake). It is kept with the history of cleared marks, only while mark_kinds is on and the draft is not locked; leave it out when you do not know.',
+        summary: 'Clear marks by id after you fixed the text (owner only). Idempotent: ids that are already cleared come back in not_found. Works with marks turned off and on a locked or published draft. An id can carry the revision you read, as id@revision: then the mark is cleared only if the owner did not change it since. A mark that changed stays open and its id comes back in changed (the key is absent when there is none): read the marks again, and do not repeat an edit you already saved. cleared, not_found and changed hold ids without the revision (lower case); open is the number of marks left on the draft. as says why you clear them: resolved (you saved an edit that did what the mark asks; kept only for an id with its revision), dismissed (the owner does not want it any more) or cleanup (the mark was joined into another one or made by mistake). It is kept with the history of cleared marks, only while mark_kinds is on and the draft is not locked; leave it out when you do not know.',
         security: BEARER,
         parameters: [ID],
-        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', format: 'uuid' } }, as: { type: 'string', enum: ['resolved', 'dismissed', 'cleanup'] } } } } } },
-        responses: { ...json({ type: 'object', properties: { cleared: { type: 'array', items: { type: 'string', format: 'uuid' } }, not_found: { type: 'array', items: { type: 'string', format: 'uuid' } }, open: { type: 'integer', minimum: 0 } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND }
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', description: 'A mark id, or id@revision.' } }, as: { type: 'string', enum: ['resolved', 'dismissed', 'cleanup'] } } } } } },
+        responses: { ...json({ type: 'object', properties: { cleared: { type: 'array', items: { type: 'string', format: 'uuid' } }, not_found: { type: 'array', items: { type: 'string', format: 'uuid' } }, changed: { type: 'array', items: { type: 'string', format: 'uuid' } }, open: { type: 'integer', minimum: 0 } } }), 400: BAD_REQUEST, 401: UNAUTHORIZED, 404: NOT_FOUND }
       }
     },
     '/drafts/{id}/marks/{markId}': {
