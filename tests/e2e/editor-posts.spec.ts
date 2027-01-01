@@ -257,11 +257,15 @@ test('on a phone the Copy menu opens next to its button, stays open after a copy
     }
     return route.continue()
   })
+  // A post from X that arrives late changes the height of the page and moves the button between the scroll and the tap.
+  await context.route('https://platform.twitter.com/**', (route) => route.abort())
   const page = await context.newPage()
   try {
     await page.goto(`${BASE}/draft/${id}`)
     await page.getByLabel('Draft title').waitFor()
     const button = page.getByRole('button', { name: 'Copy post 2' })
+    await button.scrollIntoViewIfNeeded() // the second post asks for its post from X only near the screen
+    await expect(page.locator('.tweet-embed-error')).toHaveCount(2)
     const menu = page.getByRole('menu', { name: 'Copy post 2' })
     const panel = page.locator('.ui-menu__panel')
     // Puts the button's top edge at `top`, opens the menu and gives both boxes.
