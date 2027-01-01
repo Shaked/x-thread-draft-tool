@@ -1,4 +1,4 @@
-# The Copy menu check no longer depends on X
+# The Copy menu check gives steady answers
 
 - The check of the Copy menu on a phone gives the same answer each time, however fast X answers.
 
