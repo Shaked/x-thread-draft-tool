@@ -36,6 +36,7 @@
   "enabledPlugins": {
     "shaked-stack@shaked-plugins": true,
     "templated-responses@shaked-plugins": true,
+    "artifact-style@shaked-plugins": true,
     "observability@shaked-plugins": true,
     "task-janitor@shaked-plugins": true,
     "metrics@shaked-plugins": true,
