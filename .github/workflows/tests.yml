@@ -246,10 +246,14 @@ jobs:
       # Most pull requests name no page: then nothing below runs.
       - name: Find the pages the entries name
         id: plan
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         shell: bash # with pipefail, so a failed plan fails the job
-        run: node scripts/changelog-screens.mjs --plan | tee -a "$GITHUB_OUTPUT"
+        # The checkout is main with this pull request merged in, so its first parent is the app without the pull request. The
+        # event's base commit can be older, and then other people's changes would count too.
+        run: |
+          BASE_SHA=$(git rev-parse HEAD^1)
+          export BASE_SHA
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          node scripts/changelog-screens.mjs --plan | tee -a "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         if: steps.plan.outputs.pages == 'true'
@@ -264,14 +268,14 @@ jobs:
         if: steps.plan.outputs.pages == 'true'
         run: npx playwright install chromium --only-shell
 
-      # The same pages of the app without this pull request. A picture that is the same there does not show the change, so
-      # it is dropped and the notice sends text only. When this step fails, every picture counts as changed.
+      # The same pages of the app without this pull request. A picture that looks the same there does not show the
+      # change: the next step fails, unless the entry says ", nothing to see". When this step fails, every picture counts as changed.
       - name: Take the pictures without the change
         if: steps.plan.outputs.pages == 'true'
         continue-on-error: true
         timeout-minutes: 5
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.plan.outputs.base }}
           XT_BASE_URL: http://127.0.0.1:4173
           # Non-secret placeholders turn the X button on, so the pictures match production (#847). No real key is used.
           X_CLIENT_ID: ci-placeholder
@@ -284,7 +288,7 @@ jobs:
       - name: Take the pictures the entries name
         if: steps.plan.outputs.pages == 'true'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.plan.outputs.base }}
           XT_BASE_URL: http://127.0.0.1:4173
           X_CLIENT_ID: ci-placeholder
           X_CLIENT_SECRET: ci-placeholder

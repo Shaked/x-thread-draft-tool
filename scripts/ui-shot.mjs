@@ -27,6 +27,7 @@ const HELP = `Usage: node scripts/ui-shot.mjs --routes <a,b,c> [options]
   --inspect  CSS selector: its box and computed styles go in the report
   --allow    comma list of "<status> <path>" pairs that are not failures, e.g. "401 /api/auth/me"
   --storage  one "key=value" for the page's localStorage, e.g. xt-draft-mode=mark
+  --tap      buttons, tabs, links, menu items or labels to tap before the shot, by the text on them, e.g. "2 marks > History"
   --fixed-times  show each time of the last hour as the start of the day (UTC), so two runs draw the same page
   --stale-chunk  after the first route, answer every script file with the page, as a host does after a deploy
   --trace    on | off (default off): Playwright trace into <out>/trace-<case>.zip
@@ -75,6 +76,7 @@ const VALUE_OPTIONS = {
   '--scale': ['scale', parseScale],
   '--inspect': ['inspect', (v) => v],
   '--allow': ['allow', list],
+  '--tap': ['taps', (v) => v.split(' > ').map((name) => name.trim()).filter(Boolean)],
   '--storage': ['storage', parseStorage],
   '--trace': ['trace', parseTrace]
 }
@@ -84,7 +86,7 @@ export function parseArgs(argv) {
   const opts = {
     user: 'user', widths: [390, 1280], height: null, themes: ['light'], langs: ['en'], routes: [],
     base: process.env.XT_BASE_URL || 'http://127.0.0.1:4173', out: path.join('test-results', 'ui-shot'),
-    scale: 1, inspect: null, storage: null, allow: [], staleChunk: false, fixedTimes: false, trace: false, fail: true, help: false
+    scale: 1, inspect: null, storage: null, taps: [], allow: [], staleChunk: false, fixedTimes: false, trace: false, fail: true, help: false
   }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -231,13 +233,13 @@ async function measure(page, inspect) {
     const message = [...document.querySelectorAll('[role=alert], [role=status]')].some((el) => visible(el) && (el.textContent || '').trim() !== '')
     const control = [...document.querySelectorAll('button, a[href]')].some((el) => visible(el) && !el.disabled && /reload|try again|refresh|open your drafts/i.test(el.textContent || ''))
     const recovery = message && control
-    return { recovery, overflowX, blank: text === '' && controls === 0, smallTargets: small.slice(0, 50), inspected }
+    return { recovery, text, overflowX, blank: text === '' && controls === 0, smallTargets: small.slice(0, 50), inspected }
   }, { inspect, props: STYLE_PROPS })
 }
 
 // Playwright's own browser when it is installed; else the pre-installed Chromium (never run `playwright install`).
 const PREINSTALLED_CHROMIUM = '/opt/pw-browsers/chromium'
-async function launchBrowser(chromium) {
+export async function launchBrowser(chromium) {
   const explicit = process.env.UI_SHOT_CHROMIUM
   if (explicit) return chromium.launch({ executablePath: explicit, args: ['--no-sandbox'] })
   try {
@@ -246,6 +248,26 @@ async function launchBrowser(chromium) {
     if (!/Executable doesn't exist/.test(String(error.message)) || !existsSync(PREINSTALLED_CHROMIUM)) throw error
     return chromium.launch({ executablePath: PREINSTALLED_CHROMIUM, args: ['--no-sandbox'] })
   }
+}
+
+// Taps a button, tab, link, menu item or label by the text on it, else by its name, else by a part of its name; in the open
+// dialog when there is one. Then waits, at most 5 seconds, for the requests that it started (`open` holds the running ones).
+async function tap(page, name, open) {
+  const dialog = page.getByRole('dialog')
+  const area = (await dialog.count()) ? dialog.last() : page
+  const controls = (options) => ['tab', 'link', 'menuitem'].reduce((all, role) => all.or(area.getByRole(role, options)), area.getByRole('button', options))
+  const labels = area.locator('label')
+  const text = new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`)
+  const part = controls({ name }).or(labels.filter({ hasText: name }))
+  const choices = [controls({}).or(labels).filter({ hasText: text }), controls({ name, exact: true }), part].map((one) => one.filter({ visible: true }))
+  await choices[0].or(choices[1]).or(choices[2]).first().waitFor({ timeout: 5000 })
+  for (const choice of choices) {
+    if ((await choice.count()) === 0) continue
+    await choice.first().click({ timeout: 5000 })
+    break
+  }
+  await page.waitForTimeout(100)
+  for (let waited = 0; open.size > 0 && waited < 5000; waited += 100) await page.waitForTimeout(100)
 }
 
 async function runCase(browser, c, opts, origin, apiOrigin) {
@@ -268,6 +290,9 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
     })
     const entry = { route: c.route, width: c.width, theme: c.theme, lang: c.lang, user: opts.user, stale: opts.staleChunk, file: c.file, consoleErrors: [], pageErrors: [], failedRequests: [] }
     const page = await context.newPage()
+    const open = new Set()
+    page.on('request', (r) => open.add(r))
+    for (const end of ['requestfinished', 'requestfailed']) page.on(end, (r) => open.delete(r))
     page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) entry.consoleErrors.push(m.text().split('\n')[0].slice(0, 300)) })
     page.on('pageerror', (e) => entry.pageErrors.push(String(e.message || e).split('\n')[0].slice(0, 300)))
     page.on('requestfailed', (r) => entry.failedRequests.push({ status: 'failed', method: r.method(), path: new URL(r.url()).pathname }))
@@ -291,8 +316,10 @@ async function runCase(browser, c, opts, origin, apiOrigin) {
       if (providers) await providers
       if (providers) await page.waitForLoadState('networkidle').catch(() => {})
     }
+    for (const name of opts.taps) await tap(page, name, open)
+    if (opts.taps.length) await page.waitForTimeout(500) // a panel slides in
     Object.assign(entry, await measure(page, opts.inspect))
-    await page.screenshot({ path: path.join(opts.out, c.file), fullPage: true })
+    await page.screenshot({ path: path.join(opts.out, c.file), fullPage: opts.taps.length === 0 })
     return entry
   } finally {
     if (opts.trace) await context.tracing.stop({ path: path.join(opts.out, `trace-${c.file.replace(/\.png$/, '')}.zip`) }).catch(() => {})

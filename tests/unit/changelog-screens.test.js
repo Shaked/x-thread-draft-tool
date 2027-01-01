@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { pictureProblem, PICTURE_MAX, samePicture, screenPlan } from '../../scripts/changelog-screens.mjs'
+import { changedPixels, pictureProblem, PICTURE_MAX, samePicture, screenPlan } from '../../scripts/changelog-screens.mjs'
 import { safePictureName } from '../../scripts/changelog-pictures.mjs'
 import { findScreenshot } from '../../scripts/deploy-message.mjs'
 import { fixTimes, parseArgs } from '../../scripts/ui-shot.mjs'
@@ -69,6 +69,13 @@ describe('parseScreens (#805, #814 review): a route, and an optional signed-out 
     expect(parseScreens('/ mark mode')).toBeNull()
   })
 
+  it('reads the buttons to tap and "nothing to see"', () => {
+    expect(parseScreens('/draft/sample mark mode > 2 marks > History')).toEqual({ route: '/draft/sample', user: 'admin', mark: true, taps: ['2 marks', 'History'] })
+    expect(parseScreens('/settings/apps > Add an app, nothing to see')).toEqual({ route: '/settings/apps', user: 'admin', taps: ['Add an app'], same: true })
+    expect(parseScreens('/, nothing to see')).toEqual({ route: '/', user: 'admin', same: true })
+    for (const bad of ['/ >', '/ > ', '/ > a, b', '/ nothing to see']) expect(parseScreens(bad)).toBeNull()
+  })
+
   it('refuses a bad route, extra words and a protocol-relative route with the suffix', () => {
     for (const bad of ['//evil.com signed out', '/a b', '/x signed out extra', '/x signed', '']) {
       expect(parseScreens(bad)).toBeNull()
@@ -77,10 +84,25 @@ describe('parseScreens (#805, #814 review): a route, and an optional signed-out 
 })
 
 describe('a picture that does not show the change is not sent', () => {
-  it('compares the picture with the one taken without the pull request', () => {
-    expect(samePicture(Buffer.from('a'), Buffer.from('a'))).toBe(true)
-    expect(samePicture(Buffer.from('a'), Buffer.from('b'))).toBe(false)
-    expect(samePicture(null, Buffer.from('b'))).toBe(false)
+  // A small grey picture as the browser hands it over: `rows` are strings of 0 (black) to 9 (white).
+  const pixels = (rows) => ({ width: rows[0].length, height: rows.length, data: Uint8ClampedArray.from(rows.flatMap((row) => [...row].flatMap((v) => [v * 28, v * 28, v * 28, 255]))) })
+
+  it('compares the picture with the one taken without the pull request', async () => {
+    const browser = (count) => ({ newPage: async () => ({ evaluate: async () => count, close: async () => {} }) })
+    const shot = (bytes, text = '2 marks') => ({ bytes: Buffer.from(bytes), text })
+    expect(await samePicture(shot('a'), shot('a'))).toBe(true)
+    expect(await samePicture(null, shot('b'))).toBe(false)
+    expect(await samePicture(shot('a'), shot('b'), browser(29))).toBe(true)
+    expect(await samePicture(shot('a'), shot('b'), browser(30))).toBe(false)
+    expect(await samePicture(shot('a'), shot('b', '3 marks'), browser(0))).toBe(false)
+  })
+
+  it('counts new marks on the page, and not text drawn a part of a pixel to the side', () => {
+    const line = pixels(['99999', '99099', '99099', '99999'])
+    expect(changedPixels(line, pixels(['99999', '99279', '99279', '99999']))).toBe(0)
+    expect(changedPixels(pixels(['99999', '99999', '99999', '99999']), line)).toBe(2)
+    expect(changedPixels(pixels(['99', '99']), pixels(['88', '88']))).toBe(4)
+    expect(changedPixels(line, pixels(['99999']))).toBe(Infinity)
   })
 
   it('takes the pictures without the change first, and a failure there never fails the job', () => {
@@ -88,6 +110,8 @@ describe('a picture that does not show the change is not sent', () => {
     const block = tests.slice(tests.indexOf('\n  changelog-screens:'), tests.indexOf('\n  screens:'))
     const before = block.indexOf('--out "$RUNNER_TEMP/pictures-before"')
     expect(before).toBeGreaterThan(-1)
+    expect(block).toContain('git rev-parse HEAD^1')
+    expect(block).not.toContain('pull_request.base.sha')
     expect(before).toBeLessThan(block.indexOf('--before "$RUNNER_TEMP/pictures-before"'))
     expect(block.slice(block.indexOf('- name: Take the pictures without the change'), before)).toMatch(/continue-on-error: true/)
   })
