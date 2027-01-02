@@ -33,6 +33,8 @@ describe('Toast (Rare UI, feature flag)', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
+    // jsdom can have a frame waiting on the fake clock. Dropped with the clock, no later test would get a frame.
+    if (vi.isFakeTimers()) vi.runOnlyPendingTimers()
     vi.useRealTimers()
   })
 
